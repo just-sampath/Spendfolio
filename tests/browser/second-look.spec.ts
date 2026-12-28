@@ -15,7 +15,7 @@ test('a card balance typed without its minus sign is caught before it is saved',
   await d.getByLabel('Why or source of reconciliation').fill('Bank app');await balance.fill('5000')
   await expect(d.getByText('Without a minus sign, this says your bank owes you ₹5,000.00.')).toBeVisible();await save.click();await expect(d).toBeVisible()
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true)
-  await d.getByRole('button',{name:'I owe ₹5,000.00'}).click();await expect(balance).toHaveValue('-5000.00');await expect(d.getByText('You owe ₹5,000.00.')).toBeVisible()
+  await d.getByRole('button',{name:'I owe ₹5,000.00'}).click();await expect(balance).toHaveValue('-5000.00');await expect(d.getByText('You owe ₹5,000.00.',{exact:true})).toBeVisible()
   await save.click();await expect(d).toHaveCount(0);await expect(account(page,'HDFC Millennia').locator('.money')).toHaveText('-₹5,000.00')
   // A real credit is one tick away.
   await account(page,'HDFC Millennia').getByRole('button',{name:'Reconcile',exact:true}).click();await d.getByLabel('Why or source of reconciliation').fill('Overpaid');await balance.fill('200')
