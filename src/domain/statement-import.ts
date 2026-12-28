@@ -1,0 +1,137 @@
+import type { Command, Day, Id, Paise } from './model'
+import { integer, key, LIMIT, must, sum, validDay, validTime } from './math'
+
+/** Source evidence only. In particular, a credit's likely purpose is never a
+ * command, and the source bill amount is never the amount left to pay. */
+export const statementIssuers=['hdfc','scapia','slice','generic-inr'] as const
+export type StatementIssuer=typeof statementIssuers[number]
+export const issuerNames: Record<StatementIssuer,string>={hdfc:'HDFC Bank',scapia:'Scapia / Federal Bank',slice:'Slice','generic-inr':'INR card statement'}
+export const statementKinds=['purchase','payment','refund','cashback','fees','emi','other-charge','other-credit'] as const
+export type StatementRowKind=typeof statementKinds[number]
+export const statementBuckets=['transactions','emi','spends','combinedCredits','cashback','interest','surcharge'] as const
+export type StatementBucket=typeof statementBuckets[number]
+export const statementFields=['previousBalance','totalDebits','totalCredits','totalPurchases','totalPayments','totalRefunds','totalDue','minimumDue','spends','combinedCredits','cashback','emi','financeCharges','cashWithdrawal','feesAndInterest','interest','surcharge'] as const
+export type StatementField=typeof statementFields[number]
+export const statementFieldLabels:Record<StatementField,string>={
+  previousBalance:'Previous balance',totalDebits:'Total charges',totalCredits:'Total credits',
+  totalPurchases:'Purchases',totalPayments:'Payments',totalRefunds:'Refunds',totalDue:'Total due',
+  minimumDue:'Minimum due',spends:'Spends',combinedCredits:'Refunds and repayments',cashback:'Cashback',
+  emi:'EMI charges',financeCharges:'Finance charges',cashWithdrawal:'Cash withdrawals',
+  feesAndInterest:'Fees and interest',interest:'Interest',surcharge:'Surcharge',
+}
+export const importIssues=['unreadable-page','unreadable-row','missing-date','ambiguous-direction','conflicting-summary','unsupported-section','period-conflict','row-outside-period','summary-relationship'] as const
+export type ImportIssueCode=typeof importIssues[number]
+export interface ImportIssue { code:ImportIssueCode; page:number }
+export interface StatementImportRow {
+  /** Stable within this source, including repeated identical purchases. */
+  id:Id; day:Day; time?:string; postedDay?:Day; description:string; amount:Paise
+  direction:'charge'|'credit'; kind:StatementRowKind; bucket:StatementBucket
+  page:number
+}
+export interface ParsedStatement {
+  version:1; issuer:StatementIssuer; currency:'INR'; pages:('text'|'ocr'|'unreadable')[]
+  /** Labels found on the source, not inferred from the days of its purchases. */
+  period:{start?:Day; close?:Day; statementDate?:Day; due?:Day; yearDerived?:('start'|'close'|'due')[]}
+  printed:Partial<Record<StatementField,Paise>>
+  rows:StatementImportRow[]
+  issues:ImportIssue[]
+}
+export interface StatementImport {
+  type:'statement-import'; id:Id; card:Id; sourceHash:string; stagedOn:Day
+  data:ParsedStatement
+  /** Confirmation is about the issuer's displayed rounding only. No posting. */
+  reviewed:{ issuerRounding?:Paise }
+}
+export const MAX_IMPORT_BYTES=24*1024*1024
+export const MAX_IMPORT_PAGES=36
+export const MAX_IMPORT_ROWS=1500
+export const MAX_IMPORT_ISSUES=MAX_IMPORT_ROWS+MAX_IMPORT_PAGES
+export const statementImportId=(sourceHash:string)=>'statement-import:'+sourceHash
+const exactFields=(o:unknown,allowed:readonly string[])=>must(o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).every(k=>allowed.includes(k)),'Invalid statement evidence fields.')
+const has=<T extends string>(values:readonly T[],value:T)=>values.includes(value)
+const safeString=(value:unknown,max:number)=>typeof value==='string'&&value.trim().length>0&&value.length<=max&&!/[\u0000-\u001f\u007f-\u009f]/u.test(value)
+const creditKinds:readonly StatementRowKind[]=['payment','refund','cashback','other-credit']
+export function validateParsedStatement(d:ParsedStatement) {
+  exactFields(d,['version','issuer','currency','pages','period','printed','rows','issues'])
+  must(d.version===1&&d.currency==='INR'&&has(statementIssuers,d.issuer),'Unsupported statement import format.')
+  must(Array.isArray(d.pages)&&d.pages.length>0&&d.pages.length<=MAX_IMPORT_PAGES&&d.pages.every(p=>['text','ocr','unreadable'].includes(p)),'Invalid statement page information.')
+  exactFields(d.period,['start','close','statementDate','due','yearDerived'])
+  for(const k of ['start','close','statementDate','due'] as const)if(d.period[k]!==undefined)validDay(d.period[k]!)
+  if(d.period.yearDerived!==undefined)must(Array.isArray(d.period.yearDerived)&&d.period.yearDerived.length<=3&&new Set(d.period.yearDerived).size===d.period.yearDerived.length&&d.period.yearDerived.every(k=>['start','close','due'].includes(k)&&d.period[k]),'Invalid inferred statement date provenance.')
+  exactFields(d.printed,statementFields)
+  for(const [name,value] of Object.entries(d.printed)){integer(value,LIMIT);must((name==='previousBalance'||name==='totalDue')||value>=0,'Invalid negative statement figure.')}
+  must(Array.isArray(d.rows)&&d.rows.length>0&&d.rows.length<=MAX_IMPORT_ROWS,'This statement contains no usable rows or too many rows.')
+  for(const [i,r] of d.rows.entries()){
+    exactFields(r,['id','day','time','postedDay','description','amount','direction','kind','bucket','page'])
+    must(r.id==='row:'+(i+1)&&safeString(r.description,280)&&Number.isInteger(r.page)&&r.page>=1&&r.page<=d.pages.length&&d.pages[r.page-1]!=='unreadable','Invalid statement row.')
+    validDay(r.day);if(r.time!==undefined)validTime(r.time);if(r.postedDay!==undefined)validDay(r.postedDay)
+    must(integer(r.amount,LIMIT)>0,'Invalid statement row amount.')
+    must(has(statementKinds,r.kind)&&has(statementBuckets,r.bucket)&&r.direction===(creditKinds.includes(r.kind)?'credit':'charge'),'Invalid statement row direction or classification.')
+    const allowedBuckets:Record<StatementIssuer,readonly StatementBucket[]>={hdfc:['transactions'],scapia:['transactions','emi'],slice:['spends','combinedCredits','cashback','emi','interest','surcharge'],'generic-inr':['transactions']}
+    must(has(allowedBuckets[d.issuer],r.bucket),'Invalid statement row section.')
+    if(d.issuer==='slice')must(r.kind===({spends:'purchase',combinedCredits:'other-credit',cashback:'cashback',emi:'emi',interest:'fees',surcharge:'fees'} as Partial<Record<StatementBucket,StatementRowKind>>)[r.bucket],'Invalid Slice movement.')
+    if(d.issuer==='scapia'&&r.bucket==='emi')must(r.kind==='emi','Invalid Scapia EMI movement.')
+  }
+  must(Array.isArray(d.issues)&&d.issues.length<=MAX_IMPORT_ISSUES,'Invalid statement warning list.')
+  for(const issue of d.issues){exactFields(issue,['code','page']);must(has(importIssues,issue.code)&&Number.isInteger(issue.page)&&issue.page>=1&&issue.page<=d.pages.length,'Invalid statement warning.')}
+  assessStatementImport(d) // Derivations must fit exact integer arithmetic, including on restore.
+}
+export interface ImportCheck { field:StatementField; extracted:Paise; printed?:Paise; difference?:Paise }
+export interface ImportAssessment {
+  charges:Paise; credits:Paise; net:Paise; checks:ImportCheck[]
+  /** No statement math or OCR can establish that each row was read correctly. */
+  status:'figures-match'|'needs-review'|'unverified'; roundingCandidate?:Paise
+  completeness:'review-needed'|'no-known-gaps'; periodValid:boolean
+}
+export function assessStatementImport(d:ParsedStatement):ImportAssessment {
+  const field=(k:StatementField)=>d.printed[k]
+  const amount=(kind:(r:StatementImportRow)=>boolean)=>sum(d.rows.filter(kind).map(r=>r.amount))
+  const charges=amount(r=>r.direction==='charge'),credits=amount(r=>r.direction==='credit')
+  const values:Partial<Record<StatementField,Paise>>={}
+  if(d.issuer==='slice'){
+    for(const k of ['spends','combinedCredits','cashback','emi','interest','surcharge'] as const)values[k]=amount(r=>r.bucket===k)
+    // Slice's period ledger summary explicitly includes the components of its bill.
+    if(['spends','combinedCredits','cashback','emi','interest','surcharge'].every(k=>d.printed[k as StatementField]!==undefined))values.totalDue=sum([charges,-credits])
+  }else{
+    if(d.issuer!=='generic-inr'||field('totalDebits')!==undefined)values.totalDebits=charges
+    if(d.issuer!=='generic-inr'||field('totalCredits')!==undefined)values.totalCredits=credits
+    const before=field('previousBalance')
+    if(d.issuer==='hdfc'&&before!==undefined&&field('financeCharges')!==undefined)values.totalDue=sum([before,charges,-credits,field('financeCharges')!])
+    if(d.issuer==='scapia'&&before!==undefined&&field('cashWithdrawal')!==undefined&&field('feesAndInterest')!==undefined)values.totalDue=sum([before,charges,-credits,field('cashWithdrawal')!,field('feesAndInterest')!])
+    // Generic summary labels without exact issuer semantics are not treated
+    // as checks for inaccurately guessed sub-types.
+  }
+  const checks=Object.entries(values).map(([k,extracted]):ImportCheck=>{
+    const field=k as StatementField,printed=d.printed[field]
+    return {field,extracted,printed,difference:printed===undefined?undefined:integer(printed-extracted)}
+  })
+  const difference=checks.filter(x=>x.difference!==undefined&&x.difference!==0)
+  const missing=checks.some(x=>x.printed===undefined)||d.printed.totalDue===undefined||!checks.some(x=>x.field==='totalDue')
+  const {start,close,due,statementDate}=d.period
+  const periodValid=Boolean(start&&close&&due&&start<=close&&close<=due)
+  const periodConflict=Boolean(start&&close&&start>close||close&&due&&close>due||statementDate&&due&&statementDate>due)
+  const unaccountedRows=d.rows.some(r=>Boolean(start&&(r.postedDay??r.day)<start||close&&(r.postedDay??r.day)>close))
+  const summaryRelationship=d.printed.minimumDue!==undefined&&d.printed.totalDue!==undefined&&d.printed.minimumDue>Math.max(0,d.printed.totalDue)
+  const gaps=!d.rows.length||d.issues.length>0||d.pages.includes('unreadable')||periodConflict||summaryRelationship||unaccountedRows
+  const delta=difference[0]?.difference
+  const roundingCandidate=!gaps&&!missing&&difference.length===1&&difference[0].field==='totalDue'&&delta&&Math.abs(delta)<=100?delta:undefined
+  return {charges,credits,net:sum([charges,-credits]),checks,periodValid,
+    completeness:gaps?'review-needed':'no-known-gaps',status:gaps||difference.length?'needs-review':missing?'unverified':'figures-match',roundingCandidate}
+}
+export function validateStatementImport(d:StatementImport) {
+  exactFields(d,['type','id','card','sourceHash','stagedOn','data','reviewed'])
+  must(d.type==='statement-import'&&typeof d.sourceHash==='string'&&/^[0-9a-f]{64}$/.test(d.sourceHash)&&d.id===statementImportId(d.sourceHash),'Invalid statement source identity.')
+  key(d.card);validDay(d.stagedOn)
+  validateParsedStatement(d.data)
+  exactFields(d.reviewed,['issuerRounding'])
+  if(d.reviewed.issuerRounding!==undefined){
+    const candidate=assessStatementImport(d.data).roundingCandidate
+    must(candidate!==undefined&&candidate===d.reviewed.issuerRounding,'The reviewed rounding does not match the printed statement.')
+  }
+}
+
+export function validateStatementImportCommand(c:Extract<Command,{type:'statement-import'}>) {
+  exactFields(c,['type','id','day','label','staged'])
+  must(c.type==='statement-import'&&c.day===c.staged?.stagedOn,'The import review must keep its own date and cannot include a raw file.')
+  validateStatementImport(c.staged)
+}

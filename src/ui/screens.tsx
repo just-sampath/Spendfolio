@@ -1,3 +1,4 @@
+import { CardStatementImports } from './statement-import'
 import { useEffect, useMemo, useState } from 'react'
 import {
   ArrowDownLeft, ArrowDownToLine, ArrowUpRight, CalendarDays, ChevronRight, CreditCard,
@@ -187,6 +188,7 @@ export function Cards(p:ScreenProps) {
       <div className="segmented" aria-label="Choose card">{cards.map(a=><button key={a.id} aria-pressed={a.id===card.id} onClick={()=>setSelection(a.id)}>{a.name}</button>)}</div>
       <div className="segmented" aria-label="Card activity period"><button type="button" aria-pressed={mode==='bill'} onClick={()=>setMode('bill')}>By bill</button><button type="button" aria-pressed={mode==='calendar'} onClick={()=>setMode('calendar')}>By month</button></div>
       {mode==='calendar'?[cycle,summary]:[summary,cycle]}
+      <CardStatementImports key={'statement-imports:'+card.id} p={p} card={card.id}/>
       <Panel title="Statement history" className="separate" eyebrow="ISSUER SNAPSHOTS">
         {bills.length?<ul className="statement-list">{bills.map(s=>{
           const checked={...s,ledger:snap[s.id]??s.ledger};const diff=statementDifference(checked)

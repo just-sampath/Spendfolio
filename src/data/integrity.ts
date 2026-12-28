@@ -1,3 +1,4 @@
+import { validateStatementImport, validateStatementImportCommand } from '../domain/statement-import'
 import type { Account, Claim, Document, Entry, EventKind, Obligation, Plan, Rollup, Statement, Id, Catalog, Command, ReceiptLink, Attachment, RewardRate, RewardUse, RewardProgram, Rewards, Deletion } from '../domain/model'
 import { defaultCatalog, holdingKinds, liquidKinds } from '../domain/model'
 import { addRollup, canonical, integer, key, label, money, must, principalLeft, sum, today, validDay, validMonth } from '../domain/math'
@@ -18,8 +19,8 @@ const hashLike=(x:unknown)=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)
 const encoding=new TextEncoder()
 const homeAccountKinds=[...liquidKinds,...holdingKinds,'card','loan','person']
 const eventKinds:EventKind[]=['purchase','income','transfer','opening','adjustment','refund','cashback','card-payment','lend','borrow','settle-in','settle-out','loan-draw','emi-payment','valuation','reversal','emi-convert','emi-bill','emi-offset','emi-close','statement-rounding','reward-credit','loan-contribution']
-const metaKinds=['account','save','catalog','statement','reward','plan','requote','amend','receipt-add','receipt-remove','correct','batch','reconcile','reward-program','cashback-expectation','link-cashback','loan-revise','statement-withdraw','bill-link','plan-cancel','remove-budget','delete','restore']
-const allDocTypes=['account','catalog','project','budget','reserve','statement','reward','subscription','template','plan','holding','claim','amendment','reversed','obligation','reconciliation','correction','receipt-link','schedule-revision','reward-program','cashback-expectation','cashback-link','bill-link','deletion']
+const metaKinds=['account','save','catalog','statement','statement-import','reward','plan','requote','amend','receipt-add','receipt-remove','correct','batch','reconcile','reward-program','cashback-expectation','link-cashback','loan-revise','statement-withdraw','bill-link','plan-cancel','remove-budget','delete','restore']
+const allDocTypes=['account','catalog','project','budget','reserve','statement','statement-import','reward','subscription','template','plan','holding','claim','amendment','reversed','obligation','reconciliation','correction','receipt-link','schedule-revision','reward-program','cashback-expectation','cashback-link','bill-link','deletion']
 const refMap=(parts:{account:Id;delta:number}[])=>Object.fromEntries(parts.map(p=>[p.account,p.delta]))
 const moneyMap=(parts:{account:Id;amount:number}[])=>Object.fromEntries(parts.map(p=>[p.account,p.amount]))
 const sharesMap=(parts:{person:Id;amount:number}[])=>Object.fromEntries(parts.map(p=>[p.person,p.amount]))
@@ -97,8 +98,14 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
   const doc=(id:Id,type:string)=>{need(docKeys.get(id)===type,'Broken '+type+' reference.')}
   const monthDay=(day:number|undefined)=>need(day===undefined||Number.isInteger(day)&&day>=1&&day<=31,'Invalid due day.')
   const claim=(id:Id|undefined)=>{const s=id?claims.get(id):undefined;must(s,fail('Missing original purchase link.'));return s}
+  const importCycles=new Set<string>(), auditedImports=new Set<Id>()
   for(const d of docs.values()){
     switch(d.type){
+      case 'statement-import': {
+        validateStatementImport(d);acct(d.card,['card']);need(sortedDay(d.stagedOn),'Future statement import.')
+        if(d.data.period.close){const cycle=d.card+'|'+d.data.period.close;need(!importCycles.has(cycle),'Duplicate card statement import cycle.');importCycles.add(cycle)}
+        break
+      }
       case 'statement':
         acct(d.card,['card']);validDay(d.start);need(sortedDay(d.close)&&d.start<=d.close&&d.close<=validDay(d.due),'Invalid statement dates.')
         money(d.total,true);money(d.minimum,true);money(d.paid,true);money(d.creditApplied??0,true);money(d.minimumCreditApplied??0,true);money(d.sameDayCredit??0,true);integer(d.ledger);integer(d.deferred??0);if(d.withdrawn)need(sortedDay(d.withdrawn)&&!d.paid&&!d.creditApplied&&!d.sameDayPayment&&!d.sameDayCredit&&!d.deferred&&!d.roundingDelta,'A withdrawn statement still holds money.');need(d.minimum<=d.total&&sum([d.paid,d.creditApplied??0])<=d.total&&(d.minimumCreditApplied??0)<=Math.min(d.minimum,d.creditApplied??0),'Invalid statement amounts.');break
@@ -424,6 +431,11 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
       fingerprintChecks.push(digest(encoding.encode(canonical({cmd:c,attachment:op.attachmentHash}))).then(h=>h===op.fingerprint))
       if(fingerprintChecks.length>=256)await flushFingerprints()
       const actual=sourceMeta.get(c.id)
+      if(c.type==='statement-import'){
+        validateStatementImportCommand(c)
+        need(!actual&&!op.parent&&!c.receipt&&!op.attachmentHash&&c.day===c.staged.stagedOn&&!auditedImports.has(c.staged.id)&&eq(docs.get(c.staged.id),c.staged),'Statement evidence differs from its review operation.')
+        auditedImports.add(c.staged.id)
+      }
       need(c.time===undefined||clock(c.time),'Invalid command local time.');if(c.manual&&actual)need(clock(c.time),'Manual actual posting has no valid local time.')
       if(actual){originalTimes.set(c.id,c.time);if(actual.rewardUse)need(rewardRows.get('reward:'+c.id)?.note===c.label.trim(),'Reward posting label differs from its original command.')}
       if(c.type==='amend'){
@@ -480,6 +492,7 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
   for(const x of roundings)need(bills.get(x.statement)?.close===x.day||closes.get(x.statement)?.has(x.day),'Issuer rounding is dated away from its statement.')
   for(const [id,a] of linkAudits){need(linkedCreditOps.has(id)&&sourceMeta.get(id)?.linked===a.purchase,'Cashback association is missing its operation.')}
   for(const d of docs.values()){
+    if(d.type==='statement-import')need(auditedImports.has(d.id),'Statement evidence is missing its review operation.')
     if(d.type==='reward-program')need(eq(latestPrograms.get(d.id)?.record,d),'Reward program differs from its latest settings command.')
     if(d.type==='cashback-expectation')need(eq(latestExpectations.get(d.id)?.record,d)&&claims.get(d.purchase)?.purchase&&d.day>=claims.get(d.purchase)!.purchase!.day&&(!claims.get(d.purchase)!.q.reversed||d.rateBps===undefined&&d.amount===undefined),'Anticipated cashback differs from its latest command or active purchase.')
   }

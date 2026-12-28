@@ -1,3 +1,5 @@
+import { validateStatementImportCommand } from './statement-import'
+import type { StatementImport } from './statement-import'
 import {
   defaultCatalog, holdingKinds, liquidKinds,
 } from './model'
@@ -456,6 +458,15 @@ export async function planWrite(r: Reader, cmd: Command, was?: Entry): Promise<P
         removeDocs.push(before.id)
       }
       put(record); break
+    }
+    case 'statement-import': {
+      validateStatementImportCommand(cmd)
+      const d=clone(cmd.staged)
+      const card=await account(d.card,['card'])
+      must(!card.archived,'Choose an active card for this statement.')
+      must(!await reading(d.id),'This PDF has already been saved for review. Open the existing import.')
+      if(d.data.period.close)must(!(await related<StatementImport>('statement-import','card',d.card)).some(i=>i.data.period.close===d.data.period.close),'An import for this card and closing date already exists. Review that import to avoid recording this bill twice.')
+      put(d);break
     }
     case 'remove-budget': {
       must(!cmd.receipt,'A budget has no receipt.')

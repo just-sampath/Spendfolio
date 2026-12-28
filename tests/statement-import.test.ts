@@ -1,0 +1,159 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { IDBFactory } from 'fake-indexeddb'
+import 'fake-indexeddb/auto'
+import { parseStatementPages, readAmount, leadingDate } from '../src/data/statement-pdf/layout'
+import type { StatementPage } from '../src/data/statement-pdf/layout'
+import { assessStatementImport, statementImportId, validateParsedStatement } from '../src/domain/statement-import'
+import type { ParsedStatement, StatementImport } from '../src/domain/statement-import'
+import { cardBook } from './support/book'
+import { Ledger } from '../src/data/repository'
+import { createVault, restoreVault } from '../src/data/vault'
+
+const page=(rows:[string,number][][],extra:Partial<StatementPage>={}):StatementPage=>({
+  width:600,height:840,method:'text',
+  words:rows.flatMap((row,i)=>row.flatMap(([str,x])=>[...str.matchAll(/\S+/g)].map(m=>({t:m[0],x0:x+m.index*4,x1:x+(m.index+m[0].length)*4,y:20+i*16,h:9})))),...extra,
+})
+const hdfcHeader:[string,number][]=[['DATE & TIME',155],['TRANSACTION DESCRIPTION',247],['REWARDS',460],['AMOUNT',530],['PI',575]]
+function sampleHdfc(overrides:Partial<ParsedStatement['printed']>={}){
+  return page([
+    [['HDFC Bank',20]],[['Statement Date: 30 Nov 2026',20]],[['Due date: 19 Dec 2026',20]],[['Statement period: 01/11/2026 to 30/11/2026',20]],
+    [['Domestic Transactions',155]],hdfcHeader,
+    [['01/11/2026 | 01:00',155],['GST',247],['104',460],['INR 10.00',520]],
+    [['02/11/2026 | 09:05',155],['PAYMENT RECEIVED',247],['17',460],['+ INR 100.00',505]],
+    [['03/11/2026 | 00:00',155],['EMI,PRIN',247],['INR 200.00',520]],
+  ],{summary:{previousBalance:100_00,totalDebits:210_00,totalCredits:100_00,financeCharges:0,totalDue:210_00,minimumDue:10_00,...overrides}})
+}
+const stage=(data:ParsedStatement,hash='a'.repeat(64),card='card'):StatementImport=>({
+  type:'statement-import',id:statementImportId(hash),sourceHash:hash,card,data,stagedOn:'2026-12-01',reviewed:{},
+})
+
+test('dates are local, complete and validated; exact INR must not repair a digit or contradictory sign',()=>{
+  assert.deepEqual(leadingDate("1 Dec '26 1:05 pm"),{day:'2026-12-01',time:'13:05',rest:''})
+  assert.equal(leadingDate('31/02/2026'),undefined)
+  assert.equal(leadingDate('2026-02-31'),undefined)
+  assert.deepEqual(readAmount('+₹1,23,456.78'),{amount:12_345_678,mark:'plus'})
+  for(const bad of ['1,2,34.56','1,000.001','USD 123.00','+ INR 1.00 CR','₹ 1OO.00','- +100.00','1 234.00'])assert.equal(readAmount(bad),undefined,bad)
+  assert.equal(readAmount('% 1,234.56'),undefined);assert.equal(readAmount('%1,234 .56',true)?.amount,123456)
+})
+
+test('HDFC excludes rewards, preserves charge/credit directions and uses printed summary only',()=>{
+  const d=parseStatementPages([sampleHdfc()])
+  assert.equal(d.issuer,'hdfc')
+  assert.deepEqual(d.rows.map(r=>[r.day,r.time,r.kind,r.amount,r.direction]),[
+    ['2026-11-01','01:00','fees',10_00,'charge'],
+    ['2026-11-02','09:05','payment',100_00,'credit'],
+    ['2026-11-03','00:00','emi',200_00,'charge'],
+  ])
+  assert.deepEqual(d.period,{start:'2026-11-01',close:'2026-11-30',statementDate:'2026-11-30',due:'2026-12-19'})
+  assert.equal(assessStatementImport(d).status,'figures-match')
+  assert.equal(assessStatementImport(d).charges,210_00)
+})
+
+test('Slice keeps combined credits unconfirmed and derives year only from a consistent cycle',()=>{
+  const d=parseStatementPages([page([
+    [['Credit card statement',18]],[['25 NOV - 24 DEC',18]],[['Due on 3 Jan',18]],[['Statement summary',18]],
+    [['Spends',18],['₹1,000',450],['.25',485]],[['Refunds & repayments',18],['₹100.00',450]],
+    [['Cashback',18],['₹10.00',450]],[['Interest',18],['₹0.00',450]],[['Surcharge',18],['₹0.00',450]],
+    [['EMIs',18],['₹50.00',450]],[['Total amount due',18],['₹940.25',450]],[['Min amount due',18],['₹20.00',450]],
+  ]),page([
+    [['Spends',18]],[['SYNTHETIC SHOP',40],['₹1,000.25',450]],[["01 Dec '26 • UPI",40]],
+    [['Refunds & repayments',18]],[['BILL PAYMENT LABEL',40],['₹100',450]],[["02 Dec '26",40]],
+    [['Cashback',18]],[['STORE',40],['₹10',450]],[["02 Dec '26",40]],
+    [['EMIs',18]],[['TRAVEL',40],['₹50',450]],[["03 Dec '26",40]],
+  ])])
+  assert.deepEqual(d.rows.map(r=>[r.kind,r.direction,r.amount]),[
+    ['purchase','charge',100025],['other-credit','credit',10000],['cashback','credit',1000],['emi','charge',5000],
+  ])
+  assert.deepEqual(d.period,{start:'2026-11-25',close:'2026-12-24',due:'2027-01-03',yearDerived:['start','close','due']})
+  assert.equal(assessStatementImport(d).status,'figures-match')
+})
+
+test('Scapia uses account-summary totals and amount column independently of reward and EMI identifiers',()=>{
+  const d=parseStatementPages([page([[['Scapia Federal Bank',20]],[['Account summary',310]]],{summary:{
+    previousBalance:200_00,totalDebits:325_01,totalCredits:100_00,cashWithdrawal:0,feesAndInterest:0,totalDue:425_01,
+  }}),page([
+    [['Your Transactions',20]],
+    [['01-12-2026',80],['12:00',140],['SHOP',175],['₹300.00',440],['123',540]],
+    [['02-12-2026',80],['12:00',140],['SHOP',175],['Refund',370],['+₹100.00',430],['-30',540]],
+    [['Your EMI transactions',20]],
+    [['03-12-2026',80],['00:00',140],['TRAVEL',175],['₹25.00',440],['1/3',540]],
+  ])])
+  assert.equal(d.issuer,'scapia')
+  assert.deepEqual(d.rows.map(r=>[r.day,r.kind,r.direction,r.amount]),[
+    ['2026-12-01','purchase','charge',300_00],['2026-12-02','refund','credit',100_00],['2026-12-03','emi','charge',25_00],
+  ])
+  const a=assessStatementImport(d)
+  assert.equal(a.status,'needs-review')
+  assert.equal(a.checks.find(c=>c.field==='totalDue')!.difference,1)
+  assert.equal(a.roundingCandidate,undefined,'a row-total mismatch is not issuer rounding')
+})
+
+test('unknown layout, foreign section and missing amounts do not turn into a successful match',()=>{
+  assert.throws(()=>parseStatementPages([page([[['Merchant statement',30]],[['Date Description Amount',20]]])]),/unsupported/)
+  const p=sampleHdfc()
+  p.words=p.words.filter(w=>w.t!=='10.00')
+  const bad=parseStatementPages([p,page([[['International Transactions',20]],hdfcHeader,[['01/11/2026',155],['USD PRICE',247],['USD 1.00',520]]])])
+  assert.ok(bad.issues.some(x=>x.code==='unreadable-row'))
+  assert.ok(bad.issues.some(x=>x.code==='unsupported-section'))
+  assert.equal(assessStatementImport(bad).roundingCandidate,undefined)
+  assert.equal(assessStatementImport(bad).status,'needs-review')
+})
+
+test('issuer rounding is not guessed; only a single exact bounded bill difference can be confirmed',async()=>{
+  const data=parseStatementPages([sampleHdfc({totalDue:210_50})]),b=await cardBook()
+  assert.equal(assessStatementImport(data).roundingCandidate,50)
+  const nonround=parseStatementPages([sampleHdfc({totalDue:211_01})])
+  assert.equal(assessStatementImport(nonround).roundingCandidate,undefined)
+  await assert.rejects(b.run({type:'statement-import',staged:{...stage(data),reviewed:{issuerRounding:49}}}),/rounding/)
+  const item={...stage(data),reviewed:{issuerRounding:50}}
+  await b.run({type:'statement-import',staged:item})
+  assert.deepEqual(await b.ledger.document(item.id),item)
+  assert.equal(await b.balance('card'),0)
+  assert.equal((await b.ledger.list('statement')).length,0)
+  assert.equal((await b.ledger.book()).months.length,1,'only the original account opening generated a month')
+  await b.restorable()
+})
+
+test('duplicate concurrent staging, including a different PDF for the same card cycle, never replaces evidence',async()=>{
+  const b=await cardBook();await b.account('other','card')
+  const data=parseStatementPages([sampleHdfc()]),item=stage(data)
+  const writes=await Promise.allSettled([b.run({type:'statement-import',staged:item}),b.run({type:'statement-import',staged:item})])
+  assert.equal(writes.filter(x=>x.status==='fulfilled').length,1)
+  await assert.rejects(b.run({type:'statement-import',staged:{...item,card:'other'}}),/already been saved/)
+  await assert.rejects(b.run({type:'statement-import',staged:stage(data,'b'.repeat(64))}),/closing date/)
+  await b.run({type:'statement-import',staged:stage(data,'b'.repeat(64),'other')})
+  assert.deepEqual((await b.ledger.related<StatementImport>('statement-import','card','card')).map(x=>x.id),[item.id])
+  await b.restorable()
+})
+
+test('restore rejects a patched source row, a missing stage audit and hidden raw-file fields',async()=>{
+  const b=await cardBook(),data=parseStatementPages([sampleHdfc()]),item=stage(data)
+  assert.throws(()=>validateParsedStatement({...data,rawPdf:'wrong'} as ParsedStatement),/evidence fields/)
+  await assert.rejects(b.run({type:'statement-import',staged:item,password:'not evidence'}),/evidence fields/)
+  await b.run({id:'staged',type:'statement-import',staged:item})
+  const doc=b.adapter.records.get('documents')!,ops=b.adapter.records.get('operations')!,op=ops.get('staged')
+  ops.delete('staged')
+  await assert.rejects(b.restorable(),/missing its review operation/)
+  ops.set('staged',op);doc.set(item.id,{...item,data:{...data,rows:data.rows.map((r,i)=>i===0?{...r,amount:r.amount+1}:r)}})
+  await assert.rejects(b.restorable(),/differs from its review operation/)
+})
+
+test('source evidence survives encrypted vault archive round-trip without storing raw PDF or inferred ledger movements',async()=>{
+  Object.defineProperty(globalThis,'indexedDB',{value:new IDBFactory(),configurable:true,writable:true})
+  const pass='a fully synthetic test vault phrase',adapter=await createVault(pass),book=new Ledger(adapter)
+  try{
+    await book.command({id:'open',day:'2026-01-01',label:'Card',type:'account',account:{id:'card',type:'account',name:'Card',kind:'card',balance:0,limit:1000_00},opening:0})
+    const item=stage(parseStatementPages([sampleHdfc()]))
+    await book.command({id:'stage',day:'2026-12-01',label:'Review PDF',type:'statement-import',staged:item})
+    const sealed=await adapter.backup();assert.ok(!(await sealed.text()).includes('PAYMENT RECEIVED'))
+    const restored=await restoreVault(sealed,pass,true)
+    try{
+      const b=new Ledger(restored)
+      assert.deepEqual(await b.document(item.id),JSON.parse(JSON.stringify(item)))
+      assert.deepEqual((await b.book()).months,[])
+      assert.equal((await b.accounts())[0].balance,0)
+      assert.deepEqual(await b.list('statement'),[])
+    }finally{restored.lock(false)}
+  }finally{adapter.lock(false)}
+})
