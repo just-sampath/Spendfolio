@@ -28,6 +28,11 @@ export interface StatementImportRow {
   direction:'charge'|'credit'; kind:StatementRowKind; bucket:StatementBucket
   page:number
 }
+/** A debit that undoes a card repayment is not a fresh merchant charge.
+ * Keep its signed amount, but don't guess the corresponding bank movement. */
+export const isPaymentReversalText=(s:string)=>/\b(?:(?:payment|pymt|auto pay|autopay)(?: (?:received|credited))? revers(?:al|ed)|revers(?:al|ed)(?: of)? (?:(?:credit card|card|bill) )?(?:payment|pymt|auto pay|autopay))\b/i.test(s.normalize('NFKC').replace(/[\s_,:/-]+/g,' '))
+export const isPaymentReversalDebit=(row:Pick<StatementImportRow,'direction'|'description'>)=>
+  row.direction==='charge'&&isPaymentReversalText(row.description)
 export interface ParsedStatement {
   version:1; issuer:StatementIssuer; currency:'INR'; pages:('text'|'ocr'|'unreadable')[]
   /** Labels found on the source, not inferred from the days of its purchases. */

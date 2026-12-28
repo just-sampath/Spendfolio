@@ -1,6 +1,6 @@
 import { sameImportPeriod, validateStatementImportCommand, validateStatementImportDiscardCommand } from './statement-import'
 import type { StatementImport } from './statement-import'
-import { reviewId } from './statement-reconciliation'
+import { activeStatementReviews, canDiscardStatementReview, reviewCreatedBill, reviewId } from './statement-reconciliation'
 import type { StatementReconciliation } from './statement-reconciliation'
 import {
   defaultCatalog, holdingKinds, liquidKinds,
@@ -13,6 +13,7 @@ import { billTotal, financeCost, reconcileForecast, validateTerms } from './card
 import { addMonths, addRollup, dateName, allocate, dueDay, installmentDue, integer, key, label, LIMIT, money, must, sum, today, validDay, validMonth, validTime, remainingBill, remainingMinimum, principalLeft } from './math'
 
 import { baseKind, billTotals, cashMoved, canCreditBill, canPostNextCycle, cardDelta, closingLedger, direction, isPayment, live, paidCard, statementPaid } from './statements'
+import { earlierChargeDates } from './statement-attribution'
 import { exposureChange, makeShare, openShare, shareId } from './obligations'
 import { loanDueDay, loanReserveId, reviseLoan, remainingMonths } from './loans'
 import { checkRewardDebit, REWARD_LIMIT, rewardValue, validPoints, validRate, validateRewardProgram } from './rewards'
@@ -479,7 +480,8 @@ export async function planWrite(r: Reader, cmd: Command, was?: Entry): Promise<P
         const staged=(await related<StatementImport>('statement-import','card',d.card)).filter(i=>!i.discarded)
         must(!staged.some(i=>i.data.period.close===period.close),'An import for this card and closing date already exists. Review it or discard it if unposted.')
         must(!staged.some(i=>sameImportPeriod(i.data.period,period)),'An overlapping PDF is already saved for this card. Review it or discard it if unposted.')
-        must(!(await related<StatementReconciliation>('statement-reconciliation','card',d.card)).some(r=>sameImportPeriod(period,r.cycle)),'A reviewed source already covers this card cycle. Open it instead of staging a duplicate.')
+        const reviewed=activeStatementReviews(await related<StatementReconciliation>('statement-reconciliation','card',d.card),staged)
+        must(!reviewed.some(r=>sameImportPeriod(period,r.cycle)),'A reviewed source already covers this card cycle. Open it instead of staging a duplicate.')
       }
       put(d);break
     }
@@ -487,7 +489,17 @@ export async function planWrite(r: Reader, cmd: Command, was?: Entry): Promise<P
       validateStatementImportDiscardCommand(cmd)
       const d=await requireDoc<StatementImport>(cmd.importId,'statement-import')
       must(!d.discarded&&d.stagedOn<=cmd.day,'Choose a currently staged import.')
-      must(!await reading<StatementReconciliation>(reviewId(d.id)),'A source with a confirmed review cannot be discarded. Its decisions and postings stay in the audit.')
+      const review=await reading<StatementReconciliation>(reviewId(d.id))
+      if(review){
+        const last=await r.recorded?.(review.operation)
+        must(cmd.day>=review.updatedOn&&canDiscardStatementReview(review,last),
+          'A confirmed review with row decisions, postings or a bill link cannot be discarded.')
+        // A source-created bill can still exist after detaching it and
+        // re-confirming dates. Don't retire that source, even if the bill was
+        // later withdrawn. Read only this card's recorded bill identities.
+        must(!await reviewCreatedBill(r,d.id,await related<Statement>('statement','card',d.card)),
+          'A confirmed review that recorded a bill cannot be discarded.')
+      }
       put({...d,discarded:{day:cmd.day,operation:cmd.id}});break
     }
     case 'remove-budget': {
@@ -677,7 +689,13 @@ export async function planWrite(r: Reader, cmd: Command, was?: Entry): Promise<P
     case 'statement-withdraw': {
       const s=await requireDoc<Statement>(cmd.statement,'statement');await account(s.card,['card'])
       must(live(s),'This statement was already withdrawn.');must(cmd.day>=s.close,'A statement cannot be withdrawn before it closed.')
-      for(const entry of await r.movements(s.card,s.start,today())){
+      // An explicitly placed EMI can predate the recorded cycle when an earlier
+      // cycle was never entered. The plan retains its actual issuer date and
+      // bill identity; look up only those additional dates on this card.
+      const earlier=new Set((await related<Plan>('plan','debt',s.card)).flatMap(p=>[...earlierChargeDates(p,s.id,s.start)]))
+      const movements=await r.movements(s.card,s.start,today())
+      for(const day of earlier)movements.push(...await r.movements(s.card,day,day))
+      for(const entry of movements){
         if(entry.statementCredit?.id===s.id){delete entry.statementCredit;touched.set(entry.id,entry)}
         if(isPayment(entry))unlinkPayment(entry,s.id)
         else if(entry.statement===s.id)await unlinkCharge(entry)

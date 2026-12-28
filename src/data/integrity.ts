@@ -610,5 +610,23 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
     }
   }
   await reviewAudit.validate(id=>sourceMeta.get(id)?.revision,check)
+  // Earlier editions could withdraw a bill without clearing explicitly moved
+  // issuer charges dated before its start. The matching plan and journal
+  // pointers have already been validated above. Repair only this known stale
+  // projection after validating the complete original operation/source audit.
+  for(const p of plans.values()){
+    check()
+    let changed=false
+    for(const e of planEvents.get(p.id)??[]){
+      if((e.kind!=='emi-bill'&&e.kind!=='emi-close')||!e.statement)continue
+      const bill=bills.get(e.statement)
+      if(!bill?.withdrawn||bill.card!==p.debt||e.day>=bill.start||!e.nextCycle?.includes(p.debt))continue
+      const actual=e.kind==='emi-close'?p.closeBill:p.installments.find(i=>i.id===e.installment)?.actual
+      if(actual?.statement!==bill.id)continue
+      delete actual.statement
+      const current={...e};delete current.statement;upgraded.push(current);changed=true
+    }
+    if(changed&&!migration.some(d=>d.id===p.id))migration.push(p)
+  }
   return {documents:migration,entries:upgraded,months:[...rolls.values()],maxRevision}
 }

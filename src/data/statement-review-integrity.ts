@@ -4,7 +4,7 @@ import type { StatementImport } from '../domain/statement-import'
 import { canonical, must, sum, today } from '../domain/math'
 import { cardDelta } from '../domain/statements'
 import {
-  billAgrees, dayDistance, isReviewLink, movementEvidence, overlaps, reduceReview, reviewChild, reviewId, sameCycle, targetBill, targetEntry, validateMovement, validateReviewCommand,
+  billAgrees, canDiscardStatementReview, dayDistance, isReviewLink, movementEvidence, overlaps, reduceReview, replayRecordedReviewChild, reviewId, sameCycle, targetBill, targetEntry, validateMovement, validateReviewCommand,
 } from '../domain/statement-reconciliation'
 import type { StatementReconciliation, StatementReviewCommand } from '../domain/statement-reconciliation'
 import { reviewEmiActual, reviewLineage } from '../domain/statement-reconciliation-work'
@@ -74,6 +74,8 @@ export class ReviewIntegrity {
   }
   async validate(revisionOf:(id:Id)=>number|undefined,check:()=>void){
     const records=new Map<Id,StatementReconciliation>(),revisions=new Set<number>(),active=new Map<string,Id>()
+    const last=new Map<Id,StatementReviewCommand>(),createdBill=new Set<Id>()
+    const discardAt=(id:Id)=>this.discards.get(id)??Infinity
     const publishedSources=[...this.docs.values()].filter((x):x is StatementImport=>x.type==='statement-import')
     for(const s of publishedSources)if(s.discarded)
       need((this.imports.get(s.id)??Infinity)<(this.discards.get(s.id)??-Infinity),'A discarded statement is missing a later audit operation.')
@@ -83,17 +85,20 @@ export class ReviewIntegrity {
       check()
       need(!revisions.has(revision),'Two review operations claim the same vault revision.');revisions.add(revision)
       const s=this.docs.get(c.importId),old=records.get(c.importId)
-      must(s?.type==='statement-import'&&!s.discarded&&(this.imports.get(s.id)??Infinity)<revision,'Book integrity: A review predates, has no staged source, or refers to a discarded source. Nothing was replaced.')
+      must(s?.type==='statement-import'&&(this.imports.get(s.id)??Infinity)<revision&&revision<discardAt(s.id),
+        'Book integrity: A review has no active source at its audit revision. Nothing was replaced.')
       validateReviewCommand(c,s,old)
-      const expected=reviewChild(s,old,c),child=this.children.get(c.id)??[]
+      const expected=replayRecordedReviewChild(s,old,c),child=this.children.get(c.id)??[]
       need(expected?child.length===1&&child[0].revision===revision&&canonical(child[0].command)===canonical(expected):child.length===0,'A statement review is missing its exact atomic child or has an unexpected posting.')
       const a=c.action
+      last.set(s.id,c);if(a.type==='record-bill')createdBill.add(s.id)
       if(a.type==='cycle'){
         if(old&&!sameCycle(old.cycle,a.cycle))for(const origin of old.origins)
           need(!(await this.effectiveAt(origin.entry,c.expectedRevision,revisionOf)),'A review changed its confirmed cycle while a source posting was still active.')
-        need(dayDistance(a.cycle.start,a.cycle.close)<=93&&![...records.values()].some(x=>x.card===s.card&&x.source!==s.id&&overlaps(x.cycle,a.cycle)),'A statement review overlaps another confirmed review cycle.')
+        need(dayDistance(a.cycle.start,a.cycle.close)<=93&&![...records.values()].some(x=>x.card===s.card&&x.source!==s.id&&
+          discardAt(x.source)>=revision&&overlaps(x.cycle,a.cycle)),'A statement review overlaps another confirmed review cycle.')
         need(!publishedSources.some(x=>x.card===s.card&&x.id!==s.id&&(this.imports.get(x.id)??Infinity)<revision&&
-          (this.discards.get(x.id)??Infinity)>=revision&&sameImportPeriod(x.data.period,a.cycle)),'A review duplicates a different staged PDF cycle.')
+          discardAt(x.id)>=revision&&sameImportPeriod(x.data.period,a.cycle)),'A review duplicates a different staged PDF cycle.')
       }
       if(a.type==='dismiss'||a.type==='post'||a.type==='link'){
         const rows=new Set(a.type==='dismiss'?[a.row]:a.rows.map(ref=>ref.row))
@@ -146,6 +151,12 @@ export class ReviewIntegrity {
     for(const x of records.values()){
       check()
       need(this.docs.get(x.id)?.type==='statement-reconciliation','A statement review decision record is missing.')
+      const s=this.docs.get(x.source) as StatementImport
+      if(s.discarded){
+        need(s.discarded.day>=x.updatedOn&&canDiscardStatementReview(x,last.get(s.id))&&!createdBill.has(s.id),
+          'A discarded source has row decisions, postings or a bill review.')
+        continue
+      }
       need(!publishedSources.some(s=>s.card===x.card&&s.id!==x.source&&!s.discarded&&sameImportPeriod(s.data.period,x.cycle)),'Two saved PDF sources claim the same confirmed card cycle.')
       const liveOrigins=new Set<Id>()
       for(const origin of x.origins){

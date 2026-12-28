@@ -203,3 +203,19 @@ test('HDFC explicit refund language is not a card payment and conflicting credit
   ])
   assert.ok(d.issues.some(x=>x.code==='ambiguous-direction'))
 })
+
+test('HDFC keeps a payment reversal as exact unclassified debit, distinct from merchant purchases and UPI refunds',()=>{
+  const d=parseStatementPages([page([
+    [['HDFC Bank',20]],[['Domestic Transactions',155]],hdfcHeader,
+    [['01/11/2026',155],['FICTIONAL SHOP',247],['INR 200.00 DR',520]],
+    [['02/11/2026',155],['PAYMENT REVERSAL',247],['INR 100.00 DR',520]],
+    [['03/11/2026',155],['UPI PAYMENT REFUND',247],['INR 25.00 CR',520]],
+    [['04/11/2026',155],['REVERSAL OF BILL PAYMENT',247],['INR 20.15 DR',520]],
+  ])])
+  assert.deepEqual(d.rows.map(r=>[r.kind,r.direction,r.amount]),[
+    ['purchase','charge',200_00],['other-charge','charge',100_00],['refund','credit',25_00],['other-charge','charge',20_15],
+  ])
+  assert.equal(assessStatementImport(d).charges,320_15)
+  assert.equal(assessStatementImport(d).credits,25_00)
+  assert.equal(d.issues.length,0,'all printed amounts and directions were readable')
+})

@@ -1,5 +1,6 @@
 import type { Account, BillLink, Day, Entry, Id, Obligation, Paise, Plan, Rewards, Reversed, Statement } from '../domain/model'
 import type { StatementImport } from '../domain/statement-import'
+import { activeStatementReviews } from '../domain/statement-reconciliation'
 import type { StatementReconciliation } from '../domain/statement-reconciliation'
 import type { ReviewFlag, ReviewProjection } from '../domain/statement-reconciliation-work'
 import type { ActivityFacts, ActivityWindow, CardAnalyticsRequest, CardFact, CycleChoice, Evidence, PeriodCardFact, ScheduleFact, ScopedWindows } from '../domain/card-analytics'
@@ -108,7 +109,7 @@ async function buildCardAnalytics(book:Ledger,request:CardAnalyticsRequest,revis
       request.mode==='calendar'?book.related<Rewards>('reward','card',a.id):Promise.resolve([]),
     ])
     return {a,bills:bills.filter(s=>live(s)&&s.close<=request.today).sort((a,b)=>compare(b.close,a.close)),
-      imports,reviews,plans,rewards}
+      imports,reviews:activeStatementReviews(reviews,imports),plans,rewards}
   }))
   const allBills=byCard.flatMap(x=>x.bills),billsById=new Map(allBills.map(s=>[s.id,s]))
   const allCycles=bookedCycles(allBills,byCard.flatMap(x=>x.reviews))

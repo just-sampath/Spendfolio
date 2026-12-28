@@ -77,7 +77,7 @@ export const earliestMovement=(w:ActivityWindow)=>w.preceding?.bill?.start??w.st
 export const dayInWindow=(w:DateWindow,day:Day)=>Boolean(w.through&&day>=w.start&&day<=w.through)
 
 export const cardMeasures=[
-  'ownSpend','ownPurchases','ownRefunds','financeSpend','purchases','purchaseReversals','refunds','payments','friendShares','friendRefunds','friendPayments','reimbursements','mixedReimbursements',
+  'ownSpend','ownPurchases','ownRefunds','financeSpend','purchases','purchaseReversals','refunds','payments','friendShares','friendRefunds','friendPayments','friendPaymentsUnallocated','reimbursements','mixedReimbursements',
   'cashback','checkoutValue','checkoutPoints','statementReward','statementPoints','emiOffset','bankEmiOffset',
   'standaloneFees','emiActual','emiPrincipal','emiInterest','emiInterestGst','emiFee','emiFeeGst','emiAdjustment','emiUnitemised','legacyFinance',
   'conversion','rounding','otherDebits','otherCredits','debits','credits',
@@ -141,7 +141,18 @@ export function projectCardLeg(e:Entry,card:Id,evidence:Evidence,origin?:Entry,p
     case 'card-payment':case 'emi-payment':
       if(paidCard(e)===card){
         impact.payments=delta
-        if(e.shares?.length)impact.friendPayments=sign*sum(e.shares.map(s=>s.amount))
+        if(e.shares?.length){
+          // A direct EMI payment can cover principal and separately booked
+          // finance costs. The friend-funded portion of the gross debit is not
+          // necessarily all principal. Attribute only what its actual funding
+          // legs guarantee, and expose the remaining possible principal separately.
+          const principal=Math.abs(delta)
+          const friend=Math.min(e.amount,sum([...new Set(e.shares.map(s=>s.person))].map(person=>Math.max(0,-sign*cardDelta(e,person)))))
+          const costs=Math.max(0,e.amount-principal)
+          const confirmed=Math.min(principal,Math.max(0,friend-costs))
+          impact.friendPayments=sign*confirmed
+          impact.friendPaymentsUnallocated=sign*(Math.min(friend,principal)-confirmed)
+        }
         if(kind==='emi-payment'&&e.spend){impact.legacyFinance=e.spend;impact.ownSpend=e.spend;impact.financeSpend=e.spend}
       }else if(delta<0)impact.otherDebits=debt
       else impact.otherCredits=delta

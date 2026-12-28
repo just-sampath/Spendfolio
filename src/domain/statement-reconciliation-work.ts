@@ -6,8 +6,8 @@ import type { StatementImport, StatementImportRow, StatementRowKind } from './st
 import { billTotals, cardDelta, closingLedger, isPayment, live } from './statements'
 import { explicitChargeBill, netIssuerRounding } from './statement-attribution'
 import {
-  billAgrees, compatibleDays, dayDistance, emiParts, isReviewLink, matchDays, movementEvidence, movementKind, overlaps, possibleEmiRow, reviewId, reviewPrinted, rowBindings, sameCycle, signedRow,
-  sourceRow, targetBill, targetEntry, validateMovement, validateReviewCommand,
+  activeStatementReviews, billAgrees, compatibleDays, dayDistance, emiParts, hasPaymentReversalDebit, isReviewLink, matchDays, movementEvidence, movementKind, overlaps, possibleEmiRow, reviewId, reviewPrinted, rowBindings, sameCycle, signedRow,
+  sourceRow, targetBill, targetEntry, unsupportedReversal, validateMovement, validateReviewCommand,
 } from './statement-reconciliation'
 import type { ReviewCycle, ReviewDecision, ReviewKind, ReviewMovement, ReviewRowRef, StatementReconciliation, StatementReviewCommand } from './statement-reconciliation'
 
@@ -174,6 +174,7 @@ export interface ReviewCandidate {
 export interface ReviewCandidates { status:'none'|'candidate'|'uncertain'; repeats:number; total:number; items:ReviewCandidate[] }
 /** Rank the bounded current-cycle candidates; never pick a match automatically. */
 async function ranked(r:Reader,c:Context,source:StatementImport,refs:ReviewRowRef[],reservation:Map<Id,Owner>,as?:ReviewKind):Promise<ReviewCandidates>{
+  if(hasPaymentReversalDebit(source,refs))return {status:'none',repeats:0,total:0,items:[]}
   const rows=refs.map(x=>sourceRow(source,x.row)),delta=sum(rows.map(signedRow))
   const group=(as==='emi'?rowBindings(source,refs,'emi').components:undefined)
   const candidates:({e:Entry;kind:ReviewKind;score:number[]}&Omit<ReviewCandidate,'entry'|'as'>)[]=[]
@@ -197,7 +198,7 @@ async function ranked(r:Reader,c:Context,source:StatementImport,refs:ReviewRowRe
     items:candidates.slice(0,30).map(({e,kind,days,exactDate,exactTime,timeConflict,expectedKind,textContext,ownedBy,unavailable})=>({entry:e,as:kind,days,exactDate,exactTime,timeConflict,expectedKind,textContext,...(ownedBy?{ownedBy}:{}),...(unavailable?{unavailable}:{})}))}
 }
 export type ReviewRowState='open'|'deferred'|'skipped'|'linked'|'posted'|'movement-changed'
-export interface ReviewRowProjection { row:Id; status:ReviewRowState; decision?:ReviewDecision; movement?:ReviewMovement; changed?:'cancelled'|'replaced'|'cycle'|'evidence' }
+export interface ReviewRowProjection { row:Id; status:ReviewRowState; decision?:ReviewDecision; movement?:ReviewMovement; changed?:'cancelled'|'replaced'|'cycle'|'evidence'|'unsupported-type' }
 export type ReviewFlag='source-gaps'|'source-unverified'|'source-difference'|'source-summary-only'|'cycle-overlap'|'row-date-outside-cycle'|'unresolved-rows'|'unmatched-ledger'|'prior-balance-difference'|'closing-difference'|'bill-unlinked'|'bill-conflict'|'bill-changed'|'bill-rounding-unconfirmed'
 export interface ReviewProjection {
   version:1; importId:Id; card:Id; cycle?:ReviewCycle
@@ -251,7 +252,8 @@ async function projection(r:Reader,source:StatementImport,review?:StatementRecon
         if(!e||e.voided||e.hidden||ctx.cancels.has(e.id)||await r.document<Reversed>('reversed:'+e.id)){
           const lineage=e?await reviewLineage(r,e.id,e):undefined
           changed=lineage?.current?'replaced':'cancelled'
-        }else if(!countsInReviewCycle(e,ctx))changed='cycle'
+        }else if(hasPaymentReversalDebit(source,d.rows))changed='unsupported-type'
+        else if(!countsInReviewCycle(e,ctx))changed='cycle'
         else {
           try{validateMovement(source,d.rows,d.as,e,await reviewEmiActual(r,e,source.card))
             if(canonical(movementEvidence(e,source.card))!==canonical(d.movement))changed='evidence'
@@ -333,8 +335,9 @@ export async function readReviewCandidates(r:Reader,view:ReviewView,refs:ReviewR
   must(view.review,'Confirm the billing cycle first.')
   if(groupAs)rowBindings(view.source,refs,groupAs)
   else must(refs.length===1,'Choose the components of one actual EMI posting.')
-  const [cycle,others]=await Promise.all([context(r,view.source.card,view.review.cycle),related<StatementReconciliation>(r,'statement-reconciliation',view.source.card)])
-  return ranked(r,cycle,view.source,refs,await owners(r,others,cycle),groupAs)
+  const [cycle,others,sources]=await Promise.all([context(r,view.source.card,view.review.cycle),
+    related<StatementReconciliation>(r,'statement-reconciliation',view.source.card),related<StatementImport>(r,'statement-import',view.source.card)])
+  return ranked(r,cycle,view.source,refs,await owners(r,activeStatementReviews(others,sources),cycle),groupAs)
 }
 /** Check both sides of the cutoff, plus distant printed transaction dates.
  * An amount already on the previous or next bill is not permission to post a
@@ -350,11 +353,10 @@ async function movementGuard(r:Reader,c:Context,rows:readonly StatementImportRow
   const cancelled=new Set([...seen.values()].flatMap(e=>e.kind==='reversal'&&e.linked?[e.linked]:[]))
   return [...seen.values()].filter(e=>e.kind!=='reversal'&&!e.hidden&&!e.voided&&!cancelled.has(e.id)&&compatibleDays(rows,e.day))
 }
-async function noCycleDuplicate(r:Reader,source:StatementImport,cycle:ReviewCycle,others:StatementReconciliation[]){
+async function noCycleDuplicate(r:Reader,source:StatementImport,cycle:ReviewCycle,others:StatementReconciliation[],sources:StatementImport[]){
   must(dayDistance(cycle.start,cycle.close)<=93,'Cycles longer than 94 days must use the manual statement workflow.')
   must(!others.some(x=>x.source!==source.id&&overlaps(x.cycle,cycle)),'Another import already has a confirmed overlapping cycle on this card.')
-  const othersWithDates=await related<StatementImport>(r,'statement-import',source.card)
-  must(!othersWithDates.some(x=>x.id!==source.id&&!x.discarded&&sameImportPeriod(x.data.period,cycle)),'Another staged PDF overlaps this card cycle. Discard the incorrect unposted import before confirming dates.')
+  must(!sources.some(x=>x.id!==source.id&&!x.discarded&&sameImportPeriod(x.data.period,cycle)),'Another staged PDF overlaps this card cycle. Discard the incorrect unposted import before confirming dates.')
   const bills=(await related<Statement>(r,'statement',source.card)).filter(live)
   must(!bills.some(b=>overlaps(b,cycle)&&!boundsEqual(b,cycle)),'The chosen cycle overlaps an existing bill on this card. Check the original dates.')
 }
@@ -363,6 +365,7 @@ export async function reviewInputs(r:Reader,cmd:StatementReviewCommand){
   must(source?.type==='statement-import'&&!source.discarded,'Open an active staged source before confirming its review.')
   const previous=await r.document<StatementReconciliation>(reviewId(source.id))
   validateReviewCommand(cmd,source,previous)
+  if(cmd.action.type==='link'||cmd.action.type==='post')must(!hasPaymentReversalDebit(source,cmd.action.rows),unsupportedReversal)
   must(cmd.day<=today(),'Actual review confirmations cannot be future dated.')
   return {source,previous}
 }
@@ -371,18 +374,19 @@ export async function verifyReviewBefore(r:Reader,source:StatementImport,previou
   const a=cmd.action,card=await r.document<Account>(source.card)
   must(card?.type==='account'&&card.kind==='card'&&!card.archived,'Choose an active card for the statement review.')
   if(a.type==='detach-bill'||a.type==='clear')return
-  const reviews=await related<StatementReconciliation>(r,'statement-reconciliation',source.card)
+  const [all,sources]=await Promise.all([related<StatementReconciliation>(r,'statement-reconciliation',source.card),related<StatementImport>(r,'statement-import',source.card)])
+  const reviews=activeStatementReviews(all,sources)
   if(a.type==='cycle'){
     if(previous&&!sameCycle(previous.cycle,a.cycle))
       for(const origin of previous.origins)must(!(await reviewLineage(r,origin.entry)).current,
         'Take back any active postings made from this source before changing its previously confirmed cycle.')
-    await noCycleDuplicate(r,source,a.cycle,reviews);return
+    await noCycleDuplicate(r,source,a.cycle,reviews,sources);return
   }
   const cycle=previous!.cycle
   if(a.type==='dismiss'){
     must(!previous!.decisions.some(d=>isReviewLink(d)&&d.rows.some(ref=>ref.row===a.row)),'Clear the movement link before setting this row aside.');return
   }
-  await noCycleDuplicate(r,source,cycle,reviews)
+  await noCycleDuplicate(r,source,cycle,reviews,sources)
   const ctx=await context(r,source.card,cycle)
   if(a.type==='attach-bill'||a.type==='record-bill'){
     must(!previous!.bill,'Remove the old association before attaching or recording a bill.')

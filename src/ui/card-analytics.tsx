@@ -173,7 +173,8 @@ function SharedMoney({t,mode,single,available}:{t:CardTotals;mode:CardPeriodMode
     <AmountRows rows={[
       {label:'Other people’s share charged',value:available?t.friendShares:undefined,note:'Net of reversals; excludes your share'},
       {label:'Their share of refunds',value:available?t.friendRefunds:undefined},
-      {label:'Paid by friends to the card',value:available?t.friendPayments:undefined,note:'Part of payments where applicable; do not add it again'},
+      {label:'Paid by friends to the card',value:available?t.friendPayments:undefined,note:t.friendPaymentsUnallocated?'At least this much principal came from recorded friend funding; already included in card payments':'Confirmed principal only; already included in card payments'},
+      ...(available&&t.friendPaymentsUnallocated?[{label:'Possible additional friend-paid principal',value:t.friendPaymentsUnallocated,note:'Maximum unallocated amount, not included above. The combined repayment does not identify who paid its finance costs.'}]:[]),
       {label:'Reimbursed to cash accounts',value:available&&mode==='calendar'?t.reimbursements:undefined,note:mode==='calendar'?'For purchases wholly funded by one card':'See Calendar month. Bank settlements have no card billing date.'},
       ...(!single&&mode==='calendar'&&t.mixedReimbursements?[{label:'Mixed-funding reimbursements',value:t.mixedReimbursements,note:'Recorded in cash, but the card portion is unknown. Not attributed to any card.'}]:[]),
     ]}/>

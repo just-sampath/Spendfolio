@@ -1,5 +1,5 @@
 import { parseMoney, validDay } from '../../domain/math'
-import { MAX_IMPORT_ISSUES, MAX_IMPORT_ROWS, validateParsedStatement } from '../../domain/statement-import'
+import { isPaymentReversalText, MAX_IMPORT_ISSUES, MAX_IMPORT_ROWS, validateParsedStatement } from '../../domain/statement-import'
 import type { ImportIssueCode, ParsedStatement, StatementBucket, StatementField, StatementIssuer, StatementRowKind } from '../../domain/statement-import'
 
 export interface Word { t:string; x0:number; x1:number; y:number; h:number }
@@ -246,7 +246,7 @@ function slice(c:Context){
   }
   if(pending)c.issue('missing-date',pending.page)
 }
-const purchaseKind=(description:string):StatementRowKind=>/\b(?:GST|IGST|CGST|SGST|(?:EM[IL][, ]*)?INT NBR|interest|fees?|surcharge)\b/i.test(description)?'fees':/\bEMI[, ]*PRIN\b/i.test(description)?'emi':'purchase'
+const chargeKind=(description:string):StatementRowKind=>isPaymentReversalText(description)?'other-charge':/\b(?:GST|IGST|CGST|SGST|(?:EM[IL][, ]*)?INT NBR|interest|fees?|surcharge)\b/i.test(description)?'fees':/\bEMI[, ]*PRIN\b/i.test(description)?'emi':'purchase'
 const refundLabel=/\b(?:refund(?:ed)?|reversal|reversed)\b/i
 const repaymentLabel=/\b(?:PYMT|PAYMENT (?:RECEIVED|THANK YOU|CREDITED|VIA|THROUGH)|BILL PAYMENT|AUTOPAY)\b/i
 function creditKind(description:string,indicator=''):StatementRowKind{
@@ -284,7 +284,7 @@ function scapia(c:Context){
       const refund=/refund/i.test(indicator),pay=/payment/i.test(indicator)||/bill payment/i.test(desc)
       const credit=m.mark==='plus'||m.mark==='cr'
       if((refund||pay)&&!credit||m.mark==='minus'||credit&&group==='emi'){c.issue('ambiguous-direction',i+1);continue}
-      const kind=group==='emi'?'emi':credit?creditKind(desc,indicator):purchaseKind(desc)
+      const kind=group==='emi'?'emi':credit?creditKind(desc,indicator):chargeKind(desc)
       c.row(d,desc,m.amount,kind,group,i+1)
     }
   }
@@ -327,8 +327,8 @@ function hdfc(c:Context){
         if(!m||!desc){c.issue('unreadable-row',i+1);continue}
         if(m.mark==='minus'){c.issue('ambiguous-direction',i+1);continue}
         const credit=m.mark==='plus'||m.mark==='cr'
-        if(!credit&&/\b(?:PAYMENT RECEIVED|BILL PAYMENT|PYMT|REFUND(?:ED)?)\b/i.test(desc)){c.issue('ambiguous-direction',i+1);continue}
-        c.row(d,desc,m.amount,credit?creditKind(desc):purchaseKind(desc),'transactions',i+1)
+        if(!credit&&!isPaymentReversalText(desc)&&/\b(?:PAYMENT RECEIVED|BILL PAYMENT|PYMT|REFUND(?:ED)?)\b/i.test(desc)){c.issue('ambiguous-direction',i+1);continue}
+        c.row(d,desc,m.amount,credit?creditKind(desc):chargeKind(desc),'transactions',i+1)
       }
     }
   }
@@ -381,7 +381,7 @@ function generic(c:Context,declaredInr:boolean){
         credit=v.mark==='plus'||v.mark==='cr'
       }
       if(!v||!desc){c.issue('unreadable-row',i+1);continue}
-      c.row(d,desc,v.amount,credit?creditKind(desc):purchaseKind(desc),'transactions',i+1)
+      c.row(d,desc,v.amount,credit?creditKind(desc):chargeKind(desc),'transactions',i+1)
     }
   }
 }

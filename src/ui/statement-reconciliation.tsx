@@ -9,7 +9,7 @@ import {
   cycleKeys, dayDistance, emiParts, inlineKinds, isReviewLink, possibleEmiRow, rowBindings, sourceRow,
 } from '../domain/statement-reconciliation'
 import type { EmiPart, ReviewAction, ReviewPosting, ReviewRowRef, StatementReviewCommand } from '../domain/statement-reconciliation'
-import { issuerNames } from '../domain/statement-import'
+import { isPaymentReversalDebit, issuerNames } from '../domain/statement-import'
 import type { StatementImport, StatementImportRow } from '../domain/statement-import'
 import { staleReview } from '../data/repository'
 import { Badge, entryNames, errorText, Field, Modal } from './common'
@@ -191,7 +191,8 @@ function CycleForm({view,disabled,confirm,cancel}:{view:ReviewView;disabled:bool
   </section>
 }
 function RowEditor({p,view,row,state,disabled,save,stale,manual}:{p:ScreenProps;view:ReviewView;row:StatementImportRow;state:ReviewRowProjection;disabled:boolean;save:Save;stale:()=>void;manual:(kind:string)=>void}){
-  const [mode,setMode]=useState<'link'|'post'|'dismiss'>('link'),[candidates,setCandidates]=useState<ReviewCandidates>(),[problem,setProblem]=useState(''),[pick,setPick]=useState('')
+  const unsupported=isPaymentReversalDebit(row)
+  const [mode,setMode]=useState<'link'|'post'|'dismiss'>(unsupported?'dismiss':'link'),[candidates,setCandidates]=useState<ReviewCandidates>(),[problem,setProblem]=useState(''),[pick,setPick]=useState('')
   const [accept,setAccept]=useState(false),[loading,setLoading]=useState(true),[group,setGroup]=useState(false)
   const [parts,setParts]=useState<Record<string,EmiPart>>({})
   const [later,setLater]=useState<'defer'|'skip'>('defer'),[reason,setReason]=useState('')
@@ -218,19 +219,22 @@ function RowEditor({p,view,row,state,disabled,save,stale,manual}:{p:ScreenProps;
   return <>
     <h4 className="review-edit-title" tabIndex={-1}>Source row {number(row.id)}</h4>
     <p className="review-source-meta">{day(row.day)}{row.time?' at '+row.time:' · time not printed'}{row.postedDay&&' · Posted '+day(row.postedDay)} · Page {row.page}</p>
+    {unsupported&&<div className="notice"><strong>Possible reversed card payment</strong><p>This debit is not a new purchase. Check the original card payment and bank account in Activity. No purchase or bank movement will be recorded from this line.</p>
+      <button type="button" className="button small secondary" disabled={disabled} onClick={()=>manual('')}>Open Activity</button></div>}
     {linked?<div className="review-linked">
-      {state.changed?<p className="notice">The original movement was {state.changed==='replaced'?'replaced or restored':state.changed==='cancelled'?'taken back':state.changed==='cycle'?'moved to another cycle':'changed'}. Its old link remains in history but no longer counts as matched.</p>:
+      {state.changed==='unsupported-type'?<p className="notice">The old posting stays in Activity until you correct it. This line no longer counts as matched.</p>:
+        state.changed?<p className="notice">The original movement was {state.changed==='replaced'?'replaced or restored':state.changed==='cancelled'?'taken back':state.changed==='cycle'?'moved to another cycle':'changed'}. Its old link remains in history but no longer counts as matched.</p>:
         <p><Check size={16}/> {linked.mode==='post'?'Posted and linked':'Linked without reposting'} · {day(linked.movement.day)} · {entryNames[linked.movement.kind]}</p>}
       {linked.rows.length>1&&<p className="caption">This is one posting using {linked.rows.length} source rows. Clearing it reopens the whole group.</p>}
       <label className="check"><input type="checkbox" checked={accept} onChange={e=>setAccept(e.target.checked)} disabled={disabled}/> Remove only this review decision. Do not take back or change the journal entry.</label>
       <button className="button small secondary" disabled={disabled||!accept} onClick={()=>void save({type:'clear',row:row.id},'Link cleared. The ledger was not changed.')}>Clear decision</button>
     </div>:<>
       {state.decision&&!isReviewLink(state.decision)&&<p className="notice">{rowNames[state.status]}: {state.decision.reason}</p>}
-      <div aria-label="Row decision" className="review-data-nav">
+      {!unsupported&&<div aria-label="Row decision" className="review-data-nav">
         <button className={'button small '+(mode==='link'?'primary':'secondary')} aria-pressed={mode==='link'} onClick={()=>reset('link')}>Link existing</button>
         <button className={'button small '+(mode==='post'?'primary':'secondary')} aria-pressed={mode==='post'} onClick={()=>reset('post')}>Record new</button>
         <button className={'button small '+(mode==='dismiss'?'primary':'secondary')} aria-pressed={mode==='dismiss'} onClick={()=>reset('dismiss')}>Set aside</button>
-      </div>
+      </div>}
       {mode!=='dismiss'&&groupable&&<div className="review-group">
         <label className="check"><input type="checkbox" checked={group} onChange={e=>{setGroup(e.target.checked);setParts({});setPick('');setAccept(false)}} disabled={disabled}/> Group lines for one billed EMI</label>
         {group&&<div className="review-emi-rows" aria-label="Choose actual EMI components">

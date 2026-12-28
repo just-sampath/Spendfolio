@@ -1,10 +1,20 @@
-import type { Entry, Id, Statement } from './model'
+import type { Day, Entry, Id, Plan, Statement } from './model'
 import { canonical, sum } from './math'
 import { baseKind, canPostNextCycle, cardDelta, live } from './statements'
 
 /** Explicit ownership beats date inference, including across an unrecorded cycle. */
+export const explicitChargeId=(e:Entry)=>canPostNextCycle(baseKind(e))?e.statement:undefined
+/** The plan projection identifies precisely which older issuer days have an
+ * installment or closure pointing to this bill. Read those postings by scope,
+ * not every entry in the gap from the last recorded close. */
+export function earlierChargeDates(p:Pick<Plan,'installments'|'closeBill'>,bill:Id,before:Day){
+  const days=new Set<Day>()
+  for(const i of p.installments)if(i.actual?.statement===bill&&i.actual.day<before)days.add(i.actual.day)
+  if(p.closeBill?.statement===bill&&p.closeBill.day<before)days.add(p.closeBill.day)
+  return days
+}
 export function explicitChargeBill(e:Entry,card:Id,bills:ReadonlyMap<Id,Statement>){
-  const bill=e.statement&&canPostNextCycle(baseKind(e))?bills.get(e.statement):undefined
+  const id=explicitChargeId(e),bill=id?bills.get(id):undefined
   return bill?.card===card&&live(bill)?bill:undefined
 }
 

@@ -1,7 +1,7 @@
-import type { ActualBill, CardComponents, Command, Day, Entry, EventKind, Funding, Id, Paise, Statement } from './model'
+import type { ActualBill, CardComponents, Command, Day, Entry, EventKind, Funding, Id, Paise, Reader, Statement } from './model'
 import { billTotal } from './card-emi'
 import { integer, key, label, money, must, sum, validDay, validTime } from './math'
-import { assessStatementImport, issuerNames } from './statement-import'
+import { assessStatementImport, isPaymentReversalDebit, issuerNames } from './statement-import'
 import type { StatementImport, StatementImportRow } from './statement-import'
 import { cardDelta } from './statements'
 
@@ -30,6 +30,22 @@ export interface StatementReconciliation {
   origins:{entry:Id;rows:Id[]}[]
   bill?:ReviewBill
   operation:Id; updatedOn:Day
+}
+export function canDiscardStatementReview(review:StatementReconciliation|undefined,last?:Command){
+  return !review||(!review.decisions.length&&!review.origins.length&&!review.bill&&last?.type==='statement-review'&&
+    last.id===review.operation&&last.importId===review.source&&last.day===review.updatedOn&&last.action.type==='cycle')
+}
+export async function reviewCreatedBill(r:Pick<Reader,'recorded'>,source:Id,bills:readonly Pick<Statement,'id'>[]){
+  for(const bill of bills)if(bill.id.endsWith(':bill')){
+    const origin=await r.recorded?.(bill.id.slice(0,-':bill'.length))
+    if(origin?.type==='statement-review'&&origin.importId===source&&origin.action.type==='record-bill')return true
+  }
+  return false
+}
+/** A retired source retains its confirmation record but does not own a cycle. */
+export function activeStatementReviews(reviews:readonly StatementReconciliation[],imports:readonly StatementImport[]){
+  const active=new Set(imports.filter(s=>!s.discarded).map(s=>s.id))
+  return reviews.filter(r=>active.has(r.source))
 }
 interface PostingMeta { day:Day; time:string; label:string }
 export type ReviewPosting=PostingMeta&(
@@ -62,6 +78,9 @@ export function sourceRow(source:StatementImport,id:Id){
   must(row&&row.id===id,'That row is not in this source statement.');return row
 }
 export const isReviewLink=(d:ReviewDecision):d is ReviewLink=>d.mode==='link'||d.mode==='post'
+export const hasPaymentReversalDebit=(source:StatementImport,refs:readonly ReviewRowRef[])=>
+  refs.some(ref=>isPaymentReversalDebit(sourceRow(source,ref.row)))
+export const unsupportedReversal='A reversed card payment cannot be recorded or matched as a purchase, fee or EMI. Check the original repayment in Activity.'
 export function validateReviewCycle(source:StatementImport,cycle:ReviewCycle,confirmed:Day){
   exact(cycle,cycleKeys)
   must(validDay(cycle.start)<=validDay(cycle.close)&&cycle.close<=validDay(cycle.due)&&cycle.close<=confirmed,'Confirm the actual start, close and due dates. A statement must have closed.')
@@ -81,8 +100,11 @@ const rowInDirection=(as:ReviewKind,row:StatementImportRow)=>
 const isEmiText=(text:string)=>/\b(?:EMI|EML|INT\s+NBR|instal+l?ment|loan\s+(?:principal|interest|fee)|foreclos(?:ure|ed))\b/i.test(text)
 const isSpecialCharge=(text:string)=>/\b(?:cash\s+(?:advance|withdrawal)|card\s+to\s+bank|foreclos(?:ure|ed)|emi\s+conversion)\b/i.test(text)
 export const isRewardCreditText=(text:string)=>/\b(?:reward\s+(?:points|redemption)|points\s+(?:redemption|redeemed)|redeemed\s+(?:reward\s+)?points)\b/i.test(text)
-export const possibleEmiRow=(row:StatementImportRow)=>row.direction==='charge'&&(row.kind==='emi'||row.kind==='fees'||row.kind==='other-charge'||isEmiText(row.description))
-export function inlineKinds(row:StatementImportRow):ReviewPosting['kind'][]{
+// The original shape checks remain frozen for authenticated operation replay.
+const recordedEmiRow=(row:StatementImportRow)=>row.direction==='charge'&&(row.kind==='emi'||row.kind==='fees'||row.kind==='other-charge'||isEmiText(row.description))
+export const possibleEmiRow=(row:StatementImportRow)=>!isPaymentReversalDebit(row)&&recordedEmiRow(row)
+export const inlineKinds=(row:StatementImportRow):ReviewPosting['kind'][]=>isPaymentReversalDebit(row)?[]:recordedInlineKinds(row)
+function recordedInlineKinds(row:StatementImportRow):ReviewPosting['kind'][]{
   if(row.direction==='charge'){
     if(isSpecialCharge(row.description))return []
     if(row.kind==='emi'||isEmiText(row.description))return ['emi']
@@ -119,7 +141,7 @@ export function rowBindings(source:StatementImport,refs:ReviewRowRef[],as:Review
     exact(ref,['row','component'])
     const row=sourceRow(source,ref.row)
     must(rowInDirection(as,row),'The selected entry type and source direction do not agree.')
-    if(grouped)must(ref.component&&emiParts.includes(ref.component)&&possibleEmiRow(row),'Each grouped line must identify a positive EMI component.')
+    if(grouped)must(ref.component&&emiParts.includes(ref.component)&&recordedEmiRow(row),'Each grouped line must identify a positive EMI component.')
     return row
   })
   const components=grouped?{principal:0,interest:0,interestGst:0,fee:0,feeGst:0,adjustment:0}:undefined
@@ -177,9 +199,17 @@ export function validateReviewCommand(cmd:StatementReviewCommand,source:Statemen
 }
 export const targetEntry=(cmd:StatementReviewCommand)=>cmd.action.type==='link'?cmd.action.entry:cmd.action.type==='post'?cmd.id+':posting':undefined
 export const targetBill=(cmd:StatementReviewCommand)=>cmd.action.type==='attach-bill'?cmd.action.bill:cmd.action.type==='record-bill'?cmd.id+':bill':undefined
-/** A stable derivation used both for the atomic write and for backup validation.
- * Amount, direction and target account cannot be entered independently. */
+/** A new review must not turn a repayment reversal into an expense. */
 export function reviewChild(source:StatementImport,previous:StatementReconciliation|undefined,cmd:StatementReviewCommand):Command|undefined{
+  if(cmd.action.type==='post')must(!hasPaymentReversalDebit(source,cmd.action.rows),unsupportedReversal)
+  return deriveReviewChild(source,previous,cmd)
+}
+/** Reproduce an already recorded child exactly. This is only for authenticated
+ * audit replay, not permission to create or trust a new live match. */
+export function replayRecordedReviewChild(source:StatementImport,previous:StatementReconciliation|undefined,cmd:StatementReviewCommand):Command|undefined{
+  return deriveReviewChild(source,previous,cmd)
+}
+function deriveReviewChild(source:StatementImport,previous:StatementReconciliation|undefined,cmd:StatementReviewCommand):Command|undefined{
   const a=cmd.action
   if(a.type==='record-bill'){
     const id=targetBill(cmd)!,name=issuerNames[source.data.issuer]+' · '+previous!.cycle.close
@@ -193,8 +223,8 @@ export function reviewChild(source:StatementImport,previous:StatementReconciliat
   must(previous!.cycle.start<=p.day&&p.day<=previous!.cycle.close&&p.day<=cmd.day&&rows.every(r=>r.day===p.day||r.postedDay===p.day),'Choose a date shown on every selected row and inside the confirmed cycle. Use manual entry for dates requiring a separate issuer explanation.')
   const m={id:targetEntry(cmd)!,day:p.day,time:p.time,manual:true,label:p.label.trim()}
   if(p.kind==='emi'){
-    must(rows.some(r=>inlineKinds(r).includes('emi'))&&rows.every(r=>possibleEmiRow(r)&&!isSpecialCharge(r.description)),'Use an actual EMI component or enter the unsupported posting manually.')
-  }else must(rows.length===1&&inlineKinds(rows[0]).includes(p.kind),'This source line does not support creating that entry here. Check the issuer context and use manual entry.')
+    must(rows.some(r=>recordedInlineKinds(r).includes('emi'))&&rows.every(r=>recordedEmiRow(r)&&!isSpecialCharge(r.description)),'Use an actual EMI component or enter the unsupported posting manually.')
+  }else must(rows.length===1&&recordedInlineKinds(rows[0]).includes(p.kind),'This source line does not support creating that entry here. Check the issuer context and use manual entry.')
   switch(p.kind){
     case 'purchase':
       exact(p,[...base,'category','project','shares']);key(p.category);if(p.project!==undefined)key(p.project);if(p.shares!==undefined)allocations(p.shares)
