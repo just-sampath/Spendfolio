@@ -194,7 +194,7 @@ export function Cards(p:ScreenProps) {
           const checked={...s,ledger:snap[s.id]??s.ledger};const diff=statementDifference(checked)
           return <li key={s.id}><div><strong>{s.name}</strong><small>{dateName(s.start)} to {dateName(s.close)} · Due {dateName(s.due)}</small>
             <small>Recorded on close: {fmt(Math.max(0,-checked.ledger))} · Paid {fmt(s.paid)} · Issuer credit {fmt(s.creditApplied??0)}</small></div>
-            <Badge tone={diff===0||roundingAccepted(checked)?'green':'amber'}>{roundingAccepted(checked)?'Issuer rounding':diff===0?'Reconciled':s.rounding&&Math.abs(diff)<=100?'Rounding needs posting':fmt(Math.abs(diff))+' difference'}</Badge>
+            <Badge tone={diff===0||roundingAccepted(checked)?'green':'amber'}>{roundingAccepted(checked)?'Issuer rounding':diff===0?'Ledger total matches':s.rounding&&Math.abs(diff)<=100?'Rounding needs posting':fmt(Math.abs(diff))+' difference'}</Badge>
             <div className="right"><Money value={s.total}/><small>{fmt(remainingBill(s))} left</small></div>
             <button className="button small secondary" onClick={()=>p.open({kind:'statement',id:s.id,account:card.id})}>Review</button>
           </li>

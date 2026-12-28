@@ -9,7 +9,7 @@ Native and scanned PDFs are supported for the tested Slice, Scapia/Federal Bank,
 
 The offline shell caches local program and engine files, not documents or extraction output. The reader does not connect to a CDN: the build pins PDF.js, Tesseract.js, Tesseract core and English language data, lazily starts their workers, and ships notices in the deployed assets. PDF parsing ignores forms and actions. The file limit is 24 MiB, 36 pages and 1,500 usable rows; individual page sizes, rendered pixels and the total processing time are bounded. High-resolution scans take longer than text PDFs. They can be canceled.
 
-## V3 / V4 contract
+## Source contract for V3 and V4
 
 See [the domain types](../src/domain/statement-import.ts), [repository](../src/data/repository.ts), and [PDF adapter](../src/data/statement-pdf). Keep the structured source evidence immutable. Use a separate record for reconciliation decisions and analytical provenance.
 
@@ -27,7 +27,7 @@ See [the domain types](../src/domain/statement-import.ts), [repository](../src/d
 
 Stage through `ledger.command({type:'statement-import',id,day,label,staged})`. Find imports by card with `ledger.relatedPage('statement-import','card',cardId,limit,cursor)` or by source ID with `ledger.document`. A restore checks the normalized evidence against the immutable staging operation. No new physical store or storage migration is required. Earlier app versions cannot restore a newer backup containing document kinds they do not understand.
 
-V3 should match against actual account movements, present both sides and check the revision at confirmation. Never silently add postings based on OCR or carry printed balances into the ledger. Respect effective movement, reversals, shared purchases, unknown types, exact-fingerprint and semantic duplicate handling. Transactions predating a billing period or on its close need context, not blanket date substitution. V4 should keep source statement figures, matched ledger movements, unsettled value and estimates clearly separate.
+V3 keeps a separate decision history, requires explicit confirmation and revalidates effective links against actual card movements. See [statement reconciliation](statement-reconciliation.md) for date and rounding rules, the posting workflow, and the read-only V4 contract.
 
 ## Test materials
 

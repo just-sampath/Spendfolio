@@ -1,5 +1,7 @@
 import { validateStatementImportCommand } from './statement-import'
 import type { StatementImport } from './statement-import'
+import { overlaps } from './statement-reconciliation'
+import type { StatementReconciliation } from './statement-reconciliation'
 import {
   defaultCatalog, holdingKinds, liquidKinds,
 } from './model'
@@ -257,9 +259,9 @@ export async function planWrite(r: Reader, cmd: Command, was?: Entry): Promise<P
     must(purchase&&purchase.kind==='purchase'&&day>=purchase.day&&!q.reversed&&n<=q.total-q.cashback,'Linked cashback must follow an active purchase and cannot exceed its remaining paid amount.')
     q.cashback=sum([q.cashback,n]);put(q)
   }
-  const allocateBill = async (card: Id, id: Id | undefined, amount: number, day: string, e:Entry) => {
+  const allocateBill = async (card: Id, id: Id | undefined, amount: number, day: string, e:Entry, beforeClose=false) => {
     if(id){const s=await requireDoc<Statement>(id,'statement');must(live(s)&&s.card===card&&day>=s.close,'Choose a statement for this card which has already closed.')}
-    const eligible=(await cardBills(card)).filter(s=>s.close<=day).sort((a,b)=>b.close.localeCompare(a.close))
+    const eligible=(await cardBills(card)).filter(s=>s.close<day||s.close===day&&(!beforeClose||Boolean(was))).sort((a,b)=>b.close.localeCompare(a.close))
     e.statement=was?id:id??eligible[0]?.id
     const earlier=eligible.length?await paymentsTo(card,eligible.at(-1)!.close):[]
     for(const s of eligible){
@@ -466,6 +468,8 @@ export async function planWrite(r: Reader, cmd: Command, was?: Entry): Promise<P
       must(!card.archived,'Choose an active card for this statement.')
       must(!await reading(d.id),'This PDF has already been saved for review. Open the existing import.')
       if(d.data.period.close)must(!(await related<StatementImport>('statement-import','card',d.card)).some(i=>i.data.period.close===d.data.period.close),'An import for this card and closing date already exists. Review that import to avoid recording this bill twice.')
+      const {start,close}=d.data.period
+      if(close)must(!(await related<StatementReconciliation>('statement-reconciliation','card',d.card)).some(r=>r.cycle.close===close||Boolean(start&&overlaps({start,close},r.cycle))),'A reviewed source already covers this card cycle. Open it instead of staging a duplicate.')
       put(d);break
     }
     case 'remove-budget': {
@@ -681,6 +685,7 @@ export async function planWrite(r: Reader, cmd: Command, was?: Entry): Promise<P
       put({type:'bill-link',id:cmd.id,entry:entry.id,day:cmd.day,previous});break
     }
     case 'card-payment': {
+      must(cmd.beforeClose===undefined||cmd.beforeClose===true&&(!cmd.statement||Boolean(was)),'A before-close payment cannot also be applied explicitly to the closing bill.')
       const n=await funding(cmd.funding,[...liquidKinds,'person']); await account(cmd.card,['card'])
       e=recorded('card-payment',n);e.cardPaymentTo=cmd.card; add(e,cmd.card,n); pay(e,cmd.funding); e.statement=cmd.statement
       const q=cmd.purchase ? await requireDoc<Claim>(cmd.purchase,'claim') : undefined
@@ -691,7 +696,7 @@ export async function planWrite(r: Reader, cmd: Command, was?: Entry): Promise<P
         must(q&&s&&q.funding.some(x=>x.account===cmd.card),'A friend-funded card payment must link their original card purchase.')
         await settle(a.id,f.amount,true,undefined,q.id,e);(e.shares??=[]).push({person:a.id,amount:f.amount});e.linked=q.id;e.project=q.project
       }
-      await allocateBill(cmd.card,cmd.statement,n,cmd.day,e); break
+      await allocateBill(cmd.card,cmd.statement,n,cmd.day,e,cmd.beforeClose); break
     }
     case 'reward-program': {
       await account(cmd.program.card,['card'])

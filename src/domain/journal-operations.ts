@@ -3,6 +3,8 @@ import { must, validDay, label, key, today } from './math'
 import { occurrencePaid, planWrite, undoable } from './ledger'
 import { live, paidCard } from './statements'
 import { shareId } from './obligations'
+import { reduceReview, reviewChild } from './statement-reconciliation'
+import { reviewInputs, verifyReviewBefore, verifyReviewResult, verifyReviewedPostingRestore } from './statement-reconciliation-work'
 
 export const entryReceipts=(entry:Entry)=>[...new Set(entry.receipts??(entry.receipt?[entry.receipt]:[]))]
 /** Overlay enables pure planning of several sequential actions followed by one CAS. */
@@ -117,6 +119,10 @@ async function replay(r:Reader,id:Id,deleted:Entry):Promise<Command>{
   return command
 }
 export async function expandedCommands(r:Reader,cmd:Command):Promise<Command[]>{
+  if(cmd.type==='statement-review'){
+    const {source,previous}=await reviewInputs(r,cmd),child=reviewChild(source,previous,cmd)
+    return child?[child]:[]
+  }
   if(cmd.type==='batch'){
     must(cmd.postings.length>=1&&cmd.postings.length<=25,'Batch entry supports 1–25 manually recorded movements.')
     for(const [i,post] of cmd.postings.entries())must(post.id===cmd.id+':'+i&&simple(post),'Use stable, simple manual posting identifiers in the batch; add receipts after saving.')
@@ -142,11 +148,22 @@ export async function expandedCommands(r:Reader,cmd:Command):Promise<Command[]>{
     const d=await r.document<Deletion>('deletion:'+cmd.entry);must(d&&!d.restored,'That entry is not in your deleted entries.')
     must(cmd.day<=restorableUntil(d.day),'The 30 days to restore this entry have passed.')
     const original=await r.entry(cmd.entry);must(original,'That entry could not be found.')
+    await verifyReviewedPostingRestore(r,cmd.entry)
     return [await replay(r,cmd.id+':restored',original)]
   }
   return []
 }
 export async function planOperation(r:Reader,cmd:Command,expanded:Command[]):Promise<Patch> {
+  if(cmd.type==='statement-review'){
+    const {source,previous}=await reviewInputs(r,cmd)
+    await verifyReviewBefore(r,source,previous,cmd)
+    const overlay=new Overlay(r)
+    for(const step of expanded)overlay.apply(await planWrite(overlay,step))
+    const movement=await verifyReviewResult(overlay,source,previous,cmd)
+    const review=reduceReview(source,previous,cmd,movement)
+    overlay.docs.set(review.id,review)
+    return overlay.result()
+  }
   if(cmd.type==='batch'||cmd.type==='correct'||cmd.type==='delete'||cmd.type==='restore'){
     validDay(cmd.day);must(cmd.day<=today(),'Actual correction or batch confirmations cannot be future dated.');key(cmd.id);label(cmd.label)
     const overlay=new Overlay(r),was=cmd.type==='restore'?await comeback(r,(await r.entry(cmd.entry))!):undefined

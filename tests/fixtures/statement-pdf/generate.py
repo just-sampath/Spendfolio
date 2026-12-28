@@ -47,3 +47,29 @@ if __name__=='__main__':
     build(root/'native.pdf')
     build(root/'protected.pdf',password='test PDF passphrase')
     build(root/'scan.pdf',scanned=True)
+
+    # HDFC-shaped, entirely invented rows. The closing and opening dates are
+    # intentionally absent so the review must not borrow the generation date.
+    review = canvas.Canvas(str(root/'reconciliation.pdf'), pagesize=(595,842), invariant=True)
+    review.setTitle('Synthetic statement review fixture')
+    review.setAuthor('Spendfolio test fixtures')
+    review.setFont('Helvetica', 11)
+    for i, text in enumerate([
+        'HDFC Bank - fictional test statement', 'Statement Date: 01/12/2026', 'Payment due date: 19/12/2026',
+        'Total amount due INR 645.37', 'Minimum amount due INR 35.00', 'Previous balance INR 234.50',
+        'Total debits INR 641.75', 'Total credits INR 230.75', 'Finance charges INR 0.00',
+    ]):
+        review.drawString(30,802-i*23,text)
+    review.drawString(28,569,'Domestic Transactions')
+    for x, text in [(28,'DATE & TIME'),(154,'TRANSACTION DESCRIPTION'),(377,'REWARDS'),(463,'AMOUNT'),(570,'PI')]:
+        review.drawString(x,545,text)
+    for i, (on,desc,amount) in enumerate([
+        ('05/11/2026 12:15','FICTIONAL COFFEE SHOP','INR 180.25'),
+        ('07/11/2026','FICTIONAL TRAIN TICKET','INR 461.50'),
+        ('09/11/2026','PAYMENT RECEIVED','INR 200.00 CR'),
+        ('11/11/2026','CASHBACK','INR 30.75 CR'),
+    ]):
+        y=511-i*29
+        for x,text in [(28,on),(154,desc),(395,'0'),(452,amount)]:
+            review.drawString(x,y,text)
+    review.save()

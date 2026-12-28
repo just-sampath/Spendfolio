@@ -1,3 +1,4 @@
+import { ReviewIntegrity } from './statement-review-integrity'
 import { validateStatementImport, validateStatementImportCommand } from '../domain/statement-import'
 import type { Account, Claim, Document, Entry, EventKind, Obligation, Plan, Rollup, Statement, Id, Catalog, Command, ReceiptLink, Attachment, RewardRate, RewardUse, RewardProgram, Rewards, Deletion } from '../domain/model'
 import { defaultCatalog, holdingKinds, liquidKinds } from '../domain/model'
@@ -19,8 +20,8 @@ const hashLike=(x:unknown)=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)
 const encoding=new TextEncoder()
 const homeAccountKinds=[...liquidKinds,...holdingKinds,'card','loan','person']
 const eventKinds:EventKind[]=['purchase','income','transfer','opening','adjustment','refund','cashback','card-payment','lend','borrow','settle-in','settle-out','loan-draw','emi-payment','valuation','reversal','emi-convert','emi-bill','emi-offset','emi-close','statement-rounding','reward-credit','loan-contribution']
-const metaKinds=['account','save','catalog','statement','statement-import','reward','plan','requote','amend','receipt-add','receipt-remove','correct','batch','reconcile','reward-program','cashback-expectation','link-cashback','loan-revise','statement-withdraw','bill-link','plan-cancel','remove-budget','delete','restore']
-const allDocTypes=['account','catalog','project','budget','reserve','statement','statement-import','reward','subscription','template','plan','holding','claim','amendment','reversed','obligation','reconciliation','correction','receipt-link','schedule-revision','reward-program','cashback-expectation','cashback-link','bill-link','deletion']
+const metaKinds=['account','save','catalog','statement','statement-import','statement-review','reward','plan','requote','amend','receipt-add','receipt-remove','correct','batch','reconcile','reward-program','cashback-expectation','link-cashback','loan-revise','statement-withdraw','bill-link','plan-cancel','remove-budget','delete','restore']
+const allDocTypes=['account','catalog','project','budget','reserve','statement','statement-import','statement-reconciliation','reward','subscription','template','plan','holding','claim','amendment','reversed','obligation','reconciliation','correction','receipt-link','schedule-revision','reward-program','cashback-expectation','cashback-link','bill-link','deletion']
 const refMap=(parts:{account:Id;delta:number}[])=>Object.fromEntries(parts.map(p=>[p.account,p.delta]))
 const moneyMap=(parts:{account:Id;amount:number}[])=>Object.fromEntries(parts.map(p=>[p.account,p.amount]))
 const sharesMap=(parts:{person:Id;amount:number}[])=>Object.fromEntries(parts.map(p=>[p.person,p.amount]))
@@ -57,13 +58,13 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
   const linkAudits=new Map<Id,{purchase:Id;id:Id;day:string}>(),linkedCreditOps=new Set<Id>(),timeHistory=new Map<Id,{revision:number;time?:string;previous?:string}[]>(),originalTimes=new Map<Id,string|undefined>()
   const programHistory=new Map<Id,{revision:number;record:RewardProgram}[]>(),redemptionHistory:{id:Id;revision:number;use:RewardUse;kind:'checkout'|'statement-credit'}[]=[]
   const latestPrograms=new Map<Id,{revision:number;record:RewardProgram}>(),latestExpectations=new Map<Id,{revision:number;record:Document}>()
-  const commandHistory=new Set<Id>(),parentCommands=new Map<Id,Extract<Command,{type:'batch'|'correct'|'delete'|'restore'}>>(),commandParents:{child:Id;parent:Id;command:Command}[]=[],receiptHashes=new Map<Id,string>()
+  const commandHistory=new Set<Id>(),parentCommands=new Map<Id,Extract<Command,{type:'batch'|'correct'|'delete'|'restore'|'statement-review'}>>(),commandParents:{child:Id;parent:Id;command:Command;revision:number}[]=[],receiptHashes=new Map<Id,string>()
   const deferred=new Map<Id,number>(),deletions=new Map<Id,Deletion>(),hidden=new Set<Id>(),voided=new Map<Id,NonNullable<Entry['voided']>>()
   const billEdits=new Map<Id,number>(),closes=new Map<Id,Set<string>>(),linkedLater=new Set<Id>(),nextCycles=new Map<Id,Id[]|undefined>()
   const billLinked:{revision:number;command:Extract<Command,{type:'bill-link'}>}[]=[],laterChecks:(()=>void)[]=[]
   const roundings:{statement:Id;day:string}[]=[],oldCash=new Map<string,number>(),originalCycles=new Map<Id,Id[]|undefined>(),commandTypes=new Map<Id,Command['type']>()
   let catalog:Catalog|undefined
-  const seenMonths=new Set<string>(),sourceMeta=new Map<Id,{kind:EventKind;day:string;amount:number;category?:Id;linked?:Id;person?:Id;allocations?:Id[];card?:Id;installment?:Id;statement?:Id;time?:string;rewardUse?:RewardUse;statementCredit?:Entry['statementCredit'];creditAccount?:Id}>()
+  const seenMonths=new Set<string>(),sourceMeta=new Map<Id,{kind:EventKind;day:string;amount:number;revision?:number;category?:Id;linked?:Id;person?:Id;allocations?:Id[];card?:Id;installment?:Id;statement?:Id;time?:string;rewardUse?:RewardUse;statementCredit?:Entry['statementCredit'];creditAccount?:Id}>()
   for await(const {value:d} of source.scan<Document>('documents')){
     check();need(d&&typeof d==='object','Malformed encrypted document.');checkNames(d);need(!docKeys.has(d.id),'Duplicate document identity.')
     docKeys.set(d.id,d.type)
@@ -92,6 +93,7 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
     if(d.type==='obligation'){integer(d.original);integer(d.remaining);need(sortedDay(d.day),'Future obligation source.');obligations.set(d.id,d)}
     if(d.type==='receipt-link'){key(d.entry);key(d.receipt);need(sortedDay(d.added),'Future attachment history.');if(d.removed)need(sortedDay(d.removed)&&d.removed>=d.added,'Receipt action predates attachment or is future-dated.');receiptLinks.push(d)}
   }
+  const reviewAudit=new ReviewIntegrity(docs,{document:async<T extends Document>(id:Id)=>docs.get(id) as T|undefined,entry:id=>source.entry(id)},legacy)
   const cat=catalog??defaultCatalog()
   const categoryKeys=new Set(cat.categories.map(c=>c.id))
   const acct=(id:Id,kinds?:string[])=>{const a=accounts.get(id);must(a&&(!kinds||kinds.includes(a.kind)),fail('Missing or incompatible account.'));return a}
@@ -431,6 +433,8 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
       fingerprintChecks.push(digest(encoding.encode(canonical({cmd:c,attachment:op.attachmentHash}))).then(h=>h===op.fingerprint))
       if(fingerprintChecks.length>=256)await flushFingerprints()
       const actual=sourceMeta.get(c.id)
+      if(actual&&reviewAudit.hasReviews)actual.revision=op.revision
+      reviewAudit.see(c,op.revision!,op.parent,op.attachmentHash)
       if(c.type==='statement-import'){
         validateStatementImportCommand(c)
         need(!actual&&!op.parent&&!c.receipt&&!op.attachmentHash&&c.day===c.staged.stagedOn&&!auditedImports.has(c.staged.id)&&eq(docs.get(c.staged.id),c.staged),'Statement evidence differs from its review operation.')
@@ -480,7 +484,7 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
       if(c.type==='purchase')originalCycles.set(c.id,c.nextCycle?.length?c.nextCycle:undefined)
       if(c.type==='statement'||c.type==='statement-withdraw'){const id=c.type==='statement'?c.statement.id:c.statement;billEdits.set(id,(billEdits.get(id)??0)+1);if(c.type==='statement')(closes.get(id)??(closes.set(id,new Set()),closes.get(id)!)).add(c.statement.close)}
       if(c.type==='bill-link'){const audit=docs.get(c.id);need(audit?.type==='bill-link'&&audit.entry===c.entry&&audit.day===c.day,'A bill link has no audit record.');billLinked.push({revision:op.revision!,command:c})}
-      commandHistory.add(c.id);if(c.type==='batch'||c.type==='correct'||c.type==='delete'||c.type==='restore')parentCommands.set(c.id,c);if(op.parent)commandParents.push({child:c.id,parent:op.parent,command:c})
+      commandHistory.add(c.id);if(c.type==='batch'||c.type==='correct'||c.type==='delete'||c.type==='restore'||c.type==='statement-review')parentCommands.set(c.id,c);if(op.parent)commandParents.push({child:c.id,parent:op.parent,command:c,revision:op.revision!})
       if(c.receipt&&receiptHashes.has(c.receipt))need(receiptHashes.get(c.receipt)===op.attachmentHash,'Attached bytes differ from operation history.')
     }else need(legacy,'A current operation is missing its canonical command.')
   }
@@ -526,6 +530,7 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
   const childrenByParent=new Map<Id,Set<Id>>()
   for(const p of commandParents){
     const parent=parentCommands.get(p.parent);must(parent&&commandHistory.has(p.parent),fail('A batch or correction child is missing its parent operation.'))
+    if(parent.type==='statement-review'){reviewAudit.addChild(p.parent,p.command,p.revision);continue}
     const children=childrenByParent.get(p.parent)??new Set<Id>();need(!children.has(p.child),'Duplicated child operation.');children.add(p.child);childrenByParent.set(p.parent,children)
     if(parent.type==='batch')need(parent.postings.some(c=>c.id===p.child&&eq(c,p.command)),'Batch child differs from its canonical parent.')
     else if(p.child===parent.id+':reversal'){
@@ -537,6 +542,7 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
     }else need(parent.type==='correct'&&p.child===parent.id+':corrected'&&parent.replacement&&eq(parent.replacement,p.command),'Corrected child differs from its parent command.')
   }
   for(const p of parentCommands.values()){
+    if(p.type==='statement-review')continue
     const expected=p.type==='batch'?p.postings.map(c=>c.id):p.type==='delete'?[p.id+':reversal']:p.type==='restore'?[p.id+':restored']:[p.id+':reversal',...(p.type==='correct'&&p.replacement?[p.id+':corrected']:[])]
     const actual=childrenByParent.get(p.id)
     need(actual?.size===expected.length&&expected.every(id=>actual.has(id)),'A batch or correction is missing one or more atomic children.')
@@ -547,5 +553,6 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
       need(d?.type==='correction'&&d.original===p.entry&&d.reason===correctionReason(p)&&d.reversal===expected[0]&&d.replacement===expected[1],'Correction audit record differs from its parent command.')
     }
   }
+  await reviewAudit.validate(id=>sourceMeta.get(id)?.revision,check)
   return {documents:migration,entries:upgraded,months:[...rolls.values()],maxRevision}
 }
