@@ -140,12 +140,15 @@ export class VaultAdapter implements Adapter {
     for (const store of stores) {
       let last=''
       for(;;) {
-        const rows=await rawPage(this.db,store,this.generation,last,store==='receipts'?1:256)
+        const rows=await rawPage(this.db,store,this.generation,last,store==='receipts'?1:1024)
         if(!rows.length) break
-        this.#keys()
-        const packed=rows.map(({id,b,o,data})=>({id,b,o,data:b64(data)}))
-        const sealed=await seal(keys.data,{store,rows:packed},header+'|'+index)
-        parts.push(b64(sealed)+'\n'); index++; count+=rows.length; onProgress?.(count); last=rows.at(-1)!.id
+        for(let start=0;start<rows.length;start+=256) {
+          this.#keys()
+          const packed=rows.slice(start,start+256).map(({id,b,o,data})=>({id,b,o,data:b64(data)}))
+          const sealed=await seal(keys.data,{store,rows:packed},header+'|'+index)
+          parts.push(b64(sealed)+'\n');index++;count+=packed.length;onProgress?.(count)
+        }
+        last=rows.at(-1)!.id
       }
     }
     must(await this.revision()===s.revision,'The vault changed during export. Retry for a consistent backup.')
@@ -227,6 +230,19 @@ export async function restoreVault(file:Blob,passphrase:string,replace:boolean,o
     const {salt,version,check}=h; const header={salt,version,check}
     const keys=await verify(passphrase,header)
     let index=0, count=0, final=false
+    let stagedBytes=0,stagedRows=0
+    const staging=new Map<Store,Row[]>()
+    const flush=async()=>{
+      if(!stagedRows)return
+      const tx=writeTx(db,[...staging.keys()]);const written=transaction(tx)
+      try {
+        for(const [store,rows] of staging) for(const row of rows)tx.objectStore(store).add(row)
+      } catch(error) {
+        tx.abort();await written.catch(()=>{});throw error
+      }
+      await written
+      staging.clear();stagedBytes=0;stagedRows=0
+    }
     for await (const line of stream) {
       must(!final && line,'Unexpected data after the backup seal.')
       const frame=await unseal<{end?:boolean;count?:number;store?:Store;rows?:PackedRow[]}>(keys.data,un64(line).buffer,head.value+'|'+index)
@@ -234,18 +250,22 @@ export async function restoreVault(file:Blob,passphrase:string,replace:boolean,o
       if(frame.end) { must(frame.count===count,'Backup record count does not match.');final=true;continue }
       const store=frame.store
       must(store && stores.includes(store) && Array.isArray(frame.rows) && frame.rows.length>0 && frame.rows.length<=256,'This backup includes an unsupported collection.')
-      const rows=await Promise.all(frame.rows.map(async (row):Promise<Row>=>{
+      // The outer AES-GCM frame authenticates every archived row's identity,
+      // order, blind index and exact ciphertext. Keep the inner record sealed;
+      // the normal record reader authenticates it again when it is used.
+      let queue=staging.get(store)
+      if(!queue){queue=[];staging.set(store,queue)}
+      for(const row of frame.rows){
         must(validHash(row.id) && (row.b===''||validHash(row.b)) && typeof row.o==='string' && row.o.length<=125 && typeof row.data==='string','A backup record is malformed.')
         const data=un64(row.data).buffer
-        const ad=scope(store,row.id,row.b,row.o)
-        if(store==='receipts') await decrypt(keys.data,data,ad); else await unseal(keys.data,data,ad)
-        return {pk:rowKey(g,row.id),g,id:row.id,b:row.b,o:row.o,data}
-      }))
-      const tx=writeTx(db,[store]); const done=transaction(tx)
-      for(const row of rows) tx.objectStore(store).add(row)
-      await done; count+=rows.length;onProgress?.(count)
+        must(data.byteLength>=28,'A backed-up encrypted record is incomplete.')
+        queue.push({pk:rowKey(g,row.id),g,id:row.id,b:row.b,o:row.o,data})
+        stagedBytes+=data.byteLength;stagedRows++;count++
+      }
+      if(stagedRows>=4096||stagedBytes>=10*1024*1024){await flush();onProgress?.(count)}
     }
     must(final,'The backup is missing its final seal.')
+    await flush();onProgress?.(count)
     const tx=writeTx(db,['meta']); const done=transaction(tx); const meta=tx.objectStore('meta'); const read=meta.get(active)
     read.onsuccess=()=>{
       const actual=read.result as State|undefined

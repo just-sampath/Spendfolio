@@ -1,16 +1,30 @@
 import { createServer } from 'vite'
+import { createReadStream } from 'node:fs'
 import { mkdtemp, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { makeBenchmarkFixture } from './benchmark-fixture.mjs'
 import { chromium } from 'playwright'
 const browser=await chromium.launch({args:['--disable-dev-shm-usage'],...(process.env.SPENDFOLIO_CHROMIUM?{executablePath:process.env.SPENDFOLIO_CHROMIUM}:{})})
-const vite=await createServer({server:{host:'127.0.0.1',port:4175,strictPort:true,hmr:false}})
+let fixturePath
+const port=Number(process.env.SPENDFOLIO_BENCH_PORT??4175)
+const origin='http://127.0.0.1:'+port
+const vite=await createServer({server:{host:'127.0.0.1',port,strictPort:true,hmr:false},plugins:[{
+ name:'synthetic-fixture-loopback',
+ configureServer(server){server.middlewares.use('/__bench-fixture',(_request,response)=>{
+   if(!fixturePath){response.statusCode=404;response.end();return}
+   response.setHeader('Content-Type','application/x-spendfolio')
+   const file=createReadStream(fixturePath)
+   response.once('close',()=>file.destroy())
+   file.on('error',()=>response.destroy())
+   file.pipe(response)
+ })}
+}]})
 await vite.listen()
 const phrase='reproducible synthetic benchmark only'
 try{
   const small=await browser.newContext(),p=await small.newPage()
-  await p.goto('http://127.0.0.1:4175/')
+  await p.goto(origin+'/')
   const normal=await p.evaluate(async(pass)=>{
     const {Ledger}=await import('/src/data/repository.ts'),{createVault}=await import('/src/data/vault.ts')
     const db=await createVault(pass),l=new Ledger(db)
@@ -41,22 +55,25 @@ try{
     const counts=makeBenchmarkFixture(file,phrase,Number(process.env.SPENDFOLIO_BENCH_YEARS??10))
     console.log('SEALED FIXTURE',JSON.stringify({...counts,bytes:(await stat(file)).size}))
     await page.exposeFunction('benchMark',m=>console.log('BENCHMARK',m))
-    await page.goto('http://127.0.0.1:4175/')
-    await page.evaluate(()=>{
-      const input=document.createElement('input')
-      input.id='large-fixture';input.type='file';document.body.prepend(input)
+    fixturePath=file
+    await page.goto(origin+'/')
+    await page.evaluate(async()=>{
+      const response=await fetch('/__bench-fixture')
+      const handle=await (await navigator.storage.getDirectory()).getFileHandle('synthetic.spendfolio',{create:true})
+      await response.body.pipeTo(await handle.createWritable())
     })
-    await page.locator('#large-fixture').setInputFiles(file,{timeout:120_000})
+    console.log('FIXTURE READY IN CHROMIUM')
     const measures=await page.evaluate(async({pass,years})=>{
       const {Ledger}=await import('/src/data/repository.ts')
       const {restoreVault}=await import('/src/data/vault.ts')
       const {queryEvents,monthReports}=await import('/src/data/queries.ts')
-      const file=document.querySelector('#large-fixture').files[0]
+      const file=await (await (await navigator.storage.getDirectory()).getFileHandle('synthetic.spendfolio')).getFile()
       let last=0,t=performance.now()
       const db=await restoreVault(file,pass,false,n=>{
         if(n-last>=32_000){last=n;void window.benchMark('authenticated and staged '+n+' records')}
       })
       const restoreMs=performance.now()-t, l=new Ledger(db);await window.benchMark('restore committed')
+      await (await navigator.storage.getDirectory()).removeEntry('synthetic.spendfolio')
       t=performance.now()
       const first=await l.page('2026-12',50);const page1=performance.now()-t
       t=performance.now();await l.page('2026-12',50,first.next);const page2=performance.now()-t

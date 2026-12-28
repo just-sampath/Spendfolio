@@ -78,3 +78,19 @@ test('authenticated backup restores receipts and operations; tampering/truncatio
   await assert.rejects(ledger.command(expense()),/Unlock|replaced/)
   fresh.lock(false);adapter.lock(false)
 })
+
+test('storage exhaustion during a staged restore cannot replace the active generation',async()=>{
+  const {adapter,ledger}=await book()
+  const original=IDBObjectStore.prototype.add
+  const backup=await adapter.backup()
+  IDBObjectStore.prototype.add=function(...args:Parameters<typeof original>){
+    if(this.name==='entries')throw new DOMException('Test restore quota','QuotaExceededError')
+    return original.apply(this,args)
+  }
+  try{await assert.rejects(restoreVault(backup,phrase,true),{name:'QuotaExceededError'})}
+  finally{IDBObjectStore.prototype.add=original}
+  assert.equal((await ledger.document<Account>('main'))?.balance,2000_00)
+  const another=await unlockVault(phrase)
+  assert.equal((await new Ledger(another).page('2026-12')).items.length,1)
+  another.lock(false);adapter.lock(false)
+})
