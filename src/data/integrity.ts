@@ -3,7 +3,7 @@ import { defaultCatalog, holdingKinds, liquidKinds } from '../domain/model'
 import { addRollup, canonical, integer, key, label, money, must, principalLeft, sum, today, validDay, validMonth } from '../domain/math'
 import { applyRollup } from '../domain/ledger'
 import { billTotal, financeCost, reconcileForecast, validateTerms } from '../domain/card-emi'
-import { makeShare } from '../domain/obligations'
+import { makeShare, shareId } from '../domain/obligations'
 import { entryReceipts } from '../domain/journal-operations'
 import { attachmentBytes, digest } from './repository'
 import type { Operation, Store } from './repository'
@@ -45,7 +45,7 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
   const planEvents=new Map<Id,Entry[]>(),billPayments=new Map<Id,number>(),sameDayPayments=new Map<Id,number>(),reversals:Entry[]=[],reversedOriginal=new Set<Id>(),migration:Document[]=[]
   const commandHistory=new Set<Id>(),parentCommands=new Map<Id,Extract<Command,{type:'batch'|'correct'}>>(),commandParents:{child:Id;parent:Id;command:Command}[]=[],receiptHashes=new Map<Id,string>()
   let catalog:Catalog|undefined
-  const seenMonths=new Set<string>(),sourceMeta=new Map<Id,{kind:EventKind;day:string;amount:number;category?:Id;linked?:Id}>()
+  const seenMonths=new Set<string>(),sourceMeta=new Map<Id,{kind:EventKind;day:string;amount:number;category?:Id;linked?:Id;person?:Id;allocations?:Id[];card?:Id;installment?:Id;statement?:Id}>()
   for await(const {value:d} of source.scan<Document>('documents')){
     check();need(d&&typeof d==='object','Malformed encrypted document.');checkNames(d);need(!docKeys.has(d.id),'Duplicate document identity.')
     docKeys.set(d.id,d.type)
@@ -54,7 +54,7 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
       money(d.total);money(d.own,true);money(d.refunded,true);money(d.ownRefunded,true);money(d.cashback,true)
       need(d.shares.length<=30&&d.funding.length>0&&d.funding.length<=30&&new Set(d.shares.map(s=>s.person)).size===d.shares.length&&new Set(d.funding.map(f=>f.account)).size===d.funding.length,'Invalid purchase allocations.')
       for(const f of d.funding){key(f.account);money(f.amount)}
-      for(const s of d.shares){key(s.person);money(s.amount);money(s.refunded,true);integer(s.settled);need(s.refunded<=s.amount&&s.settled<=s.amount,'An ownership allocation exceeds the purchase.')}
+      for(const s of d.shares){key(s.person);money(s.amount);money(s.refunded,true);money(s.settled,true);need(s.refunded<=s.amount&&s.settled<=s.amount,'An ownership allocation exceeds the purchase.')}
       need(sum(d.funding.map(f=>f.amount))===d.total&&sum([d.own,...d.shares.map(s=>s.amount)])===d.total&&d.ownRefunded<=d.own&&d.refunded<=d.total&&sum([d.ownRefunded,...d.shares.map(s=>s.refunded)])===d.refunded&&d.cashback<=d.total,'Purchase totals disagree with their allocations.')
       claims.set(d.id,{q:d,refund:0,ownRefund:0,cashback:0,shareRefund:new Map(),settled:new Map(),reversed:false});continue
     }
@@ -190,11 +190,12 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
       for(const a of e.allocations){
         integer(a.amount);need(a.amount!==0,'Zero obligation settlement.')
         const o=obligations.get(a.obligation);must(o&&o.day<=e.day,fail('Invalid obligation settlement link.'))
+        need(o.kind==='share'||Math.sign(a.amount)===Math.sign(o.original),'A standalone obligation was settled in the wrong direction.')
         plus(allocated,a.obligation,a.amount);plus(allocatedPeople,o.person,-a.amount)
         if(o.purchase){const s=claim(o.purchase);plus(s.settled,o.person,a.amount);if(s.q.project)plus(projects,s.q.project,a.amount)}
       }
       need(eq(Object.fromEntries(allocatedPeople),Object.fromEntries(personDeltas)),'Obligation allocations do not equal the actual money movement.')
-      if(e.projectSettlements)need(eq(Object.fromEntries(projects),Object.fromEntries(e.projectSettlements.map(x=>[x.project,x.amount]))),'Project recovery does not agree with its separate claims.')
+      if(e.projectSettlements||!legacy&&projects.size)need(eq(Object.fromEntries(projects),Object.fromEntries((e.projectSettlements??[]).map(x=>[x.project,x.amount]))),'Project recovery does not agree with its separate claims.')
     }else if(['settle-in','settle-out','emi-payment','card-payment'].includes(e.kind)&&personDeltas.size){
       need(legacy,'A person settlement is missing its ownership allocation.')
       const purchase=e.kind==='emi-payment'?plans.get(e.linked??'')?.purchase:e.linked
@@ -207,7 +208,7 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
     }
     if(legacy&&!e.statementAllocations&&e.statement&&bills.get(e.statement)?.close===e.day&&['card-payment','emi-payment'].includes(e.kind)){plus(billPayments,e.statement,e.amount);plus(sameDayPayments,e.statement,e.amount)}
     const month=e.day.slice(0,7),roll=rolls.get(month)??addRollup(month);applyRollup(roll,e);rolls.set(month,roll)
-    need(!entryHashes.has(e.id),'Duplicate journal identity.');entryHashes.set(e.id,hash);sourceMeta.set(e.id,{kind:e.kind,day:e.day,amount:e.amount,category:e.category,linked:e.linked})
+    need(!entryHashes.has(e.id),'Duplicate journal identity.');entryHashes.set(e.id,hash);sourceMeta.set(e.id,{kind:e.kind,day:e.day,amount:e.amount,category:e.category,linked:e.linked,person:e.person,allocations:e.allocations?.map(a=>a.obligation),card:e.cardPaymentTo,installment:e.installment,statement:e.statement})
   }
   for(const e of reversals){
     const original=await source.entry(e.linked!);must(original&&original.kind!=='reversal'&&original.day<=e.day,fail('Invalid compensating entry link.'))
@@ -216,14 +217,18 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
     const marker=docs.get('reversed:'+original.id);need(marker?.type==='reversed'&&marker.by===e.id,'Missing reversal audit marker.')
   }
   for(const s of claims.values()){
-    const q=s.q;need(Boolean(s.purchase)&&s.refund===q.refunded&&s.ownRefund===q.ownRefunded&&s.cashback===q.cashback&&Boolean(q.reversed)===s.reversed,'Claim totals differ from the source journal.')
+    const q=s.q;need(!q.reversed||!q.refunded&&!q.cashback&&!q.plans.length&&q.shares.every(s=>!s.settled),'A reversal cannot erase a dependent purchase or settled share.');need(Boolean(s.purchase)&&s.refund===q.refunded&&s.ownRefund===q.ownRefunded&&s.cashback===q.cashback&&Boolean(q.reversed)===s.reversed,'Claim totals differ from the source journal.')
     for(const share of q.shares){
       need((s.shareRefund.get(share.person)??0)===share.refunded&&(s.settled.get(share.person)??0)===share.settled,'Claim refund or settlement history differs from ownership.')
       const o=makeShare(q,share,s.purchase!.day,s.purchase!.label);expectedObligations.set(o.id,o)
     }
   }
   for(const o of expectedObligations.values()){
-    if(o.kind!=='share')o.remaining=loanReversals.has(o.id)?0:sum([o.original,-(allocated.get(o.id)??0)])
+    if(o.kind!=='share'){
+      const applied=allocated.get(o.id)??0
+      need(!applied||Math.sign(applied)===Math.sign(o.original)&&Math.abs(applied)<=Math.abs(o.original),'A standalone obligation was overpaid or crossed into the opposite direction.')
+      o.remaining=loanReversals.has(o.id)?0:sum([o.original,-applied])
+    }
     const stored=obligations.get(o.id)
     if(legacy&&!stored)migration.push(o)
     else need(Boolean(stored)&&stored!.person===o.person&&stored!.source===o.source&&stored!.kind===o.kind&&stored!.original===o.original&&stored!.remaining===o.remaining,'Separate obligation does not agree with its movements.')
@@ -238,7 +243,7 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
     if(gap||old){
       need(legacy||old?.kind==='legacy','Unallocated person balance in a current archive.')
       const o:Obligation={type:'obligation',id:legacyId,person:a.id,source:legacyId,day:'1900-01-01',label:'Unallocated legacy balance; confirm the original obligation',kind:'legacy',original:gap,remaining:gap}
-      if(old)need(old.remaining===gap&&old.person===a.id&&old.kind==='legacy'&&old.source===legacyId&&old.remaining===old.original-(allocated.get(old.id)??0),'Legacy opening allocation differs from the ledger.');else migration.push(o)
+      if(old){const applied=allocated.get(old.id)??0;need((!applied||Math.sign(applied)===Math.sign(old.original)&&Math.abs(applied)<=Math.abs(old.original))&&old.remaining===gap&&old.person===a.id&&old.kind==='legacy'&&old.source===legacyId&&old.remaining===old.original-applied,'Legacy opening allocation differs from the ledger.')}else migration.push(o)
       rows.push(old??o);expectedObligations.set(o.id,old??o)
     }
     const recv=sum(rows.map(o=>Math.max(0,o.remaining))),pay=sum(rows.map(o=>Math.max(0,-o.remaining)))
@@ -311,6 +316,13 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
         need(actual.kind===expectedKind&&(c.type==='statement'||actual.day===c.day),'Operation kind or effective date differs from the journal.')
         if(c.type==='purchase')need(actual.amount===sum(c.funding.map(f=>f.amount))&&actual.category===c.category,'Purchase operation differs from the journal.')
         if(c.type==='income'||c.type==='transfer'||c.type==='refund'||c.type==='cashback'||c.type==='lend'||c.type==='borrow'||c.type==='settle-in'||c.type==='settle-out')need(c.amount===actual.amount,'Operation amount differs from the journal.')
+        if(c.type==='settle-in'||c.type==='settle-out'){
+          const ref=c.purchase?shareId(c.purchase,c.person):c.obligation
+          need(c.person===actual.person&&(!ref||actual.allocations?.length===1&&actual.allocations[0]===ref)&&(!c.purchase||!c.obligation||c.obligation===ref),'Settlement command differs from the actual claim allocation.')
+        }
+        if(c.type==='card-payment')need(c.card===actual.card&&sum(c.funding.map(f=>f.amount))===actual.amount&&(!c.statement||actual.statement===c.statement),'Card payment command differs from its posting.')
+        if(c.type==='emi-payment')need(c.plan===actual.linked&&c.installment===actual.installment&&sum(c.funding.map(f=>f.amount))===actual.amount,'Repayment command differs from its actual schedule row.')
+        if(c.type==='emi-bill')need(c.plan===actual.linked&&c.installment===actual.installment&&billTotal(c.actual)===actual.amount,'Issuer billing command differs from its actual plan row.')
       }
       if(c.type==='receipt-remove'){
         const d=docs.get('receipt-link:'+c.attachment)

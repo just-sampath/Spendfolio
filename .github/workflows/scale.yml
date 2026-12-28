@@ -5,7 +5,8 @@ on:
     paths:
       - '.github/workflows/scale.yml'
       - 'scripts/benchmark*.mjs'
-      - 'src/data/vault.ts'
+      - 'src/data/**'
+      - 'src/domain/**'
   workflow_dispatch:
 permissions:
   contents: read

@@ -106,7 +106,7 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
   }
   const settle=async(person:Id,amount:number,incoming:boolean,reference?:Id,purchase?:Id,entry?:Entry)=>{
     let candidates:Obligation[]
-    if(purchase) candidates=[await requireDoc<Obligation>(shareId(purchase,person),'obligation')]
+    if(purchase){const id=shareId(purchase,person);must(!reference||reference===id,'The selected obligation does not belong to this purchase share.');candidates=[await requireDoc<Obligation>(id,'obligation')]}
     else if(reference)candidates=[await requireDoc<Obligation>(reference,'obligation')]
     else candidates=await related<Obligation>('obligation','person',person)
     candidates=candidates.filter(o=>o.day<=cmd.day&&o.person===person&&(incoming?o.remaining>0:o.remaining<0)).sort((a,b)=>a.day.localeCompare(b.day)||a.id.localeCompare(b.id))

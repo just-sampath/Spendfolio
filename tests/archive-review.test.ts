@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { readFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { canonical } from '../src/domain/math'
 import { IDBFactory } from 'fake-indexeddb'
 import 'fake-indexeddb/auto'
 import type { Account, ReceiptLink } from '../src/domain/model'
@@ -193,4 +195,26 @@ test('current-format archive restores atomic batch and correction children and t
   const corrupt=await rewrite(await restored.backup(),(store,row)=>store==='operations'&&row.id==='batch-parent'?null:undefined)
   await assert.rejects(restoreVault(corrupt,phrase,true),/parent/)
   restored.lock(false);adapter.lock(false)
+})
+
+test('authenticated internally balanced source still cannot overpay a standalone claim into opposite-direction debt',async()=>{
+  const {adapter,l}=await fixture()
+  await l.command({...m('friend'),type:'account',account:{id:'mira',type:'account',kind:'person',name:'Mira',balance:0},opening:0})
+  await l.command({...m('small-loan'),type:'lend',person:'mira',account:'bank',amount:100})
+  await l.command({...m('large-loan'),type:'lend',person:'mira',account:'bank',amount:200})
+  await l.command({...m('valid-settlement'),type:'settle-in',person:'mira',account:'bank',amount:150,obligation:'obligation:large-loan'})
+  const malicious=await rewrite(await adapter.backup(),(store,row)=>{
+    if(store==='documents'&&row.id==='obligation:small-loan')return {...row,remaining:-50}
+    if(store==='documents'&&row.id==='obligation:large-loan')return {...row,remaining:200}
+    if(store==='documents'&&row.id==='mira')return {...row,receivable:200,payable:50}
+    if(store==='entries'&&row.id==='valid-settlement')return {...row,allocations:[{obligation:'obligation:small-loan',amount:150}]}
+    if(store==='operations'&&row.id==='valid-settlement'){
+      const command={...(row.command as Record<string,unknown>),obligation:'obligation:small-loan'}
+      return {...row,command,fingerprint:createHash('sha256').update(canonical({cmd:command,attachment:row.attachmentHash})).digest('hex')}
+    }
+  })
+  for(let i=0;i<2;i++)await assert.rejects(restoreVault(malicious,phrase,true),/overpaid|opposite direction/)
+  const original=(await l.document<Account>('mira'))!
+  assert.equal(original.balance,150);assert.equal(original.receivable,150);assert.equal(original.payable,0)
+  adapter.lock(false)
 })
