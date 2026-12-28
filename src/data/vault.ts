@@ -11,6 +11,15 @@ import type { QuickEnvelope } from './quick-unlock'
 import { must, newId, RuleError } from '../domain/math'
 
 export const FORMAT=1
+/** The longest line a backup may hold. The writer fills chunks against the same
+ * limit the reader enforces, so it can never save a file it could not open. */
+export const LINE_LIMIT=12*1024*1024
+// Sealing adds 28 bytes, and base64 turns every 3 bytes into 4 characters.
+const FRAME_BYTES=Math.floor(LINE_LIMIT/4)*3-64
+const FRAME_ROWS=256
+/** The export finished, but reading it back failed. The file is kept, so the
+ * person can still choose to save it. */
+export class BackupCheckError extends RuleError { constructor(message:string,readonly file:Blob){super(message);this.name='BackupCheckError'} }
 export const DATABASE='spendfolio-money-book'
 interface Header { version: 1; salt:string; check:string }
 interface State { generation:string; revision:number; header:Header; indexed?:2; legacy?:boolean;lastBackup?:ArrayBuffer; quick?:QuickEnvelope; quickEpoch?:string }
@@ -251,35 +260,68 @@ export class VaultAdapter implements Adapter {
     const k=this.#keys(),current=await getState(this.db);this.#keys()
     return current?.generation===this.generation&&current.lastBackup?(await unseal<{prepared:string}>(k.data,current.lastBackup,'backup-date')).prepared:undefined
   }
-  async backup(onProgress?:(count:number)=>void):Promise<Blob> {
+  async backup(onProgress?:(count:number)=>void,onPhase?:(phase:'sealing'|'checking')=>void):Promise<Blob> {
     const keys=this.#keys(); const s=await getState(this.db)
     must(s?.generation===this.generation, 'Unlock the current vault to export.')
     const header=JSON.stringify({format:'Spendfolio sealed backup',...s.header,archive:2,legacyRecords:Boolean(s.legacy)})
     const parts:BlobPart[]=[header+'\n'];let index=0,count=0,chain='';const counts=countStores()
+    onPhase?.('sealing')
     for (const store of stores) {
-      let last=''
+      let last='',packed:PackedRow[]=[],bytes=0
+      const overhead=JSON.stringify({store,rows:[]}).length
+      const flush=async()=>{
+        if(!packed.length)return
+        this.#keys()
+        const sealed=await seal(keys.data,{store,rows:packed},header+'|'+index)
+        chain=await chainNext(chain,sealed);const line=b64(sealed)
+        must(line.length<=LINE_LIMIT,'One record is too large to back up.')
+        parts.push(new Blob([line+'\n']));index++;count+=packed.length;counts[store]+=packed.length;onProgress?.(count)
+        packed=[];bytes=0
+      }
       for(;;) {
-        const rows=await rawPage(this.db,store,this.generation,last,store==='receipts'?1:1024)
+        const rows=await rawPage(this.db,store,this.generation,last,store==='receipts'?1:FRAME_ROWS)
         if(!rows.length) break
-        for(let start=0;start<rows.length;start+=256) {
-          this.#keys()
-          const packed=rows.slice(start,start+256).map(({id,b,o,data})=>({id,b,o,data:b64(data)}))
-          const sealed=await seal(keys.data,{store,rows:packed},header+'|'+index)
-          chain=await chainNext(chain,sealed);parts.push(new Blob([b64(sealed)+'\n']));index++;count+=packed.length;counts[store]+=packed.length;onProgress?.(count)
+        for(const {id,b,o,data} of rows) {
+          const row:PackedRow={id,b,o,data:b64(data)},size=encoder.encode(JSON.stringify(row)).length+1
+          if(packed.length===FRAME_ROWS||packed.length&&overhead+bytes+size>FRAME_BYTES)await flush()
+          packed.push(row);bytes+=size
         }
         last=rows.at(-1)!.id
       }
+      await flush()
     }
     must(await this.revision()===s.revision,'The vault changed during export. Retry for a consistent backup.')
     const prepared=new Date().toISOString()
     parts.push(b64(await seal(keys.data,{end:true,count,manifest:{chain,counts,frames:index,revision:s.revision,prepared}},header+'|'+index))+'\n')
-    this.#keys()
+    const file=new Blob(parts,{type:'application/x-spendfolio'})
+    onPhase?.('checking')
+    try{await this.#checkBackup(file,s,keys)}
+    catch(error){
+      this.#keys()
+      must(await this.revision()===s.revision,'The vault changed during export. Retry for a consistent backup.')
+      throw new BackupCheckError(error instanceof RuleError?error.message:'The finished file could not be read back.',file)
+    }
+    must(await this.revision()===s.revision,'The vault changed during export. Retry for a consistent backup.')
     const stamp=await seal(keys.data,{prepared},'backup-date')
     this.#keys()
     const tx=writeTx(this.db,['meta']);const written=transaction(tx);const meta=tx.objectStore('meta'),get=meta.get(active)
     get.onsuccess=()=>{const current=get.result as State|undefined;if(current?.generation===this.generation&&current.revision===s.revision)meta.put({...current,lastBackup:stamp},active)}
     await written
-    this.#keys();return new Blob(parts,{type:'application/x-spendfolio'})
+    this.#keys();return file
+  }
+  /** Read the finished file the way a restore does, then put the same records
+   * through the checks that a restore applies before it replaces anything. */
+  async #checkBackup(file:Blob,s:State,keys:Keys){
+    const check=()=>{this.#keys()}
+    const stream=lines(file)
+    try{
+      const head=readHead(await stream.next())
+      const archive=readArchive(stream,head,keys,check)
+      for(;;){const next=await archive.next();if(next.done){must(next.value.revision===s.revision,'Backup manifest revision differs from the vault.');break}}
+    }finally{await stream.return(undefined).catch(()=>{})}
+    const {source}=recordSource(this.db,this.generation,keys,Boolean(s.legacy),check,false)
+    const {maxRevision}=await validateIntegrity(source,Boolean(s.legacy),check)
+    must(s.legacy?maxRevision<=s.revision:maxRevision===s.revision,'Backup manifest revision differs from the canonical operation history.')
   }
 }
 
@@ -399,7 +441,9 @@ async function activateState(db:IDBDatabase,before:State|undefined,next:State,si
   await done;must(activated,'The current vault changed, or recovery was cancelled; nothing was replaced.')
   if(typeof BroadcastChannel!=='undefined'){try{const bus=new BroadcastChannel(changes);bus.postMessage({action:'replace'});bus.close()}catch{}}
 }
-async function validateStage(db:IDBDatabase,g:string,keys:Keys,legacy:boolean,revision:number,check:()=>void){
+/** Decrypt a generation's records and check every identity and blind index. With
+ * `stage` it also writes the rebuilt lookup terms back to that staged copy. */
+function recordSource(db:IDBDatabase,g:string,keys:Keys,legacy:boolean,check:()=>void,stage:boolean){
   const cache=new Map<string,Promise<string>>()
   const lookup=(s:string)=>{const prior=cache.get(s);if(prior)return prior;if(cache.size>=4096)cache.clear();const next=blind(keys,s);cache.set(s,next);return next}
   const indexRow=async(store:Store,row:Row,value:unknown)=>{
@@ -434,12 +478,12 @@ async function validateStage(db:IDBDatabase,g:string,keys:Keys,legacy:boolean,re
           const value=store==='receipts'?await decrypt(keys.data,row.data,ad):await unseal<T>(keys.data,row.data,ad)
           await indexRow(store,row,value);return {hash:row.id,value:value as T}
         }))
-        if(store==='documents'||store==='entries'){
+        if(stage&&(store==='documents'||store==='entries')){
           const tx=writeTx(db,[store]),done=transaction(tx)
           for(const row of rows)tx.objectStore(store).put(row)
           await done
         }
-        if(Date.now()-lastTouch>20_000){await stageTouch(db,g);lastTouch=Date.now()}
+        if(stage&&Date.now()-lastTouch>20_000){await stageTouch(db,g);lastTouch=Date.now()}
         for(const row of checked)yield row
         after=rows.at(-1)!.id
       }
@@ -451,6 +495,10 @@ async function validateStage(db:IDBDatabase,g:string,keys:Keys,legacy:boolean,re
     },
     operationHash:id=>blind(keys,'operations/id/'+id),
   }
+  return {source,lookup,indexRow}
+}
+async function validateStage(db:IDBDatabase,g:string,keys:Keys,legacy:boolean,revision:number,check:()=>void){
+  const {source,lookup,indexRow}=recordSource(db,g,keys,legacy,check,true)
   const rebuilt=await validateIntegrity(source,legacy,check)
   must(legacy?rebuilt.maxRevision<=revision:rebuilt.maxRevision===revision,'Backup manifest revision differs from the canonical operation history.')
   const writes=[...rebuilt.documents.map(d=>({store:'documents' as const,id:d.id,bucket:d.type,order:d.id,value:d})),...rebuilt.months.map(r=>({store:'months' as const,id:r.month,bucket:'',order:'',value:r}))]
@@ -490,20 +538,62 @@ async function migrateStage(db:IDBDatabase,before:State,keys:Keys){
 }
 async function* lines(file:Blob) {
   const reader=file.stream().pipeThrough(new TextDecoderStream('utf-8',{fatal:true})).getReader()
-  let buffer=''
+  let held:string[]=[],size=0
   try {
     for(;;) {
       const {value,done}=await reader.read(); if(done) break
-      buffer+=value
-      let n:number
-      while((n=buffer.indexOf('\n'))>=0) {
-        must(n<=12*1024*1024,'A backup chunk is too large.')
-        yield buffer.slice(0,n); buffer=buffer.slice(n+1)
+      let from=0
+      for(let n=value.indexOf('\n');n>=0;n=value.indexOf('\n',from)) {
+        held.push(value.slice(from,n));size+=n-from
+        must(size<=LINE_LIMIT,'A backup chunk is too large.')
+        yield held.join('');held=[];size=0;from=n+1
       }
-      must(buffer.length<=12*1024*1024,'A backup chunk is too large.')
+      if(from<value.length){held.push(value.slice(from));size+=value.length-from}
+      must(size<=LINE_LIMIT,'A backup chunk is too large.')
     }
-    must(!buffer,'The backup is truncated.')
+    must(!size,'The backup is truncated.')
   } finally { await reader.cancel().catch(()=>{}); reader.releaseLock() }
+}
+interface ArchiveHead {line:string;header:Header;archive?:number;legacy:boolean}
+function readHead(head:IteratorResult<string,void>):ArchiveHead{
+  must(typeof head.value==='string' && head.value.length<1024,'This file is not a Spendfolio backup.')
+  const h:Header & {format:string;archive?:number;legacyRecords?:boolean}=JSON.parse(head.value)
+  must(h.format==='Spendfolio sealed backup'&&(h.archive===undefined||h.archive===2),'Choose an encrypted Spendfolio backup from this implementation.')
+  const {salt,version,check}=h
+  return {line:head.value,header:{salt,version,check},archive:h.archive,legacy:h.archive===undefined||h.legacyRecords===true}
+}
+/** Open every sealed frame in order and check it against the closing manifest.
+ * Restoring a file and checking a new one both read it here. */
+async function* readArchive(stream:AsyncGenerator<string>,head:ArchiveHead,keys:Keys,check:()=>void):AsyncGenerator<{store:Store;rows:Omit<Row,'pk'|'g'>[]},{prepared?:string;revision:number},void>{
+  let index=0,count=0,final=false,chain='',prepared:string|undefined,revision=0
+  const counts=countStores()
+  for await (const line of stream) {
+    check();must(!final && line,'Unexpected data after the backup seal.')
+    const sealed=un64(line).buffer
+    const frame:ArchiveFrame=await unseal<ArchiveFrame>(keys.data,sealed,head.line+'|'+index)
+    if(frame.end){
+      must(frame.count===count,'Backup record count does not match.')
+      if(head.archive===2){const m=frame.manifest;must(m&&m.chain===chain&&m.frames===index&&stores.every(s=>m.counts[s]===counts[s])&&Number.isSafeInteger(m.revision)&&m.revision>=0&&typeof m.prepared==='string'&&Number.isFinite(Date.parse(m.prepared)),'Backup manifest counts or authentication differ.');prepared=m.prepared;revision=m.revision}
+      final=true;continue
+    }
+    if(head.archive===2)chain=await chainNext(chain,sealed)
+    index++
+    const store=frame.store
+    must(store && stores.includes(store) && Array.isArray(frame.rows) && frame.rows.length>0 && frame.rows.length<=FRAME_ROWS,'This backup includes an unsupported collection.')
+    // The outer AES-GCM frame authenticates every archived row's identity,
+    // order, blind index and exact ciphertext. Inner records are authenticated
+    // and checked independently before the staged generation is activated.
+    const rows=frame.rows.map(row=>{
+      must(validHash(row.id) && (row.b===''||validHash(row.b)) && typeof row.o==='string' && row.o.length<=340 && typeof row.data==='string','A backup record is malformed.')
+      const data=un64(row.data).buffer
+      must(data.byteLength>=28,'A backed-up encrypted record is incomplete.')
+      return {id:row.id,b:row.b,o:row.o,data}
+    })
+    count+=rows.length;counts[store]+=rows.length
+    yield {store,rows}
+  }
+  must(final,'The backup is missing its final seal.')
+  return {prepared,revision}
 }
 export async function restoreVault(file:Blob,passphrase:string,replace:boolean,onProgress?:(n:number)=>void,options:RestoreOptions={}):Promise<VaultAdapter>{
   return maintenance(exclusive=>restoreStaged(file,passphrase,replace,onProgress,options,exclusive))
@@ -519,15 +609,10 @@ async function restoreStaged(file:Blob,passphrase:string,replace:boolean,onProgr
       if(capacity.quota&&capacity.usage!==undefined)must(capacity.quota-capacity.usage>=file.size*0.65,'Not enough estimated browser space for staged recovery. Keep the original vault and free local storage first.')
     }
     const before=await getState(db);must(!before || replace,'An existing vault must be explicitly replaced.')
-    const head=await stream.next()
-    must(typeof head.value==='string' && head.value.length<1024,'This file is not a Spendfolio backup.')
-    const h:Header & {format:string;archive?:number;legacyRecords?:boolean}=JSON.parse(head.value)
-    must(h.format==='Spendfolio sealed backup'&&(h.archive===undefined||h.archive===2),'Choose an encrypted Spendfolio backup from this implementation.')
-    const {salt,version,check}=h; const header={salt,version,check}
+    const head=readHead(await stream.next()),{header,legacy}=head
     const keys=await verify(passphrase,header)
     await stageTouch(db,g,true);await options.onPhase?.('checking')
-    let index=0,count=0,final=false,chain='',prepared:string|undefined,sourceRevision=0
-    const counts=countStores(),legacy=h.archive===undefined||h.legacyRecords===true
+    let count=0
     let stagedBytes=0,stagedRows=0
     const staging=new Map<Store,Row[]>()
     const flush=async()=>{
@@ -541,34 +626,17 @@ async function restoreStaged(file:Blob,passphrase:string,replace:boolean,onProgr
       await written
       staging.clear();stagedBytes=0;stagedRows=0;await stageTouch(db,g)
     }
-    for await (const line of stream) {
-      abortCheck(options.signal);must(!final && line,'Unexpected data after the backup seal.')
-      const sealed=un64(line).buffer
-      const frame:ArchiveFrame=await unseal<ArchiveFrame>(keys.data,sealed,head.value+'|'+index)
-      if(frame.end){
-        must(frame.count===count,'Backup record count does not match.')
-        if(h.archive===2){const m=frame.manifest;must(m&&m.chain===chain&&m.frames===index&&stores.every(s=>m.counts[s]===counts[s])&&Number.isSafeInteger(m.revision)&&m.revision>=0&&typeof m.prepared==='string'&&Number.isFinite(Date.parse(m.prepared)),'Backup manifest counts or authentication differ.');prepared=m.prepared;sourceRevision=m.revision}
-        final=true;continue
-      }
-      if(h.archive===2)chain=await chainNext(chain,sealed)
-      index++
-      const store=frame.store
-      must(store && stores.includes(store) && Array.isArray(frame.rows) && frame.rows.length>0 && frame.rows.length<=256,'This backup includes an unsupported collection.')
-      // The outer AES-GCM frame authenticates every archived row's identity,
-      // order, blind index and exact ciphertext. Inner records are authenticated
-      // and checked independently before the staged generation is activated.
+    const archive=readArchive(stream,head,keys,()=>abortCheck(options.signal))
+    let end:{prepared?:string;revision:number}
+    for(;;){
+      const next=await archive.next();if(next.done){end=next.value;break}
+      const {store,rows}=next.value
       let queue=staging.get(store)
       if(!queue){queue=[];staging.set(store,queue)}
-      for(const row of frame.rows){
-        must(validHash(row.id) && (row.b===''||validHash(row.b)) && typeof row.o==='string' && row.o.length<=340 && typeof row.data==='string','A backup record is malformed.')
-        const data=un64(row.data).buffer
-        must(data.byteLength>=28,'A backed-up encrypted record is incomplete.')
-        queue.push({pk:rowKey(g,row.id),g,id:row.id,b:row.b,o:row.o,data})
-        stagedBytes+=data.byteLength;stagedRows++;count++;counts[store]++
-      }
+      for(const row of rows){queue.push({pk:rowKey(g,row.id),g,...row});stagedBytes+=row.data.byteLength;stagedRows++;count++}
       if(stagedRows>=4096||stagedBytes>=10*1024*1024){await flush();onProgress?.(count)}
     }
-    must(final,'The backup is missing its final seal.')
+    const {prepared,revision:sourceRevision}=end
     await flush();onProgress?.(count)
     await options.onPhase?.('rebuilding')
     await validateStage(db,g,keys,legacy,sourceRevision,()=>abortCheck(options.signal))
