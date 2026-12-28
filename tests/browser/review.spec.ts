@@ -1,19 +1,13 @@
+import { nav } from './navigation'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 async function sample(page:Page){
   await page.goto('./')
   await page.getByRole('button',{name:'Explore with sample data'}).click()
-  await expect(page.getByRole('heading',{name:'Money in focus.'})).toBeVisible()
+  await expect(page.getByRole('heading',{name:'Today'})).toBeVisible()
 }
-async function nav(page:Page,name:string){
-  if(await page.locator('.sidebar').isVisible()) await page.locator('.sidebar').getByRole('button',{name,exact:true}).click()
-  else{
-    const b=page.getByRole('navigation',{name:'Quick navigation'}).getByRole('button',{name,exact:true})
-    if(await b.count())await b.click()
-    else {await page.getByRole('navigation',{name:'Quick navigation'}).getByRole('button',{name:'More'}).click();await page.getByRole('dialog').getByRole('button',{name,exact:true}).click()}
-  }
-}
+
 const row=(page:Page,label:string)=>page.locator('.entry-row').filter({has:page.getByText(label,{exact:true})}).first()
 
 test('batch, correction, duplicate and category report drill lead to actual journal postings',async({page})=>{

@@ -1,18 +1,16 @@
+import { nav } from './navigation'
 import {expect,test} from '@playwright/test'
 import type {Page} from '@playwright/test'
 
 async function capture(page:Page,name:string){
   if(process.env.SPENDFOLIO_CAPTURE_REWARDS==='1'){await page.evaluate(()=>document.fonts.ready);await page.screenshot({path:'docs/screenshots/'+name+'.jpg',type:'jpeg',quality:88,animations:'disabled'})}
 }
-async function openCards(page:Page){
-  if(await page.locator('.sidebar').isVisible())await page.locator('.sidebar').getByRole('button',{name:'Credit cards',exact:true}).click()
-  else {await page.getByRole('navigation',{name:'Quick navigation'}).getByRole('button',{name:'More'}).click();await page.getByRole('dialog').getByRole('button',{name:'Credit cards',exact:true}).click()}
-}
+
 test('reward program, checkout points and actual cashback credits remain different dated records',async({page})=>{
   test.setTimeout(150_000)
   await page.setViewportSize({width:390,height:844})
   await page.goto('./');await page.getByRole('button',{name:'Explore with sample data'}).click()
-  await page.getByRole('heading',{name:'Money in focus.'}).waitFor();await openCards(page)
+  await page.getByRole('heading',{name:'Today'}).waitFor();await nav(page,'Credit cards')
   await page.getByRole('button',{name:'Reward program',exact:true}).click()
   let d=page.getByRole('dialog')
   await d.getByLabel('Allow redemption at purchase checkout').check()
@@ -104,7 +102,7 @@ test('reward program, checkout points and actual cashback credits remain differe
   await d.getByRole('button',{name:/Synthetic posted cashback/}).click()
   await expect(page.getByRole('dialog').getByRole('button',{name:'View original purchase'})).toBeVisible()
   await page.getByRole('dialog').getByRole('button',{name:'Close dialog'}).click()
-  for(const viewport of [{width:360,height:800},{width:390,height:844},{width:412,height:915},{width:800,height:1280},{width:1280,height:800},{width:1440,height:900},{width:1920,height:1080}]){
+  for(const viewport of [{width:360,height:800},{width:390,height:844},{width:430,height:915},{width:800,height:1280},{width:1280,height:800},{width:1440,height:900},{width:1920,height:1080}]){
     await page.setViewportSize(viewport)
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true)
     await expect(page.getByRole('heading',{name:'Credit-card rewards'})).toBeVisible()

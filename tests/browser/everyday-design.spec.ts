@@ -1,31 +1,33 @@
+import { nav } from './navigation'
 import { expect,test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 async function sample(page:Page) {
   await page.goto('./')
   await page.getByRole('button',{name:'Explore with sample data'}).click()
-  await expect(page.getByRole('heading',{name:'Money in focus.'})).toBeVisible()
+  await expect(page.getByRole('heading',{name:'Today'})).toBeVisible()
 }
-async function nav(page:Page,name:string) {
-  if(await page.locator('.sidebar').isVisible()) await page.locator('.sidebar').getByRole('button',{name,exact:true}).click()
-  else {await page.getByRole('navigation',{name:'Quick navigation'}).getByRole('button',{name:'More'}).click();await page.getByRole('dialog').getByRole('button',{name,exact:true}).click()}
-}
+
 async function noOverflow(page:Page) {
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true)
 }
 
 test('Today prioritises actual balances, due dates and reviewing an editable template on compact viewports',async({page})=>{
   await page.setViewportSize({width:360,height:800});await sample(page)
-  for(const viewport of [{width:360,height:800},{width:390,height:844},{width:412,height:915},{width:800,height:1280},{width:1280,height:800},{width:1440,height:900},{width:1920,height:1080}]) {
+  for(const viewport of [{width:360,height:800},{width:390,height:844},{width:430,height:915},{width:800,height:1280},{width:1280,height:800},{width:1440,height:900},{width:1920,height:1080}]) {
     await page.setViewportSize(viewport);await noOverflow(page)
     const balance=page.getByRole('region',{name:'Live balance summary'})
     await expect(balance.getByText('Available after reserves')).toBeVisible()
     const quick=await page.getByRole('region',{name:'Quick log'}).boundingBox()
-    const due=await page.getByRole('heading',{name:'On the horizon'}).boundingBox()
-    const latest=await page.getByRole('heading',{name:'Latest entries'}).boundingBox()
+    const due=await page.getByRole('heading',{name:'Coming up'}).boundingBox()
+    const latest=await page.getByRole('heading',{name:'Recently logged'}).boundingBox()
     const chart=await page.getByRole('heading',{name:'Cash flow'}).boundingBox()
-    expect(quick!.y).toBeLessThan(due!.y);expect(due!.y).toBeLessThan(chart!.y);expect(latest!.y).toBeLessThan(chart!.y)
-    if(viewport.width<=412) expect(latest!.y).toBeLessThan(viewport.height-68)
+    expect(quick!.y).toBeLessThan(chart!.y);expect(due!.y).toBeLessThan(chart!.y);expect(latest!.y).toBeLessThan(chart!.y)
+    if(viewport.width<=430) {
+      const card=await page.locator('.due-card').first().boundingBox(), newest=await page.locator('.ledger-panel .entry-row').first().boundingBox()
+      expect(card!.y+card!.height).toBeLessThan(viewport.height-65)
+      expect(newest!.y+newest!.height).toBeLessThan(viewport.height-65)
+    }
   }
   await page.setViewportSize({width:390,height:844})
   await page.getByText('Balance breakdown',{exact:true}).click();await expect(page.getByText('Friends owe you',{exact:true})).toBeVisible();await expect(page.getByText('You owe friends',{exact:true})).toBeVisible()

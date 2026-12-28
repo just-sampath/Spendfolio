@@ -1,3 +1,4 @@
+import { nav } from './navigation'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
@@ -5,16 +6,9 @@ const phrase='sample browser vault test phrase'
 async function sample(page:Page){
   await page.goto('./')
   await page.getByRole('button',{name:'Explore with sample data'}).click()
-  await expect(page.getByRole('heading',{name:'Money in focus.'})).toBeVisible()
+  await expect(page.getByRole('heading',{name:'Today'})).toBeVisible()
 }
-async function nav(page:Page,name:string){
-  const desktop=page.locator('.sidebar')
-  if(await desktop.isVisible())await desktop.getByRole('button',{name,exact:true}).click()
-  else{
-    await page.getByRole('navigation',{name:'Quick navigation'}).getByRole('button',{name:'More'}).click()
-    await page.getByRole('dialog').getByRole('button',{name,exact:true}).click()
-  }
-}
+
 test('real encrypted vault records offline and restores a disk-backed backup',async({page,context},testInfo)=>{
   const errors:string[]=[];const external:string[]=[]
   page.on('pageerror',e=>errors.push(e.message))
@@ -23,7 +17,7 @@ test('real encrypted vault records offline and restores a disk-backed backup',as
   await page.getByLabel('Vault passphrase',{exact:true}).fill(phrase)
   await page.getByLabel('Confirm passphrase').fill(phrase)
   await page.getByRole('button',{name:'Create private vault'}).click()
-  await expect(page.getByRole('heading',{name:'Money in focus.'})).toBeVisible()
+  await expect(page.getByRole('heading',{name:'Today'})).toBeVisible()
   await page.getByRole('button',{name:'Add an account'}).click()
   const form=page.getByRole('dialog',{name:'Account'})
   await form.getByLabel('Name',{exact:true}).fill('Local cash')
@@ -91,7 +85,7 @@ test('card statements, exact and estimated EMI rows, and multi-person trip work 
 test('live tabs see changes and locking one locks the other',async({page,context})=>{
   await page.goto('./');await page.getByLabel('Vault passphrase',{exact:true}).fill(phrase);await page.getByLabel('Confirm passphrase').fill(phrase)
   await page.getByRole('button',{name:'Create private vault'}).click()
-  await expect(page.getByRole('heading',{name:'Money in focus.'})).toBeVisible()
+  await expect(page.getByRole('heading',{name:'Today'})).toBeVisible()
   const second=await context.newPage();await second.goto('./');await second.getByLabel('Vault passphrase',{exact:true}).fill(phrase)
   await second.getByRole('button',{name:'Unlock vault'}).click()
   await expect(second.getByRole('button',{name:'Add an account'})).toBeVisible()
@@ -104,7 +98,7 @@ test('live tabs see changes and locking one locks the other',async({page,context
 })
 test('generic viewport checks and pen interaction use real reachable controls',async({page,context})=>{
   await sample(page)
-  for(const v of [{width:1920,height:1080},{width:1440,height:900},{width:1280,height:800},{width:800,height:1280},{width:412,height:915},{width:390,height:844},{width:360,height:800}]){
+  for(const v of [{width:1920,height:1080},{width:1440,height:900},{width:1280,height:800},{width:800,height:1280},{width:430,height:915},{width:390,height:844},{width:360,height:800}]){
     await page.setViewportSize(v)
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy()
     const add=page.getByRole('button',{name:'New entry',exact:true})

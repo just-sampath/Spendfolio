@@ -1,3 +1,4 @@
+import { nav } from './navigation'
 import {expect,test} from '@playwright/test'
 import type {Page} from '@playwright/test'
 async function capture(page:Page,name:string){
@@ -7,9 +8,8 @@ test('loan rate revision, actual family contribution and part payment retain the
   test.setTimeout(180_000)
   await page.setViewportSize({width:390,height:844})
   await page.goto('./');await page.getByRole('button',{name:'Explore with sample data'}).click()
-  await page.getByRole('heading',{name:'Money in focus.'}).waitFor()
-  await page.getByRole('navigation',{name:'Quick navigation'}).getByRole('button',{name:'More'}).click()
-  await page.getByRole('dialog').getByRole('button',{name:'Plans & EMIs',exact:true}).click()
+  await page.getByRole('heading',{name:'Today'}).waitFor()
+  await nav(page,'Plans & EMIs')
   await page.getByRole('button',{name:/Education loan/}).first().click()
   await page.getByRole('button',{name:'Update rate / forecast'}).click()
   let d=page.getByRole('dialog')
@@ -53,7 +53,7 @@ test('loan rate revision, actual family contribution and part payment retain the
   await expect(page.getByRole('row').filter({hasText:'₹1,000.24 paid'})).toBeVisible()
   await page.getByText('Previous loan schedules (3)',{exact:true}).click()
   await expect(page.getByText(/9.20% prior APR/).first()).toBeVisible()
-  for(const viewport of [{width:360,height:800},{width:412,height:915},{width:800,height:1280},{width:1280,height:800},{width:1440,height:900},{width:1920,height:1080}]){await page.setViewportSize(viewport);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);await expect(page.getByRole('button',{name:'Loan contributions and repayment history'})).toBeVisible()}
+  for(const viewport of [{width:360,height:800},{width:430,height:915},{width:800,height:1280},{width:1280,height:800},{width:1440,height:900},{width:1920,height:1080}]){await page.setViewportSize(viewport);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);await expect(page.getByRole('button',{name:'Loan contributions and repayment history'})).toBeVisible()}
   await page.setViewportSize({width:390,height:844})
   await page.getByRole('button',{name:'Loan contributions and repayment history'}).click()
   await page.getByRole('button',{name:/Grandfather — synthetic/}).click()

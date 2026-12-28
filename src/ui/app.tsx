@@ -1,9 +1,9 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
   ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUpFromLine, BarChart3, Bell, BookOpen, CalendarDays,
   ChevronLeft, ChevronRight, ChevronDown, ClipboardList, CreditCard, Database, Globe2, Landmark,
-  LayoutGrid, LockKeyhole, Menu, Plus, Repeat2, Settings2, Shield, ShieldCheck, Tags, Users, Wallet,
+  LayoutGrid, LockKeyhole, Menu, Plus, Repeat2, Settings2, Shield, ShieldCheck, Tags, Users, Wallet, Moon, Sun, Monitor,
 } from 'lucide-react'
 import type { Budget, Entry, Holding, Plan, Project, Reserve, Rewards, RewardProgram, Statement, Subscription, Template } from '../domain/model'
 import { addMonths, dateName, monthEnd, monthName, today } from '../domain/math'
@@ -13,21 +13,30 @@ import { Ledger } from '../data/repository'
 import { createVault, restoreVault, unlockVault, unlockVaultQuick, quickUnlockStatus, VaultAdapter, vaultExists } from '../data/vault'
 import { DEMO_DATE, DEMO_MONTH, demoBook } from '../data/demo'
 import { Badge, download, Empty, errorText, Field, Mark, Modal, Panel, Section } from './common'
-import { Orbit, Overview } from './overview'
+import { Overview } from './overview'
+import { Planning } from './planning'
+import { appearanceModes, useAppearance, useVisualViewport } from './appearance'
 import { Accounts, Activity, Budgets, Cards, Holdings, People, Plans, Projects, Reports, Subscriptions } from './screens'
 import type { FormRequest, Route, ScreenProps, Workspace } from './types'
 
 const Forms=lazy(()=>import('./forms'))
 const Detail=lazy(async()=>({default:(await import('./forms')).Detail}))
 const nav=[
-  {id:'overview',name:'Overview',Icon:LayoutGrid},{id:'activity',name:'Activity',Icon:BookOpen},
+  {id:'overview',name:'Today',Icon:LayoutGrid},{id:'activity',name:'Activity',Icon:BookOpen},
   {id:'accounts',name:'Accounts',Icon:Wallet},{id:'cards',name:'Credit cards',Icon:CreditCard},
   {id:'people',name:'Shared money',Icon:Users},{id:'projects',name:'Trips & projects',Icon:Globe2},
-  {id:'plans',name:'Plans & EMIs',Icon:CalendarDays},{id:'subscriptions',name:'Subscriptions',Icon:Repeat2},
+  {id:'planning',name:'Plans',Icon:CalendarDays},{id:'plans',name:'Plans & EMIs',Icon:CalendarDays},{id:'subscriptions',name:'Subscriptions',Icon:Repeat2},
   {id:'holdings',name:'Holdings',Icon:Landmark},{id:'budgets',name:'Budgets & reserves',Icon:ClipboardList},
-  {id:'reports',name:'Reports',Icon:BarChart3},{id:'settings',name:'Settings',Icon:Settings2},
+  {id:'reports',name:'Insights',Icon:BarChart3},{id:'settings',name:'Vault',Icon:Settings2},
 ] as const
-const navGroups=[{name:'Daily book',items:nav.slice(0,4)},{name:'Commitments',items:nav.slice(4,10)},{name:'Review',items:nav.slice(10,12)}]
+const primaryIds:Route[]=['overview','activity','accounts','planning','reports','settings']
+const primaryNav=primaryIds.map(id=>nav.find(item=>item.id===id)!)
+const routeGroup=(route:Route):Route=>route==='cards'||route==='holdings'?'accounts':['people','projects','plans','subscriptions','budgets'].includes(route)?'planning':route
+const menuGroups=[
+  {name:'Book',items:nav.filter(n=>['overview','activity','accounts','cards','holdings'].includes(n.id))},
+  {name:'Plan ahead',items:nav.filter(n=>['planning','projects','people','plans','subscriptions','budgets'].includes(n.id))},
+  {name:'Review & protect',items:nav.filter(n=>n.id==='reports'||n.id==='settings')},
+]
 interface Session { ledger:Ledger; demo:boolean; key:number }
 const Message=({children}:{children:string})=><div className="wait-screen" role="status"><Mark/>{children}</div>
 const deviceErrorText=(e:unknown)=>e instanceof DOMException?'Device verification could not complete. Use your passphrase or try again.':errorText(e)
@@ -35,6 +44,8 @@ const deviceErrorText=(e:unknown)=>e instanceof DOMException?'Device verificatio
 export function App(){
   const [session,setSession]=useState<Session>(),[existing,setExisting]=useState<boolean>(),[gateError,setGateError]=useState('')
   const serial=useRef(0)
+  const appearance=useAppearance()
+  useVisualViewport()
   const consult=()=>vaultExists().then(setExisting).catch(e=>{setGateError(errorText(e));setExisting(false)})
   useEffect(()=>{void consult()},[])
   function activate(adapter:VaultAdapter){
@@ -42,7 +53,7 @@ export function App(){
     setExisting(true);setSession({ledger:new Ledger(adapter),demo:false,key:++serial.current})
   }
   const leave=()=>{setSession(undefined);void consult()}
-  if(session)return <MoneyBook key={session.key} session={session} leave={leave} activate={activate}/>
+  if(session)return <MoneyBook key={session.key} session={session} leave={leave} activate={activate} appearance={appearance}/>
   if(existing===undefined)return <Message>Opening your money book…</Message>
   return <Gate exists={existing} initialProblem={gateError} activate={activate} sample={async()=>{const ledger=await demoBook();setSession({ledger,demo:true,key:++serial.current})}}/>
 }
@@ -98,15 +109,15 @@ function Gate({exists,initialProblem,activate,sample}:{exists:boolean;initialPro
     }catch(e){setProblem(errorText(e));pending.current=false;setBusy(false)}
   }
   const tryDemo=async()=>{if(pending.current)return;pending.current=true;setProblem('');setBusy(true);try{await sample()}catch(e){setProblem(errorText(e));pending.current=false;setBusy(false)}}
-  return <main className="gate">
-    <div className="gate-art"><Orbit/><div className="gate-brand"><Mark/> Spendfolio<span>THE PRIVATE MONEY BOOK</span></div>
-      <div className="gate-statement"><p className="eyebrow">A LITTLE MORE CLARITY</p><h1>See the whole<br/>money picture.</h1><p>From the first cup of coffee to the last card payment. It all has a place.</p></div>
-      <div className="gate-foot"><ShieldCheck size={17}/> Local-first · INR · No accounts or tracking</div></div>
+  return <main className={'gate '+(exists&&mode==='vault'?'gate-locked':'')}>
+    <section className="gate-art" aria-label="Local money book"><div className="gate-brand"><Mark/><span>Spendfolio<small>THE PRIVATE MONEY BOOK</small></span></div>
+      <div className="gate-statement"><p className="eyebrow"><span className="paper-index">01</span> YOUR LEDGER, IN YOUR HANDS</p><h2>A place for<br/>every rupee.</h2><p>Spending, card bills and money shared with friends. Your books stay with you.</p></div>
+      <ul className="gate-promises"><li><LockKeyhole size={17}/> Encrypted on this device</li><li><Database size={17}/> Backups you control</li><li><ShieldCheck size={17}/> No account or sync</li></ul></section>
     <div className="gate-controls">
       <div className="gate-mini"><Mark/> Spendfolio</div>
-      <div className="gate-form"><span className="squared"><LockKeyhole size={23}/></span>
-        <p className="eyebrow">ON THIS DEVICE</p><h2>{mode==='restore'?'Restore a money book':exists?'Welcome back.':'Make it yours.'}</h2>
-        <p>{mode==='restore'?'Use the passphrase from when the backup was made.':exists?'Unlock your private Spendfolio vault.':'Set a passphrase for a new encrypted vault. No sign-up needed.'}</p>
+      <div className="gate-form"><span className="squared gate-symbol"><LockKeyhole size={23}/></span>
+        <p className="eyebrow">ON THIS DEVICE</p><h1>{mode==='restore'?'Restore a money book':exists?'Spendfolio is locked':'Create your private book'}</h1>
+        <p>{mode==='restore'?'Use the passphrase that protected this backup.':exists?'Your book is encrypted on this device.':'Choose a passphrase for your encrypted vault. No sign-up needed.'}</p>
         <form className="form-grid" onSubmit={submit}>
           {mode==='restore'&&<Field label="Encrypted backup" wide><input type="file" name="backup" accept=".spendfolio,application/x-spendfolio" required/></Field>}
           <Field label={mode==='restore'?'Backup passphrase':'Vault passphrase'} wide><input name="passphrase" type="password" minLength={12} maxLength={1024} required autoComplete={exists&&mode==='vault'?'current-password':'new-password'} placeholder="At least 12 characters"/></Field>
@@ -120,6 +131,7 @@ function Gate({exists,initialProblem,activate,sample}:{exists:boolean;initialPro
           <button type="button" className="button secondary wide" disabled={busy} onClick={deviceUnlock}><LockKeyhole size={17}/> Quick unlock</button>
           <p className="caption wide">Verify with your fingerprint, face or device PIN, depending on your device. Your passphrase still works.</p>
         </div>}
+        {mode==='vault'&&exists&&quick?.enrolled&&!quick.available&&<p className="caption">Quick unlock is unavailable right now. Use your passphrase.</p>}
         {quickBusy&&<button type="button" className="button secondary wide" onClick={()=>quickCancel.current?.abort()}>Cancel device unlock</button>}
         <small className="security-explain"><Shield size={15}/> No passphrase recovery. Keep an encrypted backup: clearing browser data or switching browsers won’t carry your vault over.</small>
         <div className="gate-actions">
@@ -140,8 +152,8 @@ async function loadWorkspace(ledger:Ledger,month:string):Promise<Workspace>{retu
   const months=(await Promise.all(Array.from({length:6},(_,i)=>ledger.month(addMonths(month+'-01',i-5).slice(0,7))))).filter(r=>r!==undefined)
   return {accounts,catalog,recent:recent.items.slice(0,10),statements,rewards,rewardPrograms,plans,projects,holdings,subscriptions,reserves,budgets,templates,months}
 })}
-const screens={overview:Overview,activity:Activity,accounts:Accounts,cards:Cards,people:People,projects:Projects,plans:Plans,subscriptions:Subscriptions,holdings:Holdings,budgets:Budgets,reports:Reports}
-function MoneyBook({session,leave,activate}:{session:Session;leave:()=>void;activate:(a:VaultAdapter)=>void}){
+const screens={overview:Overview,activity:Activity,accounts:Accounts,cards:Cards,people:People,projects:Projects,planning:Planning,plans:Plans,subscriptions:Subscriptions,holdings:Holdings,budgets:Budgets,reports:Reports}
+function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()=>void;activate:(a:VaultAdapter)=>void;appearance:ReturnType<typeof useAppearance>}){
   const {ledger,demo}=session
   const day=demo?DEMO_DATE:today()
   const [route,setRoute]=useState<Route>('overview'),[initialFilters,setInitialFilters]=useState<Filters>(),[month,setMonth]=useState(demo?DEMO_MONTH:day.slice(0,7))
@@ -200,41 +212,48 @@ function MoneyBook({session,leave,activate}:{session:Session;leave:()=>void;acti
   const after=(text:string)=>{dismissForm();setNotice(text);if(demo)setRev(n=>n+1)}
   const props=data?{data,ledger,month,day,demo,rev,initialFilters,navigate,open,inspect:setSelected}:undefined
   const current=nav.find(i=>i.id===route)!
+  const active=routeGroup(route)
+  const mainRef=useRef<HTMLElement>(null)
+  const previousRoute=useRef(route)
+  useLayoutEffect(()=>{if(previousRoute.current!==route){previousRoute.current=route;mainRef.current?.focus({preventScroll:true})}},[route])
   const Current=route!=='settings'?screens[route]:null
   const MonthControl=()=> <div className="month-control">
     <button className="icon-button plain" aria-label="Previous month" onClick={()=>setMonth(addMonths(month+'-01',-1).slice(0,7))}><ChevronLeft size={17}/></button>
     <label><CalendarDays size={15}/><span>{monthName(month)}</span><ChevronDown size={13}/><input type="month" aria-label="Select month" min="1900-01" max="2199-12" value={month} onChange={e=>{if(/^\d{4}-\d{2}$/.test(e.target.value))setMonth(e.target.value)}}/></label>
     <button className="icon-button plain" aria-label="Next month" onClick={()=>setMonth(addMonths(month+'-01',1).slice(0,7))}><ChevronRight size={17}/></button>
   </div>
-  return <div className="app-shell">
+  const auxiliary=()=>setMore(true)
+  return <div className={'app-shell '+(form?.request.kind==='entry'?'has-entry-desk':'')}>
     <a className="skip-link" href="#book-content">Skip to content</a>
     <aside className="sidebar">
-      <button className="app-brand" onClick={()=>navigate('overview')}><Mark/><span>Spendfolio<span>PRIVATE MONEY BOOK</span></span></button>
-      <nav aria-label="Main navigation">{navGroups.map(g=><div className="nav-group" key={g.name}>
-        <p>{g.name}</p>{g.items.map(({id,name,Icon})=><button key={id} onClick={()=>navigate(id)} aria-current={route===id?'page':undefined}><Icon size={17}/>{name}</button>)}</div>)}</nav>
-      <div className="side-end"><span className="secure-pip"/><div><strong>{demo?'Sample book':'Local storage'}</strong><small>{demo?'Synthetic data · not saved':'Encrypted · this device only'}</small></div><button className="icon-button" aria-label={demo?'Exit sample workspace':'Lock vault'} onClick={lock}>{demo?<ArrowLeft size={16}/>:<LockKeyhole size={16}/>}</button></div>
+      <button className="app-brand" onClick={()=>navigate('overview')} aria-label="Spendfolio, Today"><Mark/><span>Spendfolio<small>MONEY BOOK</small></span></button>
+      <nav aria-label="Main navigation" className="desk-nav">{primaryNav.map(({id,name,Icon})=><button key={id} onClick={()=>navigate(id)} aria-current={active===id?'page':undefined}><Icon size={18}/><span>{name}</span></button>)}
+        <button onClick={auxiliary} aria-label="More sections"><Menu size={18}/><span>All tools</span></button>
+      </nav>
+      <div className="side-end"><span className="secure-pip"/><div><strong>{demo?'Sample book':'Private vault'}</strong><small>{demo?'Synthetic data · not saved':'Encrypted on this device'}</small></div><button className="icon-button" aria-label={demo?'Exit sample workspace':'Lock vault'} onClick={lock}>{demo?<ArrowLeft size={16}/>:<LockKeyhole size={16}/>}</button></div>
     </aside>
     <div className="app-content">
-      <header className="topbar"><div className="crumb"><span>Money book</span><ChevronRight size={13}/><strong>{current.name}</strong></div>
-        <button className="mobile-brand" onClick={()=>navigate('overview')}><Mark/><span>Spendfolio</span></button>
-        <div className="top-actions"><MonthControl/><button className="button primary header-add" onClick={()=>open({kind:'entry'})}><Plus size={18}/> New entry</button></div>
+      <header className="topbar">
+        <div className="top-identity"><button className="mobile-brand" onClick={()=>navigate('overview')} aria-label="Spendfolio, Today"><Mark/><span>Spendfolio</span></button><span className="top-section">{current.name}</span></div>
+        <div className="top-actions"><MonthControl/><div className="mobile-tools">
+          <button className="icon-button" aria-label="Insights" onClick={()=>navigate('reports')}><BarChart3 size={18}/></button>
+          <button className="icon-button" aria-label="Vault" onClick={()=>navigate('settings')}><LockKeyhole size={18}/></button>
+          <button className="icon-button" aria-label="More sections" onClick={auxiliary}><Menu size={19}/></button>
+        </div><button className="button primary header-add" onClick={()=>open({kind:'entry'})}><Plus size={18}/> New entry</button></div>
       </header>
-      <main id="book-content" className="content" tabIndex={-1}>
+      <main id="book-content" ref={mainRef} className={'content screen-'+route} tabIndex={-1}>
         {problem&&<p className="notice error" role="alert">{problem}</p>}
         {!props&&!problem&&<Message>Reading your ledger…</Message>}
         {props&&Current&&<Current key={route+JSON.stringify(initialFilters??{})} {...props}/>}
-        {props&&route==='settings'&&<Settings p={props} lock={lock} activate={activate}/>}
+        {props&&route==='settings'&&<Settings p={props} lock={lock} activate={activate} appearance={appearance}/>}
         <footer className="book-footer"><span><Mark/> Spendfolio</span><span>{demo?'Sample figures only.':'Private by design. Stored on this device.'}</span></footer>
       </main>
     </div>
     <nav className="mobile-nav" aria-label="Quick navigation">
-      <button aria-current={route==='overview'?'page':undefined} onClick={()=>navigate('overview')}><LayoutGrid size={20}/>Home</button>
-      <button aria-current={route==='activity'?'page':undefined} onClick={()=>navigate('activity')}><BookOpen size={20}/>Activity</button>
-      <button className="mobile-add" aria-label="New entry" onClick={()=>open({kind:'entry'})}><Plus size={24}/><span>Add</span></button>
-      <button aria-current={route==='cards'?'page':undefined} onClick={()=>navigate('cards')}><CreditCard size={20}/>Cards</button>
-      <button onClick={()=>setMore(true)}><Menu size={21}/>More</button>
+      {primaryNav.slice(0,4).map(({id,name,Icon})=><button key={id} aria-current={active===id?'page':undefined} onClick={()=>navigate(id)}><Icon size={19}/>{name}</button>)}
+      <button className="button primary mobile-add" aria-label="New entry" onClick={()=>open({kind:'entry'})}><Plus size={19}/><span>Add</span></button>
     </nav>
-    {more&&<Modal close={()=>setMore(false)} title="Your money book" className="more-modal"><div className="more-list">{nav.map(({id,name,Icon})=><button className="button secondary" key={id} onClick={()=>navigate(id)}><Icon size={17}/>{name}</button>)}
+    {more&&<Modal close={()=>setMore(false)} title="All tools" className="more-modal"><div className="more-list">{menuGroups.map(({name,items})=><section key={name}><h3>{name}</h3>{items.map(({id,name,Icon})=><button className="button secondary" key={id} onClick={()=>navigate(id)}><Icon size={17}/>{name}</button>)}</section>)}
       <button className="button secondary" onClick={lock}><LockKeyhole size={17}/>{demo?'Exit sample':'Lock vault'}</button></div></Modal>}
     {props&&<Suspense fallback={null}>
       {form&&<Forms key={form.id} req={form.request} p={props} close={()=>{if(canDiscard())dismissForm()}} after={after} discardGuard={discardGuard}/>}
@@ -244,7 +263,7 @@ function MoneyBook({session,leave,activate}:{session:Session;leave:()=>void;acti
   </div>
 }
 
-function Settings({p,lock,activate}:{p:ScreenProps;lock:()=>void;activate:(a:VaultAdapter)=>void}){
+function Settings({p,lock,activate,appearance}:{p:ScreenProps;lock:()=>void;activate:(a:VaultAdapter)=>void;appearance:ReturnType<typeof useAppearance>}){
   const [operation,setOperation]=useState(''),[error,setError]=useState(''),[status,setStatus]=useState(''),[restore,setRestore]=useState(false)
   const adapter=p.ledger.adapter instanceof VaultAdapter?p.ledger.adapter:undefined
   const [lastBackup,setLastBackup]=useState<string>(),[capacity,setCapacity]=useState<StorageEstimate>()
@@ -319,7 +338,7 @@ function Settings({p,lock,activate}:{p:ScreenProps;lock:()=>void;activate:(a:Vau
     }catch(e){setError(errorText(e))}
   }
   return <>
-    <Section eyebrow="YOUR DATA, YOUR RULES" title="Settings." description="Your vault, backups and reusable details, all controlled on this device."/>
+    <Section eyebrow="ON THIS DEVICE" title="Vault" description="Protect your book, control its appearance, and keep a recoverable copy."/>
     {error&&!restore&&<p className="notice error" role="alert">{error}</p>}
     {status&&<p className="notice" role="status">{status}</p>}
     <div className="overview-grid settings-grid">
@@ -345,7 +364,8 @@ function Settings({p,lock,activate}:{p:ScreenProps;lock:()=>void;activate:(a:Vau
           {deviceBusy&&<button type="button" className="button secondary" onClick={()=>deviceCancel.current?.abort()}>Cancel device unlock</button>}
         </div>}
       </Panel>
-      <Panel title="Device options" eyebrow="BROWSER CONTROLS">
+      <Panel title="Appearance & device" eyebrow="BROWSER CONTROLS">
+        <fieldset className="appearance-setting"><legend>Appearance</legend><div className="segmented" aria-label="Appearance">{appearanceModes.map((mode,i)=>{const Icon=[Monitor,Sun,Moon][i];return <button key={mode} type="button" aria-pressed={appearance.mode===mode} onClick={()=>appearance.setMode(mode)}><Icon size={16}/>{mode.charAt(0).toUpperCase()+mode.slice(1)}</button>})}</div><p className="caption">System follows this device. This preference does not change your vault or backup.</p></fieldset>
         <p className="muted">Use your browser’s Install app or Add to Home Screen menu. Once the app shell has cached, the vault works offline on the same origin.</p>
         <div className="toolbar inline"><button disabled={p.demo} className="button secondary" onClick={storage}><Database size={16}/> Keep storage</button>
           <button className="button secondary" disabled={p.demo} onClick={reminders}><Bell size={16}/> Allow reminders</button></div>

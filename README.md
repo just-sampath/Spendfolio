@@ -28,15 +28,12 @@ A local Chromium executable can be supplied with the `SPENDFOLIO_CHROMIUM` envir
 
 | Desktop and laptop | Phone and tablet |
 |---|---|
-| [Overview · 1920 × 1080](docs/screenshots/desktop-overview.jpg) | [Overview · 412 × 915](docs/screenshots/phone-overview.jpg) |
-| [Card statement · 1440 × 900](docs/screenshots/laptop-cards.jpg) | [New expense · 390 × 844](docs/screenshots/phone-entry.jpg) |
-| [Reports · 1440 × 900](docs/screenshots/laptop-reports.jpg) | [Activity · 360 × 800](docs/screenshots/compact-phone-activity.jpg) |
-| [EMI schedule · 1280 × 800](docs/screenshots/tablet-landscape-emi.jpg) | [Trip report · 800 × 1280](docs/screenshots/tablet-portrait-trip.jpg) |
-| [Account reconciliation](docs/screenshots/desktop-reconciliation.jpg) | [Separate friend claims](docs/screenshots/phone-shared-claims.jpg) |
-| [Report journal drilldown](docs/screenshots/laptop-report-drilldown.jpg) | [Mobile EMI timeline](docs/screenshots/phone-emi-timeline.jpg) |
-|  | [Holdings and premium schedule](docs/screenshots/tablet-holdings.jpg) |
+| [Today · 1920 × 1080](docs/screenshots/final-desktop-today.jpg) | [Today · 360 × 800](docs/screenshots/final-phone-today.jpg) |
+| [Entry workbench, dark · 1920 × 1080](docs/screenshots/final-desktop-entry-dark.jpg) | [Quick entry · 390 × 844](docs/screenshots/final-phone-entry.jpg) |
+| [Cash flow · 1366 × 768](docs/screenshots/final-laptop-insights.jpg) | [Card statement, dark · 430 × 930](docs/screenshots/final-phone-card-dark.jpg) |
+| [EMI · 1280 × 800](docs/screenshots/final-tablet-landscape-emi.jpg) | [Accounts · 800 × 1280](docs/screenshots/final-tablet-portrait-accounts.jpg) |
 
-All figures and people in the screenshots are synthetic.
+All figures and people in the screenshots are synthetic. See [design and verification notes](docs/design.md).
 
 ## What V1 covers
 

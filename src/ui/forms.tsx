@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { FormEvent, ReactNode, MutableRefObject } from 'react'
-import { Check, ChevronDown, Link2, Paperclip, Plus, ShieldCheck, Trash2, Users, Wallet } from 'lucide-react'
+import type { FormEvent, ReactNode, MutableRefObject, Ref } from 'react'
+import { Check, ChevronDown, Delete, Link2, Paperclip, Plus, ShieldCheck, Trash2, Users, Wallet } from 'lucide-react'
 import type { Account, Attachment, Command, Entry, Funding, Kind, Claim, CashbackExpectation, ReceiptLink, Correction, Amendment, SimpleCommand, Plan, Project, Subscription } from '../domain/model'
 import { holdingKinds, liquidKinds } from '../domain/model'
 import { addMonths, dateName, estimatedSchedule, fmt, localTime, installmentDue, must, newId, parseMoney, rupees, sum } from '../domain/math'
@@ -42,8 +42,8 @@ function optionalMoney(raw:string):number|undefined {
 function amountSum(raw:string[]):number|undefined {
   try { const parsed=raw.map(optionalMoney);return parsed.some(n=>n===undefined||n<=0)?undefined:sum(parsed as number[]) } catch { return undefined }
 }
-function Amount({label,name,initial,required=true,suffix,prominent=false,onValue}:{label:string;name:string;initial?:number;required?:boolean;suffix?:string;prominent?:boolean;onValue?:(raw:string)=>void}) {
-  const input=<input name={name} {...moneyProps} defaultValue={opc(initial)} required={required} onInput={e=>onValue?.(e.currentTarget.value)}/>
+function Amount({label,name,initial,required=true,suffix,prominent=false,onValue,inputRef}:{label:string;name:string;initial?:number;required?:boolean;suffix?:string;prominent?:boolean;onValue?:(raw:string)=>void;inputRef?:Ref<HTMLInputElement>}) {
+  const input=<input ref={inputRef} name={name} {...moneyProps} defaultValue={opc(initial)} required={required} onInput={e=>onValue?.(e.currentTarget.value)}/>
   return prominent?<div className="fast-amount wide"><Field label={label} hint={suffix}>{input}</Field></div>:<Field label={label} hint={suffix}>{input}</Field>
 }
 function FundingRows({p,mode,initial,permitted,firstAmount,prefill,gross,onTotal}:{p:ScreenProps;mode:'purchase'|'payment';initial?:string;permitted:Kind[];firstAmount?:number;prefill?:Funding[];gross?:number;onTotal?:(n:number|undefined)=>void}) {
@@ -164,6 +164,17 @@ function StandardForms({p,req,close,after}:Props) {
   const amountDefault=sub?.amount??insurance?.expected??template?.amount??dup?.amount
   const entryDefault=mode==='valuation'?(dup?undefined:data.accounts.find(a=>a.id===req.account)?.balance):mode==='adjustment'&&dup?dup.legs.find(l=>!l.account.startsWith('@'))?.delta:amountDefault
   const [typedAmount,setTypedAmount]=useState<string>()
+  const amountInput=useRef<HTMLInputElement>(null)
+  const amountKey=(key:string)=>{
+    const target=amountInput.current
+    if(!target||target.disabled)return
+    const current=target.value.replaceAll(',','')
+    const next=key==='backspace'?current.slice(0,-1):key==='sign'?(current.startsWith('-')?current.slice(1):'-'+current):
+      key==='.'&&(current===''||current==='-')?current+'0.':current==='0'&&key!=='.'?(key==='00'?'0':key):current+key
+    if(!/^-?\d{0,13}(\.\d{0,2})?$/.test(next))return
+    target.value=next
+    setTypedAmount(next)
+  }
   const [rewardCard,setRewardCard]=useState(''),[rewardPoints,setRewardPoints]=useState(''),[cashbackAccount,setCashbackAccount]=useState(req.account??'')
   const checkoutProgram=data.rewardPrograms.find(x=>x.card===rewardCard),discount=safeValue(checkoutProgram?.checkout,rewardPoints)
   const useReward=mode==='purchase'&&!!rewardCard
@@ -321,23 +332,30 @@ function StandardForms({p,req,close,after}:Props) {
   const cashAccount=(initial?:string)=><Field label="Money account"><Picker name="account" initial={initial} items={accOpts(liquid)}/></Field>
   const project=(initial?:string)=><Field label="Trip or project"><Picker name="project" initial={initial} items={projectOpts} required={false}/></Field>
   const paymentStatement=(card:string,initial?:string)=><Field label="Link statement (optional)" wide><Picker key={card} name="statement" initial={initial} items={data.statements.filter(s=>s.card===card).map(s=><option key={s.id} value={s.id}>{s.name} · {dateName(s.close)}</option>)} required={false}/></Field>
+  const fast=req.kind==='entry'
+  const quickType=fast&&['purchase','income','transfer'].includes(mode)
+  const useTemplates=quickType&&!req.action&&!req.holding&&!req.subscription&&mode==='purchase'
   let body:ReactNode=null
   switch(req.kind){
     case 'entry': {
       const simple=['purchase','income','transfer','refund','cashback','adjustment','lend','borrow','settle-in','settle-out','loan-draw','valuation'].includes(mode)
-      const amt=<Amount label={mode==='purchase'?'Full amount (₹)':mode==='valuation'?'Absolute holding value (₹)':mode==='adjustment'?'Signed change (₹)':'Amount (₹)'} name="amount" initial={entryDefault} prominent onValue={setTypedAmount} suffix={mode==='valuation'?'Enter the confirmed value; only its difference is posted.':mode==='adjustment'?'Use a minus sign to reduce this balance.':undefined}/>
+      const amt=<Amount label={mode==='purchase'?'Full amount (₹)':mode==='valuation'?'Absolute holding value (₹)':mode==='adjustment'?'Signed change (₹)':'Amount (₹)'} name="amount" initial={entryDefault} prominent onValue={setTypedAmount} inputRef={amountInput} suffix={mode==='valuation'?'Enter the confirmed value; only its difference is posted.':mode==='adjustment'?'Use a minus sign to reduce this balance.':undefined}/>
       body=<>
         {!req.subscription&&!req.holding&&!req.action&&!['amend','reversal'].includes(mode)&&<div className="entry-type wide">
-          <div className="segmented" aria-label="Common entry types">{['purchase','income','transfer','card-payment'].map(k=><button type="button" key={k} aria-pressed={mode===k} onClick={()=>selectMode(k)}>{types[k]}</button>)}</div>
-          <select aria-label="Other entry types" value={['purchase','income','transfer','card-payment'].includes(mode)?'':mode} onChange={e=>{if(e.target.value)selectMode(e.target.value)}}>
-            <option value="">Other types…</option>{Object.entries(types).filter(([id])=>!['purchase','income','transfer','card-payment','amend','reversal'].includes(id)).map(([id,n])=><option key={id} value={id}>{n}</option>)}
+          <div className="segmented" aria-label="Common entry types">{['purchase','income','transfer'].map(k=><button type="button" key={k} aria-pressed={mode===k} onClick={()=>selectMode(k)}>{types[k]}</button>)}</div>
+          <select aria-label="Other entry types" value={['purchase','income','transfer'].includes(mode)?'':mode} onChange={e=>{if(e.target.value)selectMode(e.target.value)}}>
+            <option value="">Other</option>{Object.entries(types).filter(([id])=>!['purchase','income','transfer','amend','reversal'].includes(id)).map(([id,n])=><option key={id} value={id}>{n}</option>)}
           </select>
         </div>}
         {mode==='reversal'?<p className="notice wide">This adds a separate reversing entry for <strong>{originalEntry?.label??'the selected posting'}</strong>. The original stays visible.</p>:null}
         <div className="form-grid wide" key={mode+(mode==='amend'&&originalEntry?originalEntry.id:'')}>
           {simple&&amt}
+          {useTemplates&&<div className="entry-switches wide"><button type="button" className="button secondary small" onClick={()=>p.open({kind:'batch'})}>Several at once</button>
+            {data.templates.length>0&&<div className="pick-template" role="group" aria-label="Quick templates">{data.templates.map(t=><button type="button" key={t.id} className="badge soft" onClick={()=>p.open({...req,template:t.id})}>{t.name}</button>)}</div>}
+          </div>}
           {name(mode==='reversal'?'Reversal · '+(originalEntry?.label??'entry'):mode==='amend'?originalEntry?.label:sub?.name??insurance?.name??template?.name??dup?.label,'Description')}
           {mode==='purchase'&&<datalist id="entry-description-suggestions">{data.catalog.merchants.map(m=><option key={m} value={m}/>)}</datalist>}
+          {quickType&&<Field label="Note (optional)" wide><textarea name="note" rows={1} maxLength={2000} placeholder="Anything worth remembering" defaultValue={dup?.note??template?.note}/></Field>}
           {mode!=='amend'&&<Field label="Date"><input type="date" name="day" max={p.day} required defaultValue={formDate}/></Field>}<Field label="Time" hint={mode==='amend'?'Leave blank if historical time is unknown.':req.action==='correct'&&!dup?.time?'Original time is unknown; enter the corrected posting’s actual time.':undefined}><input type="time" name="time" required={mode!=='amend'} defaultValue={mode==='amend'?originalEntry?.time??'':req.action==='correct'?dup?.time??'':localTime()}/></Field>
           {mode==='purchase'&&<>{category(sub?.category??template?.category??dup?.category??(insurance?'other':undefined))}{data.rewardPrograms.some(x=>x.checkout)&&<details className="wide form-details"><summary>Points used at checkout <ChevronDown size={15}/></summary><Field label="Redeem from"><select value={rewardCard} onChange={e=>{setRewardCard(e.target.value);setRewardPoints('')}}><option value="">No points redeemed</option>{data.rewardPrograms.filter(x=>x.checkout&&data.accounts.some(a=>a.id===x.card&&!a.archived)).map(x=><option key={x.id} value={x.card}>{x.name} · {data.accounts.find(a=>a.id===x.card)?.name}</option>)}</select></Field>{useReward&&<><p className="caption">{sum(data.rewards.filter(r=>r.card===rewardCard).map(r=>r.points)).toLocaleString('en-IN')} points recorded · {checkoutProgram?.checkout?.points} points = {fmt(checkoutProgram?.checkout?.value??0,true)}</p><Field label="Points used"><input type="number" min={1} step={1} required value={rewardPoints} onChange={e=>setRewardPoints(e.target.value)}/></Field><div className="notice checkout-breakdown"><div><small>Gross checkout</small><strong>{fmt(visibleAmount??0,true)}</strong></div><div><small>Points discount</small><strong>{discount===undefined?'—':fmt(discount,true)}</strong></div><div><small>Net to pay</small><strong>{discount===undefined||fundedAmount===undefined||fundedAmount<0?'Check amounts':fmt(fundedAmount,true)}</strong></div><small className="checkout-explainer">Split funding and friend shares apply only to this net actual expense.</small></div></>}</details>}{fundedAmount===0&&useReward?<p className="notice wide">Fully covered by points; no payment-account movement.</p>:<FundingRows p={p} mode="purchase" initial={paidBy} prefill={sourceFunds} permitted={[...liquidKinds,'card','loan']} gross={fundedAmount}/>}<details className="wide form-details fast-details" open={req.project||dup?.project||req.person||dup?.shares?.length?true:undefined}><summary>Share with friends or link a trip / project <ChevronDown size={15}/></summary><div className="form-grid">{project(req.project??dup?.project)}<ShareRows p={p} person={req.person} prefill={dup?.shares} gross={fundedAmount}/></div></details></>}
           {mode==='transfer'&&<><Field label="From"><Picker name="from" initial={req.account??dup?.legs.find(l=>l.delta<0)?.account} items={accOpts([...liquid,...holders])}/></Field><Field label="To"><Picker name="to" initial={dup?.legs.find(l=>l.delta>0)?.account} items={accOpts([...liquid,...holders])}/></Field></>}
@@ -350,10 +368,10 @@ function StandardForms({p,req,close,after}:Props) {
           {(mode==='lend'||mode==='borrow'||mode==='settle-in'||mode==='settle-out')&&<><Field label="Person"><Picker name="person" initial={req.person} items={peopleOpts(data.accounts)}/></Field>{cashAccount(req.account)}{mode.startsWith('settle')&&showReference()}</>}
           {mode==='loan-draw'&&<><Field label="Loan"><Picker name="loan" initial={req.account} items={accOpts(data.accounts.filter(a=>a.kind==='loan'))}/></Field>{cashAccount()}</>}
           {(mode==='valuation'||mode==='adjustment')&&<Field label="Account"><Picker name="account" initial={req.account??dup?.legs.find(l=>!l.account.startsWith('@'))?.account} items={accOpts(mode==='valuation'?holders:data.accounts)}/></Field>}
-          {req.action==='correct'&&<><p className="notice wide">The original remains in history. A compensating entry and the corrected posting save atomically.{dup?.rewardUse?' Its original redeemed points are returned to the recorded reward balance; choose checkout redemption explicitly again if the corrected purchase used points.':''} Linked receipts remain with the original evidence.</p></>}{mode!=='reversal'&&<details className="wide form-details" open={mode==='amend'||undefined}><summary>Merchant, tags, note &amp; receipt <ChevronDown size={15}/></summary><div className="form-grid">
+          {req.action==='correct'&&<><p className="notice wide">The original remains in history. A compensating entry and the corrected posting save atomically.{dup?.rewardUse?' Its original redeemed points are returned to the recorded reward balance; choose checkout redemption explicitly again if the corrected purchase used points.':''} Linked receipts remain with the original evidence.</p></>}{mode!=='reversal'&&<details className="wide form-details" open={mode==='amend'||undefined}><summary>{quickType?'Merchant, tags & receipt':'Merchant, tags, note & receipt'} <ChevronDown size={15}/></summary><div className="form-grid">
             <Field label="Merchant"><input list="known-merchants" name="merchant" maxLength={100} autoComplete="off" defaultValue={originalEntry?.merchant??dup?.merchant??template?.merchant}/><datalist id="known-merchants">{data.catalog.merchants.map(m=><option key={m} value={m}/>)}</datalist></Field>
             <Field label="Tags, separated by commas"><input name="tags" list="known-tags" maxLength={600} defaultValue={originalEntry?.tags?.join(', ')??dup?.tags?.join(', ')??template?.tags?.join(', ')}/><datalist id="known-tags">{data.catalog.tags.map(t=><option key={t} value={t}/>)}</datalist></Field>
-            {note(originalEntry?.note??dup?.note??template?.note)}
+            {!quickType&&note(originalEntry?.note??dup?.note??template?.note)}
             {mode!=='amend'&&req.action!=='correct'&&<label className="receipt-file wide"><Paperclip size={17}/><span>{receiptName||'Attach a local receipt'}<small>JPEG, PNG, WebP, PDF · up to 5 MiB</small></span><input type="file" name="receipt" accept={receiptTypes.join(',')} onChange={e=>setReceiptName(e.target.files?.[0]?.name??'')}/></label>}
           </div></details>}
         </div>
@@ -451,14 +469,18 @@ function StandardForms({p,req,close,after}:Props) {
       body=<>{name(template?.name)}{category(template?.category)}<Field label="Payment account"><Picker name="account" initial={template?.account} items={accOpts([...liquid,...cards])}/></Field><Amount label="Typical amount (₹)" name="amount" initial={template?.amount}/>
         <Field label="Merchant"><input name="merchant" defaultValue={template?.merchant}/></Field><Field label="Tags"><input name="tags" defaultValue={template?.tags?.join(', ')}/></Field>{note(template?.note)}</>;break
   }
-  return <Modal title={title} className={req.kind==='entry'?'fast-entry-modal':''} close={()=>{if(!sending.current)close()}}>
+  const hasKeypad=fast&&['purchase','income','transfer','refund','cashback','adjustment','lend','borrow','settle-in','settle-out','loan-draw','valuation'].includes(mode)
+  return <Modal title={title} className={fast?'fast-entry-modal':''} close={()=>{if(!sending.current)close()}}>
     <form onSubmit={submit} onInvalidCapture={e=>{let parent=(e.target as HTMLElement).parentElement;while(parent){if(parent instanceof HTMLDetailsElement)parent.open=true;parent=parent.parentElement}}} className={'entry-form '+(req.kind==='entry'?'fast-entry':'')}>
-      {req.kind==='entry'&&!['amend','reversal'].includes(mode)&&data.templates.length>0&&!req.action&&!req.holding&&!req.template&&mode==='purchase'&&!req.subscription&&
-        <div className="pick-template"><span>Quick templates</span>{data.templates.map(t=><button type="button" key={t.id} className="badge soft" onClick={()=>p.open({...req,template:t.id})}>{t.name}</button>)}</div>}
-      <div className="form-grid">{body}</div>
+      <div className={fast?'entry-tape':''}>
+        <div className="form-grid">{body}</div>
+      </div>
       {problem&&<p className="notice error" role="alert">{problem}</p>}
-      <div className="modal-foot"><p><ShieldCheck size={15}/> Stays on this device</p><button type="button" className="button secondary" disabled={busy} onClick={close}>Cancel</button>
-        <button type="submit" className="button primary" disabled={busy||(mode==='amend'&&!originalEntry)||(useReward&&(discount===undefined||visibleAmount===undefined||discount>visibleAmount))}>{busy?'Saving…':<><Check size={17}/> {req.action==='correct'?'Save correction':req.kind==='entry'&&mode!=='amend'&&mode!=='reversal'?fundedAmount!==undefined?'Save '+fmt(fundedAmount,fundedAmount%100!==0):'Record entry':mode==='reversal'?'Record reversal':'Save'}</>}</button></div>
+      <div className={'modal-foot '+(hasKeypad?'calculator-deck':'')}>
+        {hasKeypad&&<div className="calculator-keys" role="group" aria-label="Amount keypad">{['1','2','3','4','5','6','7','8','9','.', '0',mode==='adjustment'?'sign':'00','backspace'].map(key=><button key={key} className={'button secondary key-'+(key==='backspace'?'backspace':'digit')} aria-label={key==='backspace'?'Erase last digit':key==='sign'?'Toggle minus sign':key==='.'?'Decimal point':'Digit '+key} type="button" disabled={busy} onClick={()=>amountKey(key)}>{key==='backspace'?<Delete size={19}/>:key==='sign'?'±':key}</button>)}</div>}
+        <div className="save-actions"><p><ShieldCheck size={15}/> Stays on this device</p><button type="button" className="button secondary" disabled={busy} onClick={close}>Cancel</button>
+        <button type="submit" className="button primary" disabled={busy||(mode==='amend'&&!originalEntry)||(useReward&&(discount===undefined||visibleAmount===undefined||discount>visibleAmount))}>{busy?'Saving…':<><Check size={17}/> {req.action==='correct'?'Save correction':fast&&mode!=='amend'&&mode!=='reversal'?fundedAmount!==undefined?'Save '+fmt(fundedAmount,fundedAmount%100!==0):'Record entry':mode==='reversal'?'Record reversal':'Save'}</>}</button></div>
+      </div>
     </form>
   </Modal>
 }

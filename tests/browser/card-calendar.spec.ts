@@ -1,16 +1,13 @@
+import { nav } from './navigation'
 import {expect,test} from '@playwright/test'
-import type {Page} from '@playwright/test'
 
-async function openCards(page:Page){
-  if(await page.locator('.sidebar').isVisible())await page.locator('.sidebar').getByRole('button',{name:'Credit cards',exact:true}).click()
-  else{await page.getByRole('navigation',{name:'Quick navigation'}).getByRole('button',{name:'More'}).click();await page.getByRole('dialog').getByRole('button',{name:'Credit cards',exact:true}).click()}
-}
+
 test('recorded card bill and calendar month show independent actual amounts and dates',async({page})=>{
   test.setTimeout(150_000)
   await page.setViewportSize({width:390,height:844});await page.goto('./')
-  await page.getByRole('button',{name:'Explore with sample data'}).click();await page.getByRole('heading',{name:'Money in focus.'}).waitFor()
+  await page.getByRole('button',{name:'Explore with sample data'}).click();await page.getByRole('heading',{name:'Today'}).waitFor()
   await expect(page.getByText('Subscription renewal',{exact:true}).first()).toBeVisible()
-  await openCards(page)
+  await nav(page,'Credit cards')
   const bill=page.getByRole('article',{name:'Latest card bill'})
   await expect(bill.getByText('₹13,990.35',{exact:true})).toBeVisible()
   const select=page.getByLabel('Statement or cycle')
@@ -29,7 +26,7 @@ test('recorded card bill and calendar month show independent actual amounts and 
   await expect(page.getByText('No card movements in this calendar month',{exact:true})).toBeVisible()
   await page.getByLabel('Card calendar month').fill('2026-12')
   await expect(movements.getByText('Statement part payment',{exact:true})).toBeVisible()
-  for(const viewport of [{width:360,height:800},{width:390,height:844},{width:412,height:915},{width:800,height:1280},{width:1280,height:800},{width:1440,height:900},{width:1920,height:1080}]){
+  for(const viewport of [{width:360,height:800},{width:390,height:844},{width:430,height:915},{width:800,height:1280},{width:1280,height:800},{width:1440,height:900},{width:1920,height:1080}]){
     await page.setViewportSize(viewport)
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true)
     await expect(page.getByLabel('Card calendar month')).toBeVisible()

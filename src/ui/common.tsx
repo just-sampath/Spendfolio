@@ -9,15 +9,15 @@ import type { Account, Entry } from '../domain/model'
 import { dateName, fmt } from '../domain/math'
 
 export function Mark({className=''}:{className?:string}) {
-  return <svg className={className} width="36" height="36" viewBox="0 0 40 40" fill="none" aria-hidden="true">
-    <circle cx="20" cy="20" r="16.3" stroke="currentColor" strokeWidth="1.25"/>
-    <ellipse cx="20" cy="20" rx="8.7" ry="16.3" transform="rotate(45 20 20)" stroke="currentColor" strokeWidth="1.25"/>
-    <path d="M20 13c1.2 4.1 2.9 5.8 7 7-4.1 1.2-5.8 2.9-7 7-1.2-4.1-2.9-5.8-7-7 4.1-1.2 5.8-2.9 7-7Z" fill="currentColor"/>
+  return <svg className={'book-mark '+className} width="36" height="36" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+    <rect width="40" height="40" rx="9" fill="var(--brand-body)"/>
+    <path d="M26 12c-1.7-1.8-3.8-2.5-6.2-2.5-4.2 0-7 2.4-7 5.5 0 3.2 2.2 4.7 6.7 5.9 3.4.9 4.2 1.7 4.2 3 0 1.5-1.4 2.3-3.7 2.3-2.5 0-4.7-1-6.4-2.8l-2.4 2.7c2.4 2.5 5.4 3.7 8.7 3.7 4.7 0 7.8-2.4 7.8-6.1 0-3.2-2-4.8-6.6-6-3.5-1-4.3-1.6-4.3-2.9 0-1.3 1.2-2.1 3.1-2.1 1.8 0 3.2.6 4.5 1.8z" fill="var(--brand-letter)"/>
+    <path d="M14 33h12" stroke="var(--action)" strokeWidth="2" strokeLinecap="round"/>
   </svg>
 }
 export function Section({eyebrow,title,description,action}:{eyebrow?:string;title:string;description?:string;action?:ReactNode}) {
   return <header className="section-head">
-    <div>{eyebrow&&<p className="eyebrow">{eyebrow}</p>}<h1>{title}</h1>{description&&<p className="desc">{description}</p>}</div>
+    <div>{eyebrow&&<p className="eyebrow">{eyebrow}</p>}<h1>{title.replace(/[.]$/,'')}</h1>{description&&<p className="desc">{description}</p>}</div>
     {action&&<div className="head-action">{action}</div>}
   </header>
 }
@@ -41,6 +41,11 @@ export function Badge({children,tone='soft'}:{children:ReactNode;tone?:'soft'|'g
 }
 export function Money({value,precise=false,className=''}:{value:number;precise?:boolean;className?:string}) {
   return <span className={'money '+className}>{fmt(value,precise)}</span>
+}
+export function LedgerSum({label,lines}:{label:string;lines:readonly {label:string;value:number;operator?:'+'|'−'|'=';detail?:string}[]}){
+  return <dl className="ledger-sum" aria-label={label}>{lines.map(line=><div key={line.label} className={line.operator==='='?'ledger-total':''}>
+    <span className="ledger-sign" aria-hidden="true">{line.operator??''}</span><dt>{line.label}{line.detail&&<small>{line.detail}</small>}</dt><dd><Money value={line.value} precise/></dd>
+  </div>)}</dl>
 }
 export const accountLabels:Record<Account['kind'],string>={bank:'Bank account',wallet:'Wallet',cash:'Cash',card:'Credit card',loan:'Loan',person:'Person',investment:'Investment',fd:'Fixed deposit',insurance:'Insurance'}
 export function AccountIcon({account,size=19}:{account:Account['kind'];size?:number}) {

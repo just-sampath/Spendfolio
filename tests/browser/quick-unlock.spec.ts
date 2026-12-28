@@ -1,3 +1,4 @@
+import { nav } from './navigation'
 import { expect, test } from '@playwright/test'
 import type { BrowserContext, Page, TestInfo } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
@@ -7,8 +8,8 @@ test.use({baseURL:'http://localhost:4167'})
 
 const phrase='synthetic quick unlock vault test phrase'
 const entryName='Quick unlock synthetic coffee'
-const heading='Money in focus.'
-const viewports=[{width:360,height:800},{width:390,height:844},{width:412,height:915},
+const heading='Today'
+const viewports=[{width:360,height:800},{width:390,height:844},{width:430,height:915},
   {width:800,height:1280},{width:1280,height:800},{width:1440,height:900},{width:1920,height:1080}]
 const quick=(page:Page)=>page.getByRole('button',{name:'Quick unlock',exact:true})
 const pass=(page:Page)=>page.getByLabel('Vault passphrase',{exact:true})
@@ -26,14 +27,7 @@ async function authenticator(page:Page,context:BrowserContext,hasPrf=true){
   }})
   return {cdp,authenticatorId}
 }
-async function nav(page:Page,name:string){
-  const desktop=page.locator('.sidebar')
-  if(await desktop.isVisible())await desktop.getByRole('button',{name,exact:true}).click()
-  else{
-    await page.getByRole('navigation',{name:'Quick navigation'}).getByRole('button',{name:'More'}).click()
-    await page.getByRole('dialog').getByRole('button',{name,exact:true}).click()
-  }
-}
+
 async function createVault(page:Page){
   await page.goto('./')
   await pass(page).fill(phrase)

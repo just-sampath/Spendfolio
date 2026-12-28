@@ -1,7 +1,7 @@
 {
   "id": "./", "name": "Spendfolio", "short_name": "Spendfolio", "start_url": "./", "scope": "./",
   "description": "Your private money book", "lang": "en-IN", "display": "standalone",
-  "theme_color": "#2b2033", "background_color": "#f6f3ec",
+  "theme_color": "#e0e7e3", "background_color": "#eef2ef",
   "icons": [
     {"src":"./icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},
     {"src":"./icon-512.png","sizes":"512x512","type":"image/png","purpose":"any"},
