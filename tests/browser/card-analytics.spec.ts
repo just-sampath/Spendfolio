@@ -97,7 +97,7 @@ async function selectMonth(page:Page,month:string){
 /** Test only the public schema's revision in the synthetic local vault. No records are read. */
 async function revision(page:Page){
   return page.evaluate(()=>new Promise<number>((resolve,reject)=>{
-    const opened=indexedDB.open('spendfolio-money-book',2)
+    const opened=indexedDB.open('spendfolio-money-book')
     opened.onerror=()=>reject(opened.error)
     opened.onsuccess=()=>{
       const db=opened.result,req=db.transaction('meta','readonly').objectStore('meta').get('active')

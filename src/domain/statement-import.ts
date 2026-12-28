@@ -30,7 +30,13 @@ export interface StatementImportRow {
 }
 // Issuers vary both the event label and its word order. Match an action and
 // its object, not a free-standing "payment", "refund", "EMI" or "cashback".
-const repayment='(?:(?:credit card |card |bill )?(?:payments?|pymt|pmt)|auto ?pay)'
+// Repayment methods also label rejected debits by the mandate or collection
+// method rather than by the word payment. Keep the method tied to an explicit
+// return/reversal action. Refund alone still describes a possible merchant
+// credit; a method name alone is not proof of a returned payment.
+const repaymentWord='(?:payments?|repayments?|pymt|pmt)'
+const repaymentMethod='(?:auto(?:matic)? ?(?:pay(?:ment)?s?|debits?)|direct ?debits?|(?:standing instructions?|e ?mandates?|n?ach|ecs) (?:debits?|payments?|repayments?))'
+const repayment='(?:(?:credit card |card |bill )?'+repaymentWord+'|'+repaymentMethod+'(?: (?:card |bill )?'+repaymentWord+')?)'
 const benefit='(?:cash ?back(?: credit)?|rewards?(?: points| redemption| credit)?|points? (?:redemption|redeemed))'
 const reverse='(?:revers(?:al|ed|e)|return(?:ed)?|bounc(?:e|ed)|dishonou?red|fail(?:ed|ure))'
 const recover='(?:revers(?:al|ed|e)|claw ?back|recover(?:y|ed)|revok(?:e|ed)|cancell?ed|cancellation|return(?:ed)?)'

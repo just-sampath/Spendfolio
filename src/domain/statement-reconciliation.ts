@@ -31,9 +31,13 @@ export interface StatementReconciliation {
   bill?:ReviewBill
   operation:Id; updatedOn:Day
 }
+/** A cycle confirmation and an explicit clear are no-impact audit steps.
+ * Decisions must all be cleared; source-created postings (even cancelled
+ * ones) remain in origins, and recorded bills are checked separately. */
 export function canDiscardStatementReview(review:StatementReconciliation|undefined,last?:Command){
   return !review||(!review.decisions.length&&!review.origins.length&&!review.bill&&last?.type==='statement-review'&&
-    last.id===review.operation&&last.importId===review.source&&last.day===review.updatedOn&&last.action.type==='cycle')
+    last.id===review.operation&&last.importId===review.source&&last.day===review.updatedOn&&
+    (last.action.type==='cycle'||last.action.type==='clear'))
 }
 export async function reviewCreatedBill(r:Pick<Reader,'recorded'>,source:Id,bills:readonly Pick<Statement,'id'>[]){
   for(const bill of bills)if(bill.id.endsWith(':bill')){

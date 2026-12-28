@@ -91,7 +91,7 @@ async function openBook(b:Ledger){
 const pass='entirely fictional statement-review audit test'
 function resetDatabase(){Object.defineProperty(globalThis,'indexedDB',{value:new IDBFactory(),configurable:true,writable:true})}
 
-for(const description of ['PAYMENT REVERSAL','PAYMENT RETURNED','CASHBACK REVERSAL','REWARD REDEMPTION REVERSAL'])
+for(const description of ['PAYMENT REVERSAL','PAYMENT RETURNED','AUTO-DEBIT RETURN','DIRECT DEBIT PAYMENT RETURNED','CASHBACK REVERSAL','REWARD REDEMPTION REVERSAL'])
   test('authenticated restore keeps the old '+description+' audit without treating it as current reconciled spending',async()=>{
     resetDatabase()
     const vault=await createVault(pass),b=new Ledger(vault)
@@ -177,6 +177,7 @@ test('authenticated retirement rejects reordered audit and does not retire a sou
   await assert.rejects(discard(b,live),/confirmed review/i)
   await post(b,live)
   await act(b,live,{type:'clear',row:'row:1'})
+  await assert.rejects(discard(b,live),/confirmed review/i)
   await confirm(b,live)
   await assert.rejects(discard(b,live),/confirmed review/i)
   assert.equal(await book.balance('card'),-100_00)
@@ -189,7 +190,9 @@ test('detaching an actual bill and reconfirming dates do not make its source eli
   await stage(b,s);await confirm(b,s);await act(b,s,{type:'link',rows,entry:original,as:'purchase'})
   const record=await act(b,s,{type:'record-bill'})
   await assert.rejects(discard(b,s),/confirmed review/i)
-  await act(b,s,{type:'detach-bill'});await act(b,s,{type:'clear',row:'row:1'});await confirm(b,s)
+  await act(b,s,{type:'detach-bill'});await act(b,s,{type:'clear',row:'row:1'})
+  await assert.rejects(discard(b,s),/recorded a bill cannot be discarded/i)
+  await confirm(b,s)
   await assert.rejects(discard(b,s),/recorded a bill cannot be discarded/i)
   assert.equal((await b.document<Statement>(record+':bill'))?.total,100_00)
   assert.equal((await b.entry(original))?.spend,100_00)

@@ -230,7 +230,11 @@ function RowEditor({p,view,row,state,disabled,save,stale,manual}:{p:ScreenProps;
       <label className="check"><input type="checkbox" checked={accept} onChange={e=>setAccept(e.target.checked)} disabled={disabled}/> Remove only this review decision. Do not take back or change the journal entry.</label>
       <button className="button small secondary" disabled={disabled||!accept} onClick={()=>void save({type:'clear',row:row.id},'Link cleared. The ledger was not changed.')}>Clear decision</button>
     </div>:<>
-      {state.decision&&!isReviewLink(state.decision)&&<p className="notice">{rowNames[state.status]}: {state.decision.reason}</p>}
+      {state.decision&&!isReviewLink(state.decision)&&<div className="review-linked">
+        <p className="notice">{rowNames[state.status]}: {state.decision.reason}</p>
+        <p className="caption">Clear this saved decision to reopen the row. Its earlier decision stays in the review history; no journal entry will change.</p>
+        <button type="button" className="button small secondary" disabled={disabled} onClick={()=>void save({type:'clear',row:row.id},'Review decision cleared. No money moved.')}>Clear decision</button>
+      </div>}
       {!unsupported&&<div aria-label="Row decision" className="review-data-nav">
         <button className={'button small '+(mode==='link'?'primary':'secondary')} aria-pressed={mode==='link'} onClick={()=>reset('link')}>Link existing</button>
         <button className={'button small '+(mode==='post'?'primary':'secondary')} aria-pressed={mode==='post'} onClick={()=>reset('post')}>Record new</button>

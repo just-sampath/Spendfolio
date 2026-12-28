@@ -93,7 +93,7 @@ export function CardStatementImports({p,card}:{p:ScreenProps;card:string}){
     {next&&<button className="text-button" type="button" disabled={loading} onClick={()=>void readMore(next)}>{loading?'Reading…':'Load more imports'}</button>}
     {discard&&<Modal title="Discard unposted import?" close={()=>{if(!discardRequest.current)setDiscard(undefined)}}>
       <div className="entry-form">
-        <p>The saved evidence and any confirmed dates stay in your local history. You can choose a different PDF for this cycle or select this same PDF on the right card to start a fresh review. No ledger entries or balances will change.</p>
+        <p>The saved evidence, confirmed dates and earlier review decisions stay in your local history. You can choose a different PDF for this cycle or select this same PDF on the right card to start a fresh review. No ledger entries or balances will change.</p>
         {discardError&&<p role="alert" className="notice error">{discardError}</p>}
         <div className="form-actions">
           <button type="button" className="button secondary" disabled={discarding} onClick={()=>setDiscard(undefined)}>Cancel</button>
