@@ -35,7 +35,7 @@ test('Today prioritises actual balances, due dates and reviewing an editable tem
   await page.getByRole('button',{name:/Filter coffee.*₹120/}).click()
   const d=page.getByRole('dialog',{name:'New entry'})
   await expect(d.getByLabel('Description')).toHaveValue('Filter coffee');await expect(d.getByLabel('Full amount (₹)')).toHaveValue('120.00')
-  await expect(d.getByRole('button',{name:'Save ₹120',exact:true})).toBeVisible()
+  await expect(d.getByRole('button',{name:'Save ₹120.00',exact:true})).toBeVisible()
   await d.getByLabel('Full amount (₹)').fill('121.35');await expect(d.getByRole('button',{name:'Save ₹121.35',exact:true})).toBeVisible()
   await d.getByLabel('Description').fill('Unsaved template edit');page.once('dialog',d=>d.accept());await d.getByRole('button',{name:'Cancel'}).click()
   await expect(page.getByText('Unsaved template edit',{exact:true})).toHaveCount(0)

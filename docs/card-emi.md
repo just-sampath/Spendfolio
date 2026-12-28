@@ -19,9 +19,9 @@ Reference examples: [Indian Credit Card EMI Calculator](https://just-sampath.git
 ## Posted movements
 
 1. Record the purchase once against the actual card and any mixed funding. Enter the net posted purchase for an upfront offer or the full checkout for a separate cashback offer.
-2. Create a plan linking that purchase. The quote alone does not change balances.
-3. When the issuer converts the purchase, confirm the posting. The booked principal moves from card payable to a dedicated unbilled plan liability; net worth and spending do not change.
-4. When a statement installment posts, enter actual principal, interest, GST on interest, fee, fee GST, signed issuer rounding, posted date and optionally the statement. Principal moves from unbilled liability to card payable; actual interest, taxes and fees add finance cost once.
+2. Create a plan linking that purchase. The quote alone does not change balances. Until the issuer converts it, instalments can be added, changed or removed, or the quote cancelled.
+3. When the issuer converts the purchase, confirm the posting. The booked principal moves from card payable to a dedicated unbilled plan liability; net worth and spending do not change. Only the issuer's own postings move that liability; it cannot pay for something or be adjusted by hand.
+4. When a statement installment posts, enter actual principal, interest, GST on interest, fee, fee GST, signed issuer rounding, posted date and optionally the statement. The posted date cannot be before the conversion. The statement can also be linked later from the entry. Principal moves from unbilled liability to card payable; actual interest, taxes and fees add finance cost once.
 5. A separate bank-to-card payment pays the card payable. If a friend pays the card directly, link their original purchase share to reduce both the card payable and their receivable. No duplicate transaction expense is created.
 6. Enter separately confirmed card refunds and cashback clawbacks. A partial refund or overpayment does not foreclose an EMI. An issuer closure explicitly moves all remaining unbilled principal and any confirmed fees/interest into posted card payable.
 

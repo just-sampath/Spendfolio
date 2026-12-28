@@ -7,7 +7,7 @@ The selected mock designs are not being imported. This change addresses actionab
 - Existing purchase splits are the amount **actually requested back** from each person. If a ₹100 net-funded purchase is notionally split equally but you request ₹30 from one friend, the app records ₹30 receivable and ₹70 personal spending. Only real receivables are created. Multiple friends may each have arbitrary paise amounts.
 - Gross checkout minus actual cashpoints redemption is the funded amount. Multiple real funding sources can fund that remainder; points are not an account or cash. Full points redemption creates a purchase and points history but no fictitious funding source.
 - Changed new/edit forms confirm before dismissal, browser Back or replacement with another form. No confirmation on pristine or successfully saved forms. Automatic vault security locking is not postponed.
-- Corrections retain original posting, compensating posting and replacement with an automatically recorded correction reason. No mandatory explanation field; normal notes remain available.
+- Corrections retain original posting, compensating posting and replacement with an automatically recorded correction reason. The original is struck through and marked, and neither it nor its compensating posting counts in money in or out. No mandatory explanation field; normal notes remain available.
 - Newly entered actual transactions still use a mandatory local date and time; historical records with unknown time remain valid.
 
 ## Queries, accounts and cards
@@ -16,7 +16,7 @@ The selected mock designs are not being imported. This change addresses actionab
 - Report scopes select one or more accounts or all; each movement matches once. Net personal spend is attributed across actual funding legs in exact paise, with deterministic remainder allocation. Refunds follow the receiving account. Personal spending already excludes others' collectible shares, so collecting a reimbursement is neither income nor a second discount to spending.
 - Income, personal spending and purchase reimbursements can be included separately. Net is income less personal spending; net liquid cash flow is shown separately. Earmarked external loan contributions are distinct and not income. Transfers/card payments do not count as spending. CSV uses the same computed scope and exact values, with current and period measures distinguished.
 - Account-filtered bank history exposes current balance and matching transactions. Upcoming subscription renewals are explicitly named, not bank dues.
-- Card activity supports both a recorded bill and a calendar month. Calendar uses the actual recorded local dates, never moves debt across dates, and is not an amount due. A bill-cycle view respects explicit same-day after-close settlements/credits. Posted card amounts are separate from points-only activity, and the printed bill is unchanged.
+- Card activity supports both a recorded bill and a calendar month. Calendar uses the actual recorded local dates, never moves debt across dates, and is not an amount due. A bill-cycle view respects explicit same-day after-close settlements/credits, and charges confirmed as printed on the next bill. Posted card amounts are separate from points-only activity, and the printed bill is unchanged.
 
 ## Non-card loans
 
