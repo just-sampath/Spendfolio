@@ -321,3 +321,71 @@ test("specialized manual finance workflows and linked plans", async ({
   await nav(page, "Overview");
   await expect(page.locator(".metric-grid")).toContainText("₹3,000.00");
 });
+
+test("paginated report, storage estimate and encrypted archive roundtrip", async ({
+  page,
+}) => {
+  await create(page);
+  await account(page, "Everyday bank", "bank");
+  await nav(page, "Transactions");
+  await page.getByText("Bulk manual entry", { exact: true }).click();
+  await page
+    .locator("details.bulk select[name=account]")
+    .selectOption({ label: "Everyday bank" });
+  const date = await page.evaluate(() => {
+    const d = new Date();
+    return [
+      d.getFullYear(),
+      String(d.getMonth() + 1).padStart(2, "0"),
+      String(d.getDate()).padStart(2, "0"),
+    ].join("-");
+  });
+  await page
+    .locator("textarea[name=rows]")
+    .fill(
+      Array.from(
+        { length: 275 },
+        (_, i) => date + ", 1.00, Synthetic expense " + i,
+      ).join("\n"),
+    );
+  await page.getByRole("button", { name: "Save batch" }).click();
+  await expect(page.getByText("275 transactions saved.")).toBeVisible({
+    timeout: 30000,
+  });
+  await nav(page, "Reports");
+  await page.getByRole("button", { name: "Calculate report" }).click();
+  await expect(
+    page.getByText("showing 1–250 of 275.", { exact: false }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Next page", exact: true }).click();
+  await expect(
+    page.getByText("showing 251–275 of 275.", { exact: false }),
+  ).toBeVisible();
+  expect(await page.locator(".transaction").count()).toBe(25);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  if (process.env.CAPTURE_DIR)
+    await page.screenshot({
+      path: process.env.CAPTURE_DIR + "/report-pagination.png",
+      fullPage: false,
+    });
+  await nav(page, "Settings");
+  await expect(page.getByText("Estimated browser storage")).toBeVisible();
+  if (process.env.CAPTURE_DIR)
+    await page.screenshot({
+      path: process.env.CAPTURE_DIR + "/storage-estimate.png",
+      fullPage: false,
+    });
+  const dl = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export backup" }).click();
+  const file = await (await dl).path();
+  expect(file).not.toBeNull();
+  await page.getByRole("button", { name: "Restore", exact: false }).click();
+  const dialog = page.locator("dialog");
+  await dialog.locator("input[type=file]").setInputFiles(file!);
+  await dialog.getByLabel("Backup passphrase").fill(password);
+  page.once("dialog", (d) => d.accept());
+  await dialog.getByRole("button", { name: "Validate and restore" }).click();
+  await expect(dialog).not.toBeVisible({ timeout: 60000 });
+  await nav(page, "Overview");
+  await expect(page.locator(".metric-grid")).toContainText("₹275.00");
+});

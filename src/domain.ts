@@ -48,6 +48,8 @@ export type Entry = {
   subscription?: string;
   insurance?: string;
   revision: number;
+  /** Stable client operation identity for safe retries, including historical revisions. */
+  operationId?: string;
   draft?: Draft;
   tags?: string[];
 };

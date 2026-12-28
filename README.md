@@ -32,7 +32,8 @@ MyMoney migration and automatic statement ingestion are out of scope for V1. Thi
 | `src/domain.ts`        | Pure deterministic ledger rules, currency math, posting invariants, summaries, schedules. No UI, database or network. |
 | `src/store.ts`         | Encrypted records, indexed queries, atomic writes, revision checks, backups and restore.                              |
 | `src/application.ts`   | Typed application interface, catalog validation, coherent snapshots, portfolio projections and report requests.       |
-| `src/report.worker.ts` | Background local computation, date range aggregation and indexed filtering.                                           |
+| `src/report.ts`        | Deterministic report aggregation, selective filtering and bounded keyset pages.                                       |
+| `src/report.worker.ts` | Cancellable background on-device report computation.                                                                  |
 | `src/ui/`              | Replaceable React UI and CSS. No database or encryption access.                                                       |
 | `src/main.tsx`         | UI entry point. A replacement design can use the same application interface.                                          |
 | `scripts/pwa.mjs`      | Builds a versioned application-only offline cache.                                                                    |

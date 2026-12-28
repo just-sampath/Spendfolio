@@ -268,11 +268,13 @@ function EntryForm({
   catalog: Catalog;
   candidate?: Entry;
   initial?: Partial<Draft>;
-  onSave: (d: Draft) => Promise<void>;
+  onSave: (d: Draft, operationId: string) => Promise<void>;
   onDelete?: () => Promise<void>;
   close: () => void;
 }) {
   const old = candidate?.draft ?? initial;
+  const operation = useRef(uid());
+  const submitting = useRef(false);
   const [kind, setKind] = useState<Kind>(old?.kind ?? "expense");
   const [split, setSplit] = useState(old?.splits ?? ([] as Allocation[]));
   const [funding, setFunding] = useState(
@@ -294,6 +296,8 @@ function EntryForm({
   }, [candidate?.id]);
   const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (submitting.current) return;
+    submitting.current = true;
     setErr("");
     setBusy(true);
     const fd = new FormData(e.currentTarget);
@@ -334,11 +338,12 @@ function EntryForm({
           person: val(fd, "sharePerson" + i) || undefined,
           trip: val(fd, "shareTrip" + i) || undefined,
         }));
-      await onSave(d);
+      await onSave(d, operation.current);
       close();
     } catch (e) {
       setErr((e as Error).message);
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   };
@@ -840,7 +845,7 @@ function Auth({ exists, onOpen }: { exists: boolean; onOpen: () => void }) {
                   const file = fd.get("file");
                   if (!(file instanceof File) || !file.size)
                     throw Error("Choose a backup");
-                  await application.restore(await file.text(), pass);
+                  await application.restore(file, pass);
                 } else if (exists) await application.unlock(pass);
                 else {
                   if (pass !== String(fd.get("confirm") ?? ""))
@@ -1655,6 +1660,8 @@ function App() {
       summary: Summary;
       count: number;
       first: Entry[];
+      revision: number;
+      seen: number;
     } | null>(null),
     [reportBusy, setReportBusy] = useState(false),
     [reportFilter, setReportFilter] = useState({
@@ -1682,10 +1689,29 @@ function App() {
     [backupDate, setBackupDate] = useState(
       localStorage.getItem("spendfolio-last-backup") ?? "",
     ),
-    [persistent, setPersistent] = useState(false);
+    [persistent, setPersistent] = useState(false),
+    [storageUsage, setStorageUsage] = useState<{
+      usage: number;
+      quota: number;
+    } | null>(null);
   const worker = useRef<Worker | null>(null);
+  const batchOperation = useRef(uid());
+  const batchSubmitting = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    if (route !== "settings") return;
+    let active = true;
+    application
+      .storageUsage()
+      .then((result) => {
+        if (active) setStorageUsage(result);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [route, revision]);
   useEffect(() => {
     application
       .exists()
@@ -1707,6 +1733,7 @@ function App() {
       setCursors([undefined]);
       setMore(snap.entries.length === 50);
       setRevision(snap.revision);
+      setReport((old) => (old?.revision === snap.revision ? old : null));
       setCardBills(portfolio(snap.catalog, snap.summaryRows, month).cardBills);
     } catch (e) {
       setErr((e as Error).message);
@@ -1721,6 +1748,7 @@ function App() {
     setEntries([]);
     setSummaryRows([]);
     setReport(null);
+    setReportBusy(false);
     setEntryModal(null);
     setModal(null);
     setPlanDetail(null);
@@ -1744,6 +1772,10 @@ function App() {
         lock();
         return;
       }
+      worker.current?.terminate();
+      worker.current = null;
+      setReportBusy(false);
+      setReport(null);
       load();
     });
     return () => {
@@ -1770,12 +1802,13 @@ function App() {
     () => (catalog ? portfolio(catalog, summaryRows, month) : null),
     [catalog, summaryRows, month],
   );
-  const doSave = async (d: Draft) => {
+  const doSave = async (d: Draft, operationId: string) => {
     await application.save(
       d,
       entryModal?.entry
         ? { id: entryModal.entry.id, revision: entryModal.entry.revision }
         : undefined,
+      operationId,
     );
     await load();
     setStatus("Transaction saved to your vault.");
@@ -1815,9 +1848,43 @@ function App() {
       worker.current = application.runReport(filters, catalog, (result) => {
         setReportBusy(false);
         if ("error" in result) setErr(result.error);
-        else setReport(result);
+        else setReport({ ...result, seen: result.first.length });
         worker.current = null;
       });
+    } catch (e) {
+      setReportBusy(false);
+      setErr((e as Error).message);
+    }
+  };
+  const nextReportPage = () => {
+    if (!catalog || !report || reportBusy || !report.first.length) return;
+    worker.current?.terminate();
+    setReportBusy(true);
+    setErr("");
+    try {
+      worker.current = application.runReportPage(
+        reportFilter,
+        catalog,
+        report.revision,
+        report.first.at(-1)!,
+        (result) => {
+          setReportBusy(false);
+          worker.current = null;
+          if ("error" in result) {
+            setReport(null);
+            setErr(result.error);
+          } else
+            setReport((old) =>
+              old?.revision === result.revision
+                ? {
+                    ...old,
+                    first: result.first,
+                    seen: old.seen + result.first.length,
+                  }
+                : null,
+            );
+        },
+      );
     } catch (e) {
       setReportBusy(false);
       setErr((e as Error).message);
@@ -1826,11 +1893,9 @@ function App() {
   const exportVault = async () => {
     setBusy(true);
     try {
-      const json = await application.export(),
+      const file = await application.exportFile(),
         a = document.createElement("a"),
-        url = URL.createObjectURL(
-          new Blob([json], { type: "application/octet-stream" }),
-        );
+        url = URL.createObjectURL(file);
       a.href = url;
       a.download = `spendfolio-${today()}.spendfolio`;
       a.click();
@@ -2346,7 +2411,10 @@ function App() {
                   className="form"
                   onSubmit={async (e) => {
                     e.preventDefault();
-                    const fd = new FormData(e.currentTarget);
+                    if (batchSubmitting.current) return;
+                    batchSubmitting.current = true;
+                    const form = e.currentTarget;
+                    const fd = new FormData(form);
                     try {
                       const rows = val(fd, "rows")
                         .split("\n")
@@ -2369,12 +2437,15 @@ function App() {
                       )
                         throw Error("Enter 1–500 valid rows");
                       setBusy(true);
-                      await application.saveBatch(rows);
+                      await application.saveBatch(rows, batchOperation.current);
+                      batchOperation.current = uid();
+                      form.reset();
                       await load();
                       setStatus(`${rows.length} transactions saved.`);
                     } catch (e) {
                       setErr((e as Error).message);
                     } finally {
+                      batchSubmitting.current = false;
                       setBusy(false);
                     }
                   }}
@@ -3276,8 +3347,9 @@ function App() {
                   <>
                     <p className="muted">
                       {report.count} matching journal entries. Figures include
-                      complete matching entries (including splits); list shows
-                      up to 250.
+                      complete matching entries (including splits); showing{" "}
+                      {report.count ? report.seen - report.first.length + 1 : 0}
+                      –{report.seen} of {report.count}.
                     </p>
                     <div className="metric-grid">
                       <Stat name="Income" value={F(report.summary.income)} />
@@ -3289,6 +3361,26 @@ function App() {
                       <Stat name="Cash out" value={F(report.summary.cashOut)} />
                     </div>
                     {showRows(report.first)}
+                    <div className="form-actions">
+                      {report.seen > report.first.length && (
+                        <button
+                          className="secondary"
+                          disabled={reportBusy}
+                          onClick={() => runReport(reportFilter)}
+                        >
+                          First page
+                        </button>
+                      )}
+                      {report.seen < report.count && (
+                        <button
+                          className="secondary"
+                          disabled={reportBusy}
+                          onClick={nextReportPage}
+                        >
+                          Next page
+                        </button>
+                      )}
+                    </div>
                   </>
                 )}
               </Card>
@@ -3330,6 +3422,27 @@ function App() {
                     {persistent ? "Granted" : "Request"}
                   </button>
                 </div>
+                {storageUsage && (
+                  <div className="list-item">
+                    <div>
+                      <b>Estimated browser storage</b>
+                      <small>
+                        {(storageUsage.usage / 1048576).toFixed(1)} MiB used ·{" "}
+                        {(storageUsage.quota / 1048576).toFixed(0)} MiB
+                        estimated quota for this origin.
+                        {storageUsage.usage / storageUsage.quota >= 0.8
+                          ? " Back up now and free space before adding large receipts."
+                          : " Actual available capacity may change."}
+                      </small>
+                    </div>
+                    <span className="pill">
+                      {Math.round(
+                        (100 * storageUsage.usage) / storageUsage.quota,
+                      )}
+                      %
+                    </span>
+                  </div>
+                )}
                 <div className="list-item">
                   <div>
                     <b>Encrypted backup</b>
@@ -3571,10 +3684,7 @@ function App() {
               try {
                 const file = fd.get("file");
                 if (!(file instanceof File)) throw Error("Choose backup");
-                await application.restore(
-                  await file.text(),
-                  String(fd.get("pass") ?? ""),
-                );
+                await application.restore(file, String(fd.get("pass") ?? ""));
                 setRestoreOpen(false);
                 await load();
                 setStatus("Restored encrypted vault.");

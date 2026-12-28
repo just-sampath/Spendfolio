@@ -20,17 +20,13 @@ import {
 } from "./domain";
 export type CatalogKey = keyof Catalog;
 export type CatalogItem<K extends CatalogKey> = Catalog[K][number];
-export type ReportFilters = {
-  from: string;
-  to: string;
-  account: string;
-  category: string;
-  person: string;
-  trip: string;
-  merchant: string;
-  search: string;
-};
-export type ReportResult = { summary: Summary; count: number; first: Entry[] };
+import type {
+  ReportFilters,
+  ReportResult,
+  ReportPage,
+  ReportCursor,
+} from "./report";
+export type { ReportFilters, ReportResult, ReportPage } from "./report";
 export type Snapshot = {
   catalog: Catalog;
   summaryRows: { month: string; data: Summary }[];
@@ -39,6 +35,19 @@ export type Snapshot = {
 };
 export class FinanceApplication {
   private sessionVersion = 0;
+  private tail: Promise<unknown> = Promise.resolve();
+  // One application writer at a time; IndexedDB revision CAS still protects
+  // against independent tabs. Failed writes do not block following commands.
+  private write<T>(fn: () => Promise<T>): Promise<T> {
+    const version = this.sessionVersion;
+    const result = this.tail.then(async () => {
+      if (version !== this.sessionVersion)
+        throw Error("Vault session changed; retry after unlocking.");
+      return fn();
+    });
+    this.tail = result.catch(() => {});
+    return result;
+  }
   constructor(private readonly engine: Vault) {}
   exists() {
     return this.engine.exists();
@@ -77,25 +86,38 @@ export class FinanceApplication {
       const current = await this.engine.db.meta.get("vault");
       if (version !== this.sessionVersion || !this.engine.key)
         throw Error("Vault is locked");
-      if (current?.revision === revision)
-        return { catalog, summaryRows, entries, revision };
+      if (
+        current?.revision === revision &&
+        current.vaultId === this.engine.header?.vaultId &&
+        this.engine.catalog === catalog
+      )
+        return {
+          catalog: structuredClone(catalog),
+          summaryRows,
+          entries,
+          revision,
+        };
     }
     throw Error("Another window is changing the vault; refresh again.");
   }
-  save(draft: Draft, existing?: { id: string; revision: number }) {
-    return this.engine.save(draft, existing);
+  save(
+    draft: Draft,
+    existing?: { id: string; revision: number },
+    operationId?: string,
+  ) {
+    return this.write(() => this.engine.save(draft, existing, operationId));
   }
   deleteEntry(id: string, revision: number) {
-    return this.engine.deleteEntry(id, revision);
+    return this.write(() => this.engine.deleteEntry(id, revision));
   }
-  saveBatch(drafts: Draft[]) {
-    return this.engine.saveBatch(drafts);
+  saveBatch(drafts: Draft[], operationId?: string) {
+    return this.write(() => this.engine.saveBatch(drafts, operationId));
   }
   page(limit = 50, after?: Pick<Entry, "date" | "id">) {
     return this.engine.page(limit, after);
   }
   attach(entryId: string, file: File) {
-    return this.engine.attach(entryId, file);
+    return this.write(() => this.engine.attach(entryId, file));
   }
   attachments(entryId: string) {
     return this.engine.attachments(entryId);
@@ -104,7 +126,7 @@ export class FinanceApplication {
     return this.engine.attachmentFile(id);
   }
   removeAttachment(id: string) {
-    return this.engine.removeAttachment(id);
+    return this.write(() => this.engine.removeAttachment(id));
   }
   related(id: string) {
     return this.engine.related(id);
@@ -115,10 +137,22 @@ export class FinanceApplication {
   export() {
     return this.engine.export();
   }
-  async restore(data: string, pass: string) {
-    const result = await this.engine.restore(data, pass);
-    this.sessionVersion++;
-    return result;
+  exportFile() {
+    return this.engine.exportFile();
+  }
+  async storageUsage() {
+    if (!navigator.storage?.estimate) return null;
+    const { usage, quota } = await navigator.storage.estimate();
+    return typeof usage === "number" && typeof quota === "number" && quota > 0
+      ? { usage, quota }
+      : null;
+  }
+  restore(data: string | Blob, pass: string) {
+    return this.write(async () => {
+      const result = await this.engine.restore(data, pass);
+      this.sessionVersion++;
+      return result;
+    });
   }
   async reconcileBill(b: Bill) {
     const recorded = Math.max(
@@ -140,9 +174,16 @@ export class FinanceApplication {
     } as const;
   }
   recordRounding(id: string) {
-    return this.engine.recordRounding(id);
+    return this.write(() => this.engine.recordRounding(id));
   }
-  async saveCatalog<K extends CatalogKey>(
+  saveCatalog<K extends CatalogKey>(
+    type: K,
+    item: CatalogItem<K>,
+    extra?: { opening?: number; negative?: boolean; date?: string },
+  ) {
+    return this.write(() => this.saveCatalogInternal(type, item, extra));
+  }
+  private async saveCatalogInternal<K extends CatalogKey>(
     type: K,
     item: CatalogItem<K>,
     extra?: { opening?: number; negative?: boolean; date?: string },
@@ -330,7 +371,10 @@ export class FinanceApplication {
       else items[i] = item;
     }, revision);
   }
-  async removeCatalog(type: CatalogKey, id: string) {
+  removeCatalog(type: CatalogKey, id: string) {
+    return this.write(() => this.removeCatalogInternal(type, id));
+  }
+  private async removeCatalogInternal(type: CatalogKey, id: string) {
     if (!["earmarks", "budgets", "rewards", "templates"].includes(type))
       throw Error(
         "This record may be referenced by financial history; retain it instead.",
@@ -345,6 +389,35 @@ export class FinanceApplication {
     filters: ReportFilters,
     catalog: Catalog,
     done: (result: ReportResult | { error: string }) => void,
+  ): Worker {
+    return this.reportWorker(
+      filters,
+      catalog,
+      this.engine.header?.revision,
+      done as (r: ReportResult | ReportPage | { error: string }) => void,
+    );
+  }
+  runReportPage(
+    filters: ReportFilters,
+    catalog: Catalog,
+    revision: number,
+    after: ReportCursor,
+    done: (result: ReportPage | { error: string }) => void,
+  ): Worker {
+    return this.reportWorker(
+      filters,
+      catalog,
+      revision,
+      done as (r: ReportResult | ReportPage | { error: string }) => void,
+      after,
+    );
+  }
+  private reportWorker(
+    filters: ReportFilters,
+    catalog: Catalog,
+    revision: number | undefined,
+    done: (result: ReportResult | ReportPage | { error: string }) => void,
+    after?: ReportCursor,
   ): Worker {
     if (!this.engine.key || !this.engine.header) throw Error("Vault is locked");
     validDate(filters.from);
@@ -368,6 +441,8 @@ export class FinanceApplication {
       key: this.engine.key,
       header: this.engine.header,
       catalog,
+      revision,
+      after,
       ...filters,
     });
     return w;
