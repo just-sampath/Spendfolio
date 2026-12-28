@@ -15,7 +15,7 @@ async function nav(page:Page,name:string){
     await page.getByRole('dialog').getByRole('button',{name,exact:true}).click()
   }
 }
-test('real encrypted vault records an expense offline and unlocks after offline reload',async({page,context})=>{
+test('real encrypted vault records offline and restores a disk-backed backup',async({page,context},testInfo)=>{
   const errors:string[]=[];const external:string[]=[]
   page.on('pageerror',e=>errors.push(e.message))
   page.on('request',r=>{if(r.url().startsWith('http')&&!r.url().startsWith('http://127.0.0.1:4167/'))external.push(r.url())})
@@ -53,14 +53,19 @@ test('real encrypted vault records an expense offline and unlocks after offline 
   await page.getByRole('button',{name:'Export encrypted backup'}).click()
   const sealed=await downloaded
   expect(sealed.suggestedFilename()).toMatch(/\.spendfolio$/)
-  const backupPath=await sealed.path()
-  expect(backupPath).toBeTruthy()
+  const backupPath=testInfo.outputPath(sealed.suggestedFilename())
+  await sealed.saveAs(backupPath)
   await page.getByRole('button',{name:'Restore',exact:true}).click()
   const restore=page.getByRole('dialog',{name:'Restore encrypted backup'})
-  await restore.getByLabel('Backup file').setInputFiles({name:'offline.spendfolio',mimeType:'application/x-spendfolio',buffer:await import('node:fs/promises').then(m=>m.readFile(backupPath!))})
+  await restore.getByLabel('Backup file').setInputFiles(backupPath)
   await restore.getByLabel('Backup passphrase').fill(phrase)
   await restore.getByLabel('Replace the current vault after verification').check()
   await restore.getByRole('button',{name:'Verify & restore'}).click()
+  await expect(restore).toHaveCount(0)
+  await expect(page.getByText('Offline coffee')).toBeVisible()
+  await page.reload()
+  await page.getByLabel('Vault passphrase',{exact:true}).fill(phrase)
+  await page.getByRole('button',{name:'Unlock vault'}).click()
   await expect(page.getByText('Offline coffee')).toBeVisible()
   expect(errors).toEqual([]);expect(external).toEqual([])
 })

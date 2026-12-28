@@ -5,8 +5,11 @@ on:
     paths:
       - '.github/workflows/scale.yml'
       - 'scripts/benchmark*.mjs'
-      - 'src/data/**'
-      - 'src/domain/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'vite.config.mjs'
+      - 'index.html'
+      - 'src/**'
   workflow_dispatch:
 permissions:
   contents: read
