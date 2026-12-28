@@ -184,3 +184,28 @@ input:is([type=date],[type=time],[type=month]),.account-kind-select {color-schem
   .review-detail-grid .switch-list button {grid-template-columns:27px minmax(0,1fr)}
   .review-detail-grid .switch-list button .money {grid-column:2}
 }
+
+/* Only an expanded category mounts its icon browser. Keep the search and
+   group filter outside the scrollable gallery. */
+.icon-library-tools {display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:8px}
+.icon-library-tools label {display:grid;gap:4px;min-width:0;color:var(--soft-ink);font-size:.78rem;font-weight:680}
+.icon-library-tools select {width:100%;font-weight:600}
+.icon-search-control {display:flex;align-items:center;gap:5px;padding-inline:8px;border:1px solid var(--line-2);border-radius:8px;background:var(--panel)}
+.icon-search-control>svg {flex:none;color:var(--muted)}
+.icon-search-control input {width:100%;background:transparent;border:0;padding:6px 2px}
+.icon-search-control:focus-within {outline:2px solid var(--focus);outline-offset:2px}
+.icon-search-control input:focus-visible {outline:0}
+.icon-library-meta {min-height:36px;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:4px;color:var(--muted);font-size:.76rem}
+.icon-library-meta .text-button {border:0;background:transparent;color:var(--link);font-weight:700}
+.icon-library-results {max-block-size:min(45dvh,360px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:3px}
+.icon-library-group+.icon-library-group {margin-top:12px}
+.icon-library-group>.eyebrow {margin-bottom:5px}
+.icon-library .category-icons {grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:5px}
+.icon-library .category-icons button {min-height:55px;line-height:1.2;font-size:.75rem;padding:5px 3px}
+.icon-library .category-icons button:focus-visible {outline-offset:1px}
+.icon-library-empty {font-size:.84rem;color:var(--muted);padding:13px 2px}
+@media(max-width:520px){
+  .icon-library-tools {grid-template-columns:minmax(0,1fr)}
+  .icon-library-tools :is(input,select) {font-size:16px}
+  .icon-library .category-icons {grid-template-columns:repeat(auto-fill,minmax(73px,1fr))}
+}

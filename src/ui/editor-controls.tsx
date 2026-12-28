@@ -1,7 +1,9 @@
 import { useId, useRef, useState } from 'react'
-import { CalendarDays, ChevronDown, Clock3, Layers3, Palette } from 'lucide-react'
+import type { KeyboardEvent } from 'react'
+import { CalendarDays, ChevronDown, Clock3, Layers3, Palette, Search } from 'lucide-react'
 import { localTime } from '../domain/math'
-import { categoryIconChoices, CategoryIcon } from './common'
+import { CategoryIcon } from './category-icon'
+import { categoryIconCount, iconGroups, iconName, searchIcons } from './category-icon-search'
 
 const colors=[
   ['Honey','#ffc94a'],['Sage','#79af97'],['Glacier','#a9d3ff'],['Lilac','#dbc9e8'],
@@ -28,14 +30,61 @@ export function TintPicker({label,name,initial,compact=false}:{label:string;name
 }
 
 export function IconPicker({name,initial,label}:{name:string;initial:string;label:string}){
-  const [icon,setIcon]=useState(initial)
-  const current=categoryIconChoices.find(v=>v.id===icon)?.label??'General'
-  return <details className="editor-disclosure icon-picker">
-    <summary aria-label={label}><span className="entry-icon"><CategoryIcon name={icon}/></span><span>Icon<small>{current}</small></span><ChevronDown size={15} aria-hidden="true"/></summary>
+  const [icon,setIcon]=useState(initial),[open,setOpen]=useState(false)
+  const [query,setQuery]=useState(''),[group,setGroup]=useState(''),[active,setActive]=useState(initial)
+  const menu=useRef<HTMLDetailsElement>(null),summary=useRef<HTMLElement>(null),icons=useRef<HTMLDivElement>(null)
+  const id=useId()
+  const results=open?searchIcons(query,group):[],visible=results.flatMap(g=>g.icons)
+  const tabbable=visible.find(x=>x.id===active)?.id??visible.find(x=>x.id===icon)?.id??visible[0]?.id
+  function moveIcon(e:KeyboardEvent<HTMLDivElement>){
+    const current=(e.target as HTMLElement).closest<HTMLButtonElement>('button[data-icon-choice]')
+    if(!current||!icons.current||!['ArrowRight','ArrowLeft','ArrowDown','ArrowUp','Home','End'].includes(e.key))return
+    e.preventDefault()
+    const buttons=[...icons.current.querySelectorAll<HTMLButtonElement>('button[data-icon-choice]')]
+    const at=buttons.indexOf(current)
+    let next:HTMLButtonElement|undefined
+    if(e.key==='Home')next=buttons[0]
+    else if(e.key==='End')next=buttons.at(-1)
+    else if(e.key==='ArrowRight')next=buttons[at+1]
+    else if(e.key==='ArrowLeft')next=buttons[at-1]
+    else {
+      // Responsive grids have different column counts. Pick the nearest row
+      // in this direction, then the nearest column, including across groups.
+      const here=current.getBoundingClientRect(),down=e.key==='ArrowDown'
+      const row=buttons.map(button=>({button,rect:button.getBoundingClientRect()}))
+        .filter(({rect})=>down?rect.top>here.top+1:rect.top<here.top-1)
+        .sort((a,b)=>Math.abs(a.rect.top-here.top)-Math.abs(b.rect.top-here.top)||Math.abs(a.rect.left-here.left)-Math.abs(b.rect.left-here.left))
+      next=row[0]?.button
+    }
+    if(next){next.focus({preventScroll:true});next.scrollIntoView({block:'nearest',inline:'nearest'})}
+  }
+  return <details className="editor-disclosure icon-picker" name="category-icon-picker" ref={menu} onToggle={e=>setOpen(e.currentTarget.open)}
+    onKeyDown={e=>{if(e.key==='Escape'&&menu.current?.open){e.preventDefault();e.stopPropagation();menu.current.open=false;summary.current?.focus()}}}>
+    <summary aria-label={label} aria-describedby={id+'-selected'} ref={summary}><span className="entry-icon"><CategoryIcon name={icon}/></span><span>Icon<small id={id+'-selected'}>{iconName(icon)}</small></span><ChevronDown size={15} aria-hidden="true"/></summary>
     <input type="hidden" name={name} value={icon}/>
-    <div className="editor-options category-icons" role="group" aria-label={label+' choices'}>
-      {categoryIconChoices.map(({id,label})=><button type="button" key={id} aria-pressed={icon===id} onClick={()=>setIcon(id)}><CategoryIcon name={id}/>{label}</button>)}
-    </div>
+    {open&&<div className="editor-options icon-library" data-draft-ui>
+      <div className="icon-library-tools">
+        <label className="icon-search" htmlFor={id+'-search'}><span>Search category icons</span><span className="icon-search-control"><Search size={17} aria-hidden="true"/>
+          <input id={id+'-search'} type="search" value={query} maxLength={80} placeholder="Try UPI, chai or travel" autoComplete="off"
+            onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')e.preventDefault()}}/>
+        </span></label>
+        <label className="icon-group" htmlFor={id+'-group'}><span>Icon group</span>
+          <select id={id+'-group'} value={group} onChange={e=>setGroup(e.target.value)}>
+            <option value="">All groups</option>{iconGroups.map(g=><option key={g.label}>{g.label}</option>)}
+          </select>
+        </label>
+      </div>
+      <div className="icon-library-meta"><p role="status">{visible.length===categoryIconCount?categoryIconCount+' icons':visible.length+' of '+categoryIconCount+' icons'}</p>
+        {(query||group)&&<button type="button" className="text-button" onClick={()=>{setQuery('');setGroup('');document.getElementById(id+'-search')?.focus()}}>Reset filters</button>}
+      </div>
+      <div className="icon-library-results" ref={icons} role="group" aria-label={label+' choices'} onKeyDown={moveIcon}>
+        {results.length?results.map(g=><div key={g.label} className="icon-library-group" role="group" aria-label={g.label}>
+          <p className="eyebrow">{g.label}</p>
+          <div className="category-icons">{g.icons.map(({id,name})=><button type="button" key={id} data-icon-choice={id}
+            tabIndex={tabbable===id?0:-1} aria-pressed={icon===id} onFocus={()=>setActive(id)} onClick={()=>setIcon(id)}><CategoryIcon name={id}/>{name}</button>)}</div>
+        </div>):<p className="icon-library-empty">No icons match. Try a different search or choose another group.</p>}
+      </div>
+    </div>}
   </details>
 }
 

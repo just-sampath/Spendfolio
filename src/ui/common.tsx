@@ -2,12 +2,14 @@ import { cloneElement, isValidElement, useEffect, useId, useRef } from 'react'
 import type { ReactNode } from 'react'
 import {
   ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Banknote, BriefcaseBusiness, ChevronRight,
-  CircleDollarSign, Coffee, CreditCard, Film, FolderOpen, Gift, GraduationCap, Heart, House, Landmark, Laptop, Plane,
-  ShieldCheck, ShoppingBag, ShoppingBasket, Sparkles, Stethoscope, TrainFront, Utensils, Wallet, X,
+  CircleDollarSign, CreditCard, FolderOpen, Heart, Landmark,
+  ShieldCheck, Wallet, X,
 } from 'lucide-react'
 import type { Account, Entry } from '../domain/model'
 import { dateName, fmt } from '../domain/math'
 import { iconStyle } from './tint'
+import { CategoryIcon } from './category-icon'
+export { CategoryIcon } from './category-icon'
 
 export function Mark({className=''}:{className?:string}) {
   return <svg className={'book-mark '+className} width="36" height="36" viewBox="0 0 40 40" fill="none" aria-hidden="true">
@@ -52,19 +54,6 @@ export const accountLabels:Record<Account['kind'],string>={bank:'Bank account',w
 export function AccountIcon({account,size=19}:{account:Account['kind'];size?:number}) {
   const Icons={bank:Landmark,wallet:Wallet,cash:Banknote,card:CreditCard,loan:CircleDollarSign,person:Heart,investment:BriefcaseBusiness,fd:Landmark,insurance:ShieldCheck}
   const Icon=Icons[account];return <Icon size={size}/>
-}
-const categoryIcons={
-  dot:{label:'General',Icon:CircleDollarSign},coffee:{label:'Coffee',Icon:Coffee},meal:{label:'Meal',Icon:Utensils},
-  house:{label:'Home',Icon:House},basket:{label:'Groceries',Icon:ShoppingBasket},plane:{label:'Travel',Icon:Plane},
-  train:{label:'Transport',Icon:TrainFront},bag:{label:'Shopping',Icon:ShoppingBag},spark:{label:'Tools',Icon:Sparkles},
-  wallet:{label:'Wallet',Icon:Wallet},heart:{label:'Care',Icon:Heart},health:{label:'Health',Icon:Stethoscope},
-  gift:{label:'Gift',Icon:Gift},study:{label:'Education',Icon:GraduationCap},tech:{label:'Tech',Icon:Laptop},
-  film:{label:'Movies',Icon:Film},
-}
-export const categoryIconChoices=Object.entries(categoryIcons).map(([id,{label}])=>({id,label}))
-export function CategoryIcon({name,size=18}:{name?:string;size?:number}) {
-  const {Icon}=Object.hasOwn(categoryIcons,name??'')?categoryIcons[name as keyof typeof categoryIcons]:categoryIcons.dot
-  return <Icon size={size} aria-hidden="true"/>
 }
 export const entryNames:Record<Entry['kind'],string>={
   purchase:'Expense',income:'Income',transfer:'Transfer',opening:'Opening balance',adjustment:'Adjustment',

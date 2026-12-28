@@ -131,7 +131,7 @@ function Categories({p}:{p:ScreenProps}){
 /** Compare the live form to its initial values, including controlled fields and dynamic rows. */
 function formSnapshot(root:HTMLElement|null):string {
   if(!root)return ''
-  return JSON.stringify(Array.from(root.querySelectorAll<HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement|HTMLButtonElement>('form input, form select, form textarea, form button[aria-pressed]')).map(el=>{
+  return JSON.stringify(Array.from(root.querySelectorAll<HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement|HTMLButtonElement>('form input, form select, form textarea, form button[aria-pressed]')).filter(el=>!el.closest('[data-draft-ui]')).map(el=>{
     if(el instanceof HTMLInputElement){
       if(el.type==='file')return [el.name,Array.from(el.files??[]).map(f=>[f.name,f.size,f.lastModified])]
       if(el.type==='checkbox'||el.type==='radio')return [el.name,el.value,el.checked]
