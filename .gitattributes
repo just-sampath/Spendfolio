@@ -1,0 +1,2 @@
+# Sealed files are compared byte for byte, so line endings must not change on Windows.
+*.spendfolio -text
