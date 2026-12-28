@@ -10,7 +10,7 @@ import { addMonths, dateName, monthEnd, monthName, today } from '../domain/math'
 import type { Filters } from '../data/queries'
 import {queryEvents} from '../data/queries'
 import { Ledger } from '../data/repository'
-import { createVault, restoreVault, unlockVault, VaultAdapter, vaultExists } from '../data/vault'
+import { createVault, restoreVault, unlockVault, unlockVaultQuick, quickUnlockStatus, VaultAdapter, vaultExists } from '../data/vault'
 import { DEMO_DATE, DEMO_MONTH, demoBook } from '../data/demo'
 import { Badge, download, Empty, errorText, Field, Mark, Modal, Panel, Section } from './common'
 import { Orbit, Overview } from './overview'
@@ -30,6 +30,7 @@ const nav=[
 const navGroups=[{name:'Daily book',items:nav.slice(0,4)},{name:'Commitments',items:nav.slice(4,10)},{name:'Review',items:nav.slice(10,12)}]
 interface Session { ledger:Ledger; demo:boolean; key:number }
 const Message=({children}:{children:string})=><div className="wait-screen" role="status"><Mark/>{children}</div>
+const deviceErrorText=(e:unknown)=>e instanceof DOMException?'Device verification could not complete. Use your passphrase or try again.':errorText(e)
 
 export function App(){
   const [session,setSession]=useState<Session>(),[existing,setExisting]=useState<boolean>(),[gateError,setGateError]=useState('')
@@ -49,6 +50,36 @@ export function App(){
 function Gate({exists,initialProblem,activate,sample}:{exists:boolean;initialProblem:string;activate:(adapter:VaultAdapter)=>void;sample:()=>Promise<void>}){
   const [mode,setMode]=useState<'vault'|'restore'>('vault'),[problem,setProblem]=useState(initialProblem),[busy,setBusy]=useState(false)
   const [progress,setProgress]=useState(0),[phase,setPhase]=useState('checking');const pending=useRef(false),restoreCancel=useRef<AbortController|undefined>(undefined)
+  const [quick,setQuick]=useState<{enrolled:boolean;available:boolean}>(),[quickBusy,setQuickBusy]=useState(false)
+  const quickCancel=useRef<AbortController|undefined>(undefined)
+  useEffect(()=>{
+    let alive=true
+    const refresh=()=>{if(exists&&mode==='vault')void quickUnlockStatus().then(v=>{if(alive)setQuick(v)}).catch(()=>{if(alive)setQuick(undefined)})}
+    refresh();window.addEventListener('focus',refresh)
+    return()=>{alive=false;window.removeEventListener('focus',refresh)}
+  },[exists,mode])
+  useEffect(()=>{
+    const cancel=()=>quickCancel.current?.abort()
+    window.addEventListener('pagehide',cancel)
+    return()=>{window.removeEventListener('pagehide',cancel);cancel()}
+  },[])
+  async function deviceUnlock(){
+    if(pending.current||!exists||mode!=='vault'||!quick?.enrolled||!quick.available)return
+    const controller=new AbortController();quickCancel.current=controller
+    pending.current=true;setBusy(true);setQuickBusy(true);setProblem('')
+    try{
+      const adapter=await unlockVaultQuick(controller.signal)
+      if(controller.signal.aborted||quickCancel.current!==controller){adapter.lock(false);return}
+      activate(adapter)
+    }catch(e){
+      if(quickCancel.current===controller){
+        setProblem(controller.signal.aborted?'Device unlock canceled. Use your passphrase or try again.':deviceErrorText(e))
+        void quickUnlockStatus().then(setQuick).catch(()=>setQuick(undefined))
+      }
+    }finally{
+      if(quickCancel.current===controller){quickCancel.current=undefined;pending.current=false;setBusy(false);setQuickBusy(false)}
+    }
+  }
   async function submit(e:FormEvent<HTMLFormElement>){
     e.preventDefault();if(pending.current)return
     const f=new FormData(e.currentTarget);const pass=String(f.get('passphrase')??'')
@@ -82,9 +113,14 @@ function Gate({exists,initialProblem,activate,sample}:{exists:boolean;initialPro
           {mode==='vault'&&!exists&&<Field label="Confirm passphrase" wide><input type="password" name="confirmation" minLength={12} required autoComplete="new-password"/></Field>}
           {mode==='restore'&&exists&&<label className="check wide"><input type="checkbox" name="replace" required/> Replace this browser’s existing vault with the backup</label>}
           {problem&&<p className="notice error wide" role="alert">{problem}</p>}
-          <button className="button primary wide" type="submit" disabled={busy}>{busy?(mode==='restore'?(phase==='rebuilding'?'Checking journal and indexes…':phase==='activating'?'Activating verified vault…':progress?'Checking '+progress+' records…':'Opening archive…'):'One moment…'):(mode==='restore'?'Restore securely':exists?'Unlock vault':'Create private vault')}<ArrowRight size={17}/></button>
+          <button className="button primary wide" type="submit" disabled={busy}>{busy?(quickBusy?'Waiting for device unlock…':mode==='restore'?(phase==='rebuilding'?'Checking journal and indexes…':phase==='activating'?'Activating verified vault…':progress?'Checking '+progress+' records…':'Opening archive…'):'One moment…'):(mode==='restore'?'Restore securely':exists?'Unlock vault':'Create private vault')}<ArrowRight size={17}/></button>
           {busy&&mode==='restore'&&phase!=='activating'&&<button type="button" className="button secondary wide" onClick={()=>restoreCancel.current?.abort()}>Cancel recovery</button>}
         </form>
+        {mode==='vault'&&exists&&quick?.enrolled&&quick.available&&<div className="form-grid">
+          <button type="button" className="button secondary wide" disabled={busy} onClick={deviceUnlock}><LockKeyhole size={17}/> Quick unlock</button>
+          <p className="caption wide">Verify with your fingerprint, face or device PIN, depending on your device. Your passphrase still works.</p>
+        </div>}
+        {quickBusy&&<button type="button" className="button secondary wide" onClick={()=>quickCancel.current?.abort()}>Cancel device unlock</button>}
         <small className="security-explain"><Shield size={15}/> No passphrase recovery. Keep an encrypted backup: clearing browser data or switching browsers won’t carry your vault over.</small>
         <div className="gate-actions">
           <button className="text-button" disabled={busy} onClick={()=>{setMode(mode==='vault'?'restore':'vault');setProblem('')}}>{mode==='vault'?'Restore a backup':'Back to vault'}</button>
@@ -215,6 +251,43 @@ function Settings({p,lock,activate}:{p:ScreenProps;lock:()=>void;activate:(a:Vau
   const [restorePhase,setRestorePhase]=useState('checking'),cancellation=useRef<AbortController|undefined>(undefined)
   const refresh=()=>{if(adapter){adapter.lastBackup().then(setLastBackup).catch(()=>{});navigator.storage?.estimate().then(setCapacity).catch(()=>{})}}
   useEffect(refresh,[adapter])
+  const [device,setDevice]=useState<{enrolled:boolean;available:boolean}>()
+  const [deviceBusy,setDeviceBusy]=useState(false)
+  const deviceCancel=useRef<AbortController|undefined>(undefined)
+  const deviceLive=useRef(false)
+  const refreshDevice=()=>{if(adapter)void quickUnlockStatus().then(v=>{if(deviceLive.current)setDevice(v)}).catch(()=>{if(deviceLive.current)setDevice(undefined)})}
+  useEffect(()=>{
+    deviceLive.current=true
+    refreshDevice()
+    const cancel=()=>deviceCancel.current?.abort()
+    const unsubscribe=adapter?.subscribe(locked=>{if(locked){deviceLive.current=false;cancel()}else refreshDevice()})
+    window.addEventListener('pagehide',cancel);window.addEventListener('focus',refreshDevice)
+    return()=>{deviceLive.current=false;cancel();unsubscribe?.();window.removeEventListener('pagehide',cancel);window.removeEventListener('focus',refreshDevice)}
+  },[adapter])
+  async function enableDevice(e:FormEvent<HTMLFormElement>){
+    e.preventDefault();if(!adapter||operation||deviceBusy||deviceCancel.current||!device?.available||device.enrolled)return
+    const input=e.currentTarget.elements.namedItem('confirm-vault-passphrase')
+    if(!(input instanceof HTMLInputElement))return
+    let passphrase=input.value;input.value=''
+    const controller=new AbortController();deviceCancel.current=controller
+    setDeviceBusy(true);setOperation('Waiting for device verification…');setStatus('');setError('')
+    try{
+      const enrollment=adapter.enableQuickUnlock(passphrase,controller.signal);passphrase='';await enrollment
+      if(deviceLive.current&&!controller.signal.aborted)setStatus('Device unlock enabled for this browser.')
+    }catch(e){
+      if(deviceLive.current)setError(controller.signal.aborted?'Device unlock canceled. Use your passphrase or try again.':deviceErrorText(e))
+    }finally{
+      if(deviceCancel.current===controller){deviceCancel.current=undefined;if(deviceLive.current){setOperation('');setDeviceBusy(false);refreshDevice()}}
+    }
+  }
+  async function disableDevice(){
+    if(!adapter||operation||deviceBusy||deviceCancel.current||!device?.enrolled)return
+    if(!window.confirm('Disable device unlock? Make sure you know your vault passphrase. You will need it to unlock this browser next time.'))return
+    setOperation('Removing local device unlock…');setError('');setStatus('')
+    try{await adapter.disableQuickUnlock();if(deviceLive.current)setStatus('Device unlock disabled for this browser.')}
+    catch(e){if(deviceLive.current)setError(errorText(e))}
+    finally{if(deviceLive.current){setOperation('');refreshDevice()}}
+  }
   async function backup(){
     if(!adapter||operation)return
     setOperation('Preparing encrypted backup…');setError('');setStatus('')
@@ -259,6 +332,18 @@ function Settings({p,lock,activate}:{p:ScreenProps;lock:()=>void;activate:(a:Vau
         </div>
         <p className="caption" role="status">{operation||'Backups use your vault passphrase. Nobody can recover a lost passphrase.'}</p>
         <p className="caption">{lastBackup?'Last backup prepared '+new Intl.DateTimeFormat('en-IN',{dateStyle:'medium',timeStyle:'short'}).format(new Date(lastBackup)):'No backup prepared in this vault yet.'} Keep an external copy and verify you can restore it.</p>
+        {adapter&&<div className="separate">
+          <h3>Device unlock</h3>
+          <p className="caption">Optional quick unlock with fingerprint, face or device PIN, depending on your device. Your passphrase is still required to restore backups.</p>
+          <p className="caption">The wrapped vault key stays in this browser and is not included in backups or synced by Spendfolio. Your device's passkey provider may sync the credential itself. Disabling removes this browser’s encrypted unlock key, not the provider’s credential.</p>
+          {device?.enrolled?<><p className="caption">{device.available?'Device unlock enabled.':'Device unlock is enrolled but not currently available. Use your passphrase.'}</p>
+            <button className="button secondary" disabled={!!operation} onClick={disableDevice}>Disable device unlock</button></>:device?.available?
+            <form className="form-grid" onSubmit={enableDevice}>
+              <Field label="Confirm vault passphrase" wide><input type="password" name="confirm-vault-passphrase" minLength={12} maxLength={1024} required autoComplete="current-password" disabled={deviceBusy}/></Field>
+              <button className="button secondary wide" type="submit" disabled={!!operation}>Enable device unlock</button>
+              </form>:<p className="caption">{device?'Device unlock is not available in this browser.':'Checking device unlock availability…'}</p>}
+          {deviceBusy&&<button type="button" className="button secondary" onClick={()=>deviceCancel.current?.abort()}>Cancel device unlock</button>}
+        </div>}
       </Panel>
       <Panel title="Device options" eyebrow="BROWSER CONTROLS">
         <p className="muted">Use your browser’s Install app or Add to Home Screen menu. Once the app shell has cached, the vault works offline on the same origin.</p>

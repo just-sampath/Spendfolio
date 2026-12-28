@@ -15,20 +15,31 @@ export function un64(s:string) {
   const text=atob(s); const b=new Uint8Array(text.length); for(let i=0;i<text.length;i++) b[i]=text.charCodeAt(i)
   return b
 }
-export async function makeKeys(passphrase:string,salt:Uint8Array):Promise<Keys> {
+/** The existing PBKDF2 root is only held as bytes during derivation or
+ * explicit, passphrase-verified local device enrollment. Never persist it raw. */
+export async function deriveVaultSeed(passphrase:string,salt:Uint8Array):Promise<Uint8Array> {
   must(passphrase.length>=12 && passphrase.length<=1024,'Use a passphrase between 12 and 1,024 characters.')
   must(salt.length===16,'The vault has an invalid salt.')
-  const base=await crypto.subtle.importKey('raw',encoder.encode(passphrase),'PBKDF2',false,['deriveBits'])
-  const bits=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt,iterations:PBKDF2_ROUNDS},base,256)
+  const pass=encoder.encode(passphrase)
   try {
-    const root=await crypto.subtle.importKey('raw',bits,'HKDF',false,['deriveKey'])
-    const info=(x:string)=>({name:'HKDF',hash:'SHA-256',salt,info:encoder.encode('spendfolio/v1/'+x)})
-    const [data,lookup]=await Promise.all([
-      crypto.subtle.deriveKey(info('records'),root,{name:'AES-GCM',length:256},false,['encrypt','decrypt']),
-      crypto.subtle.deriveKey(info('indices'),root,{name:'HMAC',hash:'SHA-256',length:256},false,['sign']),
-    ])
-    return {data,lookup}
-  } finally { new Uint8Array(bits).fill(0) }
+    const base=await crypto.subtle.importKey('raw',pass,'PBKDF2',false,['deriveBits'])
+    return new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt,iterations:PBKDF2_ROUNDS},base,256))
+  } finally { pass.fill(0) }
+}
+export async function keysFromVaultSeed(seed:Uint8Array,salt:Uint8Array):Promise<Keys> {
+  must(seed.length===32&&salt.length===16,'The vault key is invalid.')
+  const root=await crypto.subtle.importKey('raw',seed,'HKDF',false,['deriveKey'])
+  const info=(x:string)=>({name:'HKDF',hash:'SHA-256',salt,info:encoder.encode('spendfolio/v1/'+x)})
+  const [data,lookup]=await Promise.all([
+    crypto.subtle.deriveKey(info('records'),root,{name:'AES-GCM',length:256},false,['encrypt','decrypt']),
+    crypto.subtle.deriveKey(info('indices'),root,{name:'HMAC',hash:'SHA-256',length:256},false,['sign']),
+  ])
+  return {data,lookup}
+}
+export async function makeKeys(passphrase:string,salt:Uint8Array):Promise<Keys> {
+  const seed=await deriveVaultSeed(passphrase,salt)
+  try { return await keysFromVaultSeed(seed,salt) }
+  finally { seed.fill(0) }
 }
 export const blind=async (k:Keys,text:string)=>bytesHex(await crypto.subtle.sign('HMAC',k.lookup,encoder.encode(text)))
 export async function encrypt(key:CryptoKey,bytes:Uint8Array,ad:string) {

@@ -1,17 +1,19 @@
 import type { Adapter, Page, Store, Write } from './repository'
 import type { Keys } from './crypto'
-import { b64, blind, decrypt, encrypt, makeKeys, seal, un64, unseal } from './crypto'
+import { b64, blind, decrypt, deriveVaultSeed, encrypt, keysFromVaultSeed, makeKeys, seal, un64, unseal } from './crypto'
 import { stores, digest } from './repository'
 import { receiptRecord, validateIntegrity, type RecordSource } from './integrity'
 import type { Entry } from '../domain/model'
 import type { Operation } from './repository'
 import { referenceTerms } from './references'
+import { enrollQuickUnlock, quickEnvelopeMatches, quickUnlockSupported, unwrapQuickUnlock } from './quick-unlock'
+import type { QuickEnvelope } from './quick-unlock'
 import { must, newId, RuleError } from '../domain/math'
 
 export const FORMAT=1
 export const DATABASE='spendfolio-money-book'
 interface Header { version: 1; salt:string; check:string }
-interface State { generation:string; revision:number; header:Header; indexed?:2; legacy?:boolean;lastBackup?:ArrayBuffer }
+interface State { generation:string; revision:number; header:Header; indexed?:2; legacy?:boolean;lastBackup?:ArrayBuffer; quick?:QuickEnvelope; quickEpoch?:string }
 export interface WorkerAccess { generation:string; keys:Keys }
 interface Row { pk:string; g:string; id:string; b:string; o:string; data:ArrayBuffer; x?:string[] }
 interface PackedRow { id:string; b:string; o:string; data:string }
@@ -68,12 +70,26 @@ function writeTx(db:IDBDatabase, tables:string[]) {
 }
 const getState = (db:IDBDatabase):Promise<State|undefined> => request(db.transaction('meta').objectStore('meta').get(active))
 export async function vaultExists(){const db=await database();try{return Boolean(await getState(db))}finally{db.close()}}
+const sameHeader=(a:Header,b:Header)=>a.version===b.version&&a.salt===b.salt&&a.check===b.check
+const deviceAbort=(signal?:AbortSignal)=>must(!signal?.aborted,'Device unlock was cancelled. Use your passphrase or try again.')
+/** Status uses local metadata only: it neither prompts the OS nor reveals money.
+ * Malformed/unavailable enrollment remains removable from an unlocked vault. */
+export async function quickUnlockStatus():Promise<{enrolled:boolean;available:boolean}> {
+  const db=await database()
+  try {
+    const current=await getState(db),enrolled=Boolean(current?.quick)
+    const available=Boolean(current?.indexed===2&&(!enrolled||quickEnvelopeMatches(current.quick,current))&&await quickUnlockSupported())
+    return {enrolled,available}
+  } finally { db.close() }
+}
+
 
 export class VaultAdapter implements Adapter {
   identity(){return this.generation}
   #key:Keys|undefined
   #blindCache=new Map<string,Promise<string>>()
   #bus:BroadcastChannel|undefined
+  #quickEnrollment:AbortController|undefined
   #listeners=new Set<(locked:boolean)=>void>()
   constructor(readonly db:IDBDatabase,readonly generation:string,keys:Keys,listen=true) {
     this.#key=keys
@@ -82,7 +98,7 @@ export class VaultAdapter implements Adapter {
       this.#bus=new BroadcastChannel(changes)
       this.#bus.onmessage=({data})=>{
         if (data?.action==='replace' || (data?.generation===generation && data.action==='lock')) this.lock(false)
-        if (data?.action==='update' && data.generation===generation) this.#notify(false)
+        if ((data?.action==='update'||data?.action==='quick') && data.generation===generation) this.#notify(false)
       }
     }
   }
@@ -93,7 +109,7 @@ export class VaultAdapter implements Adapter {
   lock(broadcast=true) {
     if (!this.#key) return
     if (broadcast) this.#bus?.postMessage({action:'lock',generation:this.generation})
-    this.#key=undefined;this.#blindCache.clear();this.db.close();this.#bus?.close();this.#notify(true);this.#listeners.clear()
+    this.#quickEnrollment?.abort();this.#quickEnrollment=undefined;this.#key=undefined;this.#blindCache.clear();this.db.close();this.#bus?.close();this.#notify(true);this.#listeners.clear()
   }
   async revision(){
     this.#keys()
@@ -171,6 +187,66 @@ export class VaultAdapter implements Adapter {
     if(changed&&this.#key){try{this.#bus?.postMessage({action:'update',generation:this.generation})}catch{}this.#notify(false)}
     return changed
   }
+  /** Re-verify the passphrase before adding an optional local wrapped root seed.
+   * The active vault and financial revision must remain intact on failures. */
+  async enableQuickUnlock(passphrase:string,signal?:AbortSignal):Promise<void> {
+    this.#keys();deviceAbort(signal)
+    must(!this.#quickEnrollment,'A device unlock enrollment is already running.')
+    const controller=new AbortController(),relay=()=>controller.abort()
+    signal?.addEventListener('abort',relay,{once:true});this.#quickEnrollment=controller
+    let seed:Uint8Array|undefined
+    const check=()=>{this.#keys();deviceAbort(controller.signal)}
+    try {
+      const before=await getState(this.db);check()
+      must(before?.generation===this.generation&&before.indexed===2,'Unlock the current vault to enable device unlock.')
+      must(!before.quick,'Disable the previous device unlock enrollment first.')
+      validateHeader(before.header)
+      const salt=un64(before.header.salt)
+      seed=await deriveVaultSeed(passphrase,salt);passphrase='';check()
+      const verificationKeys=await keysFromVaultSeed(seed,salt)
+      await verifyKeys(verificationKeys,before.header,'That passphrase is incorrect, or this vault is damaged.');check()
+      const proof='spendfolio/device-enrollment-check/'+newId()
+      const [a,b]=await Promise.all([blind(this.#keys(),proof),blind(verificationKeys,proof)]);check()
+      must(a===b,'The passphrase does not match the currently unlocked vault. Lock and unlock again.')
+      const wrapper=await enrollQuickUnlock(seed,before,controller.signal);check()
+      must(quickEnvelopeMatches(wrapper,before),'The device unlock enrollment could not be verified.')
+      // No secret or WebCrypto key is written. Only this authenticated envelope
+      // is metadata; updates preserve the current financial revision.
+      await this.#setQuick(before,wrapper,controller.signal)
+    } finally {
+      seed?.fill(0);signal?.removeEventListener('abort',relay)
+      if(this.#quickEnrollment===controller)this.#quickEnrollment=undefined
+    }
+  }
+  async disableQuickUnlock():Promise<void> {
+    this.#keys();this.#quickEnrollment?.abort()
+    const before=await getState(this.db);this.#keys()
+    must(before?.generation===this.generation,'Unlock the current vault before disabling device unlock.')
+    await this.#setQuick(before,undefined)
+  }
+  async #setQuick(before:State,wrapper:QuickEnvelope|undefined,signal?:AbortSignal) {
+    this.#keys();deviceAbort(signal)
+    const tx=writeTx(this.db,['meta']),done=transaction(tx),meta=tx.objectStore('meta'),get=meta.get(active)
+    let failure:unknown,written=false
+    const cancel=()=>{try{tx.abort()}catch{/* Already committed. */}}
+    signal?.addEventListener('abort',cancel,{once:true})
+    get.onsuccess=()=>{
+      try{
+        this.#keys();deviceAbort(signal)
+        const current=get.result as State|undefined
+        must(current?.generation===this.generation&&sameHeader(current.header,before.header),'The vault was replaced. Unlock it again.')
+        // Never overwrite a concurrent enrollment. Revocation removes whichever
+        // enrollment is current, including one committed just before this write.
+        if(wrapper)must(!current.quick&&current.quickEpoch===before.quickEpoch,'Device unlock changed in another tab. Start enrollment again.')
+        const next={...current,quickEpoch:newId()}
+        if(wrapper)next.quick=wrapper;else delete next.quick
+        meta.put(next,active);written=true
+      }catch(e){failure=e;tx.abort()}
+    }
+    try { await done;must(written,'Device unlock was not changed.') } catch(e) {throw failure??e}
+    finally {signal?.removeEventListener('abort',cancel)}
+    if(this.#key){try{this.#bus?.postMessage({action:'quick',generation:this.generation})}catch{}this.#notify(false)}
+  }
   async lastBackup(){
     const k=this.#keys(),current=await getState(this.db);this.#keys()
     return current?.generation===this.generation&&current.lastBackup?(await unseal<{prepared:string}>(k.data,current.lastBackup,'backup-date')).prepared:undefined
@@ -221,13 +297,19 @@ export async function createVault(passphrase:string):Promise<VaultAdapter> {
     return new VaultAdapter(db,generation,keys)
   } catch(error){db.close();throw error}
 }
-async function verify(passphrase:string,h:Header) {
+function validateHeader(h:Header) {
   must(h.version===FORMAT && typeof h.salt==='string' && typeof h.check==='string' && h.salt.length===24 && h.check.length<200,'This is not a supported Spendfolio vault.')
-  const keys=await makeKeys(passphrase,un64(h.salt))
+}
+async function verifyKeys(keys:Keys,h:Header,message:string) {
   try {
     const v=await unseal<{verify:string}>(keys.data,un64(h.check).buffer,'vault-check')
     must(v.verify==='spendfolio/v1','Invalid vault verifier.')
-  } catch { throw new RuleError('That passphrase is incorrect, or this vault is damaged.') }
+  } catch { throw new RuleError(message) }
+}
+async function verify(passphrase:string,h:Header) {
+  validateHeader(h)
+  const keys=await makeKeys(passphrase,un64(h.salt))
+  await verifyKeys(keys,h,'That passphrase is incorrect, or this vault is damaged.')
   return keys
 }
 export async function unlockVault(passphrase:string):Promise<VaultAdapter>{
@@ -242,6 +324,28 @@ export async function unlockVault(passphrase:string):Promise<VaultAdapter>{
       return new VaultAdapter(db,current.generation,keys)
     }catch(e){db.close();throw e}
   })
+}
+/** Device unlock cryptographically recovers the existing vault root; an OS
+ * prompt alone is not authentication. Hold no maintenance lock while prompting. */
+export async function unlockVaultQuick(signal?:AbortSignal):Promise<VaultAdapter> {
+  deviceAbort(signal)
+  const db=await database()
+  let seed:Uint8Array|undefined
+  try{
+    const before=await getState(db);deviceAbort(signal)
+    must(before?.indexed===2&&quickEnvelopeMatches(before.quick,before),'Device unlock is not enrolled for this vault. Use your passphrase.')
+    validateHeader(before.header)
+    seed=await unwrapQuickUnlock(before.quick,before,signal);deviceAbort(signal)
+    const keys=await keysFromVaultSeed(seed,un64(before.header.salt));seed.fill(0);seed=undefined
+    await verifyKeys(keys,before.header,'Device unlock could not decrypt this vault. Use your passphrase.')
+    return await maintenance(async exclusive=>{
+      deviceAbort(signal);await cleanupStages(db,exclusive);deviceAbort(signal)
+      const latest=await getState(db);deviceAbort(signal)
+      must(latest?.generation===before.generation&&sameHeader(latest.header,before.header)&&latest.quickEpoch===before.quickEpoch&&quickEnvelopeMatches(latest.quick,latest)&&JSON.stringify(latest.quick)===JSON.stringify(before.quick),'Device unlock was disabled or the vault was replaced. Use your passphrase.')
+      return new VaultAdapter(db,latest.generation,keys)
+    })
+  }catch(e){db.close();throw e}
+  finally{seed?.fill(0)}
 }
 const rawPage=(db:IDBDatabase,store:Store,generation:string,after='',limit=256):Promise<Row[]>=>{
   const range=IDBKeyRange.bound(rowKey(generation,after),rowKey(generation,'\uffff'),true)
@@ -379,7 +483,7 @@ async function migrateStage(db:IDBDatabase,before:State,keys:Keys){
       }
     }
     await validateStage(db,g,keys,true,before.revision,()=>{})
-    const next:State={...before,generation:g,indexed:2,legacy:true}
+    const next:State={...before,generation:g,indexed:2,legacy:true};delete next.quick;delete next.quickEpoch
     await activateState(db,before,next);installed=true
     await removeGeneration(db,before.generation).catch(()=>{});return next
   }catch(error){if(!installed)await removeGeneration(db,g).catch(()=>{});throw error}
