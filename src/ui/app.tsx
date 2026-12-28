@@ -19,7 +19,7 @@ import { Planning } from './planning'
 import { appearanceModes, useAppearance, useVisualViewport } from './appearance'
 import { arrange } from './arrange'
 import { idleGuard } from './idle'
-import { offlineState, startOffline, watchOffline } from './offline'
+import { offlineState, standaloneMode, startOffline, watchOffline, watchStandalone } from './offline'
 import type { OfflineState } from './offline'
 import { remind, reminderState } from './reminders'
 import { Accounts, Activity, Budgets, Cards, Holdings, People, Plans, Projects, Reports, Subscriptions } from './screens'
@@ -27,6 +27,7 @@ import type { FormRequest, Route, ScreenProps, Workspace } from './types'
 
 const Forms=lazy(()=>import('./forms'))
 const Detail=lazy(async()=>({default:(await import('./forms')).Detail}))
+const compactMonthName=new Intl.DateTimeFormat('en-IN',{month:'short',year:'numeric',timeZone:'UTC'})
 const nav=[
   {id:'overview',name:'Today',Icon:LayoutGrid},{id:'activity',name:'Activity',Icon:BookOpen},
   {id:'accounts',name:'Accounts',Icon:Wallet},{id:'cards',name:'Credit cards',Icon:CreditCard},
@@ -169,7 +170,11 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
   const [form,setForm]=useState<{id:number;request:FormRequest}>(),[selected,setSelected]=useState<Entry>(),[more,setMore]=useState(false)
   const formIndex=useRef(0),notified=useRef(new Set<string>()),[remindersFailed,setRemindersFailed]=useState(false)
   const discardGuard=useRef<(()=>boolean)|undefined>(undefined), formActive=useRef(false), leavingFormHistory=useRef(false)
-  const canDiscard=()=>discardGuard.current?.()!==false
+  const [discard,setDiscard]=useState<(()=>void)|null>(null)
+  const beforeExit=(next:()=>void)=>{
+    if(formActive.current&&discardGuard.current?.())setDiscard(()=>next)
+    else next()
+  }
   const dismissForm=()=>{
     formActive.current=false;setForm(undefined)
     if(history.state?.spendfolioForm){leavingFormHistory.current=true;history.back()}
@@ -178,7 +183,11 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
     const back=()=>{
       if(leavingFormHistory.current){leavingFormHistory.current=false;if(formActive.current)history.pushState({...history.state,spendfolioForm:true},'');return}
       if(!formActive.current||history.state?.spendfolioForm)return
-      if(discardGuard.current?.()===false){history.pushState({...history.state,spendfolioForm:true},'');return}
+      if(discardGuard.current?.()){
+        history.pushState({...history.state,spendfolioForm:true},'')
+        setDiscard(()=>dismissForm)
+        return
+      }
       formActive.current=false;setForm(undefined)
     }
     window.addEventListener('popstate',back)
@@ -223,9 +232,19 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
       }
     }
   },[data,day,demo])
-  const navigate=(r:Route,filters?:Filters)=>{if(formActive.current){if(!canDiscard())return;dismissForm()}setInitialFilters(r==='activity'?filters:undefined);setRoute(r);setMore(false);window.scrollTo(0,0)}
-  const open=(request:FormRequest)=>{if(formActive.current&&!canDiscard())return;setSelected(undefined);setMore(false);if(!formActive.current&&!history.state?.spendfolioForm&&!leavingFormHistory.current)history.pushState({...history.state,spendfolioForm:true},'');formActive.current=true;setForm({id:++formIndex.current,request})}
-  const lock=()=>{if(formActive.current){if(!canDiscard())return;dismissForm()}return ledger.adapter instanceof VaultAdapter?ledger.adapter.lock():leave()}
+  const navigate=(r:Route,filters?:Filters)=>beforeExit(()=>{
+    if(formActive.current)dismissForm()
+    setInitialFilters(r==='activity'?filters:undefined);setRoute(r);setMore(false);window.scrollTo(0,0)
+  })
+  const open=(request:FormRequest)=>beforeExit(()=>{
+    setSelected(undefined);setMore(false)
+    if(!formActive.current&&!history.state?.spendfolioForm&&!leavingFormHistory.current)history.pushState({...history.state,spendfolioForm:true},'')
+    formActive.current=true;setForm({id:++formIndex.current,request})
+  })
+  const lock=()=>beforeExit(()=>{
+    if(formActive.current)dismissForm()
+    if(ledger.adapter instanceof VaultAdapter)ledger.adapter.lock();else leave()
+  })
   const after=(text:string)=>{dismissForm();setSelected(undefined);setNotice(text);if(demo)setRev(n=>n+1)}
   const props=data?{data,ledger,month,day,demo,rev,initialFilters,remindersFailed,navigate,open,inspect:setSelected,saved:after}:undefined
   const current=nav.find(i=>i.id===route)!
@@ -236,7 +255,7 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
   const Current=route!=='settings'?screens[route]:null
   const MonthControl=()=> <div className="month-control">
     <button className="icon-button plain" aria-label="Previous month" onClick={()=>setMonth(addMonths(month+'-01',-1).slice(0,7))}><ChevronLeft size={17}/></button>
-    <label><CalendarDays size={15}/><span>{monthName(month)}</span><ChevronDown size={13}/><input type="month" aria-label="Select month" min="1900-01" max="2199-12" value={month} onChange={e=>{if(/^\d{4}-\d{2}$/.test(e.target.value))setMonth(e.target.value)}}/></label>
+    <label><CalendarDays size={15}/><span className="month-long">{monthName(month)}</span><span className="month-short" aria-hidden="true">{compactMonthName.format(new Date(month+'-01T12:00:00Z'))}</span><ChevronDown size={13}/><input type="month" aria-label="Select month" min="1900-01" max="2199-12" value={month} onChange={e=>{if(/^\d{4}-\d{2}$/.test(e.target.value))setMonth(e.target.value)}}/></label>
     <button className="icon-button plain" aria-label="Next month" onClick={()=>setMonth(addMonths(month+'-01',1).slice(0,7))}><ChevronRight size={17}/></button>
   </div>
   const auxiliary=()=>setMore(true)
@@ -273,9 +292,16 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
     {more&&<Modal close={()=>setMore(false)} title="All tools" className="more-modal"><div className="more-list">{menuGroups.map(({name,items})=><section key={name}><h3>{name}</h3>{items.map(({id,name,Icon})=><button className="button secondary" key={id} onClick={()=>navigate(id)}><Icon size={17}/>{name}</button>)}</section>)}
       <button className="button secondary" onClick={lock}><LockKeyhole size={17}/>{demo?'Exit sample':'Lock vault'}</button></div></Modal>}
     {props&&<Suspense fallback={null}>
-      {form&&<Forms key={form.id} req={form.request} p={props} close={()=>{if(canDiscard())dismissForm()}} after={after} discardGuard={discardGuard}/>}
+      {form&&<Forms key={form.id} req={form.request} p={props} close={()=>beforeExit(dismissForm)} after={after} discardGuard={discardGuard}/>}
       {selected&&!form&&<Detail key={selected.id} p={props} entry={selected} close={()=>setSelected(undefined)}/>}
     </Suspense>}
+    {discard&&<Modal title="Discard this draft?" role="alertdialog" describedBy="discard-draft-message" className="discard-dialog" close={()=>setDiscard(null)}>
+      <div className="discard-body">
+        <p id="discard-draft-message">Your unsaved changes will be lost.</p>
+        <div className="discard-actions"><button type="button" className="button secondary" data-dialog-initial-focus onClick={()=>setDiscard(null)}>Keep editing</button>
+          <button type="button" className="button danger" onClick={()=>{setDiscard(null);discard()}}>Discard</button></div>
+      </div>
+    </Modal>}
     {notice&&<div className="toast" role="status"><ShieldCheck size={18}/>{notice}</div>}
   </div>
 }
@@ -296,6 +322,7 @@ function OfflineStatus(){
 function Settings({p,lock,activate,appearance}:{p:ScreenProps;lock:()=>void;activate:(a:VaultAdapter)=>void;appearance:ReturnType<typeof useAppearance>}){
   const [operation,setOperation]=useState(''),[error,setError]=useState(''),[status,setStatus]=useState(''),[restore,setRestore]=useState(false),[unproven,setUnproven]=useState<Blob>()
   const adapter=p.ledger.adapter instanceof VaultAdapter?p.ledger.adapter:undefined
+  const installed=useSyncExternalStore(watchStandalone,standaloneMode)
   const [lastBackup,setLastBackup]=useState<string>(),[capacity,setCapacity]=useState<StorageEstimate>()
   const [restorePhase,setRestorePhase]=useState('checking'),cancellation=useRef<AbortController|undefined>(undefined)
   const refresh=()=>{if(adapter){adapter.lastBackup().then(setLastBackup).catch(()=>{});navigator.storage?.estimate().then(setCapacity).catch(()=>{})}}
@@ -403,11 +430,11 @@ function Settings({p,lock,activate,appearance}:{p:ScreenProps;lock:()=>void;acti
       <Panel title="Appearance & device" eyebrow="BROWSER CONTROLS">
         <fieldset className="appearance-setting"><legend>Appearance</legend><div className="segmented" aria-label="Appearance">{appearanceModes.map((mode,i)=>{const Icon=[Monitor,Sun,Moon][i];return <button key={mode} type="button" aria-pressed={appearance.mode===mode} onClick={()=>appearance.setMode(mode)}><Icon size={16}/>{mode.charAt(0).toUpperCase()+mode.slice(1)}</button>})}</div><p className="caption">System follows this device. This preference does not change your vault or backup.</p></fieldset>
         <OfflineStatus/>
-        <p className="muted">To install it, use your browser’s Install app or Add to Home Screen menu.</p>
+        {!installed&&<p className="muted">To install it, use your browser’s Install app or Add to Home Screen menu.</p>}
         <div className="toolbar inline"><button disabled={p.demo} className="button secondary" onClick={storage}><Database size={16}/> Keep storage</button>
           <button className="button secondary" disabled={p.demo} onClick={reminders}><Bell size={16}/> Allow reminders</button></div>
         {capacity?.quota&&capacity.usage!==undefined&&<p className="caption">Browser estimate: {(capacity.usage/1024/1024).toFixed(1)} MiB used · {((capacity.quota-capacity.usage)/1024/1024).toFixed(0)} MiB available for this origin. Actual recovery needs room for the existing and staged vault.</p>}
-        <p className="caption">{p.demo?'Reminders work in your own book.':p.remindersFailed?'This browser would not show the last reminder. Renewals still appear under Coming up.':{on:'Reminders are allowed. They appear for the subscriptions you choose, while Spendfolio is open.',off:'Reminders are off. Once allowed, they appear for the subscriptions you choose, while Spendfolio is open.',blocked:'Reminders are blocked for Spendfolio in this browser’s settings.',unsupported:'This browser cannot show reminders. On an iPhone or iPad, add Spendfolio to the Home Screen first.'}[reminderState()]} It never records a payment automatically.</p>
+        <p className="caption">{p.demo?'Reminders work in your own book.':p.remindersFailed?'This browser would not show the last reminder. Renewals still appear under Coming up.':{on:'Reminders are allowed. They appear for the subscriptions you choose, while Spendfolio is open.',off:'Reminders are off. Once allowed, they appear for the subscriptions you choose, while Spendfolio is open.',blocked:'Reminders are blocked for Spendfolio in this browser’s settings.',unsupported:installed?'This browser cannot show reminders.':'This browser cannot show reminders. On an iPhone or iPad, add Spendfolio to the Home Screen first.'}[reminderState()]} It never records a payment automatically.</p>
       </Panel>
     </div>
     <Panel className="separate" title="Ledger preferences" action={<button className="button secondary" onClick={()=>p.open({kind:'catalog'})}><Tags size={17}/> Edit categories &amp; suggestions</button>}>

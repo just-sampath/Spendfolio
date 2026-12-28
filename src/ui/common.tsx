@@ -2,8 +2,8 @@ import { cloneElement, isValidElement, useEffect, useId, useRef } from 'react'
 import type { ReactNode } from 'react'
 import {
   ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Banknote, BriefcaseBusiness, ChevronRight,
-  CircleDollarSign, Coffee, CreditCard, FolderOpen, Heart, House, Landmark, Plane,
-  ShieldCheck, ShoppingBag, ShoppingBasket, Sparkles, TrainFront, Wallet, X,
+  CircleDollarSign, Coffee, CreditCard, Film, FolderOpen, Gift, GraduationCap, Heart, House, Landmark, Laptop, Plane,
+  ShieldCheck, ShoppingBag, ShoppingBasket, Sparkles, Stethoscope, TrainFront, Utensils, Wallet, X,
 } from 'lucide-react'
 import type { Account, Entry } from '../domain/model'
 import { dateName, fmt } from '../domain/math'
@@ -34,7 +34,7 @@ export function Empty({title,description,action}:{title:string;description:strin
 export function Field({label,hint,children,wide=false}:{label:string;hint?:string;children:ReactNode;wide?:boolean}) {
   const id=useId()
   const controlled=isValidElement<{id?:string;'aria-labelledby'?:string;'aria-describedby'?:string}>(children)
-    ?cloneElement(children,{id:id+'-control','aria-labelledby':id+'-caption',...(hint?{'aria-describedby':id+'-hint'}:{})}):children
+    ?cloneElement(children,{id:id+'-control','aria-labelledby':id+'-caption',...(hint?{'aria-describedby':[children.props['aria-describedby'],id+'-hint'].filter(Boolean).join(' ')}:{})}):children
   return <label className={'field '+(wide?'wide':'')} htmlFor={id+'-control'}><span id={id+'-caption'}>{label}</span>{controlled}{hint&&<small id={id+'-hint'}>{hint}</small>}</label>
 }
 export function Badge({children,tone='soft'}:{children:ReactNode;tone?:'soft'|'green'|'amber'|'ink'}) {
@@ -53,9 +53,18 @@ export function AccountIcon({account,size=19}:{account:Account['kind'];size?:num
   const Icons={bank:Landmark,wallet:Wallet,cash:Banknote,card:CreditCard,loan:CircleDollarSign,person:Heart,investment:BriefcaseBusiness,fd:Landmark,insurance:ShieldCheck}
   const Icon=Icons[account];return <Icon size={size}/>
 }
+const categoryIcons={
+  dot:{label:'General',Icon:CircleDollarSign},coffee:{label:'Coffee',Icon:Coffee},meal:{label:'Meal',Icon:Utensils},
+  house:{label:'Home',Icon:House},basket:{label:'Groceries',Icon:ShoppingBasket},plane:{label:'Travel',Icon:Plane},
+  train:{label:'Transport',Icon:TrainFront},bag:{label:'Shopping',Icon:ShoppingBag},spark:{label:'Tools',Icon:Sparkles},
+  wallet:{label:'Wallet',Icon:Wallet},heart:{label:'Care',Icon:Heart},health:{label:'Health',Icon:Stethoscope},
+  gift:{label:'Gift',Icon:Gift},study:{label:'Education',Icon:GraduationCap},tech:{label:'Tech',Icon:Laptop},
+  film:{label:'Movies',Icon:Film},
+}
+export const categoryIconChoices=Object.entries(categoryIcons).map(([id,{label}])=>({id,label}))
 export function CategoryIcon({name,size=18}:{name?:string;size?:number}) {
-  const Icons={coffee:Coffee,house:House,basket:ShoppingBasket,plane:Plane,train:TrainFront,bag:ShoppingBag,spark:Sparkles,wallet:Wallet,heart:Heart,dot:CircleDollarSign}
-  const Icon=Icons[name as keyof typeof Icons]??CircleDollarSign; return <Icon size={size}/>
+  const {Icon}=Object.hasOwn(categoryIcons,name??'')?categoryIcons[name as keyof typeof categoryIcons]:categoryIcons.dot
+  return <Icon size={size} aria-hidden="true"/>
 }
 export const entryNames:Record<Entry['kind'],string>={
   purchase:'Expense',income:'Income',transfer:'Transfer',opening:'Opening balance',adjustment:'Adjustment',
@@ -86,10 +95,14 @@ export function EntryList({items,accounts,categories,inspect,voided,dates=true}:
     })}
   </ul>
 }
-export function Modal({title,close,children,className=''}:{title:string;close:()=>void;children:ReactNode;className?:string}) {
+export function Modal({title,close,children,className='',role,describedBy}:{title:string;close:()=>void;children:ReactNode;className?:string;role?:'alertdialog';describedBy?:string}) {
   const ref=useRef<HTMLDialogElement>(null)
-  useEffect(()=>{const d=ref.current;d?.showModal();return()=>d?.close()},[])
-  return <dialog className={'modal '+className} ref={ref} aria-label={title} onCancel={e=>{e.preventDefault();close()}}>
+  useEffect(()=>{
+    const d=ref.current;d?.showModal()
+    d?.querySelector<HTMLElement>('[data-dialog-initial-focus]')?.focus()
+    return()=>d?.close()
+  },[])
+  return <dialog className={'modal '+className} ref={ref} aria-label={title} role={role} aria-describedby={describedBy} onCancel={e=>{e.preventDefault();close()}}>
     <div className="modal-inner">
       <header className="modal-head"><div><span className="eyebrow">Spendfolio</span><h2>{title}</h2></div><button type="button" className="icon-button" onClick={close} aria-label="Close dialog"><X size={21}/></button></header>
       {children}
