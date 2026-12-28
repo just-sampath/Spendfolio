@@ -944,6 +944,27 @@ export class Vault {
             if (r.id !== "e:" + e.id || r.date !== e.date)
               throw Error("Invalid entry key");
             validateEntry(e, catalog);
+            if (!e.draft) throw Error("Journal source is missing");
+            const rebuilt = makeEntry(
+              e.draft,
+              {
+                ...catalog,
+                accounts: catalog.accounts.map((a) => ({
+                  ...a,
+                  archived: false,
+                })),
+              },
+              e.id,
+              e.revision,
+            );
+            if (
+              JSON.stringify(rebuilt.postings) !== JSON.stringify(e.postings) ||
+              JSON.stringify(rebuilt.allocations) !==
+                JSON.stringify(e.allocations) ||
+              rebuilt.kind !== e.kind ||
+              rebuilt.date !== e.date
+            )
+              throw Error("Journal source does not match postings");
             const m = monthOf(e.date);
             if (!summaries.has(m)) summaries.set(m, blankSummary());
             apply(summaries.get(m)!, e, catalog);

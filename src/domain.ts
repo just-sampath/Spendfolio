@@ -399,7 +399,10 @@ export function makeEntry(
       !b ||
       (!["transfer", "loan-payment"].includes(d.kind) &&
         d.kind !== "rounding") ||
-      (d.kind === "rounding" ? d.account !== b.account : d.target !== b.account)
+      (d.kind === "rounding"
+        ? d.account !== b.account
+        : d.target !== b.account) ||
+      (d.kind !== "rounding" && d.date < b.end)
     )
       throw Error("Entry must refer to the card on the selected bill");
   }
@@ -453,6 +456,14 @@ export function validateEntry(e: Entry, c: Catalog) {
   )
     throw Error("Unbalanced ledger entry");
   for (const p of e.postings) {
+    if (p.amount === 0 || typeof p.account !== "string")
+      throw Error("Invalid posting");
+    if (
+      p.account.startsWith("@") &&
+      !p.account.startsWith("@receivable:") &&
+      !["@expense", "@income", "@cashback", "@equity"].includes(p.account)
+    )
+      throw Error("Unknown ledger account");
     if (
       !p.account.startsWith("@") &&
       !c.accounts.some((a) => a.id === p.account)

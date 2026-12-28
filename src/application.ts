@@ -38,17 +38,23 @@ export type Snapshot = {
   revision: number;
 };
 export class FinanceApplication {
+  private sessionVersion = 0;
   constructor(private readonly engine: Vault) {}
   exists() {
     return this.engine.exists();
   }
-  create(pass: string) {
-    return this.engine.create(pass);
+  async create(pass: string) {
+    const result = await this.engine.create(pass);
+    this.sessionVersion++;
+    return result;
   }
-  unlock(pass: string) {
-    return this.engine.unlock(pass);
+  async unlock(pass: string) {
+    const result = await this.engine.unlock(pass);
+    this.sessionVersion++;
+    return result;
   }
   lock() {
+    this.sessionVersion++;
     this.engine.lock();
   }
   isUnlocked() {
@@ -60,6 +66,7 @@ export class FinanceApplication {
     return () => this.engine.channel?.removeEventListener("message", handler);
   }
   async snapshot(): Promise<Snapshot> {
+    const version = this.sessionVersion;
     for (let attempt = 0; attempt < 3; attempt++) {
       const catalog = await this.engine.refresh(),
         revision = this.engine.header!.revision;
@@ -67,7 +74,10 @@ export class FinanceApplication {
         this.engine.summaries(),
         this.engine.page(50),
       ]);
-      if ((await this.engine.db.meta.get("vault"))?.revision === revision)
+      const current = await this.engine.db.meta.get("vault");
+      if (version !== this.sessionVersion || !this.engine.key)
+        throw Error("Vault is locked");
+      if (current?.revision === revision)
         return { catalog, summaryRows, entries, revision };
     }
     throw Error("Another window is changing the vault; refresh again.");
@@ -105,8 +115,10 @@ export class FinanceApplication {
   export() {
     return this.engine.export();
   }
-  restore(data: string, pass: string) {
-    return this.engine.restore(data, pass);
+  async restore(data: string, pass: string) {
+    const result = await this.engine.restore(data, pass);
+    this.sessionVersion++;
+    return result;
   }
   async reconcileBill(b: Bill) {
     const recorded = Math.max(
@@ -197,6 +209,26 @@ export class FinanceApplication {
       )
         throw Error("Check billing dates and amounts");
       const existing = c.bills.find((b) => b.id === a.id);
+      if (existing) {
+        const linked = await this.engine.related(existing.id);
+        if (
+          linked.some((e) => e.kind === "rounding") &&
+          (existing.amount !== a.amount ||
+            existing.rounding !== a.rounding ||
+            existing.end !== a.end ||
+            existing.account !== a.account)
+        )
+          throw Error(
+            "Reverse the recorded rounding before changing the statement",
+          );
+        if (
+          linked.some(
+            (e) =>
+              ["transfer", "loan-payment"].includes(e.kind) && e.date < a.end,
+          )
+        )
+          throw Error("Statement closing date cannot follow a linked payment");
+      }
       if (
         existing &&
         existing.account !== a.account &&
@@ -221,6 +253,13 @@ export class FinanceApplication {
           throw Error("Purchase already has a plan");
       }
       const old = c.plans.find((p) => p.id === a.id);
+      const existingPayments = await this.engine.related(a.id);
+      if (
+        existingPayments.some(
+          (e) => e.draft?.installment && e.draft.installment > a.months,
+        )
+      )
+        throw Error("Plan length cannot exclude a recorded instalment");
       const paidPrincipal = sum(
         (await this.engine.related(a.id))
           .filter((e) => e.kind === "loan-payment")
@@ -312,15 +351,17 @@ export class FinanceApplication {
     validDate(filters.to);
     if (filters.from > filters.to)
       throw Error("Start date must precede end date");
+    const session = this.sessionVersion;
     const w = new Worker(new URL("./report.worker.ts", import.meta.url), {
       type: "module",
     });
     w.onmessage = (e) => {
-      done(e.data);
+      if (session === this.sessionVersion && this.engine.key) done(e.data);
       w.terminate();
     };
     w.onerror = () => {
-      done({ error: "Unable to calculate report." });
+      if (session === this.sessionVersion && this.engine.key)
+        done({ error: "Unable to calculate report." });
       w.terminate();
     };
     w.postMessage({
