@@ -1,4 +1,5 @@
 import type { Account, Entry, Obligation, Rollup } from '../domain/model'
+import { baseKind, cashMoved, direction } from '../domain/statements'
 import { liquidKinds } from '../domain/model'
 import { allocate, sum } from '../domain/math'
 import type { Ledger } from './repository'
@@ -38,22 +39,24 @@ export async function makeReportProjection(book:Ledger,f:Filters){
   const measures=new Set(f.measures??allMeasures)
   const obligationCache=new Map<string,Obligation|undefined>()
   const reimbursement=async(e:Entry)=>{
-    if(!['settle-in','card-payment','emi-payment'].includes(e.kind))return 0
+    const kind=baseKind(e)
+    if(!['settle-in','card-payment','emi-payment'].includes(kind))return 0
     if(!e.allocations?.length)return e.kind==='settle-in'&&e.linked&&((await book.entry(e.linked))?.kind==='purchase')?e.amount:0
     let received=0
     for(const row of e.allocations) {
-      if(row.amount<=0)continue
+      if(row.amount*direction(e)<=0)continue
       if(!obligationCache.has(row.obligation)){if(obligationCache.size>=1024)obligationCache.clear();obligationCache.set(row.obligation,await book.document<Obligation>(row.obligation))}
       if(obligationCache.get(row.obligation)?.kind==='share')received=sum([received,row.amount])
     }
     return received
   }
+  const sameDay=async(e:Entry)=>(await book.entry(e.linked!))?.day===e.day
   return async(roll:ReportRollup,e:Entry)=>{
     const kind=e.kind==='reversal'?e.reversalKind:e.kind
     const reversed=e.kind==='reversal'
-    const spend=e.spend?attributable(e.spend,e,ids,kind==='refund'||reversed?'in':'out',accounts):0
+    const spend=e.spend?attributable(e.spend,e,ids,(kind==='refund')!==reversed?'in':'out',accounts):0
     const incoming=attributable(e.income,e,ids,reversed?'out':'in',accounts)
-    const recovered=attributable(await reimbursement(e),e,ids,'in',accounts)
+    const recovered=attributable(await reimbursement(e),e,ids,reversed?'out':'in',accounts)
     const matches=measures.size===allMeasures.length||
       measures.has('income')&&incoming!==0||measures.has('spend')&&spend!==0||measures.has('reimbursements')&&recovered!==0
     if(!matches)return
@@ -64,14 +67,19 @@ export async function makeReportProjection(book:Ledger,f:Filters){
       roll.spend=sum([roll.spend,spend])
       if(e.category&&spend)roll.categories[e.category]=sum([roll.categories[e.category]??0,spend])
       if(spend)roll.days[e.day]=sum([roll.days[e.day]??0,spend])
-      roll.refund=sum([roll.refund,attributable(e.refund,e,ids,'in',accounts)])
+      roll.refund=sum([roll.refund,attributable(e.refund,e,ids,reversed?'out':'in',accounts)])
       roll.cashback=sum([roll.cashback,attributable(e.cashback,e,ids,e.cashback<0?'out':'in',accounts)])
       if(e.rewardUse&&kind==='purchase')roll.rewardSavings=sum([roll.rewardSavings??0,attributable((reversed?-1:1)*e.rewardUse.value,e,ids,reversed?'in':'out',accounts)])
       if(e.kind==='reward-credit')roll.rewardCredits=sum([roll.rewardCredits??0,attributable(e.amount,e,ids,'in',accounts)])
     }
     if(measures.has('reimbursements'))roll.reimbursements=sum([roll.reimbursements??0,recovered])
     roll.net=sum([roll.income,-roll.spend])
-    const cash=ids.size?(e.cashIn||e.cashOut||kind==='transfer'?sum(e.legs.filter(l=>ids.has(l.account)&&liquidKinds.includes(accounts.get(l.account)?.kind??'person')).map(l=>l.delta)):0):e.cashIn-e.cashOut
-    roll.cashIn=sum([roll.cashIn,Math.max(0,cash)]);roll.cashOut=sum([roll.cashOut,Math.max(0,-cash)])
+    const moved=cashMoved(e)
+    const cash=ids.size?(e.cashIn||e.cashOut||kind==='transfer'?sum(e.legs.filter(l=>ids.has(l.account)&&liquidKinds.includes(accounts.get(l.account)?.kind??'person')).map(l=>l.delta)):0):moved.cashIn-moved.cashOut
+    // An entry taken back on its own date removes its cash movement. It is not a
+    // second movement the other way.
+    const takenBack=reversed&&(moved.cashIn<0||moved.cashOut<0||kind==='transfer'&&!e.cashIn&&!e.cashOut&&await sameDay(e))
+    if(takenBack){roll.cashIn=sum([roll.cashIn,-Math.max(0,-cash)]);roll.cashOut=sum([roll.cashOut,-Math.max(0,cash)])}
+    else{roll.cashIn=sum([roll.cashIn,Math.max(0,cash)]);roll.cashOut=sum([roll.cashOut,Math.max(0,-cash)])}
   }
 }

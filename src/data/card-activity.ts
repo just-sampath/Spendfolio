@@ -1,33 +1,50 @@
-import type { Entry, Statement } from '../domain/model'
-import { monthEnd, validMonth } from '../domain/math'
+import type { Account, Day, Entry, Id, Statement } from '../domain/model'
+import { addMonths, monthEnd, validMonth } from '../domain/math'
 import type { Filters } from './queries'
 
 /** A recorded cycle preserves explicit after-close issuer allocations, even when
- * the transaction and the closing date coincide. Calendar views use dates alone. */
-export type MovementCycle={start?:string;after?:Statement;closing?:Statement}
-export function afterClose(e:Entry,s:Statement|undefined) {
+ * the transaction and the closing date coincide, and charges that the user
+ * confirmed on the following bill. Calendar views use dates alone. */
+export type CycleBill=Pick<Statement,'id'|'start'|'close'>
+export type MovementCycle={card:Id;start?:Day;carriedFrom?:Day;after?:CycleBill;closing?:CycleBill}
+export function afterClose(e:Entry,s:CycleBill|undefined) {
   return Boolean(s&&e.day===s.close&&(e.statementCredit?.id===s.id||e.statementAllocations?.some(a=>a.id===s.id)||!e.statementAllocations&&['card-payment','emi-payment'].includes(e.kind)&&e.statement===s.id))
 }
+export const onNextBill=(e:Entry,card:Id)=>Boolean(e.nextCycle?.includes(card))
 export function inMovementCycle(e:Entry,cycle:MovementCycle|undefined) {
   if(!cycle)return true
+  const earlier=Boolean(cycle.start&&e.day<cycle.start)
+  // The charge keeps its own date, and belongs to the cycle after that date's.
+  if(onNextBill(e,cycle.card))return earlier?Boolean(cycle.carriedFrom&&e.day>=cycle.carriedFrom):!cycle.closing
   if(afterClose(e,cycle.closing))return false
-  if(cycle.start&&e.day<cycle.start)return afterClose(e,cycle.after)
-  return true
+  return earlier?afterClose(e,cycle.after):true
 }
 const nextDay=(day:string)=>new Date(Date.parse(day+'T00:00:00Z')+86_400_000).toISOString().slice(0,10)
+const bounds=(s:Statement|undefined):CycleBill|undefined=>s&&{id:s.id,start:s.start,close:s.close}
 export function cardMovementSelection(card:string,bills:readonly Statement[],choice:string,calendar:string,today:string):{filters:Filters;movementCycle?:MovementCycle} {
-  const latest=bills.toSorted((a,b)=>b.close.localeCompare(a.close))[0]
+  const newest=bills.toSorted((a,b)=>b.close.localeCompare(a.close)),latest=newest[0]
   if(choice==='calendar'){
     validMonth(calendar)
     return {filters:{account:card,from:calendar+'-01',through:monthEnd(calendar)}}
   }
+  const select=(cycle:MovementCycle,through:string)=>({filters:{account:card,from:cycle.carriedFrom,through,cycle},movementCycle:cycle})
   const statement=bills.find(s=>s.id===choice)
   if(statement){
     // Only an adjacent immediately preceding cycle can contribute closing-day
     // after-close movements. Do not invent dates for a missing statement period.
-    const previous=bills.find(s=>s.close<statement.start&&nextDay(s.close)===statement.start)
-    return {filters:{account:card,from:previous?.close??statement.start,through:statement.close},movementCycle:{start:statement.start,after:previous,closing:statement}}
+    const before=newest.find(s=>s.close<statement.start),previous=before&&nextDay(before.close)===statement.start?before:undefined
+    return select({card,start:statement.start,carriedFrom:before?.start??addMonths(statement.start,-1),after:bounds(previous),closing:bounds(statement)},statement.close)
   }
-  if(choice==='unbilled'&&latest)return {filters:{account:card,from:latest.close,through:today},movementCycle:{start:nextDay(latest.close),after:latest}}
+  if(choice==='unbilled'&&latest)return select({card,start:nextDay(latest.close),carriedFrom:latest.start,after:bounds(latest)},today)
   return {filters:{account:card}}
+}
+/** Banks often post a charge from a cycle's last days on the following bill.
+ * True while the date is that close to a recorded or typical closing day. */
+export function nearClose(card:Pick<Account,'id'|'cycleDay'>,bills:readonly Pick<Statement,'card'|'start'|'close'>[],day:Day) {
+  const left=(close:Day)=>(Date.parse(close)-Date.parse(day))/86_400_000
+  if(bills.some(s=>s.card===card.id&&s.start<=day&&day<=s.close&&left(s.close)<=3))return true
+  if(!card.cycleDay)return false
+  const end=monthEnd(day.slice(0,7)),close=day.slice(0,8)+String(Math.min(card.cycleDay,Number(end.slice(8)))).padStart(2,'0')
+  const next=close>=day?close:addMonths(close,1,card.cycleDay)
+  return left(next)<=3
 }

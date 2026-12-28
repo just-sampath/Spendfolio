@@ -23,6 +23,10 @@ export interface Statement {
   total: Paise; minimum: Paise; ledger: Paise; rounding: boolean; paid: Paise; roundingEntry?:Id; roundingDelta?:Paise; sameDayPayment?:Paise
   /** Explicit issuer-confirmed credits, separate from payments and the printed bill. */
   creditApplied?:Paise; minimumCreditApplied?:Paise; sameDayCredit?:Paise
+  /** Signed card movements dated inside this period but confirmed on the next bill. */
+  deferred?:Paise
+  /** Entered by mistake. Kept for the audit trail and left out of every calculation. */
+  withdrawn?:Day
 }
 /** Exact INR paise per a positive whole number of points, not a cash account. */
 export interface RewardRate { points:number; value:Paise }
@@ -61,6 +65,7 @@ export interface Plan {
   type: 'plan'; id: Id; name: string; debt: Id; purchase?: Id; project?: Id; person?: Id
   certainty: 'exact' | 'estimated'; noCost: boolean; subsidy: Paise; installments: Installment[]
   loanTerms?: LoanTerms; cardTerms?: CardTerms; emiAccount?: Id; offsetNet?: Paise; offsetPosted?: Day; closed?: Day; closeBill?: ActualBill; staleQuote?: boolean
+  converted?: Day; cancelled?: Day
 }
 export interface Holding {
   type: 'holding'; id: Id; name: string; account: Id; invested: Paise; next?: Day
@@ -79,9 +84,14 @@ export interface Reconciliation { type:'reconciliation'; id:Id; account:Id; day:
 export interface Correction { type:'correction'; id:Id; original:Id; reversal:Id; replacement?:Id; day:Day; reason:string }
 export interface ReceiptLink { type:'receipt-link'; id:Id; receipt:Id; entry:Id; added:Day; removed?:Day; name?:string; mime?:string; size?:number }
 export interface ScheduleRevision { type:'schedule-revision'; id:Id; plan:Id; day:Day; previous:Installment[]; previousLoanTerms?:LoanTerms }
+/** Audit record of a movement linked to, moved between or released from a bill. */
+export interface BillLink { type:'bill-link'; id:Id; entry:Id; day:Day; previous:BillState }
+export interface BillState { statement?:Id; statementCredit?:StatementCredit; nextCycle?:Id[] }
+/** A deleted entry can be restored for thirty days. Both postings stay in the journal. */
+export interface Deletion { type:'deletion'; id:Id; entry:Id; reversal:Id; day:Day; restored?:Id }
 export interface Amendment { type: 'amendment'; id: Id; entry: Id; day: Day; previous: Pick<Entry,'label'|'note'|'merchant'|'tags'|'time'> }
 export interface Reversed { type: 'reversed'; id: Id; by: Id }
-export type Document = Obligation | Reconciliation | Correction | ReceiptLink | ScheduleRevision | Amendment | Reversed | Account | Catalog | Project | Budget | Reserve | Statement | Rewards | RewardProgram | CashbackExpectation | CashbackLink | Subscription | Template | Plan | Holding | Claim
+export type Document = BillLink | Deletion | Obligation | Reconciliation | Correction | ReceiptLink | ScheduleRevision | Amendment | Reversed | Account | Catalog | Project | Budget | Reserve | Statement | Rewards | RewardProgram | CashbackExpectation | CashbackLink | Subscription | Template | Plan | Holding | Claim
 export type Editable = Project | Budget | Reserve | Subscription | Template | Holding
 
 export interface Funding { account: Id; amount: Paise }
@@ -91,7 +101,17 @@ export interface Entry {
   id: Id; day: Day; time?:string; kind: EventKind; label: string; amount: Paise; own: Paise; legs: Leg[]
   category?: Id; project?: Id; person?: Id; linked?: Id; statement?: Id
   merchant?: string; tags?: string[]; note?: string; receipt?: Id; receipts?:Id[]; reversalKind?:EventKind; installment?:Id; cardPaymentTo?:Id; allocations?:{obligation:Id;amount:Paise}[]; statementAllocations?:{id:Id;amount:Paise}[]; projectSettlements?:{project:Id;amount:Paise}[]; shares?: { person: Id; amount: Paise }[]
-  split?: Funding[]; rewardUse?:RewardUse; statementCredit?:StatementCredit; loanReserve?:{id:Id;amount:Paise}; income: Paise; spend: Paise; cashback: Paise; refund: Paise; cashIn: Paise; cashOut: Paise
+  split?: Funding[]; rewardUse?:RewardUse; statementCredit?:StatementCredit; loanReserve?:{id:Id;amount:Paise}
+  /** Cards on which the user confirmed this charge is on the following bill. */
+  nextCycle?:Id[]
+  /** The renewal or premium date this posting paid, and the one recorded before it. */
+  occurrence?:{due:Day;lastPaid?:Day}
+  /** Set on an entry that no longer counts, with the posting that cancels it. */
+  voided?:{by:Id;how:'reversed'|'corrected'|'deleted'}
+  /** A deleted entry or its cancelling posting: kept in the journal, left out of lists. */
+  hidden?:true
+  roundingUndo?:true
+  income: Paise; spend: Paise; cashback: Paise; refund: Paise; cashIn: Paise; cashOut: Paise
 }
 export interface Slice { gross: Paise; own: Paise; recovered: Paise; refunded: Paise; expected: Paise }
 export interface Rollup {
@@ -105,13 +125,15 @@ export interface Meta { id: Id; day: Day; time?:string; manual?:boolean; label: 
 export type Command =
   | (Meta & { type: 'account'; account: Account; opening: Paise })
   | (Meta & { type: 'catalog'; categories?: Category[]; merchant?: string; tag?: string })
-  | (Meta & { type: 'save'; record: Editable })
-  | (Meta & { type: 'purchase'; funding: Funding[]; category: Id; shares: { person: Id; amount: Paise }[]; project?: Id; subscription?: Id; subscriptionDue?: Day; holding?:Id; holdingDue?:Day; redemption?:{card:Id;points:number}; checkout?:Paise })
+  | (Meta & { type: 'save'; record: Editable; replaces?: Id })
+  | (Meta & { type: 'purchase'; funding: Funding[]; category: Id; shares: { person: Id; amount: Paise }[]; project?: Id; subscription?: Id; subscriptionDue?: Day; holding?:Id; holdingDue?:Day; pastRenewal?:true; nextCycle?:Id[]; redemption?:{card:Id;points:number}; checkout?:Paise })
   | (Meta & { type: 'income' | 'cashback' | 'refund'; account: Id; amount: Paise; purchase?: Id; allocation?: {own:Paise;shares:{person:Id;amount:Paise}[]}; category?:Id; statementCredit?:StatementCredit })
   | (Meta & { type: 'transfer'; from: Id; to: Id; amount: Paise })
   | (Meta & { type: 'adjustment' | 'valuation'; account: Id; amount: Paise; absolute?: boolean })
   | (Meta & { type: 'card-payment'; funding: Funding[]; card: Id; statement?: Id; purchase?:Id })
-  | (Meta & { type: 'statement'; statement: Omit<Statement,'type'|'paid'|'ledger'|'creditApplied'|'minimumCreditApplied'|'sameDayCredit'> })
+  | (Meta & { type: 'statement'; statement: Omit<Statement,'type'|'paid'|'ledger'|'creditApplied'|'minimumCreditApplied'|'sameDayCredit'|'deferred'|'withdrawn'> })
+  | (Meta & { type:'statement-withdraw'; statement:Id })
+  | (Meta & { type:'bill-link'; entry:Id; statement?:Id; amount?:Paise; minimum?:Paise; nextCycle?:Id[] })
   | (Meta & { type: 'reward'; card: Id; points: number; kind?:'earn'|'adjust'|'expire' })
   | (Meta & { type:'reward-program';program:RewardProgram })
   | (Meta & { type:'reward-credit';card:Id;points:number;amount:Paise;statementCredit?:StatementCredit })
@@ -127,7 +149,11 @@ export type Command =
   | (Meta & { type: 'emi-bill'; plan: Id; installment:Id; actual:ActualBill })
   | (Meta & { type: 'emi-offset'; plan: Id; account:Id; amount:Paise; clawback:boolean })
   | (Meta & { type: 'emi-close'; plan: Id; actual:ActualBill })
-  | (Meta & { type: 'reversal' | 'amend'; entry: Id })
+  | (Meta & { type: 'plan-cancel'; plan: Id })
+  | (Meta & { type: 'remove-budget'; budget: Id })
+  | (Meta & { type: 'delete' | 'restore'; entry: Id })
+  | (Meta & { type: 'reversal'; entry: Id; how?:'corrected'|'deleted' })
+  | (Meta & { type: 'amend'; entry: Id })
   | (Meta & { type:'reconcile'; account:Id; reported:Paise })
   | (Meta & { type:'requote'; plan:Id; installments:Installment[]; certainty:'exact'|'estimated' })
   | (Meta & { type:'receipt-add'|'receipt-remove'; entry:Id; attachment:Id })
@@ -142,8 +168,12 @@ export interface Reader {
   month(month: string): Promise<Rollup | undefined>
   list<T extends Document>(kind: T['type']): Promise<T[]>
   related?<T extends Document>(kind:T['type'],field:string,value:Id):Promise<T[]>
+  /** Every entry that moved this account between two days, both included. */
+  movements(account:Id,from:Day,through:Day):Promise<Entry[]>
+  /** The command that recorded an entry, when this book still has it. */
+  recorded?(id:Id):Promise<Command|undefined>
 }
-export interface Patch { docs: Document[]; entry?: Entry; rollup?: Rollup; entries?:Entry[]; rollups?:Rollup[]; removeReceipts?:Id[] }
+export interface Patch { docs: Document[]; entry?: Entry; rollup?: Rollup; entries?:Entry[]; rollups?:Rollup[]; removeReceipts?:Id[]; removeDocs?:Id[] }
 export const defaultCatalog = (): Catalog => ({
   type: 'catalog', id: 'catalog', months: [], tags: [], merchants: [],
   categories: [

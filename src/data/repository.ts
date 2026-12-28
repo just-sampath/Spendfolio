@@ -42,6 +42,15 @@ export class Ledger implements Reader {
     do{const p:Page<T>=await this.adapter.page('documents',kind,128,marker,term(field,value));items.push(...p.items);marker=p.next}while(marker)
     return items
   }
+  async movements(account:string,from:string,through:string):Promise<Entry[]> {
+    const items:Entry[]=[]
+    for(const month of (await this.book()).months.filter(m=>m>=from.slice(0,7)&&m<=through.slice(0,7))){
+      let marker:string|undefined
+      do{const p:Page<Entry>=await this.page(month,128,marker,term('account',account));items.push(...p.items.filter(e=>e.day>=from&&e.day<=through));marker=p.next}while(marker)
+    }
+    return items
+  }
+  async recorded(id:string){return (await this.adapter.get<Operation>('operations',id))?.command}
   async accounts(){return this.list<Account>('account')}
   page(month:string,limit=50,after?:string,reference?:string,direction:'next'|'prev'='prev'){
     return this.adapter.page<Entry>('entries',validMonth(month),Math.max(1,Math.min(128,limit)),after,reference,direction)
@@ -102,6 +111,7 @@ export class Ledger implements Reader {
         must(!(await this.adapter.get('receipts',attachment.id)),'That attachment identity is already in use.')
         writes.push({store:'receipts',id:attachment.id,value:body})
       }
+      for(const id of patch.removeDocs??[])writes.push({store:'documents',id,value:null,remove:true})
       for(const id of patch.removeReceipts??[])writes.push({store:'receipts',id,value:null,remove:true})
       for(const step of expanded)writes.push({store:'operations',id:step.id,value:{id:step.id,parent:cmd.id,revision:revision+1,command:step,fingerprint:await digest(encoder.encode(canonical({cmd:step})))} satisfies Operation})
       writes.push({store:'operations',id:cmd.id,value:{id:cmd.id,command:cmd,revision:revision+1,attachmentHash,fingerprint} satisfies Operation})

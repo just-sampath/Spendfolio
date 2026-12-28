@@ -4,12 +4,18 @@ import { addRollup, canonical, monthEnd, must, sum, validDay } from '../domain/m
 import { applyRollup } from '../domain/ledger'
 import type { Ledger } from './repository'
 import { normal, term } from './references'
+import { inMovementCycle } from './card-activity'
+import type { MovementCycle } from './card-activity'
 import { makeReportProjection,matchesAccounts,selectedAccounts } from './report-scope'
 import type { ReportMeasure,ReportRollup } from './report-scope'
 
 export interface Filters {
   from?:string; through?:string; search?:string; account?:string; accounts?:string[]; report?:boolean; measures?:ReportMeasure[]; category?:string; project?:string
   person?:string; kind?:EventKind; order?:'new'|'old'|'amount'; merchant?:string; tag?:string; linked?:string
+  /** One card billing cycle, which can differ from the entries' own dates. */
+  cycle?:MovementCycle
+  /** Include deleted entries and the postings that cancel them. */
+  deleted?:boolean
 }
 type EntryKey=Pick<Entry,'id'|'day'|'amount'|'time'>
 export interface QueryCursor { month:number; identity:string; revision:number; filters:string; last:EntryKey }
@@ -18,6 +24,7 @@ const lex=(a:string,b:string)=>a===b?0:a<b?-1:1
 function matcher(f:Filters) {
   const search=f.search?normal(f.search):undefined
   return (e:Entry)=>{
+    if(e.hidden&&!f.deleted||f.cycle&&!inMovementCycle(e,f.cycle))return false
     if(f.from&&e.day<f.from||f.through&&e.day>f.through)return false
     if(!matchesAccounts(e,f)||f.person&&!e.legs.some(l=>l.account===f.person))return false
     if(f.category&&f.category!=='all'&&e.category!==f.category||f.project&&e.project!==f.project&&!e.projectSettlements?.some(x=>x.project===f.project)||f.kind&&e.kind!==f.kind||f.linked&&e.linked!==f.linked)return false

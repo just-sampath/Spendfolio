@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { bill, Book, cardBook, emi, pay, posting, spend } from './support/book'
+import { balanceAt } from '../src/domain/ledger'
+import { remainingBill } from '../src/domain/math'
+import type { Entry, Statement } from '../src/domain/model'
+
+test('correcting a bill total keeps closing-day and later payments, and the book stays restorable',async()=>{
+  const b=await cardBook()
+  await b.run(spend(200_00));await b.run(bill(100_00))
+  await b.run(pay(20_00,'2026-12-10',{statement:'bill'}));await b.run(pay(100_00,'2026-12-12',{statement:'bill'}))
+  await b.run(bill(200_00))
+  assert.equal((await b.bill()).paid,120_00);assert.equal(remainingBill(await b.bill()),80_00)
+  await b.restorable()
+  // Lowering the total below the payments caps them; raising it brings them back.
+  await b.run(bill(50_00));assert.equal(remainingBill(await b.bill()),0);await b.restorable()
+  await b.run(bill(200_00));assert.equal(remainingBill(await b.bill()),80_00);await b.restorable()
+})
+test('a later payment repairs a paid amount that an older version left too low',async()=>{
+  const b=await cardBook()
+  await b.run(spend(200_00));await b.run(bill(200_00));await b.run(pay(20_00,'2026-12-10',{statement:'bill'}));await b.run(pay(100_00,'2026-12-12'))
+  const wrong:Statement={...await b.bill(),paid:100_00}
+  await b.adapter.compareAndWrite(await b.adapter.revision(),[{store:'documents',id:'bill',value:wrong,bucket:'statement',order:'bill'}])
+  await b.run(pay(30_00,'2026-12-14'))
+  assert.equal((await b.bill()).paid,150_00)
+})
+test('a wrong closing date can be corrected, and its payments follow the right date',async()=>{
+  const b=await cardBook()
+  await b.run({...spend(1000_00),day:'2026-12-05'});await b.run({...spend(300_00),day:'2026-12-14'})
+  await b.run(bill(1000_00,{close:'2026-12-20',due:'2027-01-05'}));await b.run(pay(400_00,'2026-12-16'))
+  assert.equal(remainingBill(await b.bill()),1000_00,'a payment before the wrong close is not counted')
+  await b.run(bill(1000_00))
+  const s=await b.bill()
+  assert.equal(s.close,'2026-12-10');assert.equal(remainingBill(s),600_00);assert.equal(s.ledger,-1000_00)
+  await b.restorable()
+  await assert.rejects(b.run(bill(1,{id:'other',start:'2026-12-01',close:'2026-12-12'})),/overlaps/)
+  await assert.rejects(b.run(bill(1,{card:'missing'})),/no longer available/)
+})
+test('moving a closing date takes back its rounding and drops credits the bill already contains',async()=>{
+  const b=await cardBook()
+  await b.run(spend(100_40));await b.run(bill(101_00,{rounding:true}))
+  assert.equal(await b.balance('card'),-101_00)
+  await b.run({id:'credit',type:'cashback',day:'2026-12-12',account:'card',amount:5_00,statementCredit:{id:'bill',amount:5_00}})
+  await b.run(bill(96_00,{close:'2026-12-15',rounding:true}))
+  assert.equal((await b.bill()).creditApplied,undefined);assert.equal((await b.ledger.entry('credit'))!.statementCredit,undefined)
+  assert.equal(await b.balance('card'),-95_40,'the rounding posted at the old date is taken back')
+  await b.run(bill(96_00,{close:'2026-12-15',rounding:true}));assert.equal(await b.balance('card'),-96_00)
+  await b.restorable()
+})
+test('a withdrawn bill leaves every total, frees its dates and keeps the payments',async()=>{
+  const b=await cardBook()
+  await b.run(spend(100_40));await b.run(bill(101_00,{close:'2026-12-18',rounding:true}));await b.run({id:'paid',...pay(60_00,'2026-12-18',{statement:'bill'})})
+  await b.run({type:'statement-withdraw',day:'2026-12-20',statement:'bill'})
+  assert.equal((await b.bill()).withdrawn,'2026-12-20');assert.equal(await b.balance('card'),-40_40);assert.equal(await b.balance('bank'),100_000_00-60_00)
+  assert.equal((await b.ledger.entry('paid'))!.statement,undefined)
+  await b.restorable()
+  await b.run(bill(100_40,{id:'right'}));assert.equal(remainingBill(await b.bill('right')),40_40)
+  await assert.rejects(b.run(bill(1)),/withdrawn/);await assert.rejects(b.run(pay(1,'2026-12-20',{statement:'bill'})),/already closed/)
+  await b.restorable()
+})
+test('a closing-day payment entered before its bill can be counted towards it later, without a second posting',async()=>{
+  const b=await cardBook()
+  await b.run(spend(200_00));await b.run({id:'paid',...pay(200_00,'2026-12-10')});await b.run(bill(200_00))
+  assert.equal(remainingBill(await b.bill()),200_00)
+  const before=(await b.month()).entries
+  await b.run({type:'bill-link',day:'2026-12-20',entry:'paid',statement:'bill'})
+  const s=await b.bill();assert.equal(remainingBill(s),0);assert.equal(s.ledger,-200_00)
+  assert.equal((await b.month()).entries,before);assert.equal(await b.balance('card'),0)
+  await b.restorable()
+  await b.run({type:'bill-link',day:'2026-12-20',entry:'paid'});assert.equal(remainingBill(await b.bill()),200_00);assert.equal((await b.bill()).ledger,0)
+  await b.restorable()
+  await b.run({id:'early',...pay(1_00,'2026-12-05')});await assert.rejects(b.run({type:'bill-link',day:'2026-12-20',entry:'early',statement:'bill'}),/before that bill closed/)
+})
+test('a refund or EMI conversion after the close can reduce the bill once the issuer confirms it',async()=>{
+  const b=await cardBook()
+  await b.run({id:'phone',...spend(30_000_00),day:'2026-11-20'});await b.run({id:'shirt',...spend(1000_00),day:'2026-11-22'});await b.run(bill(31_000_00))
+  await b.run(emi('p','phone',30_000_00,2,'2026-12-12'));await b.run({id:'conversion',type:'emi-convert',day:'2026-12-12',plan:'p'})
+  await b.run({id:'refund',type:'refund',day:'2026-12-14',account:'card',purchase:'shirt',amount:1000_00})
+  assert.equal(await b.balance('card'),0);assert.equal(remainingBill(await b.bill()),31_000_00)
+  await b.run({type:'bill-link',day:'2026-12-20',entry:'conversion',statement:'bill',amount:30_000_00})
+  await b.run({type:'bill-link',day:'2026-12-20',entry:'refund',statement:'bill',amount:1000_00})
+  assert.equal(remainingBill(await b.bill()),0);await b.restorable()
+  await assert.rejects(b.run({type:'bill-link',day:'2026-12-20',entry:'refund',statement:'bill',amount:1001_00}),/exceed/)
+  await b.run({type:'bill-link',day:'2026-12-20',entry:'refund'});assert.equal(remainingBill(await b.bill()),1000_00);await b.restorable()
+})
+test('an EMI posting can be linked to its bill after the bill is entered',async()=>{
+  const b=await cardBook()
+  await b.run({id:'phone',...spend(6000_00),day:'2026-11-05'});await b.run(emi('p','phone',6000_00,2));await b.run({type:'emi-convert',day:'2026-11-06',plan:'p'})
+  await b.run({id:'first',type:'emi-bill',day:'2026-12-10',plan:'p',installment:'p:0',actual:posting('2026-12-10',3000_00)})
+  await b.run(bill(3000_00));await b.run({type:'bill-link',day:'2026-12-20',entry:'first',statement:'bill'})
+  assert.equal((await b.ledger.entry('first'))!.statement,'bill');assert.equal((await b.plan('p')).installments[0].actual!.statement,'bill')
+  await b.restorable()
+})
+test('a charge confirmed on the next bill keeps its date and moves between bill totals',async()=>{
+  const b=await cardBook()
+  await b.run({...spend(500_00),day:'2026-12-03'});await b.run({id:'late',...spend(120_00),day:'2026-12-10'})
+  await b.run(bill(500_00));assert.equal((await b.bill()).ledger,-620_00)
+  await b.run({type:'bill-link',day:'2026-12-20',entry:'late',nextCycle:['card']})
+  assert.equal((await b.bill()).ledger,-500_00);assert.equal((await b.ledger.entry('late'))!.day,'2026-12-10');assert.equal(await b.balance('card'),-620_00)
+  await b.restorable()
+  await b.run({type:'bill-link',day:'2026-12-20',entry:'late',nextCycle:[]});assert.equal((await b.bill()).ledger,-620_00);await b.restorable()
+  // Confirmed while recording the purchase, before the bill exists.
+  const c=await cardBook()
+  await c.run({...spend(500_00),day:'2026-12-03'});await c.run({id:'late',...spend(120_00),day:'2026-12-10',nextCycle:['card']});await c.run(bill(500_00))
+  assert.equal((await c.bill()).ledger,-500_00);await c.restorable()
+  await assert.rejects(c.run({type:'bill-link',day:'2026-12-20',entry:'late',nextCycle:['bank']}),/card/)
+  await c.run({id:'paid',...pay(1_00,'2026-12-12')});await assert.rejects(c.run({type:'bill-link',day:'2026-12-20',entry:'paid',nextCycle:['card']}),/Only a card charge/)
+})
+test('statement ledgers equal the dated balance less confirmed after-close movements',async()=>{
+  const b:Book=await cardBook()
+  await b.run({...spend(500_00),day:'2026-12-10'});await b.run(bill(500_00));await b.run(pay(100_00,'2026-12-10',{statement:'bill'}));await b.run({type:'cashback',day:'2026-12-10',account:'card',amount:20_00,statementCredit:{id:'bill',amount:20_00}})
+  await b.run(bill(500_00));const s=await b.bill(),dated=await balanceAt(b.ledger,['2026-12'],'card','2026-12-10')
+  assert.equal(dated,-380_00);assert.equal(s.ledger,-500_00);assert.equal(remainingBill(s),380_00);await b.restorable()
+  const entries=[...b.adapter.records.get('entries')!.values()] as Entry[]
+  assert.ok(entries.every(e=>e.legs.reduce((n,l)=>n+l.delta,0)===0))
+})

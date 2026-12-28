@@ -67,7 +67,7 @@ export function allocate(total: Paise, parts: { id: Id; weight: Paise }[]): Map<
 export function addRollup(month: string): Rollup {
   return { month, entries: 0, income: 0, spend: 0, cashback: 0, refund: 0, cashIn: 0, cashOut: 0, categories: {}, days: {}, accounts: {}, projects: {} }
 }
-export const principalLeft = (p: Plan) => p.closed ? 0 : p.cardTerms ? Math.max(0,p.cardTerms.booked-sum(p.installments.flatMap(i=>i.actual?[i.actual.principal]:[]))) : sum(p.installments.map(r => r.principal - r.paidPrincipal))
+export const principalLeft = (p: Plan) => p.closed || p.cancelled ? 0 : p.cardTerms ? Math.max(0,p.cardTerms.booked-sum(p.installments.flatMap(i=>i.actual?[i.actual.principal]:[]))) : sum(p.installments.map(r => r.principal - r.paidPrincipal))
 export const remainingBill = (s: Statement) => Math.max(0, s.total - s.paid - (s.creditApplied??0))
 export const remainingMinimum = (s: Statement) => Math.min(remainingBill(s),Math.max(0,s.minimum-s.paid-(s.minimumCreditApplied??0)))
 export const statementDifference = (s: Statement) => s.total - Math.max(0, -s.ledger)
