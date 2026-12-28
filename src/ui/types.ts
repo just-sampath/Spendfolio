@@ -1,0 +1,18 @@
+import type { Account, Budget, Catalog, Entry, Holding, Plan, Project, Reserve, Rewards, Rollup, Statement, Subscription, Template } from '../domain/model'
+import type { Ledger } from '../data/repository'
+
+export type Route='overview'|'activity'|'accounts'|'cards'|'people'|'projects'|'plans'|'subscriptions'|'holdings'|'budgets'|'reports'|'settings'
+export type FormMode='entry'|'account'|'project'|'plan'|'installment'|'statement'|'rewards'|'subscription'|'holding'|'budget'|'reserve'|'catalog'|'template'|'card-emi-post'
+export interface FormRequest {
+  kind:FormMode; id?:string; entryKind?:string; account?:string; person?:string; project?:string
+  purchase?:string; schedule?:string; statement?:string; template?:string; subscription?:string
+}
+export interface Workspace {
+  accounts:Account[]; catalog:Catalog; recent:Entry[]; statements:Statement[]; rewards:Rewards[]
+  plans:Plan[]; projects:Project[]; holdings:Holding[]; subscriptions:Subscription[]; reserves:Reserve[]
+  budgets:Budget[]; templates:Template[]; months:Rollup[]
+}
+export interface ScreenProps {
+  data:Workspace; ledger:Ledger; month:string; day:string; demo:boolean; rev:number
+  navigate:(r:Route)=>void; open:(request:FormRequest)=>void; inspect:(e:Entry)=>void
+}

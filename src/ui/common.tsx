@@ -1,0 +1,96 @@
+import { cloneElement, isValidElement, useEffect, useId, useRef } from 'react'
+import type { ReactNode } from 'react'
+import {
+  ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Banknote, BriefcaseBusiness, ChevronRight,
+  CircleDollarSign, Coffee, CreditCard, FolderOpen, Heart, House, Landmark, Plane,
+  ShieldCheck, ShoppingBag, ShoppingBasket, Sparkles, TrainFront, Wallet, X,
+} from 'lucide-react'
+import type { Account, Entry } from '../domain/model'
+import { dateName, fmt } from '../domain/math'
+
+export function Mark({className=''}:{className?:string}) {
+  return <svg className={className} width="36" height="36" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+    <circle cx="20" cy="20" r="16.3" stroke="currentColor" strokeWidth="1.25"/>
+    <ellipse cx="20" cy="20" rx="8.7" ry="16.3" transform="rotate(45 20 20)" stroke="currentColor" strokeWidth="1.25"/>
+    <path d="M20 13c1.2 4.1 2.9 5.8 7 7-4.1 1.2-5.8 2.9-7 7-1.2-4.1-2.9-5.8-7-7 4.1-1.2 5.8-2.9 7-7Z" fill="currentColor"/>
+  </svg>
+}
+export function Section({eyebrow,title,description,action}:{eyebrow?:string;title:string;description?:string;action?:ReactNode}) {
+  return <header className="section-head">
+    <div>{eyebrow&&<p className="eyebrow">{eyebrow}</p>}<h1>{title}</h1>{description&&<p className="desc">{description}</p>}</div>
+    {action&&<div className="head-action">{action}</div>}
+  </header>
+}
+export function Panel({className='',children,title,eyebrow,action}:{className?:string;children:ReactNode;title?:string;eyebrow?:string;action?:ReactNode}) {
+  return <section className={'panel '+className}>
+    {(title||action)&&<header className="panel-head"><div>{eyebrow&&<p className="eyebrow">{eyebrow}</p>}{title&&<h2>{title}</h2>}</div>{action}</header>}
+    {children}
+  </section>
+}
+export function Empty({title,description,action}:{title:string;description:string;action?:ReactNode}) {
+  return <div className="empty"><span className="squared empty-icon"><FolderOpen size={24}/></span><h3>{title}</h3><p>{description}</p>{action}</div>
+}
+export function Field({label,hint,children,wide=false}:{label:string;hint?:string;children:ReactNode;wide?:boolean}) {
+  const id=useId()
+  const controlled=isValidElement<{id?:string;'aria-labelledby'?:string;'aria-describedby'?:string}>(children)
+    ?cloneElement(children,{id:id+'-control','aria-labelledby':id+'-caption',...(hint?{'aria-describedby':id+'-hint'}:{})}):children
+  return <label className={'field '+(wide?'wide':'')} htmlFor={id+'-control'}><span id={id+'-caption'}>{label}</span>{controlled}{hint&&<small id={id+'-hint'}>{hint}</small>}</label>
+}
+export function Badge({children,tone='soft'}:{children:ReactNode;tone?:'soft'|'green'|'amber'|'ink'}) {
+  return <span className={'badge '+tone}>{children}</span>
+}
+export function Money({value,precise=false,className=''}:{value:number;precise?:boolean;className?:string}) {
+  return <span className={'money '+className}>{fmt(value,precise)}</span>
+}
+export const accountLabels:Record<Account['kind'],string>={bank:'Bank account',wallet:'Wallet',cash:'Cash',card:'Credit card',loan:'Loan',person:'Person',investment:'Investment',fd:'Fixed deposit',insurance:'Insurance'}
+export function AccountIcon({account,size=19}:{account:Account['kind'];size?:number}) {
+  const Icons={bank:Landmark,wallet:Wallet,cash:Banknote,card:CreditCard,loan:CircleDollarSign,person:Heart,investment:BriefcaseBusiness,fd:Landmark,insurance:ShieldCheck}
+  const Icon=Icons[account];return <Icon size={size}/>
+}
+export function CategoryIcon({name,size=18}:{name?:string;size?:number}) {
+  const Icons={coffee:Coffee,house:House,basket:ShoppingBasket,plane:Plane,train:TrainFront,bag:ShoppingBag,spark:Sparkles,wallet:Wallet,heart:Heart,dot:CircleDollarSign}
+  const Icon=Icons[name as keyof typeof Icons]??CircleDollarSign; return <Icon size={size}/>
+}
+export const entryNames:Record<Entry['kind'],string>={
+  purchase:'Expense',income:'Income',transfer:'Transfer',opening:'Opening balance',adjustment:'Adjustment',
+  refund:'Refund',cashback:'Cashback','card-payment':'Card payment',lend:'Lent',borrow:'Borrowed',
+  'settle-in':'Reimbursement','settle-out':'Repaid','loan-draw':'Loan draw','emi-payment':'EMI payment',valuation:'Valuation',reversal:'Reversal','emi-convert':'EMI conversion','emi-bill':'EMI statement charge','emi-offset':'EMI cashback adjustment','emi-close':'EMI closure',
+}
+export function EntryList({items,accounts,categories,inspect,dates=true}:{items:Entry[];accounts:Account[];categories:{id:string;name:string;icon:string;tint:string}[];inspect:(e:Entry)=>void;dates?:boolean}) {
+  return <ul className="entry-list">
+    {items.map(e=>{
+      const category=categories.find(c=>c.id===e.category)
+      const outgoing=e.split?.[0]?.account??e.legs.find(l=>!l.account.startsWith('@'))?.account
+      const account=accounts.find(a=>a.id===outgoing)
+      const direct=e.kind==='purchase'?-e.own:e.kind==='income'||e.kind==='cashback'||e.kind==='refund'||e.kind==='settle-in'?e.amount:e.kind==='emi-payment'?-e.amount:0
+      return <li key={e.id}><button className="entry-row" onClick={()=>inspect(e)}>
+        <span className="entry-icon" style={{background:category?.tint??'var(--lilac)'}}>
+          {e.kind==='income'?<ArrowDownLeft size={19}/>:e.kind==='transfer'?<ArrowLeftRight size={17}/>:e.kind==='refund'||e.kind==='cashback'?<ArrowUpRight size={18}/>:<CategoryIcon name={category?.icon}/>}
+        </span>
+        <span className="row-title"><strong>{e.label}</strong><small>{category?.name??entryNames[e.kind]}{e.shares?.length?' · Shared':''}</small></span>
+        {dates&&<span className="row-date">{dateName(e.day)}</span>}
+        <span className="row-account">{account?.name??'—'}</span>
+        <span className="row-amount"><Money value={direct===0?e.amount:direct} className={direct>0?'positive':''}/><small>{e.shares?.length && e.kind==='purchase' ? 'Your share' : entryNames[e.kind]}</small></span>
+        <ChevronRight className="row-chevron" size={14}/>
+      </button></li>
+    })}
+  </ul>
+}
+export function Modal({title,close,children,className=''}:{title:string;close:()=>void;children:ReactNode;className?:string}) {
+  const ref=useRef<HTMLDialogElement>(null)
+  useEffect(()=>{const d=ref.current;d?.showModal();return()=>d?.close()},[])
+  return <dialog className={'modal '+className} ref={ref} aria-label={title} onCancel={e=>{e.preventDefault();close()}}>
+    <div className="modal-inner">
+      <header className="modal-head"><div><span className="eyebrow">Spendfolio</span><h2>{title}</h2></div><button type="button" className="icon-button" onClick={close} aria-label="Close dialog"><X size={21}/></button></header>
+      {children}
+    </div>
+  </dialog>
+}
+export function download(blob:Blob,filename:string) {
+  const url=URL.createObjectURL(blob);const a=document.createElement('a')
+  a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
+}
+export function errorText(error:unknown) {
+  if(error instanceof DOMException&&error.name==='QuotaExceededError')return 'This browser is out of storage. Nothing was saved. Make room and retry the same entry.'
+  return error instanceof Error?error.message:'Something went wrong. Nothing was saved.'
+}

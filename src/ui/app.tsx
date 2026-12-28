@@ -1,0 +1,264 @@
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import type { FormEvent } from 'react'
+import {
+  ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUpFromLine, BarChart3, Bell, BookOpen, CalendarDays,
+  ChevronLeft, ChevronRight, ChevronDown, ClipboardList, CreditCard, Database, Globe2, Landmark,
+  LayoutGrid, LockKeyhole, Menu, Plus, Repeat2, Settings2, Shield, ShieldCheck, Tags, Users, Wallet,
+} from 'lucide-react'
+import type { Budget, Entry, Holding, Plan, Project, Reserve, Rewards, Statement, Subscription, Template } from '../domain/model'
+import { addMonths, dateName, monthName, today } from '../domain/math'
+import { Ledger } from '../data/repository'
+import { createVault, restoreVault, unlockVault, VaultAdapter, vaultExists } from '../data/vault'
+import { DEMO_DATE, DEMO_MONTH, demoBook } from '../data/demo'
+import { Badge, download, Empty, errorText, Field, Mark, Modal, Panel, Section } from './common'
+import { Orbit, Overview } from './overview'
+import { Accounts, Activity, Budgets, Cards, Holdings, People, Plans, Projects, Reports, Subscriptions } from './screens'
+import type { FormRequest, Route, ScreenProps, Workspace } from './types'
+
+const Forms=lazy(()=>import('./forms'))
+const Detail=lazy(async()=>({default:(await import('./forms')).Detail}))
+const nav=[
+  {id:'overview',name:'Overview',Icon:LayoutGrid},{id:'activity',name:'Activity',Icon:BookOpen},
+  {id:'accounts',name:'Accounts',Icon:Wallet},{id:'cards',name:'Credit cards',Icon:CreditCard},
+  {id:'people',name:'Shared money',Icon:Users},{id:'projects',name:'Trips & projects',Icon:Globe2},
+  {id:'plans',name:'Plans & EMIs',Icon:CalendarDays},{id:'subscriptions',name:'Subscriptions',Icon:Repeat2},
+  {id:'holdings',name:'Holdings',Icon:Landmark},{id:'budgets',name:'Budgets & reserves',Icon:ClipboardList},
+  {id:'reports',name:'Reports',Icon:BarChart3},{id:'settings',name:'Settings',Icon:Settings2},
+] as const
+const navGroups=[{name:'Daily book',items:nav.slice(0,4)},{name:'Commitments',items:nav.slice(4,10)},{name:'Review',items:nav.slice(10,12)}]
+interface Session { ledger:Ledger; demo:boolean; key:number }
+const Message=({children}:{children:string})=><div className="wait-screen" role="status"><Mark/>{children}</div>
+
+export function App(){
+  const [session,setSession]=useState<Session>(),[existing,setExisting]=useState<boolean>(),[gateError,setGateError]=useState('')
+  const serial=useRef(0)
+  const consult=()=>vaultExists().then(setExisting).catch(e=>{setGateError(errorText(e));setExisting(false)})
+  useEffect(()=>{void consult()},[])
+  function activate(adapter:VaultAdapter){
+    if(session?.ledger.adapter instanceof VaultAdapter) session.ledger.adapter.lock(false)
+    setExisting(true);setSession({ledger:new Ledger(adapter),demo:false,key:++serial.current})
+  }
+  const leave=()=>{setSession(undefined);void consult()}
+  if(session)return <MoneyBook key={session.key} session={session} leave={leave} activate={activate}/>
+  if(existing===undefined)return <Message>Opening your money book…</Message>
+  return <Gate exists={existing} initialProblem={gateError} activate={activate} sample={async()=>{const ledger=await demoBook();setSession({ledger,demo:true,key:++serial.current})}}/>
+}
+
+function Gate({exists,initialProblem,activate,sample}:{exists:boolean;initialProblem:string;activate:(adapter:VaultAdapter)=>void;sample:()=>Promise<void>}){
+  const [mode,setMode]=useState<'vault'|'restore'>('vault'),[problem,setProblem]=useState(initialProblem),[busy,setBusy]=useState(false)
+  const [progress,setProgress]=useState(0);const pending=useRef(false)
+  async function submit(e:FormEvent<HTMLFormElement>){
+    e.preventDefault();if(pending.current)return
+    const f=new FormData(e.currentTarget);const pass=String(f.get('passphrase')??'')
+    pending.current=true;setBusy(true);setProblem('')
+    try{
+      if(!crypto.subtle)throw new Error('The vault requires HTTPS or localhost.')
+      if(mode==='restore'){
+        const file=f.get('backup')
+        if(!(file instanceof File)||!file.size)throw new Error('Choose a Spendfolio backup file.')
+        activate(await restoreVault(file,pass,f.has('replace'),setProgress))
+      }else if(exists)activate(await unlockVault(pass))
+      else{
+        if(pass!==f.get('confirmation'))throw new Error('The passphrases do not match.')
+        activate(await createVault(pass))
+      }
+    }catch(e){setProblem(errorText(e));pending.current=false;setBusy(false)}
+  }
+  const tryDemo=async()=>{if(pending.current)return;pending.current=true;setProblem('');setBusy(true);try{await sample()}catch(e){setProblem(errorText(e));pending.current=false;setBusy(false)}}
+  return <main className="gate">
+    <div className="gate-art"><Orbit/><div className="gate-brand"><Mark/> Spendfolio<span>THE PRIVATE MONEY BOOK</span></div>
+      <div className="gate-statement"><p className="eyebrow">A LITTLE MORE CLARITY</p><h1>See the whole<br/>money picture.</h1><p>From the first cup of coffee to the last card payment. It all has a place.</p></div>
+      <div className="gate-foot"><ShieldCheck size={17}/> Local-first · INR · No accounts or tracking</div></div>
+    <div className="gate-controls">
+      <div className="gate-mini"><Mark/> Spendfolio</div>
+      <div className="gate-form"><span className="squared"><LockKeyhole size={23}/></span>
+        <p className="eyebrow">ON THIS DEVICE</p><h2>{mode==='restore'?'Restore a money book':exists?'Welcome back.':'Make it yours.'}</h2>
+        <p>{mode==='restore'?'Use the passphrase from when the backup was made.':exists?'Unlock your private Spendfolio vault.':'Set a passphrase for a new encrypted vault. No sign-up needed.'}</p>
+        <form className="form-grid" onSubmit={submit}>
+          {mode==='restore'&&<Field label="Encrypted backup" wide><input type="file" name="backup" accept=".spendfolio,application/x-spendfolio" required/></Field>}
+          <Field label={mode==='restore'?'Backup passphrase':'Vault passphrase'} wide><input name="passphrase" type="password" minLength={12} maxLength={1024} required autoComplete={exists&&mode==='vault'?'current-password':'new-password'} placeholder="At least 12 characters"/></Field>
+          {mode==='vault'&&!exists&&<Field label="Confirm passphrase" wide><input type="password" name="confirmation" minLength={12} required autoComplete="new-password"/></Field>}
+          {mode==='restore'&&exists&&<label className="check wide"><input type="checkbox" name="replace" required/> Replace this browser’s existing vault with the backup</label>}
+          {problem&&<p className="notice error wide" role="alert">{problem}</p>}
+          <button className="button primary wide" type="submit" disabled={busy}>{busy?(progress?'Restoring '+progress+' records…':'One moment…'):(mode==='restore'?'Restore securely':exists?'Unlock vault':'Create private vault')}<ArrowRight size={17}/></button>
+        </form>
+        <small className="security-explain"><Shield size={15}/> No passphrase recovery. Keep an encrypted backup: clearing browser data or switching browsers won’t carry your vault over.</small>
+        <div className="gate-actions">
+          <button className="text-button" disabled={busy} onClick={()=>{setMode(mode==='vault'?'restore':'vault');setProblem('')}}>{mode==='vault'?'Restore a backup':'Back to vault'}</button>
+          <button className="button secondary" disabled={busy} onClick={tryDemo}>Explore with sample data <ArrowRight size={16}/></button>
+        </div>
+      </div>
+    </div>
+  </main>
+}
+
+async function loadWorkspace(ledger:Ledger,month:string):Promise<Workspace>{
+  const [accounts,catalog,recent,statements,rewards,plans,projects,holdings,subscriptions,reserves,budgets,templates]=await Promise.all([
+    ledger.accounts(),ledger.book(),ledger.page(month,10),ledger.list<Statement>('statement'),ledger.list<Rewards>('reward'),ledger.list<Plan>('plan'),
+    ledger.list<Project>('project'),ledger.list<Holding>('holding'),ledger.list<Subscription>('subscription'),ledger.list<Reserve>('reserve'),
+    ledger.list<Budget>('budget'),ledger.list<Template>('template'),
+  ])
+  const months=(await Promise.all(Array.from({length:6},(_,i)=>ledger.month(addMonths(month+'-01',i-5).slice(0,7))))).filter(r=>r!==undefined)
+  return {accounts,catalog,recent:recent.items,statements,rewards,plans,projects,holdings,subscriptions,reserves,budgets,templates,months}
+}
+const screens={overview:Overview,activity:Activity,accounts:Accounts,cards:Cards,people:People,projects:Projects,plans:Plans,subscriptions:Subscriptions,holdings:Holdings,budgets:Budgets,reports:Reports}
+function MoneyBook({session,leave,activate}:{session:Session;leave:()=>void;activate:(a:VaultAdapter)=>void}){
+  const {ledger,demo}=session
+  const day=demo?DEMO_DATE:today()
+  const [route,setRoute]=useState<Route>('overview'),[month,setMonth]=useState(demo?DEMO_MONTH:day.slice(0,7))
+  const [rev,setRev]=useState(0),[data,setData]=useState<Workspace>(),[problem,setProblem]=useState(''),[notice,setNotice]=useState('')
+  const [form,setForm]=useState<{id:number;request:FormRequest}>(),[selected,setSelected]=useState<Entry>(),[more,setMore]=useState(false)
+  const formIndex=useRef(0),notified=useRef(new Set<string>())
+  useEffect(()=>{
+    if(!(ledger.adapter instanceof VaultAdapter))return
+    const adapter=ledger.adapter
+    const unsubscribe=adapter.subscribe(locked=>{if(locked)leave();else setRev(v=>v+1)})
+    let last=Date.now()
+    const touch=()=>{last=Date.now()}
+    const timeout=setInterval(()=>{if(Date.now()-last>=10*60_000)adapter.lock()},15_000)
+    const closePage=()=>adapter.lock(false)
+    for(const key of ['pointerdown','keydown','touchstart'])window.addEventListener(key,touch,{passive:true})
+    window.addEventListener('pagehide',closePage)
+    return()=>{unsubscribe();clearInterval(timeout);window.removeEventListener('pagehide',closePage);for(const k of ['pointerdown','keydown','touchstart'])window.removeEventListener(k,touch)}
+  },[ledger])
+  useEffect(()=>{
+    let alive=true;setProblem('')
+    loadWorkspace(ledger,month).then(v=>{if(alive)setData(v)}).catch(e=>{if(alive)setProblem(errorText(e))})
+    return()=>{alive=false}
+  },[ledger,rev,month])
+  useEffect(()=>{
+    if(!notice)return;const timer=setTimeout(()=>setNotice(''),3600);return()=>clearTimeout(timer)
+  },[notice])
+  useEffect(()=>{
+    if(demo||!data||typeof Notification==='undefined'||Notification.permission!=='granted')return
+    for(const s of data.subscriptions){
+      const k=s.id+':'+s.next
+      if(s.reminder&&s.status==='active'&&s.next<=day&&!notified.current.has(k)){
+        notified.current.add(k)
+        try{new Notification('Spendfolio reminder',{body:'A subscription you marked for reminders is due.'})}catch{ /* Some browsers only offer installed-app notifications. */ }
+      }
+    }
+  },[data,day,demo])
+  const navigate=(r:Route)=>{setRoute(r);setMore(false);window.scrollTo(0,0)}
+  const open=(request:FormRequest)=>{setSelected(undefined);setMore(false);setForm({id:++formIndex.current,request})}
+  const lock=()=>ledger.adapter instanceof VaultAdapter?ledger.adapter.lock():leave()
+  const after=(text:string)=>{setForm(undefined);setNotice(text);if(demo)setRev(n=>n+1)}
+  const props=data?{data,ledger,month,day,demo,rev,navigate,open,inspect:setSelected}:undefined
+  const current=nav.find(i=>i.id===route)!
+  const Current=route!=='settings'?screens[route]:null
+  const MonthControl=()=> <div className="month-control">
+    <button className="icon-button plain" aria-label="Previous month" onClick={()=>setMonth(addMonths(month+'-01',-1).slice(0,7))}><ChevronLeft size={17}/></button>
+    <label><CalendarDays size={15}/><span>{monthName(month)}</span><ChevronDown size={13}/><input type="month" aria-label="Select month" min="1900-01" max="2199-12" value={month} onChange={e=>{if(/^\d{4}-\d{2}$/.test(e.target.value))setMonth(e.target.value)}}/></label>
+    <button className="icon-button plain" aria-label="Next month" onClick={()=>setMonth(addMonths(month+'-01',1).slice(0,7))}><ChevronRight size={17}/></button>
+  </div>
+  return <div className="app-shell">
+    <a className="skip-link" href="#book-content">Skip to content</a>
+    <aside className="sidebar">
+      <button className="app-brand" onClick={()=>navigate('overview')}><Mark/><span>Spendfolio<span>PRIVATE MONEY BOOK</span></span></button>
+      <nav aria-label="Main navigation">{navGroups.map(g=><div className="nav-group" key={g.name}>
+        <p>{g.name}</p>{g.items.map(({id,name,Icon})=><button key={id} onClick={()=>navigate(id)} aria-current={route===id?'page':undefined}><Icon size={17}/>{name}</button>)}</div>)}</nav>
+      <div className="side-end"><span className="secure-pip"/><div><strong>{demo?'Sample book':'Local storage'}</strong><small>{demo?'Synthetic data · not saved':'Encrypted · this device only'}</small></div><button className="icon-button" aria-label={demo?'Exit sample workspace':'Lock vault'} onClick={lock}>{demo?<ArrowLeft size={16}/>:<LockKeyhole size={16}/>}</button></div>
+    </aside>
+    <div className="app-content">
+      <header className="topbar"><div className="crumb"><span>Money book</span><ChevronRight size={13}/><strong>{current.name}</strong></div>
+        <button className="mobile-brand" onClick={()=>navigate('overview')}><Mark/><span>Spendfolio</span></button>
+        <div className="top-actions"><MonthControl/><button className="button primary header-add" onClick={()=>open({kind:'entry'})}><Plus size={18}/> New entry</button></div>
+      </header>
+      <main id="book-content" className="content" tabIndex={-1}>
+        {problem&&<p className="notice error" role="alert">{problem}</p>}
+        {!props&&!problem&&<Message>Reading your ledger…</Message>}
+        {props&&Current&&<Current key={route} {...props}/>}
+        {props&&route==='settings'&&<Settings p={props} lock={lock} activate={activate}/>}
+        <footer className="book-footer"><span><Mark/> Spendfolio</span><span>{demo?'Sample figures only.':'Private by design. Stored on this device.'}</span></footer>
+      </main>
+    </div>
+    <nav className="mobile-nav" aria-label="Quick navigation">
+      <button aria-current={route==='overview'?'page':undefined} onClick={()=>navigate('overview')}><LayoutGrid size={20}/>Home</button>
+      <button aria-current={route==='activity'?'page':undefined} onClick={()=>navigate('activity')}><BookOpen size={20}/>Activity</button>
+      <button className="mobile-add" aria-label="New entry" onClick={()=>open({kind:'entry'})}><Plus size={24}/><span>Add</span></button>
+      <button aria-current={route==='cards'?'page':undefined} onClick={()=>navigate('cards')}><CreditCard size={20}/>Cards</button>
+      <button onClick={()=>setMore(true)}><Menu size={21}/>More</button>
+    </nav>
+    {more&&<Modal close={()=>setMore(false)} title="Your money book" className="more-modal"><div className="more-list">{nav.map(({id,name,Icon})=><button className="button secondary" key={id} onClick={()=>navigate(id)}><Icon size={17}/>{name}</button>)}
+      <button className="button secondary" onClick={lock}><LockKeyhole size={17}/>{demo?'Exit sample':'Lock vault'}</button></div></Modal>}
+    {props&&<Suspense fallback={null}>
+      {form&&<Forms key={form.id} req={form.request} p={props} close={()=>setForm(undefined)} after={after}/>}
+      {selected&&!form&&<Detail p={props} entry={selected} close={()=>setSelected(undefined)}/>}
+    </Suspense>}
+    {notice&&<div className="toast" role="status"><ShieldCheck size={18}/>{notice}</div>}
+  </div>
+}
+
+function Settings({p,lock,activate}:{p:ScreenProps;lock:()=>void;activate:(a:VaultAdapter)=>void}){
+  const [operation,setOperation]=useState(''),[error,setError]=useState(''),[status,setStatus]=useState(''),[restore,setRestore]=useState(false)
+  const adapter=p.ledger.adapter instanceof VaultAdapter?p.ledger.adapter:undefined
+  async function backup(){
+    if(!adapter||operation)return
+    setOperation('Preparing encrypted backup…');setError('');setStatus('')
+    try{download(await adapter.backup(n=>setOperation('Sealing '+n+' records…')),'spendfolio-'+today()+'.spendfolio');setStatus('Encrypted backup prepared. Keep it somewhere separate from this browser.')}
+    catch(e){setError(errorText(e))}finally{setOperation('')}
+  }
+  async function restoreFrom(e:FormEvent<HTMLFormElement>){
+    e.preventDefault();if(operation)return
+    const f=new FormData(e.currentTarget);const file=f.get('backup')
+    if(!(file instanceof File)||!file.size)return
+    setError('');setOperation('Starting restore…')
+    try{activate(await restoreVault(file,String(f.get('passphrase')??''),f.has('replace'),n=>setOperation('Checked '+n+' records…')))}
+    catch(e){setError(errorText(e));setOperation('')}
+  }
+  async function storage(){
+    setError('')
+    try {
+      const info=await navigator.storage.estimate()
+      const saved=await navigator.storage.persist()
+      const size=typeof info.usage==='number'?(info.usage/1024/1024).toFixed(1)+' MiB used by this origin. ':''
+      setStatus(size+(saved?'This browser granted persistent storage. Keep a backup anyway.':'Persistent storage was not granted. Keep an up-to-date encrypted backup.'))
+    }catch(e){setError(errorText(e))}
+  }
+  async function reminders(){
+    if(typeof Notification==='undefined'){setStatus('This browser does not expose notification permission in this mode.');return}
+    try {
+      const state=await Notification.requestPermission()
+      setStatus(state==='granted'?'Allowed while Spendfolio is open. Enable reminders only on the subscriptions you choose.':'Notifications remain off. You can see renewals in the app.')
+    }catch(e){setError(errorText(e))}
+  }
+  return <>
+    <Section eyebrow="YOUR DATA, YOUR RULES" title="Settings." description="Your vault, backups and reusable details, all controlled on this device."/>
+    {error&&!restore&&<p className="notice error" role="alert">{error}</p>}
+    {status&&<p className="notice" role="status">{status}</p>}
+    <div className="overview-grid settings-grid">
+      <Panel title="Privacy & backup" eyebrow="LOCAL VAULT">
+        <p className="muted">No account, server sync or analytics. Financial records and receipts are encrypted in this browser. Clearing site data can remove your vault.</p>
+        <div className="toolbar inline">
+          <button className="button primary" disabled={!adapter||!!operation} onClick={backup}><ArrowDownToLine size={17}/> Export encrypted backup</button>
+          <button className="button secondary" disabled={!adapter||!!operation} onClick={()=>{setError('');setRestore(true)}}><ArrowUpFromLine size={17}/> Restore</button>
+          <button className="button secondary" onClick={lock}><LockKeyhole size={17}/> {adapter?'Lock vault':'Exit sample'}</button>
+        </div>
+        <p className="caption" role="status">{operation||'Backups use your vault passphrase. Nobody can recover a lost passphrase.'}</p>
+      </Panel>
+      <Panel title="Device options" eyebrow="BROWSER CONTROLS">
+        <p className="muted">Use your browser’s Install app or Add to Home Screen menu. Once the app shell has cached, the vault works offline on the same origin.</p>
+        <div className="toolbar inline"><button disabled={p.demo} className="button secondary" onClick={storage}><Database size={16}/> Keep storage</button>
+          <button className="button secondary" disabled={p.demo} onClick={reminders}><Bell size={16}/> Allow reminders</button></div>
+        <p className="caption">With permission, Spendfolio can remind you about chosen subscriptions while open. It never records a payment automatically.</p>
+      </Panel>
+    </div>
+    <Panel className="separate" title="Ledger preferences" action={<button className="button secondary" onClick={()=>p.open({kind:'catalog'})}><Tags size={17}/> Edit categories &amp; suggestions</button>}>
+      <div className="pill-list">{p.data.catalog.categories.filter(c=>!c.archived).map(c=><Badge key={c.id}>{c.name}</Badge>)}</div>
+      <p className="caption">Personalize categories, merchant and tag suggestions. Entry details can be edited without changing any money movement.</p>
+    </Panel>
+    <Panel className="separate" title="Quick entry templates" action={<button className="button secondary" onClick={()=>p.open({kind:'template'})}><Plus size={17}/> New template</button>}>
+      {p.data.templates.length?<ul className="simple-list">{p.data.templates.map(t=><li key={t.id}><div><strong>{t.name}</strong><small>{p.data.accounts.find(a=>a.id===t.account)?.name}</small></div><button className="button small secondary" onClick={()=>p.open({kind:'template',id:t.id})}>Edit</button><button className="text-button" onClick={()=>p.open({kind:'entry',template:t.id})}>Use <ArrowRight size={14}/></button></li>)}</ul>:<Empty title="No quick templates" description="Create a reusable entry for purchases you often repeat."/>}
+    </Panel>
+    {restore&&<Modal title="Restore encrypted backup" close={()=>{if(!operation)setRestore(false)}}>
+      <form className="entry-form" onSubmit={restoreFrom}><p className="notice">A restore replaces the current vault only after the entire backup authenticates. Export the current vault first if you want to keep it.</p>
+        <div className="form-grid"><Field label="Backup file" wide><input type="file" name="backup" accept=".spendfolio" required/></Field>
+          <Field label="Backup passphrase" wide><input type="password" name="passphrase" required minLength={12}/></Field>
+          <label className="check wide"><input type="checkbox" name="replace" required/> Replace the current vault after verification</label></div>
+        {error&&<p className="notice error" role="alert">{error}</p>}
+        <div className="modal-foot"><p role="status">{operation||'Validated before changes'}</p><button className="button primary" disabled={!!operation}>Verify &amp; restore</button></div>
+      </form>
+    </Modal>}
+    <p className="caption bottom-cap">Local edition 1.0 · INR paise · {dateName(p.day,true)}</p>
+  </>
+}
