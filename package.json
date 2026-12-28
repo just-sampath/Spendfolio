@@ -12,7 +12,7 @@
     "preview": "vite preview --host 0.0.0.0",
     "test": "node --import tsx --test tests/*.test.ts",
     "test:browser": "playwright test",
-    "bench": "node scripts/benchmark.mjs",
+    "bench": "node --import tsx scripts/benchmark.mjs",
     "screenshots": "node scripts/screenshots.mjs"
   },
   "dependencies": {
