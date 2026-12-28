@@ -2,12 +2,14 @@ import { cloneElement, isValidElement, useEffect, useId, useRef } from 'react'
 import type { ReactNode } from 'react'
 import {
   ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Banknote, BriefcaseBusiness, ChevronRight,
-  CircleDollarSign, Coffee, CreditCard, FolderOpen, Heart, House, Landmark, Plane,
-  ShieldCheck, ShoppingBag, ShoppingBasket, Sparkles, TrainFront, Wallet, X,
+  CircleDollarSign, CreditCard, FolderOpen, Heart, Landmark,
+  ShieldCheck, Wallet, X,
 } from 'lucide-react'
 import type { Account, Entry } from '../domain/model'
 import { dateName, fmt } from '../domain/math'
 import { iconStyle } from './tint'
+import { CategoryIcon } from './category-icon'
+export { CategoryIcon } from './category-icon'
 
 export function Mark({className=''}:{className?:string}) {
   return <svg className={'book-mark '+className} width="36" height="36" viewBox="0 0 40 40" fill="none" aria-hidden="true">
@@ -34,7 +36,7 @@ export function Empty({title,description,action}:{title:string;description:strin
 export function Field({label,hint,children,wide=false}:{label:string;hint?:string;children:ReactNode;wide?:boolean}) {
   const id=useId()
   const controlled=isValidElement<{id?:string;'aria-labelledby'?:string;'aria-describedby'?:string}>(children)
-    ?cloneElement(children,{id:id+'-control','aria-labelledby':id+'-caption',...(hint?{'aria-describedby':id+'-hint'}:{})}):children
+    ?cloneElement(children,{id:id+'-control','aria-labelledby':id+'-caption',...(hint?{'aria-describedby':[children.props['aria-describedby'],id+'-hint'].filter(Boolean).join(' ')}:{})}):children
   return <label className={'field '+(wide?'wide':'')} htmlFor={id+'-control'}><span id={id+'-caption'}>{label}</span>{controlled}{hint&&<small id={id+'-hint'}>{hint}</small>}</label>
 }
 export function Badge({children,tone='soft'}:{children:ReactNode;tone?:'soft'|'green'|'amber'|'ink'}) {
@@ -52,10 +54,6 @@ export const accountLabels:Record<Account['kind'],string>={bank:'Bank account',w
 export function AccountIcon({account,size=19}:{account:Account['kind'];size?:number}) {
   const Icons={bank:Landmark,wallet:Wallet,cash:Banknote,card:CreditCard,loan:CircleDollarSign,person:Heart,investment:BriefcaseBusiness,fd:Landmark,insurance:ShieldCheck}
   const Icon=Icons[account];return <Icon size={size}/>
-}
-export function CategoryIcon({name,size=18}:{name?:string;size?:number}) {
-  const Icons={coffee:Coffee,house:House,basket:ShoppingBasket,plane:Plane,train:TrainFront,bag:ShoppingBag,spark:Sparkles,wallet:Wallet,heart:Heart,dot:CircleDollarSign}
-  const Icon=Icons[name as keyof typeof Icons]??CircleDollarSign; return <Icon size={size}/>
 }
 export const entryNames:Record<Entry['kind'],string>={
   purchase:'Expense',income:'Income',transfer:'Transfer',opening:'Opening balance',adjustment:'Adjustment',
@@ -86,10 +84,14 @@ export function EntryList({items,accounts,categories,inspect,voided,dates=true}:
     })}
   </ul>
 }
-export function Modal({title,close,children,className=''}:{title:string;close:()=>void;children:ReactNode;className?:string}) {
+export function Modal({title,close,children,className='',role,describedBy}:{title:string;close:()=>void;children:ReactNode;className?:string;role?:'alertdialog';describedBy?:string}) {
   const ref=useRef<HTMLDialogElement>(null)
-  useEffect(()=>{const d=ref.current;d?.showModal();return()=>d?.close()},[])
-  return <dialog className={'modal '+className} ref={ref} aria-label={title} onCancel={e=>{e.preventDefault();close()}}>
+  useEffect(()=>{
+    const d=ref.current;d?.showModal()
+    d?.querySelector<HTMLElement>('[data-dialog-initial-focus]')?.focus()
+    return()=>d?.close()
+  },[])
+  return <dialog className={'modal '+className} ref={ref} aria-label={title} role={role} aria-describedby={describedBy} onCancel={e=>{e.preventDefault();close()}}>
     <div className="modal-inner">
       <header className="modal-head"><div><span className="eyebrow">Spendfolio</span><h2>{title}</h2></div><button type="button" className="icon-button" onClick={close} aria-label="Close dialog"><X size={21}/></button></header>
       {children}

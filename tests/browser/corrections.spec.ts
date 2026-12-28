@@ -17,7 +17,7 @@ test('changing the entry type keeps what was typed, also when it is changed back
   await d.getByLabel('Note (optional)').fill('Two of us');await d.getByText('Merchant, tags & receipt').click();await d.getByLabel('Merchant',{exact:true}).fill('City autos')
   await d.getByRole('button',{name:'Income',exact:true}).click()
   await expect(d.getByLabel('Description')).toHaveValue('Auto to station');await expect(d.getByLabel('Amount (₹)')).toHaveValue('84.50');await expect(d.getByLabel('Merchant',{exact:true})).toHaveValue('City autos')
-  await d.getByLabel('Other entry types').selectOption('card-payment')
+  await d.getByText('More entry types',{exact:true}).click();await d.getByRole('button',{name:'Card payment',exact:true}).click()
   await expect(d.getByLabel('Funding amount 1')).toHaveValue('84.50');await expect(d.getByLabel('Note (optional)')).toHaveValue('Two of us')
   await d.getByRole('button',{name:'Expense',exact:true}).click()
   await expect(d.getByLabel('Description')).toHaveValue('Auto to station');await expect(d.getByLabel('Full amount (₹)')).toHaveValue('84.50')
@@ -92,9 +92,9 @@ test('project cost counts an advance paid before its start date',async({page})=>
   await expect(cost).toHaveText('₹18,530.24')
 })
 test('a budget can be removed',async({page})=>{
-  await sample(page);await nav(page,'Budgets & reserves');await page.getByRole('button',{name:/Travel.*of ₹15,000.00/}).click()
+  await sample(page);await nav(page,'Budgets & reserves');await page.getByRole('button',{name:'Edit Travel budget',exact:true}).click()
   await page.getByRole('button',{name:'Remove this budget'}).click();await page.getByRole('dialog',{name:'Remove this budget?'}).getByRole('button',{name:'Remove budget'}).click()
-  await expect(page.getByRole('dialog')).toHaveCount(0);await expect(page.getByRole('button',{name:/Travel.*of ₹15,000.00/})).toHaveCount(0)
+  await expect(page.getByRole('dialog')).toHaveCount(0);await expect(page.getByRole('button',{name:'Edit Travel budget',exact:true})).toHaveCount(0)
 })
 test('row icons stay visible in dark mode',async({page})=>{
   await page.emulateMedia({colorScheme:'dark'});await sample(page);await nav(page,'Activity');await expect(row(page,'ATM cash withdrawal')).toBeVisible()

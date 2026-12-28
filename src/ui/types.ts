@@ -1,4 +1,4 @@
-import type { Account, Budget, Catalog, Deletion, Entry, Holding, Plan, Project, Reserve, Rewards, RewardProgram, Rollup, Statement, Subscription, Template } from '../domain/model'
+import type { Account, Budget, Catalog, Deletion, Entry, Holding, Obligation, Plan, Project, Reserve, Rewards, RewardProgram, Rollup, Statement, Subscription, Template } from '../domain/model'
 import type { Filters } from '../data/queries'
 import type { Ledger } from '../data/repository'
 
@@ -6,7 +6,7 @@ export type Route='overview'|'activity'|'accounts'|'cards'|'people'|'projects'|'
 export type FormMode='entry'|'account'|'project'|'plan'|'installment'|'statement'|'rewards'|'subscription'|'holding'|'budget'|'reserve'|'catalog'|'template'|'card-emi-post'|'reconcile'|'batch'|'receipt-add'|'requote'|'reward-program'|'reward-credit'|'cashback-expectation'|'link-cashback'|'loan-revise'|'loan-contribution'|'loan-payment'
 export interface FormRequest {
   kind:FormMode; id?:string; entryKind?:string; account?:string; person?:string; project?:string
-  purchase?:string; schedule?:string; statement?:string; template?:string; subscription?:string; holding?:string; obligation?:string; source?:Entry; action?:'duplicate'|'correct'
+  purchase?:string; schedule?:string; statement?:string; template?:string; subscription?:string; holding?:string; obligation?:string; settlement?:Pick<Obligation,'label'|'day'|'person'|'remaining'>; source?:Entry; action?:'duplicate'|'correct'
 }
 export interface Workspace {
   accounts:Account[]; catalog:Catalog; recent:Entry[]; statements:Statement[]; rewards:Rewards[]; rewardPrograms:RewardProgram[]

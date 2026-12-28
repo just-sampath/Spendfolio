@@ -30,3 +30,13 @@ export async function prepareOffline(published:boolean,script:string|URL,wait=80
   }catch{report('failed')}
 }
 export const startOffline=()=>prepareOffline(import.meta.env.PROD,new URL('./sw.js',location.href))
+
+// iOS standalone is a navigator property; installed desktop and Android apps
+// expose a display mode. Neither one implies the offline cache is complete.
+const appDisplay='(display-mode: standalone), (display-mode: minimal-ui), (display-mode: window-controls-overlay)'
+export const standaloneMode=()=>window.matchMedia(appDisplay).matches||(navigator as Navigator&{standalone?:boolean}).standalone===true
+export function watchStandalone(listener:()=>void){
+  const query=window.matchMedia(appDisplay)
+  query.addEventListener('change',listener)
+  return ()=>query.removeEventListener('change',listener)
+}

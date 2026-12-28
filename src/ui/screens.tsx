@@ -209,21 +209,33 @@ export function People(p:ScreenProps) {
   const people=p.data.accounts.filter(a=>a.kind==='person'&&!a.archived)
   const [id,setId]=useState('');const person=people.find(x=>x.id===id)??people[0]
   const b=balances(people)
-  const [obligations,setObligations]=useState<Obligation[]>([]),[marker,setMarker]=useState<string>()
-  useEffect(()=>{let alive=true;if(person)p.ledger.relatedPage<Obligation>('obligation','openPerson',person.id,40).then(page=>{if(alive){setObligations(page.items.toSorted(oldestFirst));setMarker(page.next)}}).catch(()=>{});return()=>{alive=false}},[person?.id,p.ledger,p.rev])
-  const more=async()=>{if(person&&marker){const page=await p.ledger.relatedPage<Obligation>('obligation','openPerson',person.id,40,marker);setObligations(x=>[...x,...page.items].sort(oldestFirst));setMarker(page.next)}}
+  const [obligationPage,setObligationPage]=useState<{person:string;revision:number;rows:Obligation[];next?:string}>()
+  const current=obligationPage?.person===person?.id&&obligationPage?.revision===p.rev?obligationPage:undefined
+  const obligations=current?.rows??[]
+  useEffect(()=>{
+    let alive=true
+    if(person)p.ledger.relatedPage<Obligation>('obligation','openPerson',person.id,40).then(page=>{
+      if(alive)setObligationPage({person:person.id,revision:p.rev,rows:page.items.toSorted(oldestFirst),next:page.next})
+    }).catch(()=>{})
+    return()=>{alive=false}
+  },[person?.id,p.ledger,p.rev])
+  const more=async()=>{
+    if(!current?.next)return
+    const page=await p.ledger.relatedPage<Obligation>('obligation','openPerson',current.person,40,current.next)
+    setObligationPage(prior=>prior===current?{...current,rows:[...current.rows,...page.items].sort(oldestFirst),next:page.next}:prior)
+  }
   return <>
     <Section eyebrow="MONEY BETWEEN PEOPLE" title="Shared money." description="Reimbursements, lending and borrowing, separate from your real cash." action={<Add label="Add a person" click={()=>p.open({kind:'account',entryKind:'person'})}/>}/>
     <div className="number-band halved"><div><small>Friends owe you</small><Money value={b.receivable}/></div><div><small>You owe friends</small><Money value={b.payable}/></div></div>
-    {!person?<Panel><Empty title="No people yet" description="Add people before splitting an expense, lending money or recording a reimbursement."/></Panel>:<div className="detail-grid">
+    {!person?<Panel><Empty title="No people yet" description="Add people before splitting an expense, lending money or recording a reimbursement."/></Panel>:<div className="detail-grid review-detail-grid">
       <Panel title="People" className="side-panel"><ul className="switch-list">{people.map(a=><li key={a.id}><button aria-pressed={a.id===person.id} onClick={()=>setId(a.id)}>
         <span className="avatar">{a.name.slice(0,1)}</span><span><strong>{a.name}</strong><small>{fmt(a.receivable??Math.max(0,a.balance))} to receive · {fmt(a.payable??Math.max(0,-a.balance))} to repay</small></span><Money value={Math.abs(a.balance)}/></button></li>)}</ul></Panel>
       <div><Panel title={person.name} eyebrow="PERSON LEDGER" action={<button className="text-button" onClick={()=>p.open({kind:'account',id:person.id})}>Edit person</button>}>
         <div className="toolbar inline"><button className="button primary" disabled={!person.receivable&&!Math.max(0,person.balance)} onClick={()=>p.open({kind:'entry',entryKind:'settle-in',person:person.id})}>Receive payment</button><button className="button secondary" disabled={!person.payable&&!Math.max(0,-person.balance)} onClick={()=>p.open({kind:'entry',entryKind:'settle-out',person:person.id})}>Repay person</button>
           <button className="button secondary" onClick={()=>p.open({kind:'entry',entryKind:'lend',person:person.id})}>Lend money</button><button className="button secondary" onClick={()=>p.open({kind:'entry',entryKind:'borrow',person:person.id})}>Borrow</button></div>
         <p className="caption">Incoming and outgoing obligations stay separate; the net balance does not prevent a valid repayment.</p>
-        <ul className="simple-list obligation-list">{obligations.map(o=><li key={o.id}><div><strong>{o.label}</strong><small>{o.remaining>0?'Owed to you':'You owe'} · {o.kind} · {dateName(o.day,true)}</small></div><Money value={Math.abs(o.remaining)}/><button className="button small secondary" onClick={()=>p.open({kind:'entry',entryKind:o.remaining>0?'settle-in':'settle-out',person:person.id,obligation:o.id,purchase:o.purchase})}>Settle this</button></li>)}</ul>
-        {marker&&<button className="button secondary" onClick={more}>More obligations</button>}
+        <ul className="simple-list obligation-list">{obligations.map(o=><li key={o.id}><div><strong>{o.label}</strong><small>{o.remaining>0?'Owed to you':'You owe'} · {o.kind} · {dateName(o.day,true)}</small></div><Money value={Math.abs(o.remaining)}/><button className="button small secondary" onClick={()=>p.open({kind:'entry',entryKind:o.remaining>0?'settle-in':'settle-out',person:o.person,obligation:o.id,purchase:o.purchase,settlement:o})}>Settle this</button></li>)}</ul>
+        {current?.next&&<button className="button secondary" onClick={more}>More obligations</button>}
         <QueryRows p={p} filters={{person:person.id}}/>
       </Panel></div>
     </div>}
@@ -361,7 +373,7 @@ export function Plans(p:ScreenProps) {
   useEffect(()=>{setLoanHistory([]);if(!plan||plan.cardTerms)return;let alive=true;p.ledger.related<ScheduleRevision>('schedule-revision','plan',plan.id).then(r=>{if(alive)setLoanHistory(r)}).catch(()=>{});return()=>{alive=false}},[p.ledger,plan?.id,plan?.cardTerms,p.rev])
   return <>
     <Section eyebrow="REPAYMENTS" title="Plans & EMIs." description="Separate the amount you bought from the amount you’re still repaying." action={<Add label="New repayment plan" click={()=>p.open({kind:'plan'})}/>}/>
-    {!plan?<Panel><Empty title="No repayment schedules" description="Record a card purchase or draw a loan first, then add its lender schedule."/></Panel>:<div className="detail-grid">
+    {!plan?<Panel><Empty title="No repayment schedules" description="Record a card purchase or draw a loan first, then add its lender schedule."/></Panel>:<div className="detail-grid review-detail-grid">
       <Panel title="Your plans" className="side-panel"><ul className="switch-list">{p.data.plans.map(a=><li key={a.id}><button aria-pressed={a.id===plan.id} onClick={()=>setId(a.id)}>
         <span className="squared"><CalendarDays size={18}/></span><span><strong>{a.name}</strong><small>{a.staleQuote?'Needs updated schedule':a.certainty==='exact'?'Lender schedule':'Estimate'}</small></span><Money value={principalLeft(a)}/></button></li>)}</ul></Panel>
       <div className="plan-main">{plan.cardTerms?<CardPlan p={p} plan={plan}/>:<>
@@ -449,7 +461,15 @@ export function Budgets(p:ScreenProps) {
     <div className="overview-grid"><Panel title="Monthly budgets">{budgets.length?<ul className="budget-list">{budgets.map(b=>{
       const c=p.data.catalog.categories.find(c=>c.id===b.category), spent=b.category==='all'?roll?.spend??0:roll?.categories[b.category]??0
       const progress=Math.max(0,Math.min(100,spent/b.amount*100))
-      return <li key={b.id}><button onClick={()=>p.open({kind:'budget',id:b.id})}><span className="entry-icon" style={iconStyle(c?.tint)}><CategoryIcon name={c?.icon}/></span><span><strong>{b.category==='all'?'Overall spending':c?.name??'Category'}</strong><small>{fmt(spent)} of {fmt(b.amount)}</small></span><ChevronRight size={16}/></button><div className={'progress '+(spent>b.amount?'over':'')} role="progressbar" aria-label={c?.name??'Budget'} aria-valuenow={Math.round(progress)}><span style={{width:progress+'%'}}/></div></li>
+      const label=b.category==='all'?'Overall spending':c?.name??'Category'
+      return <li key={b.id} className="budget-row">
+        <div className="budget-record"><span className="entry-icon" style={iconStyle(c?.tint)}><CategoryIcon name={c?.icon}/></span><div><strong>{label}</strong><small>{fmt(spent)} of {fmt(b.amount)}</small></div></div>
+        <div className={'progress '+(spent>b.amount?'over':'')} role="progressbar" aria-label={label} aria-valuenow={Math.round(progress)}><span style={{width:progress+'%'}}/></div>
+        <div className="budget-actions">
+          <button className="button small secondary" aria-label={'Edit '+label+' budget'} onClick={()=>p.open({kind:'budget',id:b.id})}>Edit</button>
+          <button className="text-button" aria-label={'View transactions for '+label} onClick={()=>p.navigate('activity',{from:b.month+'-01',through:monthEnd(b.month),category:b.category==='all'?undefined:b.category})}>View transactions <ChevronRight size={15} aria-hidden="true"/></button>
+        </div>
+      </li>
     })}</ul>:<Empty title="No budgets this month" description="Pick a category and enter its spending target."/>}</Panel>
       <Panel title="Reserves" action={<button className="text-button" onClick={()=>p.open({kind:'reserve'})}><Plus size={17}/> New reserve</button>}>
         {p.data.reserves.length?<ul className="simple-list">{p.data.reserves.map(r=><li key={r.id}><div><strong>{r.name}</strong><small>{p.data.accounts.find(a=>a.id===r.account)?.name}{r.goal?' · Goal '+fmt(r.goal):''}</small></div><Money value={r.amount}/>{r.loanPlan?<Badge>Loan contribution</Badge>:<button className="button small plain" onClick={()=>p.open({kind:'reserve',id:r.id})}>Edit</button>}</li>)}</ul>:<Empty title="Nothing reserved" description="Earmark some of an account balance for a future purpose."/>}</Panel>

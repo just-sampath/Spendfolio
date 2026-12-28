@@ -37,7 +37,9 @@ test('Today prioritises actual balances, due dates and reviewing an editable tem
   await expect(d.getByLabel('Description')).toHaveValue('Filter coffee');await expect(d.getByLabel('Full amount (₹)')).toHaveValue('120.00')
   await expect(d.getByRole('button',{name:'Save ₹120.00',exact:true})).toBeVisible()
   await d.getByLabel('Full amount (₹)').fill('121.35');await expect(d.getByRole('button',{name:'Save ₹121.35',exact:true})).toBeVisible()
-  await d.getByLabel('Description').fill('Unsaved template edit');page.once('dialog',d=>d.accept());await d.getByRole('button',{name:'Cancel'}).click()
+  await d.getByLabel('Description').fill('Unsaved template edit');await d.getByRole('button',{name:'Cancel'}).click()
+  await page.getByRole('alertdialog',{name:'Discard this draft?'}).getByRole('button',{name:'Discard',exact:true}).click()
+  await expect(d).toHaveCount(0)
   await expect(page.getByText('Unsaved template edit',{exact:true})).toHaveCount(0)
 })
 

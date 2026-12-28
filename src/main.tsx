@@ -4,6 +4,7 @@ import '@fontsource-variable/reddit-sans-condensed/wght.css'
 import './ui/tokens.css'
 import './ui/styles.css'
 import './ui/desk.css'
+import './ui/polish.css'
 import { App } from './ui/app'
 import { startOffline } from './ui/offline'
 const mount=document.getElementById('root')
