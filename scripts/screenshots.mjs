@@ -22,15 +22,29 @@ const shots=[
   {key:'phone-entry',width:390,height:844,action:async p=>{
     await p.getByRole('button',{name:'New entry',exact:true}).click()
     const d=p.getByRole('dialog',{name:'New entry'})
+    await d.getByLabel('Full amount (₹)').fill('1450')
     await d.getByLabel('Description').fill('Coorg cafe & breakfast')
-    await d.getByLabel('Full amount (₹)').fill('1540.50')
     await d.getByLabel('Category',{exact:true}).selectOption('food')
-    await d.getByLabel('Trip or project').selectOption('coorg')
     await d.locator('select[name=fund-account]').selectOption('card')
+    await d.getByRole('button',{name:'Save ₹1,450',exact:true}).waitFor()
+  }},
+  {key:'desktop-entry',width:1440,height:900,action:async p=>{
+    await p.getByRole('button',{name:'New entry',exact:true}).click()
+    const d=p.getByRole('dialog',{name:'New entry'})
+    await d.getByLabel('Full amount (₹)').fill('1540.50')
+    await d.getByLabel('Description').fill('Coorg cafe & breakfast')
+    await d.getByLabel('Category',{exact:true}).selectOption('food')
+    await d.locator('select[name=fund-account]').selectOption('card')
+    await d.getByText('Share with friends or link a trip / project',{exact:true}).click()
+    await d.getByLabel('Trip or project').selectOption('coorg')
     await d.getByRole('button',{name:'Add a friend'}).click()
     await d.locator('select[name=share-person]').selectOption('mira')
     await d.getByLabel('Friend share 1').fill('525.25')
+    await d.getByRole('button',{name:'Save ₹1,540.50',exact:true}).waitFor()
   }},
+  {key:'phone-cards',width:390,height:844,nav:'Credit cards',ready:'Issuer rounding'},
+  {key:'desktop-shared-emi',width:1440,height:900,nav:'Plans & EMIs',action:async p=>{await p.getByRole('button',{name:/Studio display/}).click();await p.getByRole('region',{name:'Linked purchase ownership'}).scrollIntoViewIfNeeded()},ready:'Friend payment pending',keepScroll:true},
+  {key:'phone-shared-emi',width:390,height:844,nav:'Plans & EMIs',action:async p=>{await p.getByRole('button',{name:/Studio display/}).click();const participants=p.getByRole('region',{name:'Linked purchase ownership'});await participants.waitFor();await participants.evaluate(el=>window.scrollBy(0,el.getBoundingClientRect().top-180))},ready:'Friend payment pending',keepScroll:true},
   {key:'compact-phone-activity',width:360,height:800,nav:'Activity',ready:'ATM cash withdrawal'},
   {key:'laptop-reports',width:1440,height:900,nav:'Reports',ready:'6 months with activity'},
   {key:'phone-shared-claims',width:390,height:844,nav:'Shared money',action:async p=>{await p.getByRole('button',{name:/Asha.*to receive/}).click()},ready:'Borrowed from Asha'},

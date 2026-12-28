@@ -34,31 +34,47 @@ const optionBlank=<option value="">Choose…</option>
 function Picker({items,name,initial='',required=true,...access}:{items:ReactNode;name:string;initial?:string;required?:boolean;id?:string;'aria-labelledby'?:string;'aria-describedby'?:string}){
   return <select {...access} aria-label={name==='fund-account'?'Funding account':name==='share-person'?'Friend':undefined} name={name} defaultValue={initial} required={required}>{required?optionBlank:<option value="">None</option>}{items}</select>
 }
-function Amount({label,name,initial,required=true,suffix}:{label:string;name:string;initial?:number;required?:boolean;suffix?:string}) {
-  return <Field label={label} hint={suffix}><input name={name} {...moneyProps} defaultValue={opc(initial)} required={required}/></Field>
+function optionalMoney(raw:string):number|undefined {
+  try { return raw.trim()?parseMoney(raw):undefined } catch { return undefined }
 }
-function FundingRows({p,mode,initial,permitted,firstAmount,prefill}:{p:ScreenProps;mode:'purchase'|'payment';initial?:string;permitted:Kind[];firstAmount?:number;prefill?:Funding[]}) {
+function amountSum(raw:string[]):number|undefined {
+  try { const parsed=raw.map(optionalMoney);return parsed.some(n=>n===undefined||n<=0)?undefined:sum(parsed as number[]) } catch { return undefined }
+}
+function Amount({label,name,initial,required=true,suffix,prominent=false,onValue}:{label:string;name:string;initial?:number;required?:boolean;suffix?:string;prominent?:boolean;onValue?:(raw:string)=>void}) {
+  const input=<input name={name} {...moneyProps} defaultValue={opc(initial)} required={required} onInput={e=>onValue?.(e.currentTarget.value)}/>
+  return prominent?<div className="fast-amount wide"><Field label={label} hint={suffix}>{input}</Field></div>:<Field label={label} hint={suffix}>{input}</Field>
+}
+function FundingRows({p,mode,initial,permitted,firstAmount,prefill,gross,onTotal}:{p:ScreenProps;mode:'purchase'|'payment';initial?:string;permitted:Kind[];firstAmount?:number;prefill?:Funding[];gross?:number;onTotal?:(n:number|undefined)=>void}) {
   const start=prefill?.length?prefill.map((_,i)=>i):[0]
   const [rows,setRows]=useState(start);const next=useRef(start.length)
-  return <div className="form-set wide"><div className="form-set-head"><span><Wallet size={17}/> {mode==='purchase'?'Paid with':'Payment sources'}</span>
+  const [amounts,setAmounts]=useState<Record<number,string>>(()=>Object.fromEntries(start.map(id=>[id,prefill?.[id]?opc(prefill[id].amount):id===0?opc(firstAmount):''])))
+  const showAmounts=mode==='payment'||rows.length>1
+  const total=showAmounts?amountSum(rows.map(id=>amounts[id]??'')):gross
+  useEffect(()=>{onTotal?.(total)},[onTotal,total])
+  const remainder=mode==='purchase'&&gross!==undefined&&total!==undefined?gross-total:undefined
+  return <div className={'form-set wide '+(mode==='purchase'?'fast-funding':'')}><div className="form-set-head"><span><Wallet size={17}/> {mode==='purchase'?'Paid with':'Payment sources'}</span>
     {rows.length<12&&<button type="button" className="text-button" onClick={()=>setRows([...rows,next.current++])}><Plus size={15}/> Split funding</button>}</div>
-    {rows.map((id,i)=><div className="repeat-row" key={id}>
+    {rows.map((id,i)=><div className={'repeat-row '+(!showAmounts?'single-fund':'')} key={id}>
       <Picker name="fund-account" initial={prefill?.[id]?.account??(i===0?initial:'')} items={accOpts(p.data.accounts.filter(a=>permitted.includes(a.kind)))}/>
-      <input aria-label={'Funding amount '+(i+1)} name="fund-value" {...moneyProps} defaultValue={prefill?.[id]?opc(prefill[id].amount):i===0?opc(firstAmount):''} required={mode==='payment'||rows.length>1}/>
+      {showAmounts?<input aria-label={'Funding amount '+(i+1)} name="fund-value" {...moneyProps} value={amounts[id]??''} onChange={e=>setAmounts(a=>({...a,[id]:e.target.value}))} required/>:<input type="hidden" name="fund-value" value=""/>}
       {i>0&&<button type="button" aria-label={'Remove funding source '+(i+1)} className="icon-button" onClick={()=>setRows(rows.filter(x=>x!==id))}><Trash2 size={16}/></button>}
     </div>)}
-    {mode==='purchase'&&rows.length===1&&<small>Leave the funding amount blank to use the full entry amount.</small>}
+    {mode==='purchase'&&(rows.length===1?<small>One account covers the full amount.</small>:<p className={'allocation-hint '+(remainder!==undefined&&remainder!==0?'allocation-warn':'')} role="status">{remainder===undefined?'Enter the exact amount from each account; all sources must add up to the expense.':remainder===0?'Fully allocated · '+fmt(total!,true):remainder>0?fmt(remainder,true)+' remaining to allocate':fmt(-remainder,true)+' over the expense amount'}</p>)}
+    {mode==='payment'&&total!==undefined&&<p className="allocation-hint" role="status">Total payment · {fmt(total,true)}</p>}
   </div>
 }
-function ShareRows({p,person,prefill}:{p:ScreenProps;person?:string;prefill?:{person:string;amount:number}[]}) {
+function ShareRows({p,person,prefill,gross}:{p:ScreenProps;person?:string;prefill?:{person:string;amount:number}[];gross?:number}) {
   const start=prefill?.length?prefill.map((_,i)=>i):person?[0]:[]
   const [rows,setRows]=useState(start);const next=useRef(start.length||1)
+  const [amounts,setAmounts]=useState<Record<number,string>>(()=>Object.fromEntries(start.map(id=>[id,opc(prefill?.[id]?.amount)])))
+  const total=amountSum(rows.map(id=>amounts[id]??''))
+  const own=gross!==undefined&&total!==undefined?gross-total:undefined
   if(!p.data.accounts.some(a=>a.kind==='person'&&!a.archived))return <div className="form-set wide"><div className="form-set-head"><span><Users size={17}/> Shared cost</span></div><small>Add someone under Shared money before assigning a share.</small></div>
   return <div className="form-set wide"><div className="form-set-head"><span><Users size={17}/> Who shares this?</span>
     {rows.length<20&&<button type="button" className="text-button" onClick={()=>setRows([...rows,next.current++])}><Plus size={15}/> Add a friend</button>}</div>
     {rows.map((id,i)=><div className="repeat-row" key={id}><Picker name="share-person" initial={prefill?.[id]?.person??(i===0?person:'')} items={peopleOpts(p.data.accounts)}/>
-      <input aria-label={'Friend share '+(i+1)} name="share-value" defaultValue={opc(prefill?.[id]?.amount)} required {...moneyProps}/><button aria-label={'Remove friend '+(i+1)} type="button" className="icon-button" onClick={()=>setRows(rows.filter(x=>x!==id))}><Trash2 size={16}/></button></div>)}
-    <small>Your share is the total less all amounts assigned to friends.</small>
+      <input aria-label={'Friend share '+(i+1)} name="share-value" value={amounts[id]??''} onChange={e=>setAmounts(a=>({...a,[id]:e.target.value}))} required {...moneyProps}/><button aria-label={'Remove friend '+(i+1)} type="button" className="icon-button" onClick={()=>setRows(rows.filter(x=>x!==id))}><Trash2 size={16}/></button></div>)}
+    {rows.length>0&&own!==undefined?<p className={'allocation-hint '+(own<0?'allocation-warn':'')} role="status">{own<0?fmt(-own,true)+' over the expense amount':<>Your share <strong>{fmt(own,true)}</strong> · Friends’ shares {fmt(total!,true)}</>}</p>:<small>Your share is the total less all amounts assigned to friends.</small>}
   </div>
 }
 function readFunding(f:FormData,fallback?:number):Funding[]{
@@ -120,6 +136,11 @@ function StandardForms({p,req,close,after}:Props) {
   const sourceFunds=dup?.split??(dup?.kind==='purchase'?dup.legs.filter(l=>!l.account.startsWith('@')&&l.delta<0).map(l=>({account:l.account,amount:-l.delta})):undefined)
   const paidBy=req.account??sub?.account??template?.account??sourceFunds?.[0]?.account
   const amountDefault=sub?.amount??insurance?.expected??template?.amount??dup?.amount
+  const entryDefault=mode==='valuation'?(dup?undefined:data.accounts.find(a=>a.id===req.account)?.balance):mode==='adjustment'&&dup?dup.legs.find(l=>!l.account.startsWith('@'))?.delta:amountDefault
+  const [typedAmount,setTypedAmount]=useState<string>()
+  const [paymentTotal,setPaymentTotal]=useState<number>()
+  const visibleAmount=mode==='card-payment'?paymentTotal:typedAmount===undefined?entryDefault:optionalMoney(typedAmount)
+  const selectMode=(k:string)=>{setMode(k);setTypedAmount(undefined);setPaymentTotal(undefined)}
   const refOptions=data.recent.filter(e=>e.kind==='purchase').map(e=><option value={e.id} key={e.id}>{dateName(e.day)} · {e.label} · {fmt(e.amount)}</option>)
   const projectOpts=data.projects.map(s=><option value={s.id} key={s.id}>{s.name}</option>)
   const settingForm=req.kind!=='entry'&&req.kind!=='installment'
@@ -241,7 +262,7 @@ function StandardForms({p,req,close,after}:Props) {
       after(req.kind==='entry'&&mode==='amend'?'Entry details saved':req.kind==='entry'?'Entry recorded':'Saved to your money book')
     }catch(err){setProblem(errorText(err));sending.current=false;setBusy(false)}
   }
-  function name(initial?:string,caption='Name') { return <Field label={caption} wide><input name="title" autoComplete="off" placeholder={req.kind==='entry'?'What was it for?':'Give it a name'} maxLength={100} defaultValue={initial} required/></Field> }
+  function name(initial?:string,caption='Name') { return <Field label={caption} wide><input name="title" autoComplete="off" list={req.kind==='entry'&&mode==='purchase'?'entry-description-suggestions':undefined} placeholder={req.kind==='entry'?'Merchant or description':'Give it a name'} maxLength={100} defaultValue={initial} required/></Field> }
   const showReference=(mandatory=false)=><>
     {!req.purchase?<><Field label={mandatory?'Original purchase':'Linked purchase (optional)'} wide><Picker name="purchase" items={refOptions} required={false}/></Field>
       <details className="wide form-details"><summary>Use an older entry’s reference <ChevronDown size={15}/></summary><Field label="Entry reference" hint="Copy it from the original entry’s detail view."><input name="purchase-id" placeholder="Paste entry reference"/></Field></details></>:
@@ -256,27 +277,28 @@ function StandardForms({p,req,close,after}:Props) {
   switch(req.kind){
     case 'entry': {
       const simple=['purchase','income','transfer','refund','cashback','adjustment','lend','borrow','settle-in','settle-out','loan-draw','valuation'].includes(mode)
-      const amt=<Amount label={mode==='purchase'?'Full amount (₹)':mode==='valuation'?'Absolute holding value (₹)':mode==='adjustment'?'Signed change (₹)':'Amount (₹)'} name="amount" initial={mode==='valuation'?(dup?undefined:data.accounts.find(a=>a.id===req.account)?.balance):mode==='adjustment'&&dup?dup.legs.find(l=>!l.account.startsWith('@'))?.delta:amountDefault} suffix={mode==='valuation'?'Enter the confirmed value; only its difference is posted.':mode==='adjustment'?'Use a minus sign to reduce this balance.':undefined}/>
+      const amt=<Amount label={mode==='purchase'?'Full amount (₹)':mode==='valuation'?'Absolute holding value (₹)':mode==='adjustment'?'Signed change (₹)':'Amount (₹)'} name="amount" initial={entryDefault} prominent onValue={setTypedAmount} suffix={mode==='valuation'?'Enter the confirmed value; only its difference is posted.':mode==='adjustment'?'Use a minus sign to reduce this balance.':undefined}/>
       body=<>
         {!req.subscription&&!req.holding&&!req.action&&!['amend','reversal'].includes(mode)&&<div className="entry-type wide">
-          <div className="segmented" aria-label="Common entry types">{['purchase','income','transfer','card-payment'].map(k=><button type="button" key={k} aria-pressed={mode===k} onClick={()=>setMode(k)}>{types[k]}</button>)}</div>
-          <select aria-label="Other entry types" value={['purchase','income','transfer','card-payment'].includes(mode)?'':mode} onChange={e=>{if(e.target.value)setMode(e.target.value)}}>
+          <div className="segmented" aria-label="Common entry types">{['purchase','income','transfer','card-payment'].map(k=><button type="button" key={k} aria-pressed={mode===k} onClick={()=>selectMode(k)}>{types[k]}</button>)}</div>
+          <select aria-label="Other entry types" value={['purchase','income','transfer','card-payment'].includes(mode)?'':mode} onChange={e=>{if(e.target.value)selectMode(e.target.value)}}>
             <option value="">Other types…</option>{Object.entries(types).filter(([id])=>!['purchase','income','transfer','card-payment','amend','reversal'].includes(id)).map(([id,n])=><option key={id} value={id}>{n}</option>)}
           </select>
         </div>}
         {mode==='reversal'?<p className="notice wide">This adds a separate reversing entry for <strong>{originalEntry?.label??'the selected posting'}</strong>. The original stays visible.</p>:null}
         <div className="form-grid wide" key={mode+(mode==='amend'&&originalEntry?originalEntry.id:'')}>
-          {name(mode==='reversal'?'Reversal · '+(originalEntry?.label??'entry'):mode==='amend'?originalEntry?.label:sub?.name??insurance?.name??template?.name??dup?.label,'Description')}
           {simple&&amt}
+          {name(mode==='reversal'?'Reversal · '+(originalEntry?.label??'entry'):mode==='amend'?originalEntry?.label:sub?.name??insurance?.name??template?.name??dup?.label,'Description')}
+          {mode==='purchase'&&<datalist id="entry-description-suggestions">{data.catalog.merchants.map(m=><option key={m} value={m}/>)}</datalist>}
           {mode!=='amend'&&<Field label="Date"><input type="date" name="day" max={p.day} required defaultValue={formDate}/></Field>}
-          {mode==='purchase'&&<>{category(sub?.category??template?.category??dup?.category??(insurance?'other':undefined))}{project(req.project??dup?.project)}<FundingRows p={p} mode="purchase" initial={paidBy} prefill={sourceFunds} permitted={[...liquidKinds,'card','loan']}/><ShareRows p={p} person={req.person} prefill={dup?.shares}/></>}
+          {mode==='purchase'&&<>{category(sub?.category??template?.category??dup?.category??(insurance?'other':undefined))}<FundingRows p={p} mode="purchase" initial={paidBy} prefill={sourceFunds} permitted={[...liquidKinds,'card','loan']} gross={visibleAmount}/><details className="wide form-details fast-details" open={req.project||dup?.project||req.person||dup?.shares?.length?true:undefined}><summary>Share with friends or link a trip / project <ChevronDown size={15}/></summary><div className="form-grid">{project(req.project??dup?.project)}<ShareRows p={p} person={req.person} prefill={dup?.shares} gross={visibleAmount}/></div></details></>}
           {mode==='transfer'&&<><Field label="From"><Picker name="from" initial={req.account??dup?.legs.find(l=>l.delta<0)?.account} items={accOpts([...liquid,...holders])}/></Field><Field label="To"><Picker name="to" initial={dup?.legs.find(l=>l.delta>0)?.account} items={accOpts([...liquid,...holders])}/></Field></>}
           {mode==='income'&&cashAccount(req.account??dup?.legs.find(l=>!l.account.startsWith('@')&&l.delta>0)?.account)}
           {(mode==='refund'||mode==='cashback')&&<><Field label="Credited to"><Picker name="account" initial={req.account} items={accOpts([...liquid,...cards])}/></Field>{showReference(mode==='refund')}{mode==='refund'&&<p className="notice wide">The default refund is allocated across remaining original shares. To choose ownership, open the original purchase from Activity.</p>}{mode==='refund'&&claim&&<><label className="check wide"><input type="checkbox" checked={manualRefund} onChange={e=>setManualRefund(e.target.checked)}/> Allocate the credit to specific owners</label>
           {manualRefund&&<div className="form-set wide"><Amount label={'Your refund (remaining '+fmt(claim.own-claim.ownRefunded)+')'} name="own-refund" initial={0}/>
           {claim.shares.map(x=><Amount key={x.person} label={(data.accounts.find(a=>a.id===x.person)?.name??'Friend')+' refundable (₹) · '+fmt(x.amount-x.refunded)} name={'refund-'+x.person} initial={0}/>)}</div>}
           <Field label="Refund category" hint="Blank uses the original category." wide><Picker name="refund-category" required={false} items={categories}/></Field></>}</>}
-          {mode==='card-payment'&&<><Field label="Credit card"><select name="card" value={selectedCard} required onChange={e=>setCard(e.target.value)}>{optionBlank}{accOpts(cards)}</select></Field>{paymentStatement(selectedCard,req.statement)}<FundingRows p={p} mode="payment" permitted={[...liquidKinds,'person']}/><details className="wide form-details"><summary>Paid directly by a friend? <ChevronDown size={15}/></summary>{showReference(true)}</details><p className="notice wide">A card payment moves money. It is not another expense.</p></>}
+          {mode==='card-payment'&&<><Field label="Credit card"><select name="card" value={selectedCard} required onChange={e=>setCard(e.target.value)}>{optionBlank}{accOpts(cards)}</select></Field>{paymentStatement(selectedCard,req.statement)}<FundingRows p={p} mode="payment" permitted={[...liquidKinds,'person']} onTotal={setPaymentTotal}/><details className="wide form-details"><summary>Paid directly by a friend? <ChevronDown size={15}/></summary>{showReference(true)}</details><p className="notice wide">A card payment moves money. It is not another expense.</p></>}
           {(mode==='lend'||mode==='borrow'||mode==='settle-in'||mode==='settle-out')&&<><Field label="Person"><Picker name="person" initial={req.person} items={peopleOpts(data.accounts)}/></Field>{cashAccount(req.account)}{mode.startsWith('settle')&&showReference()}</>}
           {mode==='loan-draw'&&<><Field label="Loan"><Picker name="loan" initial={req.account} items={accOpts(data.accounts.filter(a=>a.kind==='loan'))}/></Field>{cashAccount()}</>}
           {(mode==='valuation'||mode==='adjustment')&&<Field label="Account"><Picker name="account" initial={req.account??dup?.legs.find(l=>!l.account.startsWith('@'))?.account} items={accOpts(mode==='valuation'?holders:data.accounts)}/></Field>}
@@ -362,14 +384,14 @@ function StandardForms({p,req,close,after}:Props) {
       body=<>{name(template?.name)}{category(template?.category)}<Field label="Payment account"><Picker name="account" initial={template?.account} items={accOpts([...liquid,...cards])}/></Field><Amount label="Typical amount (₹)" name="amount" initial={template?.amount}/>
         <Field label="Merchant"><input name="merchant" defaultValue={template?.merchant}/></Field><Field label="Tags"><input name="tags" defaultValue={template?.tags?.join(', ')}/></Field>{note(template?.note)}</>;break
   }
-  return <Modal title={title} close={()=>{if(!sending.current)close()}}>
-    <form onSubmit={submit} className="entry-form">
+  return <Modal title={title} className={req.kind==='entry'?'fast-entry-modal':''} close={()=>{if(!sending.current)close()}}>
+    <form onSubmit={submit} onInvalidCapture={e=>{let parent=(e.target as HTMLElement).parentElement;while(parent){if(parent instanceof HTMLDetailsElement)parent.open=true;parent=parent.parentElement}}} className={'entry-form '+(req.kind==='entry'?'fast-entry':'')}>
       {req.kind==='entry'&&!['amend','reversal'].includes(mode)&&data.templates.length>0&&!req.action&&!req.holding&&!req.template&&mode==='purchase'&&!req.subscription&&
         <div className="pick-template"><span>Quick templates</span>{data.templates.map(t=><button type="button" key={t.id} className="badge soft" onClick={()=>p.open({...req,template:t.id})}>{t.name}</button>)}</div>}
       <div className="form-grid">{body}</div>
       {problem&&<p className="notice error" role="alert">{problem}</p>}
       <div className="modal-foot"><p><ShieldCheck size={15}/> Stays on this device</p><button type="button" className="button secondary" disabled={busy} onClick={close}>Cancel</button>
-        <button type="submit" className="button primary" disabled={busy||(mode==='amend'&&!originalEntry)}>{busy?'Saving…':<><Check size={17}/> {req.action==='correct'?'Save correction':req.kind==='entry'&&mode!=='amend'&&mode!=='reversal'?'Record entry':mode==='reversal'?'Record reversal':'Save'}</>}</button></div>
+        <button type="submit" className="button primary" disabled={busy||(mode==='amend'&&!originalEntry)}>{busy?'Saving…':<><Check size={17}/> {req.action==='correct'?'Save correction':req.kind==='entry'&&mode!=='amend'&&mode!=='reversal'?visibleAmount!==undefined?'Save '+fmt(visibleAmount,visibleAmount%100!==0):'Record entry':mode==='reversal'?'Record reversal':'Save'}</>}</button></div>
     </form>
   </Modal>
 }

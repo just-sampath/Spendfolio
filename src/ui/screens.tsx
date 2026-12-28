@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   ArrowDownLeft, ArrowDownToLine, ArrowUpRight, CalendarDays, ChevronRight, CreditCard,
-  FileText, Globe2, ListFilter, MapPin, Plus, Search, SlidersHorizontal, Sparkles, Wallet,
+  FileText, Globe2, ListFilter, MapPin, Plus, Search, SlidersHorizontal, Wallet,
 } from 'lucide-react'
 import { balances, projectSlice } from '../data/queries'
 import type { Filters, QueryCursor } from '../data/queries'
 import { work } from '../data/work'
-import type { Account, Entry, Rollup, Obligation, Reconciliation, ScheduleRevision } from '../domain/model'
+import type { Account, Entry, Rollup, Claim, Obligation, Reconciliation, ScheduleRevision } from '../domain/model'
 import { holdingKinds, liquidKinds } from '../domain/model'
 import { addMonths, dateName, fmt, installmentDue, monthEnd, monthName, principalLeft, remainingBill, roundingAccepted, statementDifference, sum } from '../domain/math'
 import { billTotal, cardQuote, expectedRow, offerNames } from '../domain/card-emi'
 import { balanceAt } from '../domain/ledger'
+import { openShare } from '../domain/obligations'
 import { AccountIcon, accountLabels, Badge, CategoryIcon, Empty, EntryList, entryNames, errorText, Field, Money, Panel, Section } from './common'
 import type { ScreenProps } from './types'
 import { Bars, Orbit } from './overview'
@@ -129,28 +130,24 @@ export function Cards(p:ScreenProps) {
   const now=Math.max(0,-(card?.balance??0)),limit=card?.limit??0
   const unbilled=sum(p.data.plans.filter(x=>x.debt===card?.id&&x.cardTerms&&x.emiAccount).map(principalLeft))
   const use=limit?Math.round((now+unbilled)/limit*100):0
-  return <>
+  return <div className="cards-view">
     <Section eyebrow="BILLING & CREDIT" title="Cards." description="Know the difference between what you’ve charged and what your issuer expects next." action={<Add label="New card" click={()=>p.open({kind:'account',entryKind:'card'})}/>}/>
     {!card?<Panel><Empty title="No credit cards" description="Add a card to track utilisation, billing cycles, points and repayments."/></Panel>:<>
       <div className="segmented" aria-label="Choose card">{cards.map(a=><button key={a.id} aria-pressed={a.id===card.id} onClick={()=>setSelection(a.id)}>{a.name}</button>)}</div>
-      <div className="overview-grid card-grid">
-        <article className="folio-hero credit-face"><Orbit/><div className="hero-top"><CreditCard size={24}/><span className="hero-index">CREDIT ACCOUNT</span></div><p className="hero-label">{card.institution??'Credit card'}</p><h2>{card.name}</h2>
-          <div className="credit-bottom"><span>•••• {card.lastFour??'••••'}</span><strong>{card.cycleDay?'Closes on day '+card.cycleDay:'Manual cycle'}</strong></div>
+      <div className="card-command">
+        <article className="folio-hero card-due" aria-label="Latest card bill">
+          <Orbit/><div className="card-due-identity"><span><CreditCard size={19}/> {card.name}</span><span>•••• {card.lastFour??'••••'}</span></div>
+          <div className="card-due-main"><div><p className="hero-label">{main?'Statement left to pay':'Statement not recorded'}</p>{main?<Money value={remainingBill(main)} className="net" precise/>:<p className="card-no-bill">No bill yet</p>}</div>
+            {main&&<div className="card-due-date"><span>Due date</span><strong>{dateName(main.due,true)}</strong>{remainingBill(main)===0&&<span className="bill-cleared">Paid in full</span>}</div>}</div>
+          {main&&<><div className="bill-progress" role="progressbar" aria-label="Statement payment progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={main.total?Math.min(100,Math.round(main.paid/main.total*100)):100}><span style={{width:(main.total?Math.min(100,main.paid/main.total*100):100)+'%'}}/></div><div className="card-bill-note"><span>{fmt(main.paid,true)} paid of {fmt(main.total,true)}</span><span>{dateName(main.start)} – {dateName(main.close,true)}</span></div></>}
+          <div className="card-due-actions"><button className="button card-pay" onClick={()=>p.open({kind:'entry',entryKind:'card-payment',account:card.id,statement:main?.id})}><ArrowUpRight size={16}/> Record payment</button><button className="button card-statement" onClick={()=>p.open({kind:'statement',account:card.id})}><FileText size={17}/> Add statement</button></div>
         </article>
-        <Panel title="Current position" eyebrow="LIVE BALANCE" action={<button className="text-button" onClick={()=>p.open({kind:'account',id:card.id})}>Edit card</button>}>
-          <div className="position-values"><div><small>Posted card payable</small><Money value={now} precise/></div><div><small>Credit limit</small><Money value={limit}/></div></div>
-          <div className="progress" role="progressbar" aria-label="Card utilisation" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(use,100)}><span style={{width:Math.min(use,100)+'%'}}/></div>
-          <p className="muted">{use}% utilised · {fmt(Math.max(0,limit-now-unbilled))} available{(card.balance??0)>0?' · '+fmt(card.balance)+' credit balance':''}</p><p className="muted">Unbilled linked EMI principal: {fmt(unbilled,true)}. Not part of statement due.</p>
-        </Panel>
-      </div>
-      <div className="summary-rail"><div><span>Latest bill left</span><strong><Money value={main?remainingBill(main):0}/></strong><small>{main?'Due '+dateName(main.due):'No statement recorded'}</small></div>
-        <div><span>Minimum left</span><strong><Money value={main?Math.max(0,main.minimum-main.paid):0}/></strong><small>After linked payments</small></div>
-        <div><span>Reward points</span><strong>{points.toLocaleString('en-IN')}</strong><small>Manual points ledger</small></div>
-        <div><span>Billing cycle</span><strong>{card.cycleDay?'Day '+card.cycleDay:'Manual'}</strong><small>{card.dueDay?'Typical due day '+card.dueDay:'Due date on each bill'}</small></div></div>
-      <div className="toolbar">
-        <button className="button primary" onClick={()=>p.open({kind:'entry',entryKind:'card-payment',account:card.id,statement:main?.id})}><ArrowUpRight size={16}/> Record payment</button>
-        <button className="button secondary" onClick={()=>p.open({kind:'statement',account:card.id})}><FileText size={17}/> Add statement</button>
-        <button className="button secondary" onClick={()=>p.open({kind:'rewards',account:card.id})}><Sparkles size={17}/> Update points</button>
+        <section className="card-position" aria-label="Current card position">
+          <header className="today-section-head"><h2>Current position</h2><button className="text-button" onClick={()=>p.open({kind:'account',id:card.id})}>Edit card</button></header>
+          <div className="card-position-values"><div><small>Posted card payable</small><Money value={now} precise/><span>All posted balance, not just this bill</span></div><div><small>Unbilled linked EMI principal</small><Money value={unbilled} precise/><span>Not part of statement due</span></div></div>
+          <div className="card-credit"><div><strong>{use}% utilised</strong><span>{fmt(Math.max(0,limit-now-unbilled))} available of {fmt(limit)}{(card.balance??0)>0?' · '+fmt(card.balance)+' credit balance':''}</span></div><div className="progress" role="progressbar" aria-label="Card utilisation" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(use,100)}><span style={{width:Math.min(use,100)+'%'}}/></div></div>
+          <div className="card-minor"><div><small>Minimum left</small>{main?<Money value={Math.max(0,main.minimum-main.paid)}/>:<strong>Not recorded</strong>}</div><div><small>Billing cycle</small><strong>{card.cycleDay?'Day '+card.cycleDay:'Manual'}</strong><span>{card.dueDay?'Typical due day '+card.dueDay:'Due date on each bill'}</span></div><div><small>Reward points</small><strong>{points.toLocaleString('en-IN')}</strong><button className="text-button" onClick={()=>p.open({kind:'rewards',account:card.id})}>Update points</button></div></div>
+        </section>
       </div>
       <Panel title="Statement history" eyebrow="ISSUER SNAPSHOTS">
         {bills.length?<ul className="statement-list">{bills.map(s=>{
@@ -165,7 +162,7 @@ export function Cards(p:ScreenProps) {
       </Panel>
       {p.data.rewards.some(r=>r.card===card.id)&&<Panel className="separate" title="Points activity"><ul className="simple-list">{p.data.rewards.filter(r=>r.card===card.id).sort((a,b)=>b.date.localeCompare(a.date)).map(r=><li key={r.id}><div><strong>{r.note}</strong><small>{dateName(r.date)}</small></div><strong>{r.points>0?'+':''}{r.points.toLocaleString('en-IN')} pts</strong></li>)}</ul></Panel>}
     </>}
-  </>
+  </div>
 }
 
 export function People(p:ScreenProps) {
@@ -225,6 +222,33 @@ export function Projects(p:ScreenProps) {
   </>
 }
 
+function PlanParticipants({p,plan}:{p:ScreenProps;plan:ScreenProps['data']['plans'][number]}) {
+  const [result,setResult]=useState<{purchase:string;rev:number;claim?:Claim;error?:boolean}>()
+  const purchase=plan.purchase
+  useEffect(()=>{
+    if(!purchase)return
+    let alive=true
+    p.ledger.document<Claim>(purchase).then(claim=>{if(alive)setResult({purchase,rev:p.rev,claim})}).catch(()=>{if(alive)setResult({purchase,rev:p.rev,error:true})})
+    return()=>{alive=false}
+  },[p.ledger,purchase,p.rev])
+  if(!purchase)return null
+  const current=result?.purchase===purchase&&result.rev===p.rev?result:undefined
+  if(!current)return <p className="caption" role="status">Reading purchase shares…</p>
+  const claim=current.claim
+  if(current.error||!claim)return <p className="notice" role="status">Linked purchase shares are unavailable. The repayment schedule still shows issuer amounts.</p>
+  if(claim.reversed)return <p className="caption">The linked purchase has been reversed.</p>
+  if(!claim.shares.length)return <p className="plan-owner"><UsersLabel/> Personal purchase · no friend shares recorded</p>
+  return <section className="plan-participants" aria-label="Linked purchase ownership">
+    <div className="today-section-head"><h3>Who shares the purchase?</h3><button className="text-button" onClick={()=>p.navigate('people')}>Shared money <ChevronRight size={14}/></button></div>
+    <p className="caption">These are purchase shares after allocated refunds, not individual installment amounts. Issuer payment and friend settlements are independent.</p>
+    <ul className="participant-list"><li className="participant"><span className="avatar person-self">Y</span><div><strong>You</strong><small>Your net purchase share</small></div><Money value={claim.own-claim.ownRefunded} precise/></li>{claim.shares.map(s=>{
+      const name=p.data.accounts.find(a=>a.id===s.person)?.name??'Friend',pending=openShare(s)
+      return <li className="participant" key={s.person}><span className="avatar">{name.slice(0,1)}</span><div><strong>{name}</strong><small>Share {fmt(s.amount-s.refunded,true)} · Settled {fmt(s.settled,true)}</small></div><div className="participant-status"><Badge tone={pending===0?'green':'amber'}>{pending>0?'Friend payment pending':pending<0?'You owe refund':'Settled'}</Badge>{pending!==0&&<Money value={Math.abs(pending)} precise/>}</div></li>
+    })}</ul>
+  </section>
+}
+function UsersLabel(){return <span className="mini-owner" aria-hidden="true">Y</span>}
+
 function CardPlan({ p, plan }: {p:ScreenProps;plan:ScreenProps['data']['plans'][number]}) {
   const t=plan.cardTerms!
   const quote=cardQuote(plan)
@@ -239,6 +263,7 @@ function CardPlan({ p, plan }: {p:ScreenProps;plan:ScreenProps['data']['plans'][
     <Panel title={plan.name} eyebrow="INDIAN CREDIT CARD EMI" action={<Badge tone={plan.staleQuote||plan.certainty!=='exact'?'amber':'green'}>{plan.staleQuote?'Needs updated lender rows':plan.certainty==='exact'?'Exact · entered manually':'Estimated offer'}</Badge>}>
       <div className="plan-kind"><Badge>{offerNames[t.offer]}</Badge><span>{(t.aprBps/100).toFixed(2)}% APR · {(t.gstBps/100).toFixed(2)}% GST setting</span></div>
       <div className="plan-totals"><div><small>Unbilled plan principal</small><Money value={unbilled} precise/></div><div><small>Latest card statement due</small><Money value={last?remainingBill(last):0} precise/></div></div>
+      <PlanParticipants p={p} plan={plan}/>
       <div className="plan-quote"><div><small>{plan.staleQuote?'Revised estimate':'All-in projected'}</small><Money value={quote.expected} precise/></div><div><small>Extra vs paying in full</small><Money value={quote.expectedExtra} precise/></div><div><small>Finance costs incl. GST</small><Money value={quote.fees} precise/></div></div>
       <p className="caption">{fmt(t.checkout,true)} eligible checkout · {fmt(t.down,true)} down · {fmt(t.booked,true)} booked
         {t.offer==='upfront'?' · '+fmt(t.offset,true)+' offset built into checkout':t.offer==='cashback'?' · '+fmt(t.offset,true)+' promised cashback, '+fmt(quote.credited,true)+' posted':''}.
@@ -254,19 +279,19 @@ function CardPlan({ p, plan }: {p:ScreenProps;plan:ScreenProps['data']['plans'][
         {plan.closed&&<Badge tone="green">Closed {dateName(plan.closed,true)}</Badge>}
       </div>
     </Panel>
-    <Panel className="separate" title="Installments" eyebrow="SCHEDULED VS ACTUAL CARD POSTINGS" action={<Badge>{plan.installments.length} rows</Badge>}>
+    <Panel className="separate" title="Installments" eyebrow="ISSUER · SCHEDULED VS ACTUAL" action={<Badge>{plan.installments.length} rows</Badge>}>
       <div className="schedule-table card-schedule" role="table" aria-label="Installment schedule">
-        <div className="schedule-cols schedule-heading" role="row">{['Due / posted','Principal','Interest + GST','Fees + GST','Card charge','Status'].map(x=><span key={x} role="columnheader">{x}</span>)}</div>
+        <div className="schedule-cols schedule-heading" role="row">{['Due / posted','Principal','Interest + GST','Fees + GST','Card charge','Issuer status'].map(x=><span key={x} role="columnheader">{x}</span>)}</div>
         {plan.installments.map(i=>{
           const actual=i.actual, row=actual??expectedRow(i)
           const linked=terms.find(s=>s.id===actual?.statement)
           return <div className="schedule-cols" role="row" key={i.id}>
-            <strong role="cell">{dateName(i.due,true)}<small>{actual?'Posted '+dateName(actual.day):plan.closed?'Closed before posting':i.roundingDelta?'Final rounding '+fmt(i.roundingDelta,true):'Scheduled'}</small></strong>
+            <strong role="cell">{dateName(i.due,true)}<small>{actual?'Posted '+dateName(actual.day,true):plan.closed?'Closed before posting':i.roundingDelta?'Final rounding '+fmt(i.roundingDelta,true):'Scheduled'}</small></strong>
             <span role="cell"><Money value={row.principal} precise/>{i.prior&&i.prior.principal!==row.principal&&<small>Previously {fmt(i.prior.principal,true)}</small>}</span>
             <span role="cell"><Money value={row.interest} precise/><small>+{fmt(row.interestGst,true)}</small></span>
             <span role="cell"><Money value={row.fee} precise/><small>+{fmt(row.feeGst,true)}</small></span>
             <span role="cell"><Money value={billTotal(row)} precise/>{row.adjustment!==0&&<small>{fmt(row.adjustment,true)} rounding</small>}</span>
-            <span role="cell">{actual?<Badge tone="green">{linked&&remainingBill(linked)===0?'Paid':'Posted'}</Badge>:plan.emiAccount&&!plan.closed?<button className="button small secondary" onClick={()=>show('bill',i.id)} aria-label={'Post installment due '+dateName(i.due,true)}>Post</button>:<Badge>Forecast</Badge>}</span>
+            <span role="cell">{actual?<Badge tone={linked&&remainingBill(linked)===0?'green':'soft'}>{linked&&remainingBill(linked)===0?'Paid':'Posted'}</Badge>:plan.emiAccount&&!plan.closed?<><Badge>Scheduled</Badge><button className="button small secondary" onClick={()=>show('bill',i.id)} aria-label={'Post installment due '+dateName(i.due,true)}>Record posting</button></>:<Badge>{plan.closed?'Closed':'Forecast'}</Badge>}</span>
           </div>
         })}
       </div>
@@ -287,6 +312,7 @@ export function Plans(p:ScreenProps) {
           <div className="plan-totals"><div><small>Principal left</small><Money value={principalLeft(plan)} precise/></div><div><small>Interest &amp; fees left</small><Money value={sum(plan.installments.map(i=>i.interest+i.fee-i.paidInterest-i.paidFee))} precise/></div></div>
           <p className="muted">{p.data.accounts.find(a=>a.id===plan.debt)?.name} · {plan.installments.filter(i=>!installmentDue(i)).length} of {plan.installments.length} paid
             {plan.noCost?' · No-cost EMI · '+fmt(plan.subsidy)+' interest offset recorded':''}</p>
+          <PlanParticipants p={p} plan={plan}/>
         </Panel>
         <Panel className="separate schedule-panel" title="Installments" eyebrow="PLANNED AND ACTUAL" action={<Badge>{plan.installments.length} total</Badge>}>
           <div className="schedule-table" role="table" aria-label="Installment schedule">

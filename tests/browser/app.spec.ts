@@ -39,7 +39,7 @@ test('real encrypted vault records offline and restores a disk-backed backup',as
   await expense.getByLabel('Full amount (₹)').fill('95.07')
   await expense.getByLabel('Category',{exact:true}).selectOption('food')
   await expense.locator('select[name=fund-account]').selectOption({label:'Local cash · Cash'})
-  await expense.getByRole('button',{name:'Record entry'}).click()
+  await expense.getByRole('button',{name:/^(Save ₹|Record entry)/}).click()
   await expect(page.getByText('Offline coffee')).toBeVisible()
   await nav(page,'Reports')
   await expect(page.getByText('1 month with activity')).toBeVisible()

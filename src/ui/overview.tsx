@@ -1,4 +1,4 @@
-import { ArrowDownLeft, ArrowRight, ArrowUpRight, CalendarDays, ChevronRight, CirclePlus, CreditCard, PiggyBank, Users, Wallet } from 'lucide-react'
+import { ArrowDownLeft, ArrowRight, ArrowUpRight, CalendarDays, ChevronDown, ChevronRight, CirclePlus, CreditCard, PiggyBank, Plus, Users, Wallet } from 'lucide-react'
 import { addMonths, dateName, fmt, installmentDue, monthName, remainingBill, sum } from '../domain/math'
 import { billTotal, expectedRow } from '../domain/card-emi'
 import { balances } from '../data/queries'
@@ -55,48 +55,62 @@ export function Overview(p:ScreenProps) {
   const {data,month,navigate,open,inspect}=p
   const b=balances(data.accounts); const held=sum(data.reserves.map(r=>r.amount))
   const roll=data.months.find(r=>r.month===month), old=data.months.find(r=>r.month===addMonths(month+'-01',-1).slice(0,7))
-  const soon=upcoming(p).slice(0,4)
+  const queue=upcoming(p), nextBill=queue.find(item=>item.route==='cards')
+  const first=queue.slice(0,1)
+  const next=nextBill&&!first.includes(nextBill)?nextBill:queue[1]
+  const featured=next?[...first,next]:first
+  const other=queue.filter(item=>!featured.includes(item)).slice(0,2)
   const compare=roll&&old&&old.spend>0?Math.round((roll.spend-old.spend)/old.spend*100):null
-  return <>
-    <Section eyebrow="THE MONEY BOOK" title="Money in focus." description="The whole picture, from everyday spending to what you owe. " action={<Badge tone={p.demo?'amber':'green'}>{p.demo?'Sample workspace':'Private vault'}</Badge>}/>
+  const dueRows=(rows:typeof queue)=><ul className="due-list">{rows.map(a=><li key={a.id}><button onClick={()=>navigate(a.route)}>
+    <span className="date-chip"><strong>{a.day.slice(-2)}</strong><small>{dateName(a.day).replace(/^[0-9]+\s/,'')}</small></span>
+    <span><strong>{a.label}</strong><small>{a.type}</small></span><Money value={a.amount}/><ChevronRight size={14}/></button></li>)}</ul>
+  return <div className="today-view">
+    <Section title="Money in focus." action={<Badge tone={p.demo?'amber':'green'}>{p.demo?'Sample workspace':'Private vault'}</Badge>}/>
     {!data.accounts.length&&<Panel className="first-step"><Empty title="Your book starts here" description="Add your first bank account, wallet or cash balance. Then start recording the money you move." action={<button className="button primary" onClick={()=>open({kind:'account'})}><CirclePlus size={17}/> Add an account</button>}/></Panel>}
-    <div className="overview-grid">
-      <section className="folio-hero">
-        <Orbit/>
-        <div className="hero-top"><span className="hero-badge"><span/> LIVE BALANCES</span><span className="hero-index">FIG. 01</span></div>
-        <p className="hero-label">Your net worth</p>
-        <Money value={b.net} className="net" precise/>
-        <p className="hero-caption">Everything you own, less everything you owe.</p>
-        <div className="mobile-priority"><div><small>Available after reserves</small><Money value={b.cash-held}/></div><div><small>Personal spend this month</small><Money value={roll?.spend??0}/></div></div><div className="hero-divider"/>
+    <section className="folio-hero today-balance" aria-label="Live balance summary">
+      <Orbit/>
+      <div className="today-amounts">
+        <div className="today-net"><div className="hero-top"><span className="hero-badge"><span/> LIVE BALANCES</span><time dateTime={p.day}>{dateName(p.day,true)}</time></div><p className="hero-label">Net worth</p><Money value={b.net} className="net" precise/></div>
+        <div className="today-priority"><div><small>Available after reserves</small><Money value={b.cash-held} precise/></div><div><small>{monthName(month,false)} personal spend</small><Money value={roll?.spend??0}/></div></div>
+      </div>
+      <details className="balance-details"><summary>Balance breakdown <span className="balance-chevron"><ChevronDown size={17}/></span></summary>
+        <p className="hero-caption">Everything you own, less everything you owe. Current balances, not a history of the selected month.</p>
         <dl className="hero-foot"><div><dt><Wallet size={14}/> Liquid money</dt><dd><Money value={b.cash}/></dd></div>
           <div><dt><PiggyBank size={14}/> Set aside</dt><dd><Money value={held}/></dd></div>
-          <div className="wide-balance"><dt><CreditCard size={14}/> Cards &amp; loans</dt><dd><Money value={Math.max(0,-b.cards-b.loans)}/></dd></div>
-          <div className="compact-balance"><dt><CreditCard size={14}/> Card payable</dt><dd><Money value={sum(data.accounts.filter(a=>a.kind==='card').map(a=>Math.max(0,-a.balance)))}/></dd></div>
-          <div className="compact-balance"><dt><CreditCard size={14}/> Loan principal</dt><dd><Money value={sum(data.accounts.filter(a=>a.kind==='loan').map(a=>Math.max(0,-a.balance)))}/></dd></div>
+          <div><dt><CreditCard size={14}/> Card payable</dt><dd><Money value={sum(data.accounts.filter(a=>a.kind==='card').map(a=>Math.max(0,-a.balance)))}/></dd></div>
+          <div><dt><CreditCard size={14}/> Loan principal</dt><dd><Money value={sum(data.accounts.filter(a=>a.kind==='loan').map(a=>Math.max(0,-a.balance)))}/></dd></div>
           <div><dt><Users size={14}/> Friends owe you</dt><dd><Money value={b.receivable}/></dd></div>
-          <div className="compact-balance"><dt><Users size={14}/> You owe friends</dt><dd><Money value={b.payable}/></dd></div></dl>
-      </section>
-      <Panel className="chart-panel" title="Cash flow" eyebrow="MONEY IN MOTION" action={<button className="icon-button plain" aria-label="Open reports" onClick={()=>navigate('reports')}><ArrowUpRight size={20}/></button>}>
+          <div><dt><Users size={14}/> You owe friends</dt><dd><Money value={b.payable}/></dd></div>
+          <div><dt><PiggyBank size={14}/> Holdings</dt><dd><Money value={b.holdings}/></dd></div>
+        </dl>
+      </details>
+    </section>
+    <section className="today-quick" aria-label="Quick log">
+      <div className="today-section-head"><h2>Quick log</h2><button className="text-button" onClick={()=>open({kind:'entry'})}><Plus size={16}/> Full entry</button></div>
+      <div className="quick-templates">{data.templates.slice(0,4).map(t=><button key={t.id} className="quick-template" onClick={()=>open({kind:'entry',template:t.id})}><Plus size={15}/><span>{t.name}</span><Money value={t.amount}/></button>)}
+        <button className="quick-template manage-template" onClick={()=>data.templates.length?navigate('settings'):open({kind:'template'})}>{data.templates.length?'Manage templates':'Create a template'}</button>
+      </div>
+    </section>
+    <div className="today-activity">
+      <Panel className="today-list due-panel" title="On the horizon" action={<CalendarDays className="subtle-icon" size={20}/> }>
+        {featured.length?<>{dueRows(featured)}{other.length>0&&<details className="today-more"><summary>More upcoming <ChevronDown size={14}/></summary>{dueRows(other)}</details>}</>:<Empty title="All clear" description="Bills, repayments and renewals will appear here."/>}
+      </Panel>
+      <Panel className="today-list ledger-panel" title="Latest entries" action={<button className="text-button" onClick={()=>navigate('activity')}>All activity <ArrowRight size={15}/></button>}>
+        {data.recent.length?<EntryList items={data.recent.slice(0,3)} accounts={data.accounts} categories={data.catalog.categories} inspect={inspect}/>:<Empty title="Nothing recorded this month" description="Add an entry whenever money moves."/>}
+      </Panel>
+    </div>
+    <div className="today-trends">
+      <div className="today-metrics">
+        <h2>Monthly pulse</h2><p className="muted">{monthName(month)} · personal spending and income</p>
+        <div className="summary-rail"><div><span>Personal spending</span><strong><Money value={roll?.spend??0}/></strong>{compare!==null&&<small>{compare===0?'Flat vs prior month':(compare>0?'+':'')+compare+'% vs prior month'}</small>}</div>
+          <div><span>Income</span><strong><Money value={roll?.income??0}/></strong><small>Excludes reimbursements</small></div>
+          <div><span>Refunds &amp; cashback</span><strong><Money value={sum([roll?.refund??0,roll?.cashback??0])}/></strong><small>Tracked separately</small></div></div>
+      </div>
+      <Panel className="chart-panel today-list" title="Cash flow" eyebrow="MONEY IN MOTION" action={<button className="icon-button plain" aria-label="Open reports" onClick={()=>navigate('reports')}><ArrowUpRight size={20}/></button>}>
         <div className="flow-totals"><div><small><ArrowDownLeft size={14}/> In</small><strong><Money value={roll?.cashIn??0}/></strong></div><div><small><ArrowUpRight size={14}/> Out</small><strong><Money value={roll?.cashOut??0}/></strong></div></div>
         <Bars rolls={data.months} month={month}/>
         <div className="chart-foot"><span><span className="dot green-dot"/> Cash in</span><span><span className="dot violet-dot"/> Cash out</span><small>{monthName(month)}</small></div>
       </Panel>
     </div>
-    <div className="summary-rail">
-      <div><span>Personal spending</span><strong><Money value={roll?.spend??0}/></strong>{compare!==null&&<small>{compare===0?'Flat vs prior month':(compare>0?'+':'')+compare+'% vs prior month'}</small>}</div>
-      <div><span>Income</span><strong><Money value={roll?.income??0}/></strong><small>Excludes reimbursements</small></div>
-      <div><span>Available cash</span><strong><Money value={b.cash-held}/></strong><small>After reserves</small></div>
-      <div><span>Refunds &amp; cashback</span><strong><Money value={sum([roll?.refund??0,roll?.cashback??0])}/></strong><small>Tracked separately</small></div>
-    </div>
-    <div className="overview-grid lower-grid">
-      <Panel className="ledger-panel" title="Latest entries" eyebrow="THE EVERYDAY LEDGER" action={<button className="text-button" onClick={()=>navigate('activity')}>All activity <ArrowRight size={15}/></button>}>
-        {data.recent.length?<EntryList items={data.recent.slice(0,5)} accounts={data.accounts} categories={data.catalog.categories} inspect={inspect}/>:<Empty title="Nothing recorded this month" description="Add an entry whenever money moves."/>}
-      </Panel>
-      <Panel className="due-panel" title="On the horizon" eyebrow="UP NEXT" action={<CalendarDays className="subtle-icon" size={21}/>}>
-        {soon.length?<ul className="due-list">{soon.map(a=><li key={a.id}><button onClick={()=>navigate(a.route)}>
-          <span className="date-chip"><strong>{a.day.slice(-2)}</strong><small>{dateName(a.day).replace(/^[0-9]+\s/,'')}</small></span>
-          <span><strong>{a.label}</strong><small>{a.type}</small></span><Money value={a.amount}/><ChevronRight size={14}/></button></li>)}</ul>:<Empty title="All clear" description="Bills, repayments and renewals will appear here."/>}
-      </Panel>
-    </div>
-  </>
+  </div>
 }
