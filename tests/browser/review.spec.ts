@@ -139,7 +139,9 @@ test('multiple attached files can be viewed and removed; a narrow split editor k
   await pen.send('Input.dispatchMouseEvent',{type:'mousePressed',x:target!.x+10,y:target!.y+10,button:'left',pointerType:'pen',clickCount:1,force:.6})
   await pen.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:target!.x+10,y:target!.y+10,button:'left',pointerType:'pen',clickCount:1})
   await description.fill('Handwriting-compatible native input');await expect(description).toHaveValue('Handwriting-compatible native input')
-  page.once('dialog',d=>d.accept());await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await page.getByRole('alertdialog',{name:'Discard this draft?'}).getByRole('button',{name:'Discard',exact:true}).click()
+  await expect(entry).toHaveCount(0)
   for(const viewport of [{width:800,height:1280},{width:1280,height:800}]){
     await page.setViewportSize(viewport);await nav(page,'Plans & EMIs');await page.getByRole('button',{name:/Studio display/}).click()
     await expect(page.getByRole('table',{name:'Installment schedule'})).toBeVisible()
