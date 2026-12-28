@@ -37,7 +37,7 @@ test('a deleted entry leaves the book, waits at the end of Activity and comes ba
 })
 test('a corrected entry is struck through and marked, and no longer offers changes',async({page})=>{
   await sample(page);await nav(page,'Activity');await row(page,'Farmers’ market').click();await page.getByRole('button',{name:'Correct posting'}).click()
-  const d=page.getByRole('dialog',{name:'Correct posting'});await d.getByLabel('Description').fill('Farmers’ market, two bags');await d.getByLabel('Full amount (₹)').fill('1545');await d.getByRole('button',{name:'Save correction'}).click();await expect(d).toHaveCount(0)
+  const d=page.getByRole('dialog',{name:'Correct posting'});await d.getByLabel('Description').fill('Farmers’ market, two bags');await d.getByLabel('Full amount (₹)').fill('1545');await d.getByLabel('Time',{exact:true}).fill('18:20');await d.getByRole('button',{name:'Save correction'}).click();await expect(d).toHaveCount(0)
   const old=row(page,'Farmers’ market');await expect(old).toContainText('Corrected');expect(await old.locator('.row-title strong').evaluate(n=>getComputedStyle(n).textDecorationLine)).toBe('line-through')
   await old.click();await expect(page.getByText('A corrected entry replaced this one.',{exact:false})).toBeVisible()
   for(const name of ['Correct posting','Reverse','Delete','Refund'])await expect(page.getByRole('button',{name,exact:true})).toHaveCount(0)
@@ -46,8 +46,10 @@ test('a closing-day payment, a changed total and a withdrawn statement all follo
   await sample(page);await nav(page,'Credit cards')
   const bill=page.getByRole('article',{name:'Latest card bill'});await expect(bill.getByText('₹13,990.35',{exact:true})).toBeVisible()
   await bill.getByRole('button',{name:'Record payment'}).click()
-  const d=page.getByRole('dialog',{name:'New entry'});await d.getByLabel('Description').fill('Closing day payment');await d.getByLabel('Date',{exact:true}).fill('2026-12-12');await d.getByLabel('Link statement (optional)').selectOption('')
+  const d=page.getByRole('dialog',{name:'New entry'});await d.getByLabel('Description').fill('Closing day payment');await d.getByLabel('Date',{exact:true}).fill('2026-12-12')
   await d.getByLabel('Funding account').selectOption('main');await d.getByLabel('Funding amount 1').fill('990.35');await d.getByRole('button',{name:'Save ₹990.35',exact:true}).click();await expect(d).toHaveCount(0)
+  await expect(bill.getByText('₹13,000.00',{exact:true})).toBeVisible();const cycle=page.getByRole('list',{name:'Card statement movements'})
+  await page.getByLabel('Statement or cycle').selectOption('unbilled');await cycle.getByRole('button',{name:/Closing day payment/}).click();await page.getByRole('button',{name:'Do not count it towards this bill'}).click()
   await expect(bill.getByText('₹13,990.35',{exact:true})).toBeVisible();await expect(bill).toContainText('A payment on the closing day is not counted towards this bill yet.')
   await bill.getByRole('button',{name:/Closing day payment/}).click();await page.getByRole('button',{name:'Count it towards this bill'}).click();await expect(bill.getByText('₹13,000.00',{exact:true})).toBeVisible()
   const history=page.locator('.statement-list li').filter({hasText:'December statement'})
@@ -85,7 +87,7 @@ test('a budget can be removed',async({page})=>{
   await expect(page.getByRole('dialog')).toHaveCount(0);await expect(page.getByRole('button',{name:/Travel.*of ₹15,000.00/})).toHaveCount(0)
 })
 test('row icons stay visible in dark mode',async({page})=>{
-  await page.emulateMedia({colorScheme:'dark'});await sample(page);await nav(page,'Activity')
+  await page.emulateMedia({colorScheme:'dark'});await sample(page);await nav(page,'Activity');await expect(row(page,'ATM cash withdrawal')).toBeVisible()
   const contrast=await page.locator('.entry-row .entry-icon').evaluateAll(icons=>icons.map(icon=>{
     const style=getComputedStyle(icon),light=(colour:string)=>{const [r,g,b]=(colour.match(/[\d.]+/g)??[]).map(Number).map(c=>c/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4);return .2126*r+.7152*g+.0722*b}
     const [a,b]=[light(style.color),light(style.backgroundColor)].sort((x,y)=>y-x);return (a+.05)/(b+.05)
