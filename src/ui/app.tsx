@@ -25,6 +25,7 @@ import { remind, reminderState } from './reminders'
 import { Accounts, Activity, Budgets, Cards, Holdings, People, Plans, Projects, Reports, Subscriptions } from './screens'
 import type { FormRequest, Route, ScreenProps, Workspace } from './types'
 
+const CardAnalytics=lazy(()=>import('./card-analytics'))
 const Forms=lazy(()=>import('./forms'))
 const Detail=lazy(async()=>({default:(await import('./forms')).Detail}))
 const compactMonthName=new Intl.DateTimeFormat('en-IN',{month:'short',year:'numeric',timeZone:'UTC'})
@@ -34,15 +35,15 @@ const nav=[
   {id:'people',name:'Shared money',Icon:Users},{id:'projects',name:'Trips & projects',Icon:Globe2},
   {id:'planning',name:'Plans',Icon:CalendarDays},{id:'plans',name:'Plans & EMIs',Icon:CalendarDays},{id:'subscriptions',name:'Subscriptions',Icon:Repeat2},
   {id:'holdings',name:'Holdings',Icon:Landmark},{id:'budgets',name:'Budgets & reserves',Icon:ClipboardList},
-  {id:'reports',name:'Insights',Icon:BarChart3},{id:'settings',name:'Vault',Icon:Settings2},
+  {id:'reports',name:'Insights',Icon:BarChart3},{id:'card-analytics',name:'Card analytics',Icon:BarChart3},{id:'settings',name:'Vault',Icon:Settings2},
 ] as const
 const primaryIds:Route[]=['overview','activity','accounts','planning','reports','settings']
 const primaryNav=primaryIds.map(id=>nav.find(item=>item.id===id)!)
-const routeGroup=(route:Route):Route=>route==='cards'||route==='holdings'?'accounts':['people','projects','plans','subscriptions','budgets'].includes(route)?'planning':route
+const routeGroup=(route:Route):Route=>route==='cards'||route==='holdings'||route==='card-analytics'?'accounts':['people','projects','plans','subscriptions','budgets'].includes(route)?'planning':route
 const menuGroups=[
   {name:'Book',items:nav.filter(n=>['overview','activity','accounts','cards','holdings'].includes(n.id))},
   {name:'Plan ahead',items:nav.filter(n=>['planning','projects','people','plans','subscriptions','budgets'].includes(n.id))},
-  {name:'Review & protect',items:nav.filter(n=>n.id==='reports'||n.id==='settings')},
+  {name:'Review & protect',items:nav.filter(n=>n.id==='reports'||n.id==='card-analytics'||n.id==='settings')},
 ]
 interface Session { ledger:Ledger; demo:boolean; key:number }
 const Message=({children}:{children:string})=><div className="wait-screen" role="status"><Mark/>{children}</div>
@@ -161,7 +162,7 @@ async function loadWorkspace(ledger:Ledger,month:string,day:string):Promise<Work
     voided:new Map(reversed.map(r=>[r.id.slice('reversed:'.length),r.by.endsWith(':reversal')?'corrected':'reversed'])),
     deletions:deletions.filter(d=>!d.restored&&restorableUntil(d.day)>=day).sort((a,b)=>b.day.localeCompare(a.day)||a.entry.localeCompare(b.entry))})
 })}
-const screens={overview:Overview,activity:Activity,accounts:Accounts,cards:Cards,people:People,projects:Projects,planning:Planning,plans:Plans,subscriptions:Subscriptions,holdings:Holdings,budgets:Budgets,reports:Reports}
+const screens={overview:Overview,activity:Activity,accounts:Accounts,cards:Cards,'card-analytics':CardAnalytics,people:People,projects:Projects,planning:Planning,plans:Plans,subscriptions:Subscriptions,holdings:Holdings,budgets:Budgets,reports:Reports}
 function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()=>void;activate:(a:VaultAdapter)=>void;appearance:ReturnType<typeof useAppearance>}){
   const {ledger,demo}=session
   const day=demo?DEMO_DATE:today()
@@ -234,7 +235,7 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
   },[data,day,demo])
   const navigate=(r:Route,filters?:Filters)=>beforeExit(()=>{
     if(formActive.current)dismissForm()
-    setInitialFilters(r==='activity'?filters:undefined);setRoute(r);setMore(false);window.scrollTo(0,0)
+    setInitialFilters(r==='activity'||r==='cards'||r==='card-analytics'?filters:undefined);setRoute(r);setMore(false);window.scrollTo(0,0)
   })
   const open=(request:FormRequest)=>beforeExit(()=>{
     setSelected(undefined);setMore(false)
@@ -280,7 +281,7 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
       <main id="book-content" ref={mainRef} className={'content screen-'+route} tabIndex={-1}>
         {problem&&<p className="notice error" role="alert">{problem}</p>}
         {!props&&!problem&&<Message>Reading your ledger…</Message>}
-        {props&&Current&&<Current key={route+JSON.stringify(initialFilters??{})} {...props}/>}
+        {props&&Current&&<Suspense fallback={<Message>Opening this view…</Message>}><Current key={route+JSON.stringify(initialFilters??{})} {...props}/></Suspense>}
         {props&&route==='settings'&&<Settings p={props} lock={lock} activate={activate} appearance={appearance}/>}
         <footer className="book-footer"><span><Mark/> Spendfolio</span><span>{demo?'Sample figures only.':'Private by design. Stored on this device.'}</span></footer>
       </main>

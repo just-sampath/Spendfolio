@@ -32,6 +32,7 @@ A local Chromium executable can be supplied with the `SPENDFOLIO_CHROMIUM` envir
 | [Entry workbench, dark · 1920 × 1080](docs/screenshots/final-desktop-entry-dark.jpg) | [Quick entry · 390 × 844](docs/screenshots/final-phone-entry.jpg) |
 | [Cash flow · 1366 × 768](docs/screenshots/final-laptop-insights.jpg) | [Card statement, dark · 430 × 930](docs/screenshots/final-phone-card-dark.jpg) |
 | [EMI · 1280 × 800](docs/screenshots/final-tablet-landscape-emi.jpg) | [Accounts · 800 × 1280](docs/screenshots/final-tablet-portrait-accounts.jpg) |
+| [Card analytics · 1440 × 960](docs/screenshots/card-analytics-desktop.jpg) | [Card analytics · 390 × 844](docs/screenshots/card-analytics-phone.jpg) |
 
 All figures and people in the screenshots are synthetic. See [design and verification notes](docs/design.md).
 
@@ -45,7 +46,13 @@ All figures and people in the screenshots are synthetic. See [design and verific
 - Subscriptions, manually confirmed renewals, optional on-device reminders while the app is open (the app says so when a device cannot show them), holdings, FD maturities, absolute valuation checkpoints/history and insurance premium payment history with schedules. A due date at the end of a month keeps its day after a shorter one.
 - Activity search/filtering, full-range report drilldown, cash-flow trends and net worth, multiple independently viewable/removable encrypted receipts per entry, encrypted vault backup and staged restore.
 
-No automatic posting, transaction imports from third-party apps, bank/card PDF imports, live bank connections, OCR, vouchers, accounts on a server, telemetry or cross-device sync. Reports can export unencrypted monthly totals as a CSV; do not treat a CSV as a backup.
+Reports can export unencrypted monthly totals as a CSV; do not treat a CSV as a backup. No automatic posting, third-party finance migration, live bank connections, vouchers, accounts on a server, telemetry or cross-device sync.
+
+## Issuer PDFs and card analytics
+
+- **V2:** Read supported credit-card PDF layouts on this device, including supported scans and password-protected files, and stage the extracted evidence without posting anything. [Statement import](docs/statement-import.md)
+- **V3:** Confirm the issuer dates, match or explicitly record transactions, and reconcile the original printed bill without hiding discrepancies. [Statement reconciliation](docs/statement-reconciliation.md)
+- **V4:** Explore calendar or issuer periods for one card or all cards, with previous-period comparison, actual vs scheduled EMIs, distinct payment and reward types, and explicit source coverage. The analytics view is read-only and works offline. [Card analytics](docs/card-analytics.md)
 
 ## Exact money and privacy
 

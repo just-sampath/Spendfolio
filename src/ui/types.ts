@@ -2,7 +2,7 @@ import type { Account, Budget, Catalog, Deletion, Entry, Holding, Obligation, Pl
 import type { Filters } from '../data/queries'
 import type { Ledger } from '../data/repository'
 
-export type Route='overview'|'activity'|'accounts'|'cards'|'people'|'projects'|'planning'|'plans'|'subscriptions'|'holdings'|'budgets'|'reports'|'settings'
+export type Route='overview'|'activity'|'accounts'|'cards'|'card-analytics'|'people'|'projects'|'planning'|'plans'|'subscriptions'|'holdings'|'budgets'|'reports'|'settings'
 export type FormMode='entry'|'account'|'project'|'plan'|'installment'|'statement'|'rewards'|'subscription'|'holding'|'budget'|'reserve'|'catalog'|'template'|'card-emi-post'|'reconcile'|'batch'|'receipt-add'|'requote'|'reward-program'|'reward-credit'|'cashback-expectation'|'link-cashback'|'loan-revise'|'loan-contribution'|'loan-payment'
 export interface FormRequest {
   kind:FormMode; id?:string; entryKind?:string; account?:string; person?:string; project?:string
