@@ -42,7 +42,7 @@ test('real encrypted vault records offline and restores a disk-backed backup',as
   await expense.getByRole('button',{name:/^(Save ₹|Record entry)/}).click()
   await expect(page.getByText('Offline coffee')).toBeVisible()
   await nav(page,'Reports')
-  await expect(page.getByText('1 month with activity')).toBeVisible()
+  await expect(page.getByText('1 month covered')).toBeVisible()
   await expect(page.getByText('₹95.07').first()).toBeVisible()
   await page.reload()
   await page.getByLabel('Vault passphrase',{exact:true}).fill(phrase)
