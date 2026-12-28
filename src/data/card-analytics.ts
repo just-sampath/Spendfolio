@@ -1,11 +1,11 @@
 import type { Account, BillLink, Day, Entry, Id, Obligation, Paise, Plan, Rewards, Reversed, Statement } from '../domain/model'
 import type { StatementImport } from '../domain/statement-import'
-import { activeStatementReviews } from '../domain/statement-reconciliation'
+import { activeStatementReviews, isReviewLink } from '../domain/statement-reconciliation'
 import type { StatementReconciliation } from '../domain/statement-reconciliation'
 import type { ReviewFlag, ReviewProjection } from '../domain/statement-reconciliation-work'
 import type { ActivityFacts, ActivityWindow, CardAnalyticsRequest, CardFact, CycleChoice, Evidence, PeriodCardFact, ScheduleFact, ScopedWindows } from '../domain/card-analytics'
 import {
-  analyticsLabels, dayInWindow, dayOffset, daysIntersect, earliestMovement, explicitAfterClose, offsetDay, projectCardLeg, selectAnalyticsWindows, windowIncludes,
+  analyticsLabels, dayInWindow, dayOffset, daysIntersect, earliestMovement, explicitAfterClose, offsetDay, projectCardLeg, projectLegacyEmiFinance, selectAnalyticsWindows, windowIncludes,
 } from '../domain/card-analytics'
 import { expectedRow, billTotal } from '../domain/card-emi'
 import { canonical, must, remainingBill, remainingMinimum, sum, today } from '../domain/math'
@@ -138,8 +138,13 @@ async function buildCardAnalytics(book:Ledger,request:CardAnalyticsRequest,revis
       const monthFocus=Boolean(close?.slice(0,7)===request.month||
         request.mode==='calendar'&&dateSpan&&scopes.current.some(w=>daysIntersect(w,dateSpan)))
       const usedBy=(w:ActivityWindow)=>w.cycle?.importId===s.id||Boolean(trueSpan&&windowSpan(w)&&daysIntersect(trueSpan,windowSpan(w)!))
+      // A reconciled installment can retain an older journal date outside its
+      // printed billing window. Date decides which reviews to read; only the
+      // live V3 projection below decides if the stored link is still proof.
+      const effectiveDates=request.mode==='calendar'&&review?.decisions.some(d=>isReviewLink(d)&&
+        selectedWindows.some(w=>dayInWindow(w,d.movement.day)))
       const pinned=Boolean(cycle&&bills[0]&&exactBill(bills[0],{card:a.id,...cycle}))
-      if(monthFocus||undated||pinned||selectedWindows.some(usedBy))relevance.set(s.id,{source:s,focus:monthFocus,undated,cycle:cycleInfo})
+      if(monthFocus||undated||effectiveDates||pinned||selectedWindows.some(usedBy))relevance.set(s.id,{source:s,focus:monthFocus,undated,cycle:cycleInfo})
     }
   }
   const sources:SourceFacts[]=[],proof=new Map<Id,Map<Id,Evidence>>(),sourceBills=new Map<Id,ReviewProjection['status']>()
@@ -265,6 +270,8 @@ async function buildCardAnalytics(book:Ledger,request:CardAnalyticsRequest,revis
       const backing:Evidence=backedRounding.has(e.id)?'reconciled':proof.get(card)?.get(e.id)??'ledger'
       const f=projectCardLeg(e,card,backing,origin,plan,actual)
       if(f)addFact(f,now,then,e)
+      const finance=projectLegacyEmiFinance(e,card,origin,plan)
+      if(finance)addFact(finance,now,then,e)
     }
 
     if(request.mode==='calendar')for(const r of rewards){
@@ -296,14 +303,13 @@ async function buildCardAnalytics(book:Ledger,request:CardAnalyticsRequest,revis
     }
     positions.push({card,signed,latest:compareBill(latest),selected:compareBill(now[0]?.cycle?.bill),unbilled,emiPrincipal})
   }
-  // A legacy card EMI payment can record a fee without moving the card. Keep
-  // its genuine cost once, separately from both principal and modern issuer bills.
+  // Zero-principal direct EMI payments never enter the card-leg index.
   for await(const e of journalKind(book,catalog.months,actualBounds,'emi-payment')){
     const card=paidCard(e)
     if(!card||!cardIds.has(card)||cardDelta(e,card)||!e.spend||!await included(e))continue
     const plan=e.linked?plans.get(e.linked):undefined,origin=plan?.purchase?await entry(plan.purchase):undefined
-    addFact({id:e.id,card,day:e.day,kind:'emi-payment',evidence:'ledger',labels:analyticsLabels(e,origin,plan),impact:{ownSpend:e.spend,financeSpend:e.spend,legacyFinance:e.spend}},
-      scopes.current,scopes.previous,e)
+    const f=projectLegacyEmiFinance(e,card,origin,plan)
+    if(f)addFact(f,scopes.current,scopes.previous,e)
   }
   if(request.mode==='calendar'){
     for await(const e of journalKind(book,catalog.months,actualBounds,'emi-offset')){

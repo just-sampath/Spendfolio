@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { dateName, fmt } from '../domain/math'
-import { assessStatementImport, isPaymentReversalDebit, issuerNames, statementFieldLabels } from '../domain/statement-import'
+import { assessStatementImport, displayedStatementKind, issuerNames, statementFieldLabels } from '../domain/statement-import'
 import type { ImportIssueCode, ParsedStatement, StatementRowKind } from '../domain/statement-import'
 import { Badge } from './common'
 
@@ -56,7 +56,7 @@ export function StatementEvidence({data}:{data:ParsedStatement}){
         <thead><tr><th scope="col">Date</th><th scope="col">Description</th><th scope="col">Amount</th></tr></thead>
         <tbody>{data.rows.slice(0,limit).map(row=><tr key={row.id}>
           <td>{reviewDate(row.day)}{row.time&&<small>{row.time}</small>}{row.postedDay&&<small>Posted {reviewDate(row.postedDay)}</small>}</td>
-          <th scope="row">{row.description}<small>{kinds[isPaymentReversalDebit(row)?'other-charge':row.kind]} · Page {row.page}{data.pages[row.page-1]==='ocr'?' · scan':''}</small></th>
+          <th scope="row">{row.description}<small>{kinds[displayedStatementKind(row)]} · Page {row.page}{data.pages[row.page-1]==='ocr'?' · scan':''}</small></th>
           <td>{row.direction==='credit'?'Credit ':'Charge '}{fmt(row.amount)}</td>
         </tr>)}</tbody>
       </table>

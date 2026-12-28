@@ -1,7 +1,7 @@
 import { createWorker, OEM, PSM } from 'tesseract.js'
 import type { Page as OCRPage, Worker as OCRWorker } from 'tesseract.js'
 import { simd } from 'wasm-feature-detect'
-import { hdfcColumns, hdfcHeader, leadingDate, MAX_PAGE_WORDS, pageLines, readAmount, within } from './layout'
+import { hdfcColumns, hdfcHeader, leadingDate, MAX_PAGE_WORDS, pageLines, readAmount, scapiaMinimumLabel, within } from './layout'
 import type { StatementPage, Word } from './layout'
 import type { ParsedStatement, StatementField } from '../../domain/statement-import'
 
@@ -107,6 +107,10 @@ async function summary(source:HTMLCanvasElement,worker:OCRWorker,issuer:'hdfc'|'
   if(!/previous/i.test(sig)||!/payments/i.test(sig)||!/purchases|transactions/i.test(sig)||!/finance|fees/i.test(sig))return out
   for(const [key,b] of Object.entries(hdfc?hdfcBoxes:scapiaBoxes)){
     check()
+    if(!hdfc&&key==='minimumDue'){
+      const minimumLabels=await region(source,worker,1,[.11,.125,.36,.192],PSM.SINGLE_BLOCK)
+      if(!scapiaMinimumLabel.test(minimumLabels.map(w=>w.t).join(' ')))continue
+    }
     const c=crop(source,b[0]*source.width,b[1]*source.height,b[2]*source.width,b[3]*source.height,hdfc)
     if(!c)continue
     try{

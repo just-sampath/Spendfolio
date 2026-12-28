@@ -1,13 +1,13 @@
-import type { Account, ActualBill, BillLink, Catalog, Command, Correction, Day, Deletion, Entry, Id, Paise, Plan, Reader, Reversed, Statement } from './model'
+import type { Account, ActualBill, Catalog, Command, Correction, Day, Deletion, Entry, Id, Paise, Plan, Reader, Reversed, Statement } from './model'
 import { balanceAt } from './ledger'
 import { canonical, must, remainingBill, remainingMinimum, sum, today } from './math'
 import { assessStatementImport, sameImportPeriod } from './statement-import'
 import type { StatementImport, StatementImportRow, StatementRowKind } from './statement-import'
-import { billTotals, cardDelta, closingLedger, isPayment, live } from './statements'
-import { explicitChargeBill, netIssuerRounding } from './statement-attribution'
+import { billTotals, cardDelta, isPayment, live, paidCard } from './statements'
+import { explicitChargeBill, issuerClosingLedger, movedIssuerCharges, netIssuerRounding } from './statement-attribution'
 import {
-  activeStatementReviews, billAgrees, compatibleDays, dayDistance, emiParts, hasPaymentReversalDebit, isReviewLink, matchDays, movementEvidence, movementKind, overlaps, possibleEmiRow, reviewId, reviewPrinted, rowBindings, sameCycle, signedRow,
-  sourceRow, targetBill, targetEntry, unsupportedReversal, validateMovement, validateReviewCommand,
+  activeStatementReviews, billAgrees, compatibleDays, dayDistance, emiParts, isReviewLink, matchDays, movementEvidence, movementKind, overlaps, possibleEmiRow, requireSupportedRows, reviewId, reviewPrinted, rowBindings, sameCycle, signedRow,
+  sourceRow, targetBill, targetEntry, unsupportedRows, validateMovement, validateReviewCommand,
 } from './statement-reconciliation'
 import type { ReviewCycle, ReviewDecision, ReviewKind, ReviewMovement, ReviewRowRef, StatementReconciliation, StatementReviewCommand } from './statement-reconciliation'
 
@@ -100,16 +100,7 @@ async function context(r:Reader,card:Id,cycle:ReviewCycle):Promise<Context>{
   const previous=all.find(s=>s.close===priorDay(cycle.start)),bills=new Map(all.map(b=>[b.id,b]))
   const start=dayBy(cycle.start,-matchDays),guardStart=previous&&previous.start<start?previous.start:start,guardEnd=dayBy(cycle.close,matchDays)
   const entryMap=new Map((await r.movements(card,guardStart,guardEnd)).map(e=>[e.id,e])),cancels=new Map<Id,Entry>()
-  if(all.some(s=>s.close>=cycle.start)){
-    // Only an explicit V1 association can put an older dated charge on a
-    // non-adjacent bill. Follow that audit, not all movement in the gap.
-    const links=new Set((await r.list<BillLink>('bill-link')).map(l=>l.entry))
-    for(const id of links){
-      if(entryMap.has(id))continue
-      const e=await r.entry(id),pinned=e&&explicitChargeBill(e,card,bills)
-      if(e&&pinned&&e.day<guardStart&&pinned.close>=cycle.start)entryMap.set(id,e)
-    }
-  }
+  for(const e of await movedIssuerCharges(r,card,bills,priorDay(guardStart),cycle.start))entryMap.set(e.id,e)
   const entries=[...entryMap.values()],scope={card,cycle,existing,previous,bills}
   for(const e of entries)if(e.kind==='reversal'&&e.linked)cancels.set(e.linked,e)
   const period=entries.filter(e=>cardDelta(e,card)!==0&&countsInReviewCycle(e,scope))
@@ -121,20 +112,8 @@ async function context(r:Reader,card:Id,cycle:ReviewCycle):Promise<Context>{
   }
   return {...scope,overlap,entries,period,entryMap,cancels,amounts,guardStart,guardEnd}
 }
-/** A charge deliberately moved across a gap was not in the issuer's balance
- * before its destination cycle. Avoid subtracting it twice when billTotals
- * already knows the transaction was deferred from the adjacent bill. */
 function issuerClosing(raw:Paise,c:Context,close:Day,bill?:Pick<Statement,'id'|'card'|'start'|'close'>){
-  const totals=bill?billTotals(bill,c.entries):undefined
-  const outside=c.entries.flatMap(e=>{
-    if(e.day>close)return []
-    const pinned=explicitChargeBill(e,c.card,c.bills)
-    if(!pinned)return []
-    const deferred=Boolean(bill&&e.day>=bill.start&&e.nextCycle?.includes(c.card))
-    const pending=pinned.close>close
-    return pending===deferred?[]:[(pending?-1:1)*cardDelta(e,c.card)]
-  })
-  return sum([closingLedger(raw,totals??{}),...outside])
+  return issuerClosingLedger(raw,bill?billTotals(bill,c.entries):{}, {card:c.card,close,start:bill?.start},c.entries,c.bills)
 }
 const expected:Record<StatementRowKind,ReviewKind|undefined>={
   purchase:'purchase',payment:'payment',refund:'refund',cashback:'cashback',fees:'fees',emi:'emi','other-charge':undefined,'other-credit':undefined,
@@ -174,7 +153,7 @@ export interface ReviewCandidate {
 export interface ReviewCandidates { status:'none'|'candidate'|'uncertain'; repeats:number; total:number; items:ReviewCandidate[] }
 /** Rank the bounded current-cycle candidates; never pick a match automatically. */
 async function ranked(r:Reader,c:Context,source:StatementImport,refs:ReviewRowRef[],reservation:Map<Id,Owner>,as?:ReviewKind):Promise<ReviewCandidates>{
-  if(hasPaymentReversalDebit(source,refs))return {status:'none',repeats:0,total:0,items:[]}
+  if(unsupportedRows(source,refs))return {status:'none',repeats:0,total:0,items:[]}
   const rows=refs.map(x=>sourceRow(source,x.row)),delta=sum(rows.map(signedRow))
   const group=(as==='emi'?rowBindings(source,refs,'emi').components:undefined)
   const candidates:({e:Entry;kind:ReviewKind;score:number[]}&Omit<ReviewCandidate,'entry'|'as'>)[]=[]
@@ -252,7 +231,7 @@ async function projection(r:Reader,source:StatementImport,review?:StatementRecon
         if(!e||e.voided||e.hidden||ctx.cancels.has(e.id)||await r.document<Reversed>('reversed:'+e.id)){
           const lineage=e?await reviewLineage(r,e.id,e):undefined
           changed=lineage?.current?'replaced':'cancelled'
-        }else if(hasPaymentReversalDebit(source,d.rows))changed='unsupported-type'
+        }else if(unsupportedRows(source,d.rows))changed='unsupported-type'
         else if(!countsInReviewCycle(e,ctx))changed='cycle'
         else {
           try{validateMovement(source,d.rows,d.as,e,await reviewEmiActual(r,e,source.card))
@@ -365,7 +344,7 @@ export async function reviewInputs(r:Reader,cmd:StatementReviewCommand){
   must(source?.type==='statement-import'&&!source.discarded,'Open an active staged source before confirming its review.')
   const previous=await r.document<StatementReconciliation>(reviewId(source.id))
   validateReviewCommand(cmd,source,previous)
-  if(cmd.action.type==='link'||cmd.action.type==='post')must(!hasPaymentReversalDebit(source,cmd.action.rows),unsupportedReversal)
+  if(cmd.action.type==='link'||cmd.action.type==='post')requireSupportedRows(source,cmd.action.rows)
   must(cmd.day<=today(),'Actual review confirmations cannot be future dated.')
   return {source,previous}
 }
@@ -415,6 +394,12 @@ export async function verifyReviewBefore(r:Reader,source:StatementImport,previou
   const candidates=await movementGuard(r,ctx,info.rows)
   const possible=candidates.filter(e=>cardDelta(e,source.card)===info.delta)
   for(const e of possible)if(!owned.has(e.id)&&!(await r.document<Reversed>('reversed:'+e.id)))must(false,'An existing card movement could be this row. Link or check it before creating another posting.')
+  if(as==='payment'&&info.rows.length===1)for(const e of candidates){
+    const row=info.rows[0],delta=cardDelta(e,source.card)
+    if(e.kind==='emi-payment'&&paidCard(e)===source.card&&e.amount===info.delta&&delta!==info.delta&&
+      (row.day===e.day||row.postedDay===e.day)&&!(await r.document<Reversed>('reversed:'+e.id)))
+      must(false,'This amount matches a same-day EMI repayment including finance costs. Only the exact card credit can be matched; check the statement before posting.')
+  }
   // A different source may not borrow a confirmed row and counter it with a
   // duplicate. An already-owned equal movement is safe only when the source
   // itself shows the separate row(s) in this same verified cycle.

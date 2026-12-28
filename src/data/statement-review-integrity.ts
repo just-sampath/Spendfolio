@@ -1,5 +1,5 @@
 import type { Command, Correction, Deletion, Document, Id, Reader, Reversed } from '../domain/model'
-import { sameImportPeriod } from '../domain/statement-import'
+import { sameImportPeriod, statementImportId } from '../domain/statement-import'
 import type { StatementImport } from '../domain/statement-import'
 import { canonical, must, sum, today } from '../domain/math'
 import { cardDelta } from '../domain/statements'
@@ -22,6 +22,7 @@ export class ReviewIntegrity {
   readonly billHistory=new Map<Id,Event<BillCommand>[]>()
   readonly imports=new Map<Id,number>()
   readonly discards=new Map<Id,number>()
+  readonly reactivations=new Map<Id,{next:Id;revision:number}>()
   readonly hasReviews:boolean
   constructor(readonly docs:Map<Id,Document>,readonly read:Linked,readonly legacy:boolean){
     this.hasReviews=[...docs.values()].some(d=>d.type==='statement-reconciliation')
@@ -32,6 +33,14 @@ export class ReviewIntegrity {
       this.reviews.push({command:c,revision})
     }
     if(c.type==='statement-import')this.imports.set(c.staged.id,revision)
+    if(c.type==='statement-import-reactivate'){
+      const from=this.docs.get(c.previous)
+      must(from?.type==='statement-import'&&!this.reactivations.has(c.previous),
+        'Book integrity: A discarded statement placement cannot be reused twice. Nothing was replaced.')
+      const next=statementImportId(from.sourceHash,c.id)
+      this.imports.set(next,revision)
+      this.reactivations.set(c.previous,{next,revision})
+    }
     if(c.type==='statement-import-discard'){
       const s=this.docs.get(c.importId)
       need(!this.discards.has(c.importId)&&s?.type==='statement-import'&&s.discarded?.operation===c.id&&s.discarded.day===c.day,
@@ -77,8 +86,19 @@ export class ReviewIntegrity {
     const last=new Map<Id,StatementReviewCommand>(),createdBill=new Set<Id>()
     const discardAt=(id:Id)=>this.discards.get(id)??Infinity
     const publishedSources=[...this.docs.values()].filter((x):x is StatementImport=>x.type==='statement-import')
-    for(const s of publishedSources)if(s.discarded)
-      need((this.imports.get(s.id)??Infinity)<(this.discards.get(s.id)??-Infinity),'A discarded statement is missing a later audit operation.')
+    const activeHashes=new Set<string>()
+    for(const s of publishedSources){
+      check()
+      if(!s.discarded){
+        need(!activeHashes.has(s.sourceHash),'The same source bytes have multiple active review placements.')
+        activeHashes.add(s.sourceHash)
+        continue
+      }
+      const discarded=this.discards.get(s.id),handoff=this.reactivations.get(s.id)
+      need((this.imports.get(s.id)??Infinity)<(discarded??-Infinity),'A discarded statement is missing a later audit operation.')
+      need(s.discarded.reusedBy===handoff?.next&&(!handoff||discarded!<handoff.revision&&this.imports.get(handoff.next)===handoff.revision),
+        'A reused statement is missing a later reactivation audit.')
+    }
     this.reviews.sort((a,b)=>a.revision-b.revision)
     for(const history of this.billHistory.values())history.sort((a,b)=>a.revision-b.revision)
     for(const {command:c,revision} of this.reviews){

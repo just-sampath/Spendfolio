@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ArrowUpFromLine, FileCheck2, FileText, LockKeyhole } from 'lucide-react'
 import { dateName, fmt, newId, today } from '../domain/math'
-import { assessStatementImport, issuerNames, MAX_IMPORT_BYTES, statementImportId } from '../domain/statement-import'
+import { assessStatementImport, issuerNames, MAX_IMPORT_BYTES, reactivateStatementImport, statementImportId } from '../domain/statement-import'
 import type { ParsedStatement, StatementImport } from '../domain/statement-import'
 import { readStatementFile, StatementPdfError } from '../data/statement-pdf/protocol'
 import type { ReadProgress, StatementPdfCode } from '../data/statement-pdf/protocol'
@@ -82,7 +82,7 @@ export function CardStatementImports({p,card}:{p:ScreenProps;card:string}){
     {problem&&<p className="notice error" role="alert">{problem}</p>}
     {items.length>0&&<ul className="statement-list import-staged-list">
       {items.map(item=><li key={item.id}>
-        <div><strong>{issuerNames[item.data.issuer]}</strong><small>{item.data.period.close?'Closed '+reviewDate(item.data.period.close):item.data.period.statementDate?'Statement dated '+reviewDate(item.data.period.statementDate):'Cycle not read'} · {item.data.rows.length} rows · Saved {reviewDate(item.stagedOn)}</small></div>
+        <div><strong>{issuerNames[item.data.issuer]}</strong><small>{item.data.period.close?'Closed '+reviewDate(item.data.period.close):item.data.period.statementDate?'Statement dated '+reviewDate(item.data.period.statementDate):'Cycle not read'} · {item.data.rows.length} rows · Saved {reviewDate(item.stagedOn)}{item.discarded?.reusedBy?' · Reused in a new review':''}</small></div>
         <Badge tone={item.discarded?'soft':'amber'}>{item.discarded?'Discarded':reviewedItems.get(item.id)==='dates'?'Dates confirmed':reviewedItems.has(item.id)?'Review started':'Staged only'}</Badge>
         {!item.discarded&&<div className="import-stage-actions">
           <button type="button" className="button small secondary" onClick={()=>setSaved(item)}>Review import</button>
@@ -93,7 +93,7 @@ export function CardStatementImports({p,card}:{p:ScreenProps;card:string}){
     {next&&<button className="text-button" type="button" disabled={loading} onClick={()=>void readMore(next)}>{loading?'Reading…':'Load more imports'}</button>}
     {discard&&<Modal title="Discard unposted import?" close={()=>{if(!discardRequest.current)setDiscard(undefined)}}>
       <div className="entry-form">
-        <p>Discard this staged import so it no longer blocks another PDF for the same cycle. The saved evidence and any confirmed dates stay in your local history. No ledger entries or balances will change.</p>
+        <p>The saved evidence and any confirmed dates stay in your local history. You can choose a different PDF for this cycle or select this same PDF on the right card to start a fresh review. No ledger entries or balances will change.</p>
         {discardError&&<p role="alert" className="notice error">{discardError}</p>}
         <div className="form-actions">
           <button type="button" className="button secondary" disabled={discarding} onClick={()=>setDiscard(undefined)}>Cancel</button>
@@ -111,7 +111,7 @@ export function CardStatementImports({p,card}:{p:ScreenProps;card:string}){
 function ImportDialog({p,card,cardName,close,stored}:{p:ScreenProps;card:string;cardName:string;close:()=>void;stored:(item:StatementImport)=>void}){
   const [file,setFile]=useState<File>(),[scan,setScan]=useState(false),[problem,setProblem]=useState('')
   const [password,setPassword]=useState(false),[progress,setProgress]=useState<ReadProgress>(),[saving,setSaving]=useState(false)
-  const [preview,setPreview]=useState<{data:ParsedStatement;sourceHash:string}>()
+  const [preview,setPreview]=useState<{data:ParsedStatement;sourceHash:string;previous?:StatementImport}>()
   const [reviewed,setReviewed]=useState(false),[rounding,setRounding]=useState(false)
   const live=useRef<AbortController|undefined>(undefined),saveRequest=useRef(false)
   const passwordInput=useRef<HTMLInputElement>(null)
@@ -134,10 +134,10 @@ function ImportDialog({p,card,cardName,close,stored}:{p:ScreenProps;card:string;
     setProblem('');setPassword(false);setProgress({phase:'opening'});setReviewState()
     try{
       const {bytes,sourceHash}=await readStatementFile(file,signal)
-      const existing=await p.ledger.document<StatementImport>(statementImportId(sourceHash))
+      const existing=await p.ledger.statementPlacement(sourceHash)
       if(signal.aborted||live.current!==controller)return
       if(existing){
-        if(existing.discarded)setProblem('This exact PDF was discarded and remains in your import history. Choose the corrected original PDF.')
+        if(existing.discarded){setPreview({data:existing.data,sourceHash,previous:existing});setFile(undefined)}
         else if(existing.card===card){stored(existing);p.saved('This PDF is already saved. Opened its existing review.')}
         else setProblem('This exact PDF is already saved under a different card. It cannot be saved twice.')
         return
@@ -156,12 +156,21 @@ function ImportDialog({p,card,cardName,close,stored}:{p:ScreenProps;card:string;
   function setReviewState(){setReviewed(false);setRounding(false)}
   async function save(){
     if(!preview||!reviewed||saveRequest.current)return
-    const day=today(),item:StatementImport={type:'statement-import',id:statementImportId(preview.sourceHash),card,sourceHash:preview.sourceHash,stagedOn:day,
-      data:preview.data,reviewed:rounding&&effective?.roundingCandidate!==undefined?{issuerRounding:effective.roundingCandidate}:{}}
+    const day=today(),issuerRounding=rounding?effective?.roundingCandidate:undefined
     saveRequest.current=true;setSaving(true);setProblem('')
     try{
-      await p.ledger.command({type:'statement-import',id:newId(),day,label:'Staged credit card PDF',staged:item})
-      stored(item);p.saved('Statement saved for review. No transactions posted.')
+      if(preview.previous){
+        const c={type:'statement-import-reactivate' as const,id:newId(),day,label:'Reuse discarded credit card PDF',
+          previous:preview.previous.id,card,...(issuerRounding===undefined?{}:{issuerRounding})}
+        const item=reactivateStatementImport(preview.previous,c)
+        await p.ledger.command(c)
+        stored(item);p.saved('PDF reused in a fresh review. No transactions or balances changed.')
+      }else{
+        const item:StatementImport={type:'statement-import',id:statementImportId(preview.sourceHash),card,sourceHash:preview.sourceHash,stagedOn:day,
+          data:preview.data,reviewed:issuerRounding===undefined?{}:{issuerRounding}}
+        await p.ledger.command({type:'statement-import',id:newId(),day,label:'Staged credit card PDF',staged:item})
+        stored(item);p.saved('Statement saved for review. No transactions posted.')
+      }
     }catch(err){setProblem(errorText(err))}
     finally{setSaving(false);saveRequest.current=false}
   }
@@ -180,12 +189,13 @@ function ImportDialog({p,card,cardName,close,stored}:{p:ScreenProps;card:string;
         <div className="form-actions wide">{progress?<button type="button" className="button secondary" onClick={cancelRead}>Cancel reading</button>:
           <><button type="button" className="button secondary" onClick={dismiss}>Close</button><button type="submit" className="button primary" disabled={!file}><FileText size={16}/>{password?'Open with password':'Read PDF'}</button></>}</div>
       </form>:<>
+        {preview.previous&&<p className="notice">This is the same PDF previously discarded on {p.data.accounts.find(a=>a.id===preview.previous!.card)?.name??'the earlier card'}. Reuse its saved figures on <strong>{cardName}</strong> in a fresh review. The earlier placement and dates stay in history. No money will move.</p>}
         <StatementEvidence data={preview.data}/>
         {effective?.roundingCandidate!==undefined&&<label className="check"><input type="checkbox" checked={rounding} onChange={e=>setRounding(e.target.checked)} disabled={saving}/> The issuer explicitly rounded the printed bill by {signed(effective.roundingCandidate)}. Keep the difference in the review.</label>}
         <label className="check"><input type="checkbox" checked={reviewed} onChange={e=>setReviewed(e.target.checked)} disabled={saving}/> I checked this is the right card and statement. Save its extracted figures for review only.</label>
         {problem&&<p className="notice error" role="alert">{problem}</p>}
         <div className="form-actions"><button type="button" className="button secondary" onClick={reset} disabled={saving}>Choose another PDF</button>
-          <button type="button" className="button primary" onClick={()=>void save()} disabled={!reviewed||saving}><FileCheck2 size={16}/>{saving?'Saving review…':'Save for review'}</button></div>
+          <button type="button" className="button primary" onClick={()=>void save()} disabled={!reviewed||saving}><FileCheck2 size={16}/>{saving?'Saving review…':preview.previous?'Reuse on this card':'Save for review'}</button></div>
       </>}
     </div>
   </Modal>

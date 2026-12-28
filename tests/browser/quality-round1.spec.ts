@@ -4,15 +4,20 @@ import { nav } from './navigation'
 
 /** A deterministic, text-only synthetic PDF; all data are invented. */
 type TextLine = [number, number, string]
-function statementPdf(name: string, lines: TextLine[]) {
+function statementPdf(name: string, ...pages: TextLine[][]) {
   const escape = (s:string) => s.replace(/([\\()])/g,'\\$1')
-  const stream = lines.map(([x,y,s]) => `BT /F1 11 Tf 1 0 0 1 ${x} ${y} Tm (${escape(s)}) Tj ET\n`).join('')
+  const font=3+pages.length*2
   const body = [
     '<< /Type /Catalog /Pages 2 0 R >>',
-    '<< /Type /Pages /Count 1 /Kids [3 0 R] >>',
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    `<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((_,i)=>`${3+i*2} 0 R`).join(' ')}] >>`,
+    ...pages.flatMap((lines,i)=>{
+      const stream=lines.map(([x,y,s]) => `BT /F1 11 Tf 1 0 0 1 ${x} ${y} Tm (${escape(s)}) Tj ET\n`).join('')
+      return [
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 ${font} 0 R >> >> /Contents ${4+i*2} 0 R >>`,
+        `<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}endstream`,
+      ]
+    }),
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
-    `<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}endstream`,
   ]
   let file = '%PDF-1.4\n'
   const offsets = [0]
@@ -33,15 +38,29 @@ function generic(currency:string) {
     [30,555,'05/11/2026 12:15'],[165,555,'FICTIONAL SUPERMARKET'],[385,555,'125.24'],
   ])
 }
-function hdfc(name:string,start:string,close:string,due:string,rows:[string,string,string][],total:string,debits:string,credits:string) {
+function hdfc(name:string,start:string,close:string,due:string,rows:[string,string,string][],total:string,debits:string,credits:string,previous='0.00') {
   const header = ['HDFC Bank - fictional test statement','Statement period: '+start+' to '+close,'Payment due date: '+due,
-    'Total amount due INR '+total,'Minimum amount due INR 0.00','Previous balance INR 0.00',
+    'Total amount due INR '+total,'Minimum amount due INR 0.00','Previous balance INR '+previous,
     'Total debits INR '+debits,'Total credits INR '+credits,'Finance charges INR 0.00']
   return statementPdf(name,[
     ...header.map((line,i):TextLine=>[30,802-i*23,line]),
     [28,569,'Domestic Transactions'],[28,545,'DATE & TIME'],[154,545,'TRANSACTION DESCRIPTION'],
     [377,545,'REWARDS'],[463,545,'AMOUNT'],[570,545,'PI'],
     ...rows.flatMap(([on,description,amount],i):TextLine[]=>[[28,511-i*29,on],[154,511-i*29,description],[395,511-i*29,'0'],[452,511-i*29,amount]]),
+  ])
+}
+function scapia(minimum?:string){
+  return statementPdf('fictional-native-scapia',[
+    [28,800,'Scapia Federal Bank'],[260,768,'Account summary'],
+    [28,737,'Statement period: 01/11/2026 to 30/11/2026'],[28,710,'Payment due date: 19/12/2026'],
+    ...(minimum?[[28,671,'Minimum amount due INR '+minimum] as TextLine]:[]),
+    [260,685,'Previous balance INR 0.00'],[260,660,'Payments and refunds INR 300.00'],
+    [260,635,'Transactions INR 800.00'],[260,610,'Cash withdrawal INR 0.00'],
+    [260,585,'Fees and interest INR 0.00'],[260,560,'New balance INR 500.00'],
+  ],[
+    [28,765,'Your Transactions'],
+    [60,730,'05/11/2026 12:00'],[180,730,'FICTIONAL SHOP'],[423,730,'INR 800.00 DR'],
+    [60,700,'08/11/2026 12:00'],[180,700,'BILL PAYMENT'],[368,700,'Payment'],[423,700,'INR 300.00 CR'],
   ])
 }
 const refundPdf=hdfc('fictional-refund','01/11/2026','30/11/2026','19/12/2026',[
@@ -149,6 +168,7 @@ async function reviewPost(page:Page,index:number,kind:string,amount:string) {
   if(kind==='refund') expect(await type.locator('option[value=payment]').count()).toBe(0)
   await type.selectOption(kind)
   if(kind==='purchase') await input(d,'Category').selectOption('food')
+  if(kind==='payment') await input(d,'Paid from 1').selectOption({label:'Fictional bank'})
   if(kind==='refund') {
     const original=d.getByLabel('Original purchase')
     await expect(original.locator('option',{hasText:/FICTIONAL PHONE SHOP/})).toHaveCount(1)
@@ -359,6 +379,7 @@ async function plan(page:Page,name:string,issuer=false,issuerPrincipal=150) {
 }
 
 test('non-issuer repayment credits the statement with principal alone and analytics separate actual finance charges',async({page,context})=>{
+  test.setTimeout(120_000)
   await prepare(page,context,true)
   await purchase(page,'1000','2026-11-02')
   await createBill(page,'1000.00')
@@ -380,11 +401,34 @@ test('non-issuer repayment credits the statement with principal alone and analyt
   await expect(page.getByRole('group',{name:'Card payments',exact:true})).toContainText('₹500.00')
   await page.getByText('How these numbers are counted',{exact:true}).click()
   await expect(page.locator('.ca-spend-audit > div').filter({hasText:'Posted finance costs'})).toContainText('₹100.00')
+  await nav(page,'Credit cards')
+  const pdf=hdfc('fictional-direct-emi-credit','01/12/2026','10/12/2026','28/12/2026',[
+    ['05/12/2026 12:00','BILL PAYMENT','INR 500.00 CR'],
+  ],'500.00','0.00','500.00','1000.00')
+  await stage(page,pdf);await confirmCycle(page)
+  const s=saved(page)
+  await s.getByRole('button',{name:/^Review row 1:/}).click()
+  await expect(s.getByText('Card credit only. ₹100.00 in separate finance costs is not part of this match.')).toBeVisible()
+  await s.getByRole('radio',{name:/Fictional manual installment/}).check()
+  await s.getByLabel('I checked that this ledger movement',{exact:false}).check()
+  await button(s,'Link selected movement').click()
+  await s.getByLabel('I checked the original figures and want to record this bill.').check()
+  await button(s,'Record statement bill').click()
+  await expect(s.getByText('Reconciled',{exact:true})).toBeVisible()
+  await button(s,'Done').click();await button(page,'Card analytics').click()
+  await input(page,'Select month').fill('2026-12');await input(page,'Select month').press('Tab')
+  await expect(page.getByText('Legacy EMI finance costs',{exact:false})).toBeVisible()
+  await page.getByText('Activity filters',{exact:false}).first().click()
+  await page.getByLabel('Only postings from fully reconciled reviews').check()
+  await expect(page.getByRole('group',{name:'Card payments',exact:true})).toContainText('₹500.00')
+  await expect(page.getByRole('group',{name:'Your net card spending',exact:true})).toContainText('₹0.00')
+  await expect(page.getByText('Legacy EMI finance costs',{exact:false})).toHaveCount(0)
   await nav(page,'Accounts')
   await expect(page.getByText('₹2,400.00',{exact:true}).first()).toBeVisible()
 })
 
 test('a confirmed issuer installment moved across an unrecorded cycle can link to its next recorded statement without reposting',async({page,context})=>{
+  test.setTimeout(120_000)
   await prepare(page,context)
   await purchase(page,'300','2026-10-05')
   await plan(page,'Fictional issuer EMI',true)
@@ -425,6 +469,21 @@ test('a confirmed issuer installment moved across an unrecorded cycle can link t
   await expect(d.getByText('Reconciled',{exact:true})).toBeVisible()
   await button(d,'Done').click()
   await expect(position(page)).toContainText('₹150.00')
+  const proofs=async()=>{
+    await button(page,'Card analytics').click()
+    await input(page,'Select month').fill('2026-10');await input(page,'Select month').press('Tab')
+    await page.getByText('Activity filters',{exact:false}).first().click()
+    await page.getByLabel('Only postings from fully reconciled reviews').check()
+    const amount=page.getByText('Billed EMI and closures',{exact:true}).locator('..')
+    await expect(amount).toContainText('₹150.00')
+    await input(page,'Select month').fill('2026-11');await input(page,'Select month').press('Tab')
+    await button(page,'Billing cycles').click()
+    await expect(amount).toContainText('₹150.00')
+    await nav(page,'Credit cards')
+  }
+  await proofs()
+  await createBill(page,'150.00',false,['2026-12-01','2026-12-10','2026-12-28'])
+  await proofs()
 })
 
 test.describe('round 2 financial regressions',()=>{
@@ -598,5 +657,174 @@ test.describe('round 2 financial regressions',()=>{
     await page.getByRole('button',{name:/Fictional friend-paid installments/}).click()
     await pay('2026-12-06','300','300')
     await figures('₹1,000.00','₹700.00','₹100.00')
+  })
+})
+
+test.describe('round 3 financial regressions',()=>{
+  test('signed HDFC repayment returns and benefit clawbacks are never offered as purchases or billed installments',async({page,context})=>{
+    await prepare(page,context,true)
+    const file=hdfc('fictional-issuer-returns','01/11/2026','30/11/2026','19/12/2026',[
+      ['05/11/2026 12:00','FICTIONAL PHONE SHOP','INR 800.00 DR'],
+      ['06/11/2026 12:01','PAYMENT RECEIVED','INR 300.00 CR'],
+      ['07/11/2026 12:02','PAYMENT RETURNED','INR 300.00 DR'],
+      ['08/11/2026 12:03','CASHBACK','INR 100.00 CR'],
+      ['09/11/2026 12:04','CASHBACK REVERSAL','INR 100.00 DR'],
+      ['10/11/2026 12:05','REWARD REDEMPTION REVERSAL','INR 200.00 DR'],
+      ['11/11/2026 12:06','EMI CASHBACK CLAWBACK','INR 90.00 DR'],
+    ],'1090.00','1490.00','400.00')
+    await read(page,file)
+    for(const [label,amount] of [['PAYMENT RETURNED','300'],['CASHBACK REVERSAL','100'],['REWARD REDEMPTION REVERSAL','200'],['EMI CASHBACK CLAWBACK','90']]){
+      const debit=preview(page).getByRole('row',{name:new RegExp(label)})
+      await expect(debit).toContainText('Charge · type unconfirmed')
+      await expect(debit).toContainText('Charge ₹'+amount+'.00')
+    }
+    await saveReview(page);await confirmCycle(page)
+    await reviewPost(page,1,'purchase','800.00')
+    await reviewPost(page,2,'payment','300.00')
+    await reviewPost(page,4,'cashback','100.00')
+    const d=saved(page)
+    for(const i of [3,5,6,7]){
+      await d.getByRole('button',{name:new RegExp('^Review row '+i+':')}).click()
+      await expect(d.getByText(i===3?'Possible reversed card payment':'Possible cashback or rewards reversal',{exact:true})).toBeVisible()
+      await expect(button(d,'Record new')).toHaveCount(0)
+      await expect(button(d,'Link existing')).toHaveCount(0)
+      await expect(d.getByLabel('Posting type')).toHaveCount(0)
+    }
+    await expect(d.getByRole('progressbar')).toHaveAttribute('aria-valuenow','3')
+    await expect(button(d,'Record statement bill')).toHaveCount(0)
+    await expect(d.getByText('Reconciled',{exact:true})).toHaveCount(0)
+    await button(d,'Done').click()
+    await expect(position(page)).toContainText('₹400.00')
+    await button(page,'Card analytics').click()
+    await input(page,'Select month').fill('2026-11');await input(page,'Select month').press('Tab')
+    await expect(page.getByRole('group',{name:'Your net card spending',exact:true})).toContainText('₹800.00')
+    await nav(page,'Accounts')
+    await expect(page.getByRole('listitem').filter({hasText:'Fictional bank'})).toContainText('₹2,700.00')
+  })
+
+  test('native Scapia statement reads its printed minimum and records a reconciled bill; no label means unknown',async({page,context})=>{
+    await prepare(page,context,true)
+    await read(page,scapia())
+    const d=preview(page),minimum=(scope:Locator)=>scope.locator('.import-summary > div').filter({hasText:'Printed minimum due'})
+    await expect(minimum(d)).toContainText('Not read')
+    await button(d,'Close dialog').click()
+    await read(page,scapia('50.00'))
+    await expect(minimum(d)).toContainText('₹50.00')
+    await expect(d.getByText('2 pages · 2 rows',{exact:true})).toBeVisible()
+    await expect(d.getByRole('cell',{name:'Charge ₹800.00'})).toBeVisible()
+    await expect(d.getByRole('cell',{name:'Credit ₹300.00'})).toBeVisible()
+    await saveReview(page);await confirmCycle(page)
+    await reviewPost(page,1,'purchase','800.00')
+    await reviewPost(page,2,'payment','300.00')
+    const s=saved(page)
+    await s.getByLabel('I checked the original figures and want to record this bill.').check()
+    await button(s,'Record statement bill').click()
+    await expect(s.getByText('Reconciled',{exact:true})).toBeVisible()
+    await button(s,'Done').click()
+    await expect(latest(page)).toContainText('₹500.00')
+    await expect(position(page).getByText('Minimum left',{exact:true}).locator('..')).toContainText('₹50.00')
+  })
+
+  test('backfilled November snapshot excludes the October charge pinned to December and posts exactly 13p rounding',async({page,context})=>{
+    test.setTimeout(120_000)
+    await prepare(page,context)
+    await purchase(page,'25','2026-10-03','Fictional October grocery')
+    await createBill(page,'25.00',false,['2026-10-01','2026-10-31','2026-11-19'])
+    await purchase(page,'300','2026-10-05')
+    await plan(page,'Fictional EMI already on December bill',true)
+    await button(page,'Confirm issuer conversion').click()
+    let d=modal(page,'Confirm card conversion')
+    await input(d,'Actual issuer date').fill('2026-10-06');await input(d,'Time').fill('12:00')
+    await input(d,'The issuer has already posted this movement').check()
+    await button(d,'Save').click();await expect(d).toHaveCount(0)
+    await page.getByRole('button',{name:/Post installment due/}).first().click()
+    d=modal(page,'Post issuer installment')
+    await input(d,'Actual issuer date').fill('2026-10-28');await input(d,'Time').fill('12:00')
+    await input(d,'The issuer has already posted this movement').check()
+    await button(d,'Save').click();await expect(d).toHaveCount(0)
+    await purchase(page,'35','2026-11-05','Fictional November grocery')
+    await createBill(page,'210.00',false,['2026-12-01','2026-12-10','2026-12-28'])
+    await nav(page,'Activity');await input(page,'All months').check()
+    const installment=page.locator('.entry-row').filter({hasText:/Fictional EMI already on December bill.*Post issuer installment/}).first()
+    await installment.click();await button(page,'My bank put this on the next bill').click()
+    await installment.click();await button(page,'Link to this bill').click()
+    await nav(page,'Credit cards')
+    const pdf=hdfc('fictional-november-after-december','01/11/2026','30/11/2026','19/12/2026',[
+      ['05/11/2026 12:00','Fictional November grocery','INR 35.00 DR'],
+    ],'60.13','35.00','0.00','25.00')
+    await stage(page,pdf);await confirmCycle(page)
+    d=saved(page)
+    await d.getByRole('button',{name:/^Review row 1:/}).click()
+    await d.getByRole('radio',{name:/Fictional November grocery/}).check()
+    await d.getByLabel('I checked that this ledger movement',{exact:false}).check()
+    await button(d,'Link selected movement').click()
+    await expect(d.locator('.review-meters > div').filter({hasText:'Ledger due at close'})).toContainText('₹60.00')
+    await d.getByLabel('I verified that', {exact:false}).check()
+    await d.getByLabel('I checked the original figures and want to record this bill.').check()
+    await button(d,'Record statement bill').click()
+    await expect(d.getByText('Reconciled',{exact:true})).toBeVisible()
+    await button(d,'Done').click()
+    const november=page.locator('.statement-list').getByRole('listitem').filter({hasText:'HDFC Bank · 2026-11-30'})
+    await expect(november).toContainText('Recorded on close: ₹60.13')
+    await expect(november).not.toContainText('₹150.00 difference')
+    await expect(position(page)).toContainText('₹210.13')
+  })
+
+  test('the same discarded PDF can be reused on the right card and is still unique after encrypted restore',async({page,context},testInfo)=>{
+    test.setTimeout(120_000)
+    await prepare(page,context)
+    await account(page,'Other fictional card','card','0',false)
+    await button(page,'Fictional card').click()
+    await stage(page,october);await confirmCycle(page)
+    await button(saved(page),'Done').click()
+    const imports=page.locator('.import-staged-list').getByRole('listitem')
+    await expect(imports.first()).toContainText('Dates confirmed')
+    await button(page,'Other fictional card').click()
+    await read(page,october)
+    let d=modal(page,'Import credit card PDF')
+    await expect(d.getByRole('alert')).toContainText('already saved under a different card')
+    await button(d,'Close').click()
+    await button(page,'Fictional card').click()
+    await button(imports.first(),'Discard unposted import').click()
+    await button(modal(page,'Discard unposted import?'),'Discard import').click()
+    await expect(imports.first()).toContainText('Discarded')
+    await expect(position(page)).toContainText('₹0.00')
+    await button(page,'Other fictional card').click()
+    await read(page,october)
+    d=preview(page)
+    await expect(d.getByText('previously discarded on Fictional card',{exact:false})).toBeVisible()
+    await expect(button(d,'Reuse on this card')).toBeDisabled()
+    await d.getByLabel('I checked this is the right card and statement.',{exact:false}).check()
+    await button(d,'Reuse on this card').click()
+    await expect(saved(page).getByRole('heading',{name:'Confirm billing dates'})).toBeVisible()
+    await expect(saved(page).getByRole('heading',{name:'Review transactions'})).toHaveCount(0)
+    await confirmCycle(page);await button(saved(page),'Done').click()
+    await expect(imports).toHaveCount(1)
+    await expect(position(page)).toContainText('₹0.00')
+    await nav(page,'Vault')
+    const [download]=await Promise.all([page.waitForEvent('download'),button(page,'Export encrypted backup').click()])
+    const path=testInfo.outputPath('same-source-recovery.spendfolio')
+    await download.saveAs(path)
+    await button(page,'Restore').click()
+    const restore=modal(page,'Restore encrypted backup')
+    await restore.getByLabel('Backup file').setInputFiles(path)
+    await restore.getByLabel('Backup passphrase').fill(phrase)
+    await restore.getByLabel('Replace the current vault after verification').check()
+    await button(restore,'Verify & restore').click();await expect(restore).toHaveCount(0)
+    await page.reload();await unlock(page);await nav(page,'Credit cards')
+    await button(page,'Fictional card').click()
+    await expect(imports.first()).toContainText('Discarded')
+    await expect(imports.first()).toContainText('Reused in a new review')
+    await expect(button(page,'Review import')).toHaveCount(0)
+    await read(page,october)
+    d=modal(page,'Import credit card PDF')
+    await expect(d.getByRole('alert')).toContainText('already saved under a different card')
+    await button(d,'Close').click()
+    await button(page,'Other fictional card').click()
+    await read(page,october)
+    await expect(saved(page).getByRole('heading',{name:'Review transactions'})).toBeVisible()
+    await button(saved(page),'Done').click()
+    await expect(button(page,'Review import')).toHaveCount(1)
+    await expect(position(page)).toContainText('₹0.00')
   })
 })

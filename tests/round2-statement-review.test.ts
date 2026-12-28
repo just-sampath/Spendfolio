@@ -91,40 +91,41 @@ async function openBook(b:Ledger){
 const pass='entirely fictional statement-review audit test'
 function resetDatabase(){Object.defineProperty(globalThis,'indexedDB',{value:new IDBFactory(),configurable:true,writable:true})}
 
-test('authenticated restore preserves the old repayment-reversal posting and audit without treating it as current reconciled spending',async()=>{
-  resetDatabase()
-  const vault=await createVault(pass),b=new Ledger(vault)
-  const s=importOf('PAYMENT REVERSAL')
-  try{
-    await openBook(b);await stage(b,s);await confirm(b,s)
-    const {entry,c,child}=await recordLegacySourcePurchase(b,s)
-    const bill={...cycle,id:'old-bill',name:'Historic synthetic bill',card:'card',total:100_00,minimum:0,rounding:false}
-    await b.command({type:'statement',id:id(),day:on,label:'Historic statement',statement:bill})
-    await act(b,s,{type:'attach-bill',bill:bill.id})
-    const backup=await vault.backup(),restored=await restoreVault(backup,pass,true)
+for(const description of ['PAYMENT REVERSAL','PAYMENT RETURNED','CASHBACK REVERSAL','REWARD REDEMPTION REVERSAL'])
+  test('authenticated restore keeps the old '+description+' audit without treating it as current reconciled spending',async()=>{
+    resetDatabase()
+    const vault=await createVault(pass),b=new Ledger(vault)
+    const s=importOf(description)
     try{
-      const v=new Ledger(restored),projected=await v.statementReview(s.id)
-      assert.equal(projected.review?.decisions[0].mode,'post')
-      assert.equal(projected.report.rows[0].status,'movement-changed')
-      assert.equal(projected.report.rows[0].changed,'unsupported-type')
-      assert.equal(projected.report.rows[0].movement,undefined)
-      assert.equal(projected.report.matched.rows,0)
-      assert.ok(projected.report.flags.includes('unresolved-rows'))
-      assert.notEqual(projected.report.status,'reconciled')
-      assert.equal(projected.report.bill?.status,'attached')
-      assert.equal((await v.document<Account>('bank'))?.balance,3000_00)
-      assert.equal((await v.document<Account>('card'))?.balance,-100_00)
-      assert.deepEqual((await v.entry(entry.id))?.legs,entry.legs)
-      assert.equal((await v.month('2026-11'))?.spend,100_00,'historical accounting remains until explicitly corrected')
-      assert.deepEqual(await v.recorded(c.id),c)
-      assert.deepEqual(await v.recorded(child.id),child)
-      const a=await analytics(v)
-      assert.equal(summarizeCardActivity(a.current,{reconciledOnly:true},7).totals.ownSpend,0)
-      assert.equal(a.current.movement.find(x=>x.id===entry.id)?.evidence,'ledger')
-      await restored.backup()
-    }finally{restored.lock(false)}
-  }finally{vault.lock(false)}
-})
+      await openBook(b);await stage(b,s);await confirm(b,s)
+      const {entry,c,child}=await recordLegacySourcePurchase(b,s)
+      const bill={...cycle,id:'old-bill',name:'Historic synthetic bill',card:'card',total:100_00,minimum:0,rounding:false}
+      await b.command({type:'statement',id:id(),day:on,label:'Historic statement',statement:bill})
+      await act(b,s,{type:'attach-bill',bill:bill.id})
+      const backup=await vault.backup(),restored=await restoreVault(backup,pass,true)
+      try{
+        const v=new Ledger(restored),projected=await v.statementReview(s.id)
+        assert.equal(projected.review?.decisions[0].mode,'post')
+        assert.equal(projected.report.rows[0].status,'movement-changed')
+        assert.equal(projected.report.rows[0].changed,'unsupported-type')
+        assert.equal(projected.report.rows[0].movement,undefined)
+        assert.equal(projected.report.matched.rows,0)
+        assert.ok(projected.report.flags.includes('unresolved-rows'))
+        assert.notEqual(projected.report.status,'reconciled')
+        assert.equal(projected.report.bill?.status,'attached')
+        assert.equal((await v.document<Account>('bank'))?.balance,3000_00)
+        assert.equal((await v.document<Account>('card'))?.balance,-100_00)
+        assert.deepEqual((await v.entry(entry.id))?.legs,entry.legs)
+        assert.equal((await v.month('2026-11'))?.spend,100_00,'historical accounting remains until explicitly corrected')
+        assert.deepEqual(await v.recorded(c.id),c)
+        assert.deepEqual(await v.recorded(child.id),child)
+        const a=await analytics(v)
+        assert.equal(summarizeCardActivity(a.current,{reconciledOnly:true},7).totals.ownSpend,0)
+        assert.equal(a.current.movement.find(x=>x.id===entry.id)?.evidence,'ledger')
+        await restored.backup()
+      }finally{restored.lock(false)}
+    }finally{vault.lock(false)}
+  })
 
 test('dates-only retirement releases confirmed cycle ownership before and after authenticated backup restore',async()=>{
   resetDatabase()

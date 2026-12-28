@@ -1,10 +1,11 @@
 import { ReviewIntegrity } from './statement-review-integrity'
-import { validateStatementImport, validateStatementImportCommand, validateStatementImportDiscardCommand } from '../domain/statement-import'
+import { reactivateStatementImport, validateStatementImport, validateStatementImportCommand, validateStatementImportDiscardCommand } from '../domain/statement-import'
 import type { Account, Claim, Document, Entry, EventKind, Obligation, Plan, Rollup, Statement, Id, Catalog, Command, ReceiptLink, Attachment, RewardRate, RewardUse, RewardProgram, Rewards, Deletion } from '../domain/model'
 import { defaultCatalog, holdingKinds, liquidKinds } from '../domain/model'
 import { addRollup, canonical, integer, key, label, money, must, principalLeft, sum, today, validDay, validMonth } from '../domain/math'
 import { applyRollup, undoable } from '../domain/ledger'
-import { baseKind, canCreditBill, canPostNextCycle, cardDelta, closingLedger, direction, isPayment, live, oldCorrection, paidCard, statementPaid } from '../domain/statements'
+import { baseKind, canCreditBill, canPostNextCycle, cardDelta, direction, isPayment, live, oldCorrection, paidCard, statementPaid } from '../domain/statements'
+import { issuerClosingLedger } from '../domain/statement-attribution'
 import { loanReserveId, loanForecast } from '../domain/loans'
 import { billTotal, financeCost, reconcileForecast, validateTerms } from '../domain/card-emi'
 import { makeShare, shareId } from '../domain/obligations'
@@ -20,7 +21,7 @@ const hashLike=(x:unknown)=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)
 const encoding=new TextEncoder()
 const homeAccountKinds=[...liquidKinds,...holdingKinds,'card','loan','person']
 const eventKinds:EventKind[]=['purchase','income','transfer','opening','adjustment','refund','cashback','card-payment','lend','borrow','settle-in','settle-out','loan-draw','emi-payment','valuation','reversal','emi-convert','emi-bill','emi-offset','emi-close','statement-rounding','reward-credit','loan-contribution']
-const metaKinds=['account','save','catalog','statement','statement-import','statement-import-discard','statement-review','reward','plan','requote','amend','receipt-add','receipt-remove','correct','batch','reconcile','reward-program','cashback-expectation','link-cashback','loan-revise','statement-withdraw','bill-link','plan-cancel','remove-budget','delete','restore']
+const metaKinds=['account','save','catalog','statement','statement-import','statement-import-discard','statement-import-reactivate','statement-review','reward','plan','requote','amend','receipt-add','receipt-remove','correct','batch','reconcile','reward-program','cashback-expectation','link-cashback','loan-revise','statement-withdraw','bill-link','plan-cancel','remove-budget','delete','restore']
 const allDocTypes=['account','catalog','project','budget','reserve','statement','statement-import','statement-reconciliation','reward','subscription','template','plan','holding','claim','amendment','reversed','obligation','reconciliation','correction','receipt-link','schedule-revision','reward-program','cashback-expectation','cashback-link','bill-link','deletion']
 const refMap=(parts:{account:Id;delta:number}[])=>Object.fromEntries(parts.map(p=>[p.account,p.delta]))
 const moneyMap=(parts:{account:Id;amount:number}[])=>Object.fromEntries(parts.map(p=>[p.account,p.amount]))
@@ -420,7 +421,10 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
       if(d.paid!==expected)need(legacy||d.paid===oldExpected||d.paid<expected&&d.paid>=statementPaid(d.total,credit,after,0),'Statement repayments disagree with the source journal.')
       if(sameDayChanged||d.paid!==expected){
         const balance=sum([...rolls.values()].flatMap(r=>Object.entries(r.accounts[d.card]??{}).filter(([day])=>day<=d.close).map(([,v])=>v)))
-        migration.push({...d,paid:expected,sameDayPayment:sameDay||undefined,...(sameDayChanged?{ledger:closingLedger(balance,{...d,sameDayPayment:sameDay})}:{})})
+        const related=sameDayChanged?[...plans.values()].filter(p=>p.debt===d.card).flatMap(p=>planEvents.get(p.id)??[]):[]
+        migration.push({...d,paid:expected,sameDayPayment:sameDay||undefined,...(sameDayChanged?{
+          ledger:issuerClosingLedger(balance,{...d,sameDayPayment:sameDay},d,related,bills),
+        }:{})})
       }
     }
   }
@@ -478,6 +482,14 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
         const d=docs.get(c.staged.id)
         need(!actual&&!op.parent&&!c.receipt&&!op.attachmentHash&&c.day===c.staged.stagedOn&&!auditedImports.has(c.staged.id)&&d?.type==='statement-import'&&eq({...d,discarded:undefined},c.staged),'Statement evidence differs from its review operation.')
         auditedImports.add(c.staged.id)
+      }
+      if(c.type==='statement-import-reactivate'){
+        const old=docs.get(c.previous)
+        must(old?.type==='statement-import',fail('A reactivated statement has no prior placement.'))
+        const expected=reactivateStatementImport(old,c),d=docs.get(expected.id)
+        need(!actual&&!op.parent&&!op.attachmentHash&&old.discarded?.reusedBy===expected.id&&!auditedImports.has(expected.id)&&
+          d?.type==='statement-import'&&eq({...d,discarded:undefined},expected),'Reactivated statement evidence differs from the discarded placement or its audit operation.')
+        auditedImports.add(expected.id)
       }
       if(c.type==='statement-import-discard'){
         validateStatementImportDiscardCommand(c)

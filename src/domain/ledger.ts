@@ -1,4 +1,4 @@
-import { sameImportPeriod, validateStatementImportCommand, validateStatementImportDiscardCommand } from './statement-import'
+import { reactivateStatementImport, sameImportPeriod, validateStatementImportCommand, validateStatementImportDiscardCommand } from './statement-import'
 import type { StatementImport } from './statement-import'
 import { activeStatementReviews, canDiscardStatementReview, reviewCreatedBill, reviewId } from './statement-reconciliation'
 import type { StatementReconciliation } from './statement-reconciliation'
@@ -12,8 +12,8 @@ import type {
 import { billTotal, financeCost, reconcileForecast, validateTerms } from './card-emi'
 import { addMonths, addRollup, dateName, allocate, dueDay, installmentDue, integer, key, label, LIMIT, money, must, sum, today, validDay, validMonth, validTime, remainingBill, remainingMinimum, principalLeft } from './math'
 
-import { baseKind, billTotals, cashMoved, canCreditBill, canPostNextCycle, cardDelta, closingLedger, direction, isPayment, live, paidCard, statementPaid } from './statements'
-import { earlierChargeDates } from './statement-attribution'
+import { baseKind, billTotals, cashMoved, canCreditBill, canPostNextCycle, cardDelta, direction, isPayment, live, paidCard, statementPaid } from './statements'
+import { earlierChargeDates, issuerClosingLedger, movedIssuerCharges } from './statement-attribution'
 import { exposureChange, makeShare, openShare, shareId } from './obligations'
 import { loanDueDay, loanReserveId, reviseLoan, remainingMonths } from './loans'
 import { checkRewardDebit, REWARD_LIMIT, rewardValue, validPoints, validRate, validateRewardProgram } from './rewards'
@@ -469,11 +469,18 @@ export async function planWrite(r: Reader, cmd: Command, was?: Entry): Promise<P
       }
       put(record); break
     }
-    case 'statement-import': {
-      validateStatementImportCommand(cmd)
-      const d=clone(cmd.staged)
-      const card=await account(d.card,['card'])
-      must(!card.archived,'Choose an active card for this statement.')
+    case 'statement-import':
+    case 'statement-import-reactivate': {
+      let previous:StatementImport|undefined,d:StatementImport
+      if(cmd.type==='statement-import'){
+        validateStatementImportCommand(cmd)
+        d=clone(cmd.staged)
+      }else{
+        previous=await requireDoc<StatementImport>(cmd.previous,'statement-import')
+        must(previous.discarded&&!previous.discarded.reusedBy,'Only the latest discarded placement can be reactivated. Reopen the exact PDF to check its current placement.')
+        d=reactivateStatementImport(previous,cmd)
+      }
+      await account(d.card,['card'])
       must(!await reading(d.id),'This PDF has already been saved for review. Open the existing import.')
       const period=d.data.period
       if(period.close){
@@ -483,6 +490,7 @@ export async function planWrite(r: Reader, cmd: Command, was?: Entry): Promise<P
         const reviewed=activeStatementReviews(await related<StatementReconciliation>('statement-reconciliation','card',d.card),staged)
         must(!reviewed.some(r=>sameImportPeriod(period,r.cycle)),'A reviewed source already covers this card cycle. Open it instead of staging a duplicate.')
       }
+      if(previous)put({...previous,discarded:{...previous.discarded!,reusedBy:d.id}})
       put(d);break
     }
     case 'statement-import-discard': {
@@ -606,7 +614,8 @@ export async function planWrite(r: Reader, cmd: Command, was?: Entry): Promise<P
       const old=await reading<Statement>(s.id)
       must(!old||old.type==='statement'&&old.card===s.card,'A statement cannot move to another card. Withdraw it and add it to the right one.')
       must(!old||live(old),'This statement was withdrawn. Add a new one.')
-      must(!(await cardBills(s.card)).some(x=>x.id!==s.id&&s.start<=x.close&&x.start<=s.close),'This card statement overlaps an existing billing cycle or closing date.')
+      const recordedBills=await cardBills(s.card)
+      must(!recordedBills.some(x=>x.id!==s.id&&s.start<=x.close&&x.start<=s.close),'This card statement overlaps an existing billing cycle or closing date.')
       const moved=Boolean(old&&(old.close!==s.close||old.start!==s.start))
       const span=[s.start,s.close,...(old?[old.start,old.close]:[])].sort()
       const near=old&&!moved?[]:await r.movements(s.card,span[0],span.at(-1)!)
@@ -660,7 +669,12 @@ export async function planWrite(r: Reader, cmd: Command, was?: Entry): Promise<P
       const totals=old&&!moved?{sameDayPayment:old.sameDayPayment??0,sameDayCredit:old.sameDayCredit??0,deferred:old.deferred??0}:billTotals(s,near.map(x=>touched.get(x.id)??x))
       const balance=await balanceAt(r,(await catalog()).months,s.card,s.close)
       const after=sum((await paymentsTo(s.card,s.close)).filter(([day])=>day>s.close).map(([,n])=>n))
-      const snapshot:Statement={...s,type:'statement',ledger:closingLedger(balance,totals),paid:statementPaid(s.total,creditApplied,after,totals.sameDayPayment),roundingEntry:old?.roundingEntry,roundingDelta:old?.roundingDelta,
+      const bills=new Map<string,Pick<Statement,'id'|'card'|'start'|'close'|'withdrawn'>>(recordedBills.map(b=>[b.id,b]))
+      bills.set(s.id,s)
+      const movedCharges=await movedIssuerCharges(r,s.card,bills,s.close,s.close)
+      const closingEntries=[...new Map([...movedCharges,...near].map(e=>[e.id,touched.get(e.id)??e])).values()]
+      const ledger=issuerClosingLedger(balance,totals,s,closingEntries,bills)
+      const snapshot:Statement={...s,type:'statement',ledger,paid:statementPaid(s.total,creditApplied,after,totals.sameDayPayment),roundingEntry:old?.roundingEntry,roundingDelta:old?.roundingDelta,
         sameDayPayment:totals.sameDayPayment||undefined,sameDayCredit:totals.sameDayCredit||undefined,deferred:totals.deferred||undefined,creditApplied:creditApplied||undefined,minimumCreditApplied:minimumApplied||undefined,released:released.length?released:undefined}
       if(old?.roundingDelta&&old.close!==s.close){
         // The earlier rounding belonged to the old closing date. Take it back; the

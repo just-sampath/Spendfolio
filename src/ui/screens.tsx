@@ -16,7 +16,7 @@ import { addMonths, dateName, fmt, installmentDue, monthEnd, monthName, newId, p
 import { billTotal, cardQuote, expectedRow, offerNames } from '../domain/card-emi'
 import { balanceAt } from '../domain/ledger'
 import { openShare } from '../domain/obligations'
-import { closingLedger } from '../domain/statements'
+import { issuerClosingLedger, movedIssuerCharges } from '../domain/statement-attribution'
 import { AccountIcon, accountLabels, Badge, CategoryIcon, Empty, EntryList, entryNames, errorText, Field, LedgerSum, Money, Panel, Section, voidedAs, voidedNames } from './common'
 import { CheckRecord, ClosingDayPayments, Confirm, RecentlyDeleted, ReleasedFromBill } from './entry-parts'
 import { reminderState } from './reminders'
@@ -154,9 +154,14 @@ export function Cards(p:ScreenProps) {
   const liveBills=useMemo(()=>bills.slice(0,8),[p.data.statements,card?.id]) // bounded live recalculation; historical snapshots remain preserved
   useEffect(()=>{
     let alive=true
-    if(card) Promise.all(liveBills.map(async s=>[s.id,closingLedger(await balanceAt(p.ledger,p.data.catalog.months,card.id,s.close),s)] as const)).then(r=>{if(alive)setSnap(Object.fromEntries(r))}).catch(()=>{})
+    if(card&&liveBills.length){
+      const id=card.id,known=new Map(p.data.statements.filter(s=>s.card===id).map(s=>[s.id,s]))
+      movedIssuerCharges(p.ledger,id,known,liveBills[0].close,liveBills.at(-1)!.close)
+        .then(moved=>Promise.all(liveBills.map(async s=>[s.id,issuerClosingLedger(await balanceAt(p.ledger,p.data.catalog.months,id,s.close),s,s,moved,known)] as const)))
+        .then(r=>{if(alive)setSnap(Object.fromEntries(r))}).catch(()=>{})
+    }
     return()=>{alive=false}
-  },[p.ledger,p.data.catalog.months,card?.id,liveBills,p.rev])
+  },[p.ledger,p.data.catalog.months,p.data.statements,card?.id,liveBills,p.rev])
   const now=Math.max(0,-(card?.balance??0)),limit=card?.limit??0
   const unbilled=sum(p.data.plans.filter(x=>x.debt===card?.id&&x.cardTerms&&x.emiAccount).map(principalLeft))
   const use=limit?Math.round((now+unbilled)/limit*100):0

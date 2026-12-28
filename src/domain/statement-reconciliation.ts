@@ -1,9 +1,9 @@
 import type { ActualBill, CardComponents, Command, Day, Entry, EventKind, Funding, Id, Paise, Reader, Statement } from './model'
 import { billTotal } from './card-emi'
 import { integer, key, label, money, must, sum, validDay, validTime } from './math'
-import { assessStatementImport, isPaymentReversalDebit, issuerNames } from './statement-import'
+import { assessStatementImport, issuerNames, unsupportedStatementType } from './statement-import'
 import type { StatementImport, StatementImportRow } from './statement-import'
-import { cardDelta } from './statements'
+import { cardDelta, paidCard } from './statements'
 
 /** Separate from the immutable imported document. All edits are reconstructed
  * from the canonical operations on restore. A link alone never moves money. */
@@ -78,9 +78,14 @@ export function sourceRow(source:StatementImport,id:Id){
   must(row&&row.id===id,'That row is not in this source statement.');return row
 }
 export const isReviewLink=(d:ReviewDecision):d is ReviewLink=>d.mode==='link'||d.mode==='post'
-export const hasPaymentReversalDebit=(source:StatementImport,refs:readonly ReviewRowRef[])=>
-  refs.some(ref=>isPaymentReversalDebit(sourceRow(source,ref.row)))
-export const unsupportedReversal='A reversed card payment cannot be recorded or matched as a purchase, fee or EMI. Check the original repayment in Activity.'
+export const unsupportedRows=(source:StatementImport,refs:readonly ReviewRowRef[])=>
+  refs.map(ref=>unsupportedStatementType(sourceRow(source,ref.row))).find(Boolean)
+export function requireSupportedRows(source:StatementImport,refs:readonly ReviewRowRef[]){
+  const type=unsupportedRows(source,refs)
+  must(!type,type==='payment-return'?
+    'A reversed card payment cannot be recorded or matched here. Check the original repayment in Activity.':
+    'An issuer benefit reversal cannot be recorded or matched here. Check the original cashback or rewards in Activity.')
+}
 export function validateReviewCycle(source:StatementImport,cycle:ReviewCycle,confirmed:Day){
   exact(cycle,cycleKeys)
   must(validDay(cycle.start)<=validDay(cycle.close)&&cycle.close<=validDay(cycle.due)&&cycle.close<=confirmed,'Confirm the actual start, close and due dates. A statement must have closed.')
@@ -102,8 +107,8 @@ const isSpecialCharge=(text:string)=>/\b(?:cash\s+(?:advance|withdrawal)|card\s+
 export const isRewardCreditText=(text:string)=>/\b(?:reward\s+(?:points|redemption)|points\s+(?:redemption|redeemed)|redeemed\s+(?:reward\s+)?points)\b/i.test(text)
 // The original shape checks remain frozen for authenticated operation replay.
 const recordedEmiRow=(row:StatementImportRow)=>row.direction==='charge'&&(row.kind==='emi'||row.kind==='fees'||row.kind==='other-charge'||isEmiText(row.description))
-export const possibleEmiRow=(row:StatementImportRow)=>!isPaymentReversalDebit(row)&&recordedEmiRow(row)
-export const inlineKinds=(row:StatementImportRow):ReviewPosting['kind'][]=>isPaymentReversalDebit(row)?[]:recordedInlineKinds(row)
+export const possibleEmiRow=(row:StatementImportRow)=>!unsupportedStatementType(row)&&recordedEmiRow(row)
+export const inlineKinds=(row:StatementImportRow):ReviewPosting['kind'][]=>unsupportedStatementType(row)?[]:recordedInlineKinds(row)
 function recordedInlineKinds(row:StatementImportRow):ReviewPosting['kind'][]{
   if(row.direction==='charge'){
     if(isSpecialCharge(row.description))return []
@@ -122,7 +127,9 @@ export function movementKind(e:Entry,card:Id):ReviewKind|undefined{
   switch(e.kind){
     case 'purchase':return e.category==='fees'?'fees':'purchase'
     case 'card-payment':return 'payment'
-    case 'emi-payment':return e.spend===0&&cardDelta(e,card)===e.amount?'payment':undefined
+    // Older direct EMIs combine the card credit and separate finance costs.
+    // Only a positive movement to this actual repayment account is evidence.
+    case 'emi-payment':return paidCard(e)===card&&cardDelta(e,card)>0?'payment':undefined
     case 'refund':return 'refund'
     case 'cashback':return 'cashback'
     case 'reward-credit':return 'reward-credit'
@@ -199,9 +206,9 @@ export function validateReviewCommand(cmd:StatementReviewCommand,source:Statemen
 }
 export const targetEntry=(cmd:StatementReviewCommand)=>cmd.action.type==='link'?cmd.action.entry:cmd.action.type==='post'?cmd.id+':posting':undefined
 export const targetBill=(cmd:StatementReviewCommand)=>cmd.action.type==='attach-bill'?cmd.action.bill:cmd.action.type==='record-bill'?cmd.id+':bill':undefined
-/** A new review must not turn a repayment reversal into an expense. */
+/** A new review must not turn an issuer counter-movement into an expense. */
 export function reviewChild(source:StatementImport,previous:StatementReconciliation|undefined,cmd:StatementReviewCommand):Command|undefined{
-  if(cmd.action.type==='post')must(!hasPaymentReversalDebit(source,cmd.action.rows),unsupportedReversal)
+  if(cmd.action.type==='post')requireSupportedRows(source,cmd.action.rows)
   return deriveReviewChild(source,previous,cmd)
 }
 /** Reproduce an already recorded child exactly. This is only for authenticated

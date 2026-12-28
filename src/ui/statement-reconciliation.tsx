@@ -9,7 +9,7 @@ import {
   cycleKeys, dayDistance, emiParts, inlineKinds, isReviewLink, possibleEmiRow, rowBindings, sourceRow,
 } from '../domain/statement-reconciliation'
 import type { EmiPart, ReviewAction, ReviewPosting, ReviewRowRef, StatementReviewCommand } from '../domain/statement-reconciliation'
-import { isPaymentReversalDebit, issuerNames } from '../domain/statement-import'
+import { issuerNames, unsupportedStatementType } from '../domain/statement-import'
 import type { StatementImport, StatementImportRow } from '../domain/statement-import'
 import { staleReview } from '../data/repository'
 import { Badge, entryNames, errorText, Field, Modal } from './common'
@@ -191,7 +191,7 @@ function CycleForm({view,disabled,confirm,cancel}:{view:ReviewView;disabled:bool
   </section>
 }
 function RowEditor({p,view,row,state,disabled,save,stale,manual}:{p:ScreenProps;view:ReviewView;row:StatementImportRow;state:ReviewRowProjection;disabled:boolean;save:Save;stale:()=>void;manual:(kind:string)=>void}){
-  const unsupported=isPaymentReversalDebit(row)
+  const unsupported=unsupportedStatementType(row)
   const [mode,setMode]=useState<'link'|'post'|'dismiss'>(unsupported?'dismiss':'link'),[candidates,setCandidates]=useState<ReviewCandidates>(),[problem,setProblem]=useState(''),[pick,setPick]=useState('')
   const [accept,setAccept]=useState(false),[loading,setLoading]=useState(true),[group,setGroup]=useState(false)
   const [parts,setParts]=useState<Record<string,EmiPart>>({})
@@ -219,7 +219,8 @@ function RowEditor({p,view,row,state,disabled,save,stale,manual}:{p:ScreenProps;
   return <>
     <h4 className="review-edit-title" tabIndex={-1}>Source row {number(row.id)}</h4>
     <p className="review-source-meta">{day(row.day)}{row.time?' at '+row.time:' · time not printed'}{row.postedDay&&' · Posted '+day(row.postedDay)} · Page {row.page}</p>
-    {unsupported&&<div className="notice"><strong>Possible reversed card payment</strong><p>This debit is not a new purchase. Check the original card payment and bank account in Activity. No purchase or bank movement will be recorded from this line.</p>
+    {unsupported&&<div className="notice"><strong>{unsupported==='payment-return'?'Possible reversed card payment':'Possible cashback or rewards reversal'}</strong>
+      <p>{unsupported==='payment-return'?'Check the original card payment and bank account in Activity.':'Check the original benefit in Activity or in the related EMI plan.'} This line stays unresolved and will not record a purchase, installment or bank movement.</p>
       <button type="button" className="button small secondary" disabled={disabled} onClick={()=>manual('')}>Open Activity</button></div>}
     {linked?<div className="review-linked">
       {state.changed==='unsupported-type'?<p className="notice">The old posting stays in Activity until you correct it. This line no longer counts as matched.</p>:
@@ -255,6 +256,7 @@ function RowEditor({p,view,row,state,disabled,save,stale,manual}:{p:ScreenProps;
             {candidates.items.map(c=><label className={'review-candidate '+(c.ownedBy||c.unavailable?'owned':'')} key={c.entry.id}>
               <input type="radio" name="review-candidate" checked={pick===c.entry.id} disabled={disabled||Boolean(c.ownedBy||c.unavailable)} onChange={()=>{setPick(c.entry.id);setAccept(false)}}/>
               <div><strong>{c.entry.label}</strong><small>{entryNames[c.entry.kind]} · {day(c.entry.day)}{c.entry.time?' at '+c.entry.time:' · no time recorded'}</small>
+              {c.as==='payment'&&c.entry.kind==='emi-payment'&&c.entry.spend>0&&<small>Card credit only. {fmt(c.entry.spend)} in separate finance costs is not part of this match.</small>}
               <small>{c.ownedBy?'Already used by '+(c.ownedBy.source===view.source.id?'source row '+number(c.ownedBy.row):'a different source'):c.unavailable==='outside-cycle'?'Recorded outside this cycle. Check its billing date in Activity.':c.unavailable==='emi-components'?'The component amounts do not agree with this posting.':c.timeConflict?'Time differs from source':c.exactDate?'Date agrees':c.days+' days from nearest source date'}{c.textContext&&!c.ownedBy&&!c.unavailable?' · related wording':''}</small></div>
               <strong className="review-candidate-amount">{fmt(groupAmount)}</strong>
             </label>)}

@@ -1,5 +1,5 @@
 import { parseMoney, validDay } from '../../domain/math'
-import { isPaymentReversalText, MAX_IMPORT_ISSUES, MAX_IMPORT_ROWS, validateParsedStatement } from '../../domain/statement-import'
+import { MAX_IMPORT_ISSUES, MAX_IMPORT_ROWS, unsupportedStatementType, validateParsedStatement } from '../../domain/statement-import'
 import type { ImportIssueCode, ParsedStatement, StatementBucket, StatementField, StatementIssuer, StatementRowKind } from '../../domain/statement-import'
 
 export interface Word { t:string; x0:number; x1:number; y:number; h:number }
@@ -246,7 +246,7 @@ function slice(c:Context){
   }
   if(pending)c.issue('missing-date',pending.page)
 }
-const chargeKind=(description:string):StatementRowKind=>isPaymentReversalText(description)?'other-charge':/\b(?:GST|IGST|CGST|SGST|(?:EM[IL][, ]*)?INT NBR|interest|fees?|surcharge)\b/i.test(description)?'fees':/\bEMI[, ]*PRIN\b/i.test(description)?'emi':'purchase'
+const chargeKind=(description:string):StatementRowKind=>/\b(?:GST|IGST|CGST|SGST|(?:EM[IL][, ]*)?INT NBR|interest|fees?|surcharge)\b/i.test(description)?'fees':/\bEMI[, ]*PRIN\b/i.test(description)?'emi':'purchase'
 const refundLabel=/\b(?:refund(?:ed)?|reversal|reversed)\b/i
 const repaymentLabel=/\b(?:PYMT|PAYMENT (?:RECEIVED|THANK YOU|CREDITED|VIA|THROUGH)|BILL PAYMENT|AUTOPAY)\b/i
 function creditKind(description:string,indicator=''):StatementRowKind{
@@ -259,15 +259,45 @@ function creditKind(description:string,indicator=''):StatementRowKind{
   if(Number(refund)+Number(payment)+Number(cashback)!==1)return 'other-credit'
   return refund?'refund':payment?'payment':'cashback'
 }
+const unresolvedKind=(description:string,credit:boolean):StatementRowKind|undefined=>
+  unsupportedStatementType({description})?credit?'other-credit':'other-charge':undefined
 const scapiaFields:Partial<Record<StatementField,RegExp>>={
   previousBalance:/^previous balance\s*(.+)$/i,totalCredits:/^payments and refunds\s+(.+)$/i,
   totalDebits:/^transactions\s+(.+)$/i,cashWithdrawal:/^cash withdrawal\s+(.+)$/i,
   feesAndInterest:/^fees and interest\s+(.+)$/i,totalDue:/^new balance\s+(.+)$/i,
 }
+export const scapiaMinimumLabel=/\bmin(?:imum)?(?: amount)? due\b/i
+/** The minimum is in the payment panel, not the account summary columns.
+ * Accept an exact amount beside the label or in its own cell directly below. */
+function scapiaMinimum(c:Context){
+  const top=c.lines[0],page=c.p[0]
+  for(const [at,line] of top.entries()){
+    const label=scapiaMinimumLabel.exec(line.text)
+    if(!label)continue
+    let offset=0
+    const words=line.words.map(word=>{const entry={word,offset};offset+=word.t.length+1;return entry})
+    const start=words.findIndex(({word,offset})=>offset+word.t.length>label.index)
+    const end=words.findIndex(({word,offset})=>offset+word.t.length>=label.index+label[0].length)
+    if(start<0||end<start)continue
+    const labelStart=words[start].word.x0,labelEnd=words[end].word
+    if(start>0&&labelStart-words[start-1].word.x1<line.h*1.5)continue // prose, not a field label
+    const cellTail=words.slice(end+1).filter(({word})=>word.x0<labelEnd.x1+page.width*.16)
+    const tail=[labelEnd.t.slice(label.index+label[0].length-words[end].offset),...cellTail.map(({word})=>word.t)]
+      .join(' ').replace(/^\s*[:|]\s*/,'').trim()
+    if(tail){
+      c.put('minimumDue',signedSummary(tail,'minimumDue',page.method==='ocr'))
+      continue
+    }
+    const next=top[at+1]
+    if(next&&next.y-line.y<=line.h*2.8)
+      c.put('minimumDue',signedSummary(within(next.words,labelStart-4,labelStart+page.width*.19),'minimumDue',page.method==='ocr'))
+  }
+}
 function scapia(c:Context){
   for(const [key,v] of Object.entries(c.p[0].summary??{}))c.put(key as StatementField,v)
   const w=c.p[0].width
   printed(c,scapiaFields,c.lines[0].map(l=>({...l,text:within(l.words,w*.40,w*.76)})),c.p[0].method==='ocr')
+  scapiaMinimum(c)
   for(let i=1;i<c.lines.length;i++){
     const p=c.p[i],w=p.width,ls=c.lines[i];let group:'transactions'|'emi'|undefined
     for(const l of ls){
@@ -283,8 +313,9 @@ function scapia(c:Context){
       if(!desc||!m){c.issue('unreadable-row',i+1);continue}
       const refund=/refund/i.test(indicator),pay=/payment/i.test(indicator)||/bill payment/i.test(desc)
       const credit=m.mark==='plus'||m.mark==='cr'
-      if((refund||pay)&&!credit||m.mark==='minus'||credit&&group==='emi'){c.issue('ambiguous-direction',i+1);continue}
-      const kind=group==='emi'?'emi':credit?creditKind(desc,indicator):chargeKind(desc)
+      const unresolved=unresolvedKind(desc,credit)
+      if(!unresolved&&((refund||pay)&&!credit||m.mark==='minus'||credit&&group==='emi')){c.issue('ambiguous-direction',i+1);continue}
+      const kind=unresolved??(group==='emi'?'emi':credit?creditKind(desc,indicator):chargeKind(desc))
       c.row(d,desc,m.amount,kind,group,i+1)
     }
   }
@@ -325,10 +356,10 @@ function hdfc(c:Context){
         const desc=body.filter(a=>a.y>=low&&a.y<high&&!/CKYC/i.test(a.text)).map(a=>within(a.words,xDesc-p.width*.005,xRewards-p.width*.015)).join(' ').trim()
         const m=readAmount(within(l.words,xAmount-p.width*.075,xPI-p.width*.003),p.method==='ocr')
         if(!m||!desc){c.issue('unreadable-row',i+1);continue}
-        if(m.mark==='minus'){c.issue('ambiguous-direction',i+1);continue}
         const credit=m.mark==='plus'||m.mark==='cr'
-        if(!credit&&!isPaymentReversalText(desc)&&/\b(?:PAYMENT RECEIVED|BILL PAYMENT|PYMT|REFUND(?:ED)?)\b/i.test(desc)){c.issue('ambiguous-direction',i+1);continue}
-        c.row(d,desc,m.amount,credit?creditKind(desc):chargeKind(desc),'transactions',i+1)
+        const unresolved=unresolvedKind(desc,credit)
+        if(!unresolved&&(m.mark==='minus'||!credit&&/\b(?:PAYMENT RECEIVED|BILL PAYMENT|PYMT|REFUND(?:ED)?)\b/i.test(desc))){c.issue('ambiguous-direction',i+1);continue}
+        c.row(d,desc,m.amount,unresolved??(credit?creditKind(desc):chargeKind(desc)),'transactions',i+1)
       }
     }
   }
@@ -381,7 +412,7 @@ function generic(c:Context,declaredInr:boolean){
         credit=v.mark==='plus'||v.mark==='cr'
       }
       if(!v||!desc){c.issue('unreadable-row',i+1);continue}
-      c.row(d,desc,v.amount,credit?creditKind(desc):chargeKind(desc),'transactions',i+1)
+      c.row(d,desc,v.amount,unresolvedKind(desc,credit)??(credit?creditKind(desc):chargeKind(desc)),'transactions',i+1)
     }
   }
 }

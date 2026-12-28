@@ -144,6 +144,7 @@ export type Command =
   | (Meta & { type: 'statement'; statement: Omit<Statement,'type'|'paid'|'ledger'|'creditApplied'|'minimumCreditApplied'|'sameDayCredit'|'deferred'|'released'|'withdrawn'> })
   | (Meta & { type:'statement-import'; staged:StatementImport })
   | (Meta & { type:'statement-import-discard'; importId:Id })
+  | (Meta & { type:'statement-import-reactivate'; previous:Id; card:Id; issuerRounding?:Paise })
   | (Meta & { type:'statement-withdraw'; statement:Id })
   | (Meta & { type:'bill-link'; entry:Id; statement?:Id; amount?:Paise; minimum?:Paise; nextCycle?:Id[] })
   | (Meta & { type: 'reward'; card: Id; points: number; kind?:'earn'|'adjust'|'expire' })

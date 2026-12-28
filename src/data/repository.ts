@@ -4,6 +4,7 @@ import { expandedCommands, planOperation } from '../domain/journal-operations'
 import { referenceTerms, term } from './references'
 import { canonical, must, RuleError, validMonth } from '../domain/math'
 import { readReviewCandidates, readStatementReview } from '../domain/statement-reconciliation-work'
+import { latestStatementPlacement } from '../domain/statement-import'
 import type { ReviewKind, ReviewRowRef, StatementReviewCommand } from '../domain/statement-reconciliation'
 
 export type Store = 'documents' | 'entries' | 'months' | 'receipts' | 'operations'
@@ -77,6 +78,9 @@ export class Ledger implements Reader {
   /** Read-only, revision-pinned V3/V4 interface; never derives spending from a PDF. */
   statementReview(importId:string){
     return this.snapshot('statement-review:'+importId,async()=>readStatementReview(this,importId,await this.adapter.revision()))
+  }
+  statementPlacement(sourceHash:string){
+    return this.snapshot('statement-placement:'+sourceHash,()=>latestStatementPlacement(this,sourceHash))
   }
   async statementCandidates(importId:string,revision:number,rows:ReviewRowRef[],as?:ReviewKind){
     must(revision===await this.adapter.revision(),staleReview)

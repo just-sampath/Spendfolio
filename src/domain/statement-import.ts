@@ -1,4 +1,4 @@
-import type { Command, Day, Id, Paise } from './model'
+import type { Command, Day, Id, Paise, Reader } from './model'
 import { integer, key, LIMIT, must, sum, validDay, validTime } from './math'
 
 /** Source evidence only. In particular, a credit's likely purpose is never a
@@ -28,11 +28,26 @@ export interface StatementImportRow {
   direction:'charge'|'credit'; kind:StatementRowKind; bucket:StatementBucket
   page:number
 }
-/** A debit that undoes a card repayment is not a fresh merchant charge.
- * Keep its signed amount, but don't guess the corresponding bank movement. */
-export const isPaymentReversalText=(s:string)=>/\b(?:(?:payment|pymt|auto pay|autopay)(?: (?:received|credited))? revers(?:al|ed)|revers(?:al|ed)(?: of)? (?:(?:credit card|card|bill) )?(?:payment|pymt|auto pay|autopay))\b/i.test(s.normalize('NFKC').replace(/[\s_,:/-]+/g,' '))
-export const isPaymentReversalDebit=(row:Pick<StatementImportRow,'direction'|'description'>)=>
-  row.direction==='charge'&&isPaymentReversalText(row.description)
+// Issuers vary both the event label and its word order. Match an action and
+// its object, not a free-standing "payment", "refund", "EMI" or "cashback".
+const repayment='(?:(?:credit card |card |bill )?(?:payments?|pymt|pmt)|auto ?pay)'
+const benefit='(?:cash ?back(?: credit)?|rewards?(?: points| redemption| credit)?|points? (?:redemption|redeemed))'
+const reverse='(?:revers(?:al|ed|e)|return(?:ed)?|bounc(?:e|ed)|dishonou?red|fail(?:ed|ure))'
+const recover='(?:revers(?:al|ed|e)|claw ?back|recover(?:y|ed)|revok(?:e|ed)|cancell?ed|cancellation|return(?:ed)?)'
+const qualified='(?:(?:received|credited|credit|debit|transaction|cheque|check|via upi|via neft) )?'
+const paired=(object:string,event:string)=>new RegExp('\\b(?:'+object+' '+qualified+event+'|'+event+' (?:of |for )?'+object+')\\b','i')
+const paymentReturn=paired(repayment,reverse),benefitReversal=paired(benefit,recover)
+/**
+ * Keep the exact signed evidence for issuer counter-movements, but do not
+ * infer a fresh purchase, installment, or matching bank leg from the label.
+ */
+export function unsupportedStatementType(row:Pick<StatementImportRow,'description'>){
+  const words=row.description.normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu,' ').trim()
+  if(paymentReturn.test(words))return 'payment-return'
+  if(benefitReversal.test(words))return 'benefit-reversal'
+}
+export const displayedStatementKind=(row:Pick<StatementImportRow,'direction'|'description'|'kind'>):StatementRowKind=>
+  unsupportedStatementType(row)?row.direction==='credit'?'other-credit':'other-charge':row.kind
 export interface ParsedStatement {
   version:1; issuer:StatementIssuer; currency:'INR'; pages:('text'|'ocr'|'unreadable')[]
   /** Labels found on the source, not inferred from the days of its purchases. */
@@ -46,14 +61,31 @@ export interface StatementImport {
   data:ParsedStatement
   /** Confirmation is about the issuer's displayed rounding only. No posting. */
   reviewed:{ issuerRounding?:Paise }
-  /** A staged duplicate can be taken out of review without erasing its evidence. */
-  discarded?:{day:Day;operation:Id}
+  /** Each placement keeps its own immutable source and review history. A
+   * discarded placement can hand off the bytes to one fresh review only. */
+  discarded?:{day:Day;operation:Id;reusedBy?:Id}
+  reactivated?:{previous:Id;operation:Id}
 }
 export const MAX_IMPORT_BYTES=24*1024*1024
 export const MAX_IMPORT_PAGES=36
 export const MAX_IMPORT_ROWS=1500
 export const MAX_IMPORT_ISSUES=MAX_IMPORT_ROWS+MAX_IMPORT_PAGES
-export const statementImportId=(sourceHash:string)=>'statement-import:'+sourceHash
+export const statementImportId=(sourceHash:string,placement?:Id)=>'statement-import:'+sourceHash+(placement?':'+placement:'')
+export async function latestStatementPlacement(r:Pick<Reader,'document'>,sourceHash:string){
+  let id=statementImportId(sourceHash)
+  let previous:Id|undefined
+  const seen=new Set<Id>()
+  for(;;){
+    must(!seen.has(id),'The statement import history contains a repeated placement.')
+    seen.add(id)
+    const d=await r.document<StatementImport>(id)
+    if(!d&&!previous)return undefined
+    must(d?.type==='statement-import'&&d.sourceHash===sourceHash&&d.reactivated?.previous===previous,
+      'The statement import history is missing a placement.')
+    if(!d.discarded?.reusedBy)return d
+    previous=id;id=d.discarded.reusedBy
+  }
+}
 /** Partial dates can prove a duplicate close but never prove a whole interval. */
 export function sameImportPeriod(a:ParsedStatement['period'],b:ParsedStatement['period']){
   return Boolean(a.close&&b.close&&(a.close===b.close||
@@ -82,7 +114,8 @@ export function validateParsedStatement(d:ParsedStatement) {
     const allowedBuckets:Record<StatementIssuer,readonly StatementBucket[]>={hdfc:['transactions'],scapia:['transactions','emi'],slice:['spends','combinedCredits','cashback','emi','interest','surcharge'],'generic-inr':['transactions']}
     must(has(allowedBuckets[d.issuer],r.bucket),'Invalid statement row section.')
     if(d.issuer==='slice')must(r.kind===({spends:'purchase',combinedCredits:'other-credit',cashback:'cashback',emi:'emi',interest:'fees',surcharge:'fees'} as Partial<Record<StatementBucket,StatementRowKind>>)[r.bucket],'Invalid Slice movement.')
-    if(d.issuer==='scapia'&&r.bucket==='emi')must(r.kind==='emi','Invalid Scapia EMI movement.')
+    if(d.issuer==='scapia'&&r.bucket==='emi')must(r.kind==='emi'||
+      (r.kind==='other-charge'||r.kind==='other-credit')&&unsupportedStatementType(r),'Invalid Scapia EMI movement.')
   }
   must(Array.isArray(d.issues)&&d.issues.length<=MAX_IMPORT_ISSUES,'Invalid statement warning list.')
   for(const issue of d.issues){exactFields(issue,['code','page']);must(has(importIssues,issue.code)&&Number.isInteger(issue.page)&&issue.page>=1&&issue.page<=d.pages.length,'Invalid statement warning.')}
@@ -131,11 +164,17 @@ export function assessStatementImport(d:ParsedStatement):ImportAssessment {
     completeness:gaps?'review-needed':'no-known-gaps',status:gaps||difference.length?'needs-review':missing?'unverified':'figures-match',roundingCandidate}
 }
 export function validateStatementImport(d:StatementImport) {
-  exactFields(d,['type','id','card','sourceHash','stagedOn','data','reviewed','discarded'])
-  must(d.type==='statement-import'&&typeof d.sourceHash==='string'&&/^[0-9a-f]{64}$/.test(d.sourceHash)&&d.id===statementImportId(d.sourceHash),'Invalid statement source identity.')
+  exactFields(d,['type','id','card','sourceHash','stagedOn','data','reviewed','discarded','reactivated'])
+  if(d.reactivated!==undefined){
+    exactFields(d.reactivated,['previous','operation'])
+    must(key(d.reactivated.previous)!==d.id,'An import cannot replace itself.')
+    key(d.reactivated.operation)
+  }
+  must(d.type==='statement-import'&&typeof d.sourceHash==='string'&&/^[0-9a-f]{64}$/.test(d.sourceHash)&&key(d.id)===statementImportId(d.sourceHash,d.reactivated?.operation),'Invalid statement source identity.')
   key(d.card);validDay(d.stagedOn)
   if(d.discarded!==undefined){
-    exactFields(d.discarded,['day','operation']);key(d.discarded.operation)
+    exactFields(d.discarded,['day','operation','reusedBy']);key(d.discarded.operation)
+    if(d.discarded.reusedBy!==undefined)must(key(d.discarded.reusedBy)!==d.id,'An import cannot replace itself.')
     must(validDay(d.discarded.day)>=d.stagedOn,'The discard cannot predate the original import.')
   }
   validateParsedStatement(d.data)
@@ -150,9 +189,19 @@ export function validateStatementImportCommand(c:Extract<Command,{type:'statemen
   exactFields(c,['type','id','day','label','staged'])
   must(c.type==='statement-import'&&c.day===c.staged?.stagedOn,'The import review must keep its own date and cannot include a raw file.')
   validateStatementImport(c.staged)
-  must(!c.staged.discarded,'Do not stage an already discarded import.')
+  must(!c.staged.discarded&&!c.staged.reactivated,'Stage a fresh source through this action or explicitly reactivate a discarded one.')
 }
 export function validateStatementImportDiscardCommand(c:Extract<Command,{type:'statement-import-discard'}>){
   exactFields(c,['type','id','day','label','importId'])
   key(c.importId)
+}
+type Reactivation=Extract<Command,{type:'statement-import-reactivate'}>
+export function reactivateStatementImport(old:StatementImport,c:Reactivation):StatementImport{
+  exactFields(c,['type','id','day','label','previous','card','issuerRounding'])
+  must(c.previous===old.id&&old.discarded&&old.discarded.day<=c.day,'Only a discarded statement placement can be reactivated.')
+  const d:StatementImport={type:'statement-import',id:statementImportId(old.sourceHash,c.id),card:c.card,sourceHash:old.sourceHash,
+    stagedOn:c.day,data:old.data,reviewed:c.issuerRounding===undefined?{}:{issuerRounding:c.issuerRounding},
+    reactivated:{previous:old.id,operation:c.id}}
+  validateStatementImport(d)
+  return d
 }

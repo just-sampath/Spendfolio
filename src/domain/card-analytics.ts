@@ -153,7 +153,6 @@ export function projectCardLeg(e:Entry,card:Id,evidence:Evidence,origin?:Entry,p
           impact.friendPayments=sign*confirmed
           impact.friendPaymentsUnallocated=sign*(Math.min(friend,principal)-confirmed)
         }
-        if(kind==='emi-payment'&&e.spend){impact.legacyFinance=e.spend;impact.ownSpend=e.spend;impact.financeSpend=e.spend}
       }else if(delta<0)impact.otherDebits=debt
       else impact.otherCredits=delta
       break
@@ -177,6 +176,14 @@ export function projectCardLeg(e:Entry,card:Id,evidence:Evidence,origin?:Entry,p
       else impact.otherCredits=delta
   }
   return {id:e.id,card,day:e.day,kind:e.kind,evidence,impact,labels:analyticsLabels(e,origin,plan),posting:true}
+}
+
+/** The internal cost leg of a direct EMI payment is not a posting on this
+ * card. A PDF verifying principal never validates these separate costs. */
+export function projectLegacyEmiFinance(e:Entry,card:Id,origin?:Entry,plan?:Plan):CardFact|undefined{
+  if(baseKind(e)!=='emi-payment'||paidCard(e)!==card||!e.spend)return
+  return {id:e.id+':finance',card,day:e.day,kind:e.kind,evidence:'ledger',labels:analyticsLabels(e,origin,plan),
+    impact:{ownSpend:e.spend,financeSpend:e.spend,legacyFinance:e.spend}}
 }
 
 export function labelsMatch(labels:Labels,filters:CardFilters){
