@@ -104,8 +104,9 @@ export interface Entry {
   split?: Funding[]; rewardUse?:RewardUse; statementCredit?:StatementCredit; loanReserve?:{id:Id;amount:Paise}
   /** Cards on which the user confirmed this charge is on the following bill. */
   nextCycle?:Id[]
-  /** The renewal or premium date this posting paid, and the one recorded before it. */
-  occurrence?:{due:Day;lastPaid?:Day}
+  /** The renewal or premium date this posting paid, the payment before it, and the
+   * date that became due next. */
+  occurrence?:{due:Day;lastPaid?:Day;next?:Day}
   /** Set on an entry that no longer counts, with the posting that cancels it. */
   voided?:{by:Id;how:'reversed'|'corrected'|'deleted'}
   /** A deleted entry or its cancelling posting: kept in the journal, left out of lists. */

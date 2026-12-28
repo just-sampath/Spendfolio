@@ -10,7 +10,7 @@ import PowerForms from './power-forms'
 import RewardForm,{CreditApplication,readStatementCredit,safeValue} from './reward-fields'
 import {queryEvents} from '../data/queries'
 import { nearClose } from '../data/card-activity'
-import { renewalDue, undoable } from '../domain/ledger'
+import { occurrencePaid, renewalDue, undoable } from '../domain/ledger'
 import { entryReceipts } from '../domain/journal-operations'
 import { MAX_RECEIPT, receiptTypes } from '../data/repository'
 import { ownAccounts } from './arrange'
@@ -277,7 +277,8 @@ function StandardForms({p,req,close,after}:Props) {
               must(sum(funding.map(x=>x.amount))===net,useReward?'Split funding amounts must add up to the net expense.':'Split funding amounts must add up to the full expense.')
               const portions=f.getAll('share-value')
               // A corrected renewal pays the date it paid before, unless a later one was recorded since.
-              const schedule=sub??insurance,again=renewed&&dup&&schedule&&!(sub&&sub.status!=='active')?renewalDue(dup,schedule):undefined,due=renewed?again??dup?.occurrence?.due:schedule?.next
+              const schedule=sub??insurance,before=renewed&&dup&&!dup.occurrence?await p.ledger.recorded(dup.id):undefined
+              const again=renewed&&dup&&schedule&&!(sub&&sub.status!=='active')?renewalDue(dup,schedule,before):undefined,due=renewed?again??(dup&&occurrencePaid(dup,before)?.due):schedule?.next
               const nextCycle=f.getAll('next-cycle').map(String).filter(card=>funding.some(x=>x.account===card))
               command={...m,type:'purchase',funding,...(useReward?{checkout:gross,redemption:{card:rewardCard,points:Number(rewardPoints)}}:{}),category:select(f,'category'),project:optional(f,'project'),shares:f.getAll('share-person').map((x,i)=>({person:String(x),amount:parseMoney(String(portions[i]))})),
                 ...(sub?{subscription:sub.id,subscriptionDue:due}:insurance?{holding:insurance.id,holdingDue:due}:{}),...(renewed&&schedule&&!again?{pastRenewal:true as const}:{}),...(nextCycle.length?{nextCycle}:{})};break

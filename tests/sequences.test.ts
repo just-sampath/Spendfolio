@@ -1,49 +1,49 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Book, emi, posting } from './support/book'
-import type { Entry, Obligation, Plan, Statement } from '../src/domain/model'
+import { Book } from './support/book'
+import { figures } from './support/figures'
+import { day, nextAction, openBook, random } from './support/random'
+import { undoable } from '../src/domain/ledger'
+import type { Entry, Obligation } from '../src/domain/model'
 
-/** A small repeatable generator, so a failure names the run that caused it. */
-const random=(seed:number)=>()=>{seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}
-const day=(n:number)=>new Date(Date.UTC(2026,10,1+n)).toISOString().slice(0,10)
+const refused=(e:unknown,where:string)=>assert.equal((e as Error).name,'RuleError',where+': '+(e as Error).stack)
+const live=(b:Book)=>([...b.adapter.records.get('entries')!.values()] as Entry[]).filter(e=>!e.voided&&undoable.has(e.kind))
+const TODAY=day(57)
 
-test('every mix of ordinary actions leaves a book that a restore accepts',async()=>{
-  let accepted=0
-  for(let seed=1;seed<=40;seed++){
-    const r=random(seed),pick=<T>(list:T[])=>list[Math.floor(r()*list.length)],amount=()=>100*(1+Math.floor(r()*500))+(r()<.3?Math.floor(r()*100):0)
-    const b=new Book(),trail:string[]=[]
-    await b.account('bank','bank',50_000_00);await b.account('card','card');await b.account('other','card');await b.account('ann','person');await b.account('loan','loan',-10_000_00)
-    for(let step=0;step<30;step++){
-      const entries=[...b.adapter.records.get('entries')!.values()] as Entry[],docs=[...b.adapter.records.get('documents')!.values()] as {type:string;id:string}[]
-      const bills=docs.filter(d=>d.type==='statement') as Statement[],plans=docs.filter(d=>d.type==='plan') as Plan[],deleted=docs.filter(d=>d.type==='deletion') as unknown as {entry:string}[]
-      const purchases=entries.filter(e=>e.kind==='purchase'),on=day(Math.floor(r()*58)),card=pick(['card','card','other']),entry=pick(entries)?.id,purchase=pick(purchases)?.id,statement=pick(bills)
-      const plan=pick(plans),row=plan&&plan.installments.find(i=>!i.actual)
-      const command=pick<()=>Record<string,unknown>|undefined>([
-        ()=>({type:'purchase',day:on,funding:r()<.3?[{account:card,amount:amount()},{account:'bank',amount:amount()}]:[{account:pick([card,'bank']),amount:amount()}],category:'food',shares:[],...(r()<.2?{nextCycle:[card]}:{})}),
-        ()=>({type:'purchase',day:on,funding:[{account:card,amount:5000_00}],category:'food',shares:[{person:'ann',amount:500_00}]}),
-        ()=>({type:'card-payment',day:on,card,funding:[{account:'bank',amount:amount()}],...(r()<.4&&statement?{statement:statement.id}:{})}),
-        ()=>purchase?{type:'refund',day:on,account:pick([card,'bank']),purchase,amount:amount()}:undefined,
-        ()=>({type:'cashback',day:on,account:card,amount:amount()}),
-        ()=>({type:pick(['lend','borrow','settle-in','settle-out']),day:on,person:'ann',account:'bank',amount:amount()}),
-        ()=>({type:'statement',day:day(57),statement:{id:pick(['s1','s2','s3']),name:'Bill',card,start:day(0),close:day(Math.floor(r()*50)),due:day(57),total:amount()*4,minimum:0,rounding:r()<.2}}),
-        ()=>statement?{type:'statement',day:day(57),statement:{id:statement.id,name:'Bill',card:statement.card,start:statement.start,close:statement.close,due:statement.due,total:amount()*4,minimum:0,rounding:false}}:undefined,
-        ()=>statement&&r()<.4?{type:'statement-withdraw',day:day(57),statement:statement.id}:undefined,
-        ()=>entry&&statement?{type:'bill-link',day:day(57),entry,...(r()<.7?{statement:statement.id,...(r()<.5?{amount:amount()}:{})}:{})}:undefined,
-        ()=>purchase?{type:'bill-link',day:day(57),entry:purchase,nextCycle:r()<.6?[card]:[]}:undefined,
-        ()=>purchase?emi('plan'+step,purchase,5000_00,2,day(5)):undefined,
-        ()=>plan?{type:pick(['emi-convert','emi-convert','plan-cancel']),day:on,plan:plan.id}:undefined,
-        ()=>row?{type:'emi-bill',day:on,plan:plan.id,installment:row.id,actual:posting(on,row.principal)}:undefined,
-        ()=>entry?{type:'reversal',day:on,entry}:undefined,
-        ()=>entry?{type:'delete',day:day(57),entry}:undefined,()=>entry?{type:'delete',day:day(57),entry}:undefined,
-        ()=>deleted.length?{type:'restore',day:day(57),entry:pick(deleted).entry}:undefined,
-      ])()
-      if(!command)continue
-      trail.push(JSON.stringify(command))
-      try{await b.run(command);accepted++}catch(e){assert.equal((e as Error).name,'RuleError','run '+seed+': '+(e as Error).stack+'\n'+trail.at(-1))}
+test('every mix of ordinary actions leaves a book that a restore accepts, and undoing a delete changes nothing',async()=>{
+  let accepted=0;const compared=new Map<string,number>()
+  for(let seed=1;seed<=60;seed++){
+    const r=random(seed),b=new Book(),trail:string[]=[];await openBook(b)
+    for(let step=0;step<40;step++){
+      const command=nextAction(b,r,step)
+      if(command)try{await b.run(command);trail.push(JSON.stringify(command));accepted++}catch(e){refused(e,'run '+seed+' '+JSON.stringify(command))}
+      const rows=live(b),entry=rows[Math.floor(r()*rows.length)];if(!entry||r()<.5)continue
+      const before=figures(b)
+      try{await b.run({id:'d'+step,type:'delete',day:TODAY,entry:entry.id})}catch(e){refused(e,'run '+seed);continue}
+      await b.run({id:'r'+step,type:'restore',day:TODAY,entry:entry.id});trail.push('delete and restore '+entry.id)
+      assert.deepEqual(figures(b),before,'run '+seed+': '+entry.kind+' came back different\n'+trail.join('\n'))
+      compared.set(entry.kind,(compared.get(entry.kind)??0)+1)
     }
     try{await b.restorable()}catch(e){assert.fail('run '+seed+': '+(e as Error).message+'\n'+trail.join('\n'))}
-    const open=(docs:Iterable<unknown>)=>([...docs] as Obligation[]).filter(o=>o.type==='obligation').reduce((n,o)=>n+o.remaining,0)
-    assert.equal(open(b.adapter.records.get('documents')!.values()),await b.balance('ann'),'run '+seed)
+    const debts=[...b.adapter.records.get('documents')!.values()].filter((o):o is Obligation=>(o as Obligation).type==='obligation')
+    for(const person of ['ann','raj'])assert.equal(debts.filter(o=>o.person===person).reduce((n,o)=>n+o.remaining,0),await b.balance(person),'run '+seed)
   }
-  assert.ok(accepted>500,'the mix should mostly be accepted, got '+accepted)
+  assert.ok(accepted>1000,'the mix should mostly be accepted, got '+accepted)
+  assert.deepEqual([...undoable].filter(kind=>!compared.has(kind)),[],'every kind that can be deleted is compared')
+})
+test('deleting many entries and restoring them in any order gives the same book',async()=>{
+  for(let seed=1;seed<=30;seed++){
+    const r=random(seed),b=new Book();await openBook(b)
+    for(let step=0;step<40;step++){const command=nextAction(b,r,step);if(command)await b.run(command).catch(e=>refused(e,'run '+seed))}
+    const before=figures(b),gone:string[]=[]
+    for(let i=0;i<14;i++){const rows=live(b),entry=rows[Math.floor(r()*rows.length)];if(entry)await b.run({id:'d'+i,type:'delete',day:TODAY,entry:entry.id}).then(()=>gone.push(entry.id),e=>refused(e,'run '+seed))}
+    // One that belongs to another deleted entry waits until that one is back.
+    let waiting=gone.map(id=>({id,order:r()})).sort((x,y)=>x.order-y.order).map(x=>x.id),tries=0
+    while(waiting.length){
+      const again:string[]=[]
+      for(const id of waiting)await b.run({id:'r'+tries++,type:'restore',day:TODAY,entry:id}).catch(e=>{refused(e,'run '+seed);again.push(id)})
+      assert.ok(again.length<waiting.length,'run '+seed+': '+again+' cannot come back');waiting=again
+    }
+    assert.deepEqual(figures(b),before,'run '+seed);await b.restorable()
+  }
 })

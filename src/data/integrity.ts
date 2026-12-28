@@ -54,7 +54,7 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
   const planEvents=new Map<Id,Entry[]>(),sameDayPayments=new Map<Id,number>(),reversals:Entry[]=[],reversedOriginal=new Set<Id>(),migration:Document[]=[]
   const rewardRows=new Map<Id,Rewards>(),checkedRewards=new Set<Id>(),creditAmounts=new Map<Id,number>(),creditMinimums=new Map<Id,number>(),sameDayCredits=new Map<Id,number>()
   const linkAudits=new Map<Id,{purchase:Id;id:Id;day:string}>(),linkedCreditOps=new Set<Id>(),timeHistory=new Map<Id,{revision:number;time?:string;previous?:string}[]>(),originalTimes=new Map<Id,string|undefined>()
-  const programHistory=new Map<Id,{revision:number;record:RewardProgram}[]>(),redemptionHistory:{revision:number;use:RewardUse;kind:'checkout'|'statement-credit'}[]=[]
+  const programHistory=new Map<Id,{revision:number;record:RewardProgram}[]>(),redemptionHistory:{id:Id;revision:number;use:RewardUse;kind:'checkout'|'statement-credit'}[]=[]
   const latestPrograms=new Map<Id,{revision:number;record:RewardProgram}>(),latestExpectations=new Map<Id,{revision:number;record:Document}>()
   const commandHistory=new Set<Id>(),parentCommands=new Map<Id,Extract<Command,{type:'batch'|'correct'|'delete'|'restore'}>>(),commandParents:{child:Id;parent:Id;command:Command}[]=[],receiptHashes=new Map<Id,string>()
   const deferred=new Map<Id,number>(),deletions=new Map<Id,Deletion>(),hidden=new Set<Id>(),voided=new Map<Id,NonNullable<Entry['voided']>>()
@@ -436,10 +436,11 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
       const expectedKind=c.type==='account'?'opening':c.type==='reconcile'?'adjustment':c.type==='statement'||c.type==='statement-withdraw'?'statement-rounding':c.type
       if(actual){
         need(actual.kind===expectedKind&&(c.type==='statement'||c.type==='statement-withdraw'||actual.day===c.day),'Operation kind or effective date differs from the journal.')
-        if(c.type==='purchase'){need(actual.amount===sum(c.funding.map(f=>f.amount))&&actual.category===c.category,'Purchase operation differs from the journal.');const u=actual.rewardUse;need(c.redemption?u&&u.card===c.redemption.card&&u.points===c.redemption.points&&c.checkout===actual.amount+u.value&&u.minimumPoints===undefined:!u,'Purchase points redemption differs from the operation.');if(u)redemptionHistory.push({revision:op.revision!,use:u,kind:'checkout'})}
-        if(c.type==='reward-credit'){need(actual.creditAccount===c.card&&actual.amount===c.amount&&actual.rewardUse?.card===c.card&&actual.rewardUse?.points===c.points,'Issuer points credit differs from the command.');sameCredit(c.id,c.statementCredit,actual.statementCredit);redemptionHistory.push({revision:op.revision!,use:actual.rewardUse!,kind:'statement-credit'})}
+        if(c.type==='purchase'){need(actual.amount===sum(c.funding.map(f=>f.amount))&&actual.category===c.category,'Purchase operation differs from the journal.');const u=actual.rewardUse;need(c.redemption?u&&u.card===c.redemption.card&&u.points===c.redemption.points&&c.checkout===actual.amount+u.value&&u.minimumPoints===undefined:!u,'Purchase points redemption differs from the operation.');if(u)redemptionHistory.push({id:c.id,revision:op.revision!,use:u,kind:'checkout'})}
+        if(c.type==='reward-credit'){need(actual.creditAccount===c.card&&actual.amount===c.amount&&actual.rewardUse?.card===c.card&&actual.rewardUse?.points===c.points,'Issuer points credit differs from the command.');sameCredit(c.id,c.statementCredit,actual.statementCredit);redemptionHistory.push({id:c.id,revision:op.revision!,use:actual.rewardUse!,kind:'statement-credit'})}
         if(c.type==='cashback'){need(actual.creditAccount===c.account,'Issuer cashback differs from its confirmed credit.');sameCredit(c.id,c.statementCredit,actual.statementCredit);if(c.purchase)need(c.purchase===actual.linked&&!linkAudits.has(c.id),'Original cashback association differs from the command.');else if(actual.linked)need(linkAudits.get(c.id)?.purchase===actual.linked,'Later cashback association has no audit command.')}
         if(c.type==='income'||c.type==='transfer'||c.type==='refund'||c.type==='cashback'||c.type==='lend'||c.type==='borrow'||c.type==='settle-in'||c.type==='settle-out')need(c.amount===actual.amount,'Operation amount differs from the journal.')
+        if(c.type==='refund')sameCredit(c.id,c.statementCredit,actual.statementCredit)
         if(c.type==='settle-in'||c.type==='settle-out'){
           const ref=c.purchase?shareId(c.purchase,c.person):c.obligation
           need(c.person===actual.person&&(!ref||actual.allocations?.length===1&&actual.allocations[0]===ref)&&(!c.purchase||!c.obligation||c.obligation===ref),'Settlement command differs from the actual claim allocation.')
@@ -479,7 +480,11 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
   for(const id of latestPrograms.keys())need(docs.get(id)?.type==='reward-program','Missing reward program settings record.')
   for(const id of latestExpectations.keys())need(docs.get(id)?.type==='cashback-expectation','Missing anticipated cashback record.')
   for(const history of programHistory.values())history.sort((a,b)=>a.revision-b.revision)
+  // A restored purchase keeps the rate its points were first spent at.
+  const cameBack=new Map(commandParents.flatMap(x=>{const p=parentCommands.get(x.parent);return p?.type==='restore'&&x.child===p.id+':restored'?[[x.child,p.entry] as [Id,Id]]:[]}))
   for(const redemption of redemptionHistory){
+    const first=cameBack.get(redemption.id)
+    if(first){need(eq(redemption.use,sourceMeta.get(first)?.rewardUse),'A restored purchase spent its points at another rate.');continue}
     const history=programHistory.get(redemption.use.card)??[];let lo=0,hi=history.length
     while(lo<hi){const mid=(lo+hi)>>>1;if(history[mid].revision<redemption.revision)lo=mid+1;else hi=mid}
     const p=history[lo-1]?.record,r=redemption.kind==='checkout'?p?.checkout:p?.statement

@@ -1,7 +1,8 @@
-import type { Command, Deletion, Document, Entry, Patch, ReceiptLink, Reader, Rollup, Id, SimpleCommand, Statement, Subscription, Holding } from './model'
-import { must, validDay, label, key, remainingBill, today } from './math'
-import { planWrite, undoable } from './ledger'
-import { live } from './statements'
+import type { Command, Correction, Deletion, Document, Entry, Patch, ReceiptLink, Reader, Rollup, Id, SimpleCommand, Statement, Obligation } from './model'
+import { must, validDay, label, key, today } from './math'
+import { occurrencePaid, planWrite, undoable } from './ledger'
+import { live, paidCard } from './statements'
+import { shareId } from './obligations'
 
 export const entryReceipts=(entry:Entry)=>[...new Set(entry.receipts??(entry.receipt?[entry.receipt]:[]))]
 /** Overlay enables pure planning of several sequential actions followed by one CAS. */
@@ -42,35 +43,76 @@ export const restorableUntil=(day:string)=>new Date(Date.parse(day+'T00:00:00Z')
 const simple=(c:SimpleCommand,renewal=false)=>['purchase','income','transfer','adjustment','valuation'].includes(c.type)&&!c.receipt&&!(c.type==='purchase'&&!renewal&&(c.subscription||c.holding))
 /** Why an entry was corrected, as the journal keeps it. */
 export const correctionReason=(cmd:{reason?:string})=>cmd.reason?.trim()||'User corrected posting'
+/** The entry that stands for this one now, after it was restored or corrected. One
+ * that is still deleted has to come back before anything that depends on it. */
+async function successor(r:Reader,id:Id):Promise<Id>{
+  for(let now=id;;){
+    const deletion=await r.document<Deletion>('deletion:'+now),restored=deletion?.restored
+    must(!deletion||restored,'This entry belongs to “'+(await r.entry(now))?.label+'”, which is deleted too. Restore that one first.')
+    const voided=restored?undefined:(await r.entry(now))?.voided
+    const next=restored??(voided?.how==='corrected'?(await r.document<Correction>(voided.by.replace(/:reversal$/,'')))?.replacement:undefined)
+    if(!next)return now
+    now=next
+  }
+}
+/** A deleted entry as it has to come back: what it was linked to when it was
+ * deleted, less any bill withdrawn since, with purchases and debts that were
+ * themselves restored or corrected under their present names. */
+async function comeback(r:Reader,entry:Entry):Promise<Entry>{
+  const was=structuredClone(entry)
+  if(was.kind==='purchase')return was
+  const debt=async(id:Id)=>{
+    const o=await r.document<Obligation>(id);if(!o)return id
+    if(o.purchase)return shareId(await successor(r,o.purchase),o.person)
+    const source=await successor(r,o.source);return source===o.source?id:id.replace(o.source,source)
+  }
+  if(was.linked)was.linked=await successor(r,was.linked)
+  if(was.allocations)was.allocations=await Promise.all(was.allocations.map(async a=>({...a,obligation:await debt(a.obligation)})))
+  const usable=async(id:Id|undefined)=>{const s=id?await r.document<Statement>(id):undefined;return s&&live(s)&&s.close<=was.day?s:undefined}
+  if(!await usable(was.statement))delete was.statement
+  if(was.statementAllocations){
+    const kept=(await Promise.all(was.statementAllocations.map(async a=>(await usable(a.id))?.card===paidCard(was)?[a]:[]))).flat()
+    if(kept.length)was.statementAllocations=kept;else delete was.statementAllocations
+  }
+  if(was.statementCredit){
+    // Another credit or a lower total may have taken its place on the bill.
+    const {amount,minimum=0}=was.statementCredit,s=await usable(was.statementCredit.id)
+    if(!s||amount>s.total-(s.creditApplied??0)||minimum>s.minimum-(s.minimumCreditApplied??0))delete was.statementCredit
+  }
+  return was
+}
 /** Bring a deleted entry back by recording its original command again, with the
- * wording it had when it was deleted. Bills and schedules may have moved since. */
-async function replay(r:Reader,id:Id,entry:Entry):Promise<Command>{
-  const original=await r.recorded?.(entry.id);must(original,'This older entry has no saved command, so record it again by hand.')
-  const {receipt:_receipt,manual:_manual,...rest}=original
+ * wording and the links it had when it was deleted. */
+async function replay(r:Reader,id:Id,deleted:Entry):Promise<Command>{
+  const original=await r.recorded?.(deleted.id);must(original,'This older entry has no saved command, so record it again by hand.')
+  const {receipt:_receipt,manual:_manual,...rest}=original,entry=await comeback(r,deleted)
   const wording={id,day:entry.day,label:entry.label,time:entry.time,note:entry.note,merchant:entry.merchant,tags:entry.tags}
-  const usable=async(id:Id|undefined)=>{const s=id?await r.document<Statement>(id):undefined;return s&&live(s)?s:undefined}
   if(entry.kind==='adjustment'||entry.kind==='valuation'){
     const leg=entry.legs.find(l=>!l.account.startsWith('@'))!
     return {...wording,type:entry.kind,account:leg.account,amount:leg.delta}
   }
   const command={...rest,...wording} as Command
-  if(command.type==='purchase'){
-    if(entry.nextCycle?.length)command.nextCycle=entry.nextCycle;else delete command.nextCycle
-    const linked=command.subscription??command.holding
-    if(linked){
-      const d=await r.document<Subscription|Holding>(linked),due=command.subscriptionDue??command.holdingDue
-      if(command.pastRenewal||!d||d.next!==due||d.type==='subscription'&&d.status!=='active')command.pastRenewal=true
-    }
-  }
-  if(command.type==='card-payment'){
-    const s=await usable(entry.statement)
-    if(s&&s.close<=entry.day)command.statement=s.id;else delete command.statement
-  }
-  if(command.type==='cashback'){
-    command.purchase=entry.linked
-    const s=await usable(entry.statementCredit?.id)
-    if(entry.statementCredit&&s&&s.close<=entry.day&&entry.statementCredit.amount<=remainingBill(s))command.statementCredit=entry.statementCredit
-    else delete command.statementCredit
+  switch(command.type){
+    case 'purchase':
+      if(entry.nextCycle?.length)command.nextCycle=entry.nextCycle;else delete command.nextCycle
+      if(command.subscription||command.holding){
+        const due=occurrencePaid(entry,original)?.due
+        command.pastRenewal=true;if(command.subscription)command.subscriptionDue=due;else command.holdingDue=due
+      }
+      break
+    case 'card-payment':
+      if(entry.statement)command.statement=entry.statement;else delete command.statement
+      if(command.purchase)command.purchase=entry.linked
+      break
+    case 'refund':case 'cashback':
+      command.purchase=entry.linked
+      if(entry.statementCredit)command.statementCredit=entry.statementCredit;else delete command.statementCredit
+      // The people who got this refund, whatever was refunded after it.
+      if(command.type==='refund')command.allocation={own:entry.own,shares:(entry.shares??[]).map(s=>({person:s.person,amount:s.amount}))}
+      break
+    case 'settle-in':case 'settle-out':
+      if(command.purchase)command.purchase=await successor(r,command.purchase)
+      if(command.obligation)command.obligation=entry.allocations?.[0]?.obligation??command.obligation
   }
   return command
 }
@@ -107,8 +149,8 @@ export async function expandedCommands(r:Reader,cmd:Command):Promise<Command[]>{
 export async function planOperation(r:Reader,cmd:Command,expanded:Command[]):Promise<Patch> {
   if(cmd.type==='batch'||cmd.type==='correct'||cmd.type==='delete'||cmd.type==='restore'){
     validDay(cmd.day);must(cmd.day<=today(),'Actual correction or batch confirmations cannot be future dated.');key(cmd.id);label(cmd.label)
-    const overlay=new Overlay(r)
-    for(const step of expanded)overlay.apply(await planWrite(overlay,step))
+    const overlay=new Overlay(r),was=cmd.type==='restore'?await comeback(r,(await r.entry(cmd.entry))!):undefined
+    for(const step of expanded)overlay.apply(await planWrite(overlay,step,was))
     if(cmd.type==='correct')overlay.docs.set(cmd.id,{type:'correction',id:cmd.id,original:cmd.entry,reversal:expanded[0].id,replacement:expanded[1]?.id,day:cmd.day,reason:correctionReason(cmd)})
     if(cmd.type==='delete'){const id='deletion:'+cmd.entry;overlay.docs.set(id,{type:'deletion',id,entry:cmd.entry,reversal:expanded[0].id,day:cmd.day})}
     if(cmd.type==='restore'){

@@ -3,7 +3,7 @@ import {
 } from './model'
 import type {
   Account, Catalog, Claim, Command, Document, Entry, EventKind, Funding, Id, Patch,
-  Project, Reader, Rollup, Statement, Subscription, Plan, Reversed, Editable, Reserve, Obligation, Holding, RewardUse, RewardProgram, Rewards, StatementCredit, Day, BillState,
+  Project, Reader, Rollup, Statement, Subscription, Plan, Reversed, Deletion, Editable, Reserve, Obligation, Holding, RewardUse, RewardProgram, Rewards, StatementCredit, Day, BillState,
 } from './model'
 import { billTotal, financeCost, reconcileForecast, validateTerms } from './card-emi'
 import { addMonths, addRollup, dateName, allocate, installmentDue, integer, key, label, LIMIT, money, must, sum, today, validDay, validMonth, validTime, remainingBill, remainingMinimum, principalLeft } from './math'
@@ -22,11 +22,20 @@ const manualActual=new Set<Command['type']>(['purchase','income','refund','cashb
 /** Postings that can be taken back as if they had never been entered. */
 export const undoable=new Set<EventKind>(['purchase','transfer','income','adjustment','valuation','card-payment','refund','cashback','lend','borrow','settle-in','settle-out','loan-draw'])
 const cadenceMonths={monthly:1,quarterly:3,yearly:12}
+/** The due date that follows one, on the schedule's own rhythm. */
+const dueAfter=(d:Subscription|Holding,due:Day):Day|undefined=>d.type==='subscription'?addMonths(due,cadenceMonths[d.cadence],d.anchorDay):d.cadence&&d.cadence!=='once'?addMonths(due,d.cadence==='monthly'?1:12):undefined
+/** Which due date a renewal paid. Entries from an earlier version kept it only in
+ * the command that recorded them. */
+export const occurrencePaid=(paid:Entry,command?:Command):Entry['occurrence']=>{
+  const due=paid.occurrence?.due??(command?.type==='purchase'?command.subscriptionDue??command.holdingDue:undefined)
+  return paid.occurrence??(due?{due}:undefined)
+}
 /** The date that becomes due again when this renewal or premium is taken back.
  * Undefined when a later one was recorded since, so the schedule stays as it is. */
-export function renewalDue(paid:Entry,d:Subscription|Holding):Day|undefined {
-  if(d.lastPaid!==paid.day||paid.occurrence&&d.next!==undefined&&d.next<=paid.occurrence.due)return undefined
-  if(paid.occurrence)return paid.occurrence.due
+export function renewalDue(paid:Entry,d:Subscription|Holding,command?:Command):Day|undefined {
+  const occurrence=occurrencePaid(paid,command)
+  if(d.lastPaid!==paid.day)return undefined
+  if(occurrence)return d.next===(occurrence.next??dueAfter(d,occurrence.due))?occurrence.due:undefined
   if(d.type==='subscription')return addMonths(d.next,-cadenceMonths[d.cadence],d.anchorDay)
   return d.next&&d.cadence&&d.cadence!=='once'?addMonths(d.next,d.cadence==='monthly'?-1:-12):paid.day
 }
@@ -73,7 +82,9 @@ export async function balanceAt(r: Reader, months: string[], account: Id, close:
   return sum(rolls.flatMap(r => Object.entries(r?.accounts[account] ?? {}).filter(([day]) => day <= close).map(([,delta]) => delta)))
 }
 
-export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
+/** `was` is the deleted entry that this command brings back. Whatever was settled
+ * about it after it was recorded comes back as it stood, not as a new entry would. */
+export async function planWrite(r: Reader, cmd: Command, was?: Entry): Promise<Patch> {
   key(cmd.id); validDay(cmd.day); label(cmd.label)
   if(cmd.time!==undefined)validTime(cmd.time)
   if(cmd.manual&&(manualActual.has(cmd.type)||cmd.type==='account'&&cmd.opening!==0))must(cmd.time!==undefined,'Enter the local transaction time.')
@@ -99,7 +110,7 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
   /** Unbilled EMI principal belongs to its plan; only issuer postings move it. */
   const issuerOnly=async(id:Id)=>must(!(await related<Plan>('plan','emiAccount',id)).length,'This account holds unbilled EMI principal, so only that plan’s issuer postings can change it. Choose the card or another account.')
   const project = async (id: Id | undefined) => { if (id) await requireDoc<Project>(id,'project') }
-  const category = async (id: Id) => must((await catalog()).categories.some(c => c.id === id && !c.archived), 'Choose an active category.')
+  const category = async (id: Id) => must((await catalog()).categories.some(c => c.id === id && (!c.archived||was?.category===id)), 'Choose an active category.')
   const unique = <T>(items: T[], message: string) => must(items.length === new Set(items).size, message)
   const recorded = (kind: EventKind, amount: number, own = amount): Entry => ({
     id:cmd.id, day:cmd.day, ...(cmd.time!==undefined?{time:cmd.time}:{}), label:cmd.label.trim(), kind, amount, own, receipt:cmd.receipt,
@@ -129,17 +140,33 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
     must(old,'This purchase share must be entered in the obligations index before settlement.')
     await addObligation({...old,remaining:q.reversed?0:openShare(s)})
   }
+  const sameDebts=async(allocations:NonNullable<Entry['allocations']>,person:Id,amount:number)=>{
+    const applied=new Map<Id,number>()
+    for(const a of allocations){
+      const o=await reading<Obligation>(a.obligation);if(o?.person!==person)continue
+      const q=o.purchase?await reading<Claim>(o.purchase):undefined,share=q?.shares.find(s=>s.person===person)
+      // A refund may have come after the share was settled, so only the share limits it.
+      const fits=q?!q.reversed&&share&&share.settled+a.amount>=0&&share.settled+a.amount<=share.amount:Math.sign(o.remaining)===Math.sign(a.amount)&&Math.abs(o.remaining)>=Math.abs(a.amount)
+      if(!fits)return undefined
+      applied.set(o.id,Math.abs(a.amount))
+    }
+    return applied.size&&sum(applied.values())===amount?applied:undefined
+  }
   const settle=async(person:Id,amount:number,incoming:boolean,reference?:Id,purchase?:Id,entry?:Entry)=>{
     let candidates:Obligation[]
-    if(purchase){const id=shareId(purchase,person);must(!reference||reference===id,'The selected obligation does not belong to this purchase share.');candidates=[await requireDoc<Obligation>(id,'obligation')]}
+    // Without a chosen debt, the oldest is settled first. A restored settlement
+    // returns to the debts it had settled, unless something else has settled them.
+    const exact=was?.allocations&&await sameDebts(was.allocations,person,amount)
+    if(exact)candidates=await Promise.all([...exact.keys()].map(id=>requireDoc<Obligation>(id,'obligation')))
+    else if(purchase){const id=shareId(purchase,person);must(!reference||reference===id,'The selected obligation does not belong to this purchase share.');candidates=[await requireDoc<Obligation>(id,'obligation')]}
     else if(reference)candidates=[await requireDoc<Obligation>(reference,'obligation')]
     else candidates=await related<Obligation>('obligation','person',person)
-    candidates=candidates.filter(o=>o.day<=cmd.day&&o.person===person&&(incoming?o.remaining>0:o.remaining<0)).sort((a,b)=>a.day.localeCompare(b.day)||a.id.localeCompare(b.id))
-    must(sum(candidates.map(o=>Math.abs(o.remaining)))>=amount,'This settlement exceeds the outstanding balance or share in that direction.')
+    if(!exact)candidates=candidates.filter(o=>o.day<=cmd.day&&o.person===person&&(incoming?o.remaining>0:o.remaining<0)).sort((a,b)=>a.day.localeCompare(b.day)||a.id.localeCompare(b.id))
+    must(exact||sum(candidates.map(o=>Math.abs(o.remaining)))>=amount,'This settlement exceeds the outstanding balance or share in that direction.')
     let left=amount
     for(const o of candidates){
       if(!left)break
-      const applied=Math.min(left,Math.abs(o.remaining));left-=applied
+      const applied=exact?.get(o.id)??Math.min(left,Math.abs(o.remaining));left-=applied
       if(o.purchase){
         const q=await requireDoc<Claim>(o.purchase,'claim')
         const s=q.shares.find(s=>s.person===person);must(s&&!q.reversed,'This purchase share is unavailable.')
@@ -150,7 +177,7 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
           if(existing)existing.amount=sum([existing.amount,incoming?applied:-applied])
           else rows.push({project:q.project,amount:incoming?applied:-applied})
         }
-        if(entry&&candidates.length===1&&entry.kind!=='emi-payment'){entry.project=q.project;entry.linked=q.id}
+        if(entry&&(exact?was!.linked===q.id:candidates.length===1)&&entry.kind!=='emi-payment'){entry.project=q.project;entry.linked=q.id}
       }
       await addObligation({...o,remaining:o.remaining+(incoming?-applied:applied)})
       if(entry)(entry.allocations??=[]).push({obligation:o.id,amount:incoming?applied:-applied})
@@ -159,6 +186,8 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
   const rewardRows=async(card:Id)=>related<Rewards>('reward','card',card)
   const redeem=async(card:Id,points:number,mechanism:'checkout'|'statement-credit'):Promise<RewardUse>=>{
     await account(card,['card']);validPoints(points)
+    // Points already spent keep the rate they were spent at.
+    if(was?.rewardUse){checkRewardDebit(await rewardRows(card),cmd.day,points);return was.rewardUse}
     const program=await requireDoc<RewardProgram>('reward-program:'+card,'reward-program')
     const configured=mechanism==='checkout'?program.checkout:program.statement
     must(configured,'Enable this redemption mechanism and enter its conversion rate first.')
@@ -178,13 +207,14 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
     const s=await requireDoc<Statement>(credit.id,'statement')
     must(live(s)&&s.card===card&&s.close<=entry.day,'Choose an already-closed statement for the credited card.')
     const applied=money(credit.amount),minimum=money(credit.minimum??0,true)
-    must(applied<=n&&applied<=remainingBill(s),'Issuer-confirmed credit cannot exceed the actual credit or the outstanding bill.')
-    must(minimum<=applied&&minimum<=remainingMinimum(s),'Issuer-confirmed minimum-due credit cannot exceed the applied credit or outstanding minimum.')
+    // Payments make room for a credit that this bill already had.
+    must(applied<=n&&applied<=(was?s.total-(s.creditApplied??0):remainingBill(s)),'Issuer-confirmed credit cannot exceed the actual credit or the outstanding bill.')
+    must(minimum<=applied&&minimum<=(was?s.minimum-(s.minimumCreditApplied??0):remainingMinimum(s)),'Issuer-confirmed minimum-due credit cannot exceed the applied credit or outstanding minimum.')
     s.creditApplied=sum([s.creditApplied??0,applied])
     if(minimum)s.minimumCreditApplied=sum([s.minimumCreditApplied??0,minimum])
     if(s.close===entry.day)s.sameDayCredit=sum([s.sameDayCredit??0,n])
     entry.statementCredit={id:s.id,amount:applied,...(minimum?{minimum}:{})}
-    put(s)
+    if(was)await repay(s);else put(s)
   }
   /** Payments to a card by date, for working out what each bill has received. */
   const paymentsTo=async(card:Id,from:Day)=>(await Promise.all((await catalog()).months.filter(m=>m>=from.slice(0,7)).map(m=>r.month(m)))).flatMap(x=>Object.entries(x?.cardPayments?.[card]??{}))
@@ -226,16 +256,19 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
   const allocateBill = async (card: Id, id: Id | undefined, amount: number, day: string, e:Entry) => {
     if(id){const s=await requireDoc<Statement>(id,'statement');must(live(s)&&s.card===card&&day>=s.close,'Choose a statement for this card which has already closed.')}
     const eligible=(await cardBills(card)).filter(s=>s.close<=day).sort((a,b)=>b.close.localeCompare(a.close))
-    e.statement=id??eligible[0]?.id
+    e.statement=was?id:id??eligible[0]?.id
     const earlier=eligible.length?await paymentsTo(card,eligible.at(-1)!.close):[]
     for(const s of eligible){
       const applied=Math.min(remainingBill(s),amount)
+      // Only its owner can say on which side of the close a closing-day payment fell.
+      if(was&&s.close===day&&!was.statementAllocations?.some(a=>a.id===s.id))continue
       if(s.close===day)s.sameDayPayment=sum([s.sameDayPayment??0,amount])
       const after=sum([...earlier.filter(([on])=>on>s.close).map(([,n])=>n),s.close<day?amount:0])
       const paid=statementPaid(s.total,s.creditApplied??0,after,s.sameDayPayment??0)
       if(paid===s.paid&&s.close!==day)continue
-      s.paid=paid;put(s);(e.statementAllocations??=[]).push({id:s.id,amount:applied})
+      s.paid=paid;put(s);if(!was)(e.statementAllocations??=[]).push({id:s.id,amount:applied})
     }
+    if(was?.statementAllocations)e.statementAllocations=was.statementAllocations
   }
   const unlinkPayment=(entry:Entry,id:Id)=>{
     const kept=entry.statementAllocations?.filter(a=>a.id!==id)
@@ -272,7 +305,7 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
     const closing=(await cardBills(card)).filter(s=>s.close===entry.day)
     must(target||closing.length,'This payment came after the bill closed, so it counts towards the bill by its date.')
     for(const s of closing){
-      const linked=entry.statementAllocations?.some(a=>a.id===s.id),want=Boolean(target)
+      const linked=Boolean(entry.statementAllocations?.some(a=>a.id===s.id)),want=Boolean(target)
       if(linked===want)continue
       s.sameDayPayment=sum([s.sameDayPayment??0,want?entry.amount:-entry.amount])||undefined
       s.ledger=sum([s.ledger,want?-entry.amount:entry.amount])
@@ -304,10 +337,22 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
   /** Taking back the latest renewal makes that date due again. An older one leaves
    * the schedule where it is. */
   const rewindRenewal=async(original:Entry,reversal:Entry)=>{
-    const d=await requireRecurring(original.linked!),due=renewalDue(original,d)
+    const d=await requireRecurring(original.linked!),due=renewalDue(original,d,original.occurrence?undefined:await r.recorded?.(original.id))
     if(!due)return
     d.next=due;d.lastPaid=original.occurrence?.lastPaid;put(d)
     reversal.occurrence={due,...(original.occurrence?.lastPaid?{lastPaid:original.occurrence.lastPaid}:{})}
+  }
+  /** Mark one due date as paid and move the schedule on. A date that is not the
+   * pending one was paid out of turn, so the schedule stays where it is. */
+  const payDue=async(d:Subscription|Holding,due:Day|undefined):Promise<Entry['occurrence']>=>{
+    if(!due||d.next!==due)return was?.occurrence??(due?{due,next:dueAfter(d,due)}:undefined)
+    const paid={due,lastPaid:d.lastPaid,next:was?.occurrence?.next??dueAfter(d,due)}
+    d.next=paid.next as Day;d.lastPaid=cmd.day
+    // A later date restored before this one counts as soon as the gap closes.
+    const restored=await Promise.all((await r.list<Deletion>('deletion')).flatMap(x=>x.restored?[r.entry(x.restored)]:[]))
+    const later=restored.flatMap(x=>x&&!x.voided&&x.linked===d.id&&x.occurrence?[{day:x.day,...x.occurrence}]:[]).sort((a,b)=>a.due.localeCompare(b.due))
+    for(const x of later)if(x.due===d.next){d.next=(x.next??dueAfter(d,x.due)) as Day;d.lastPaid=x.day}
+    put(d);return paid
   }
   const requireRecurring=async(id:Id)=>{
     const d=await reading<Subscription|Holding>(id);must(d?.type==='subscription'||d?.type==='holding','The linked schedule is no longer available.');return d
@@ -426,22 +471,14 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
       must(friends <= gross,'Friend shares exceed the full purchase amount.')
       if (cmd.subscription) {
         const s = await requireDoc<Subscription>(cmd.subscription,'subscription')
-        if(!cmd.pastRenewal){
-          must(s.status === 'active' && s.next === cmd.subscriptionDue, 'That subscription occurrence is no longer pending.')
-          occurrence={due:s.next,lastPaid:s.lastPaid}
-          s.lastPaid = cmd.day
-          s.next = addMonths(s.next, cadenceMonths[s.cadence], s.anchorDay)
-          put(s)
-        }
+        must(cmd.pastRenewal||s.status === 'active' && s.next === cmd.subscriptionDue, 'That subscription occurrence is no longer pending.')
+        occurrence=await payDue(s,cmd.subscriptionDue)
       }
       if(cmd.holding){
         const h=await requireDoc<Holding>(cmd.holding,'holding')
         await account(h.account,['insurance'])
-        if(!cmd.pastRenewal){
-        must(h.next&&h.next===cmd.holdingDue,'This insurance premium occurrence is no longer pending.')
-        occurrence={due:h.next,lastPaid:h.lastPaid}
-        h.lastPaid=cmd.day;h.next=h.cadence&&h.cadence!=='once'?addMonths(h.next,h.cadence==='monthly'?1:12):undefined;put(h)
-        }
+        must(cmd.pastRenewal||h.next&&h.next===cmd.holdingDue,'This insurance premium occurrence is no longer pending.')
+        occurrence=await payDue(h,cmd.holdingDue)
       }
       e = recorded('purchase',gross,gross-friends); e.spend=e.own; e.category=cmd.category; e.project=cmd.project; e.linked=cmd.subscription??cmd.holding; e.shares=cmd.shares
       if(occurrence)e.occurrence=occurrence
@@ -465,7 +502,7 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
       e=recorded(cmd.type,n); e.linked=q?.id
       add(e,cmd.account,n)
       if (cmd.type === 'refund') {
-        must(!cmd.statementCredit,'This application is only for confirmed cashback or reward credits.')
+        must(!cmd.statementCredit||was,'This application is only for confirmed cashback or reward credits.')
         must(q&&!q.reversed,'A refund must link to an active original purchase.')
         const original=await r.entry(q.id);must(original&&cmd.day>=original.day,'A refund cannot precede the original purchase.')
         must(n <= q.total-q.refunded,'This refund exceeds the unrefunded purchase amount.')
@@ -482,7 +519,7 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
         if(cmd.category&&cmd.category!==q.category)await category(cmd.category)
         e.project=q.project; e.category=cmd.category??q.category; e.spend=-e.own; e.refund=n; add(e,SPEND,-e.own)
         for (const s of q.shares) { const part=splits.get(s.person) ?? 0; if(part){s.refunded=sum([s.refunded,part]); add(e,s.person,-part);(e.shares??=[]).push({person:s.person,amount:part});await refreshShare(q,s)} }
-        put(q)
+        put(q);await applyStatementCredit(cmd.account,n,cmd.statementCredit,e)
       } else {
         if(q)await creditClaim(q,n,cmd.day)
         e.cashback=n; add(e,CASHBACK,-n);await applyStatementCredit(cmd.account,n,cmd.statementCredit,e)

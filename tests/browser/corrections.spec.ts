@@ -58,6 +58,16 @@ test('a closing-day payment, a changed total and a withdrawn statement all follo
   await history.getByRole('button',{name:'Review'}).click();await edit.getByRole('button',{name:'Withdraw this statement'}).click()
   await page.getByRole('dialog',{name:'Withdraw this statement?'}).getByRole('button',{name:'Withdraw statement'}).click();await expect(page.getByRole('dialog')).toHaveCount(0);await expect(bill.getByText('No bill yet')).toBeVisible()
 })
+test('a closing-day payment left off its bill is still off it after a delete and restore',async({page})=>{
+  await sample(page);await nav(page,'Credit cards');const bill=page.getByRole('article',{name:'Latest card bill'})
+  await bill.getByRole('button',{name:'Record payment'}).click();const d=page.getByRole('dialog',{name:'New entry'});await d.getByLabel('Description').fill('Closing day payment');await d.getByLabel('Date',{exact:true}).fill('2026-12-12')
+  await d.getByLabel('Funding account').selectOption('main');await d.getByLabel('Funding amount 1').fill('990.35');await d.getByRole('button',{name:'Save ₹990.35',exact:true}).click();await expect(d).toHaveCount(0)
+  await page.getByLabel('Statement or cycle').selectOption('unbilled');await page.getByRole('list',{name:'Card statement movements'}).getByRole('button',{name:/Closing day payment/}).click();await page.getByRole('button',{name:'Do not count it towards this bill'}).click()
+  await expect(bill.getByText('₹13,990.35',{exact:true})).toBeVisible();await bill.getByRole('button',{name:/Closing day payment/}).click();await page.getByRole('button',{name:'Delete',exact:true}).click()
+  await page.getByRole('dialog',{name:'Delete this entry?'}).getByRole('button',{name:'Delete entry'}).click();await expect(page.getByRole('dialog')).toHaveCount(0);await expect(bill).not.toContainText('A payment on the closing day')
+  await nav(page,'Activity');const deleted=page.getByRole('button',{name:/Recently deleted/});await deleted.click();await page.getByRole('button',{name:'Restore Closing day payment'}).click();await expect(deleted).toContainText('0 entries')
+  await nav(page,'Credit cards');await expect(bill).toContainText('A payment on the closing day is not counted towards this bill yet.');await expect(bill.getByText('₹13,990.35',{exact:true})).toBeVisible()
+})
 test('a charge can move to the next bill and back without changing its date',async({page})=>{
   await sample(page);await nav(page,'Activity');await row(page,'Coffee with friends').click();await page.getByRole('button',{name:'My bank put this on the next bill'}).click()
   await expect(page.getByRole('dialog')).toHaveCount(0);await expect(row(page,'Coffee with friends')).toContainText('17 Dec');await row(page,'Coffee with friends').click()

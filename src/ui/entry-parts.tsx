@@ -27,7 +27,7 @@ export function DeleteEntry({p,entry,close}:{p:ScreenProps;entry:Entry;close:()=
 }
 export function RestoreEntry({p,entry,small=false}:{p:ScreenProps;entry:Entry;small?:boolean}){
   const [id]=useState(newId),[busy,setBusy]=useState(false),[problem,setProblem]=useState('')
-  const restore=async()=>{if(busy)return;setBusy(true);setProblem('');try{await p.ledger.command({id,type:'restore',entry:entry.id,day:p.day,label:'Restore entry'});p.saved('Entry restored')}catch(e){setProblem(errorText(e));setBusy(false)}}
+  const restore=async()=>{if(busy)return;setBusy(true);setProblem('');try{await p.ledger.command({id,type:'restore',entry:entry.id,day:p.day,label:'Restore entry'});const back=await p.ledger.entry(id+':restored');p.saved(entry.statementCredit&&!back?.statementCredit?'Entry restored, but that bill no longer has room for its credit':'Entry restored')}catch(e){setProblem(errorText(e));setBusy(false)}}
   return <><button className={'button secondary '+(small?'small':'')} disabled={busy} onClick={restore} aria-label={'Restore '+entry.label}><RotateCcw size={15}/> Restore</button>{problem&&<p className="notice error" role="alert">{problem}</p>}</>
 }
 /** The last row of Activity: what was deleted and can still come back. */
