@@ -2018,6 +2018,7 @@ function App() {
               className={route === key ? "current" : ""}
               onClick={() => {
                 setRoute(key);
+                setMenu(false);
                 setReport(null);
               }}
             >

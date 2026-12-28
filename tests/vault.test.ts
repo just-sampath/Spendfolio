@@ -203,3 +203,73 @@ it("investment valuations are atomic and never counted as income", async () => {
     await close(v);
   }
 });
+it("repayment plan caps principal and supports partial payments and linked receipts", async () => {
+  const v = await setup();
+  try {
+    await v.addAccount(
+      { id: "bank", name: "Bank", type: "bank" },
+      500000,
+      false,
+      "2026-01-01",
+    );
+    await v.addAccount(
+      { id: "loan", name: "Loan", type: "loan" },
+      100000,
+      true,
+      "2026-01-01",
+    );
+    await v.changeCatalog((c) => {
+      c.plans.push({
+        id: "plan",
+        name: "Repayment",
+        account: "loan",
+        type: "loan",
+        principal: 100000,
+        interest: 1000,
+        fees: 0,
+        first: "2026-12-28",
+        months: 2,
+      });
+    });
+    const p = await v.save(
+      d(50500, {
+        kind: "loan-payment",
+        account: "bank",
+        target: "loan",
+        principal: 50000,
+        interest: 500,
+        plan: "plan",
+        installment: 1,
+      }),
+    );
+    await expect(
+      v.save(
+        d(51000, {
+          kind: "loan-payment",
+          account: "bank",
+          target: "loan",
+          principal: 51000,
+          interest: 0,
+          plan: "plan",
+        }),
+      ),
+    ).rejects.toThrow();
+    const receipt = new File(["%PDF-1.7 synthetic"], "synthetic-receipt.pdf", {
+      type: "application/pdf",
+    });
+    const a = await v.attach(p.id, receipt);
+    expect((await v.attachments(p.id)).length).toBe(1);
+    expect(await (await v.attachmentFile(a.id)).blob.text()).toBe(
+      "%PDF-1.7 synthetic",
+    );
+    await expect(v.deleteEntry(p.id, p.revision)).rejects.toThrow();
+    expect(JSON.stringify(await v.db.records.toArray())).not.toContain(
+      "synthetic-receipt.pdf",
+    );
+    await v.removeAttachment(a.id);
+    await v.deleteEntry(p.id, p.revision);
+    expect((await v.totals()).balance.loan).toBe(-100000);
+  } finally {
+    await close(v);
+  }
+});

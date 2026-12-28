@@ -337,7 +337,12 @@ export class Vault {
     const box = await this.db.records.get(id);
     return box ? decodeBox<T>(key, header.vaultId, box) : undefined;
   }
-  private async commit(expected: number, boxes: Box[], remove: string[] = []) {
+  private async commit(
+    expected: number,
+    boxes: Box[],
+    remove: string[] = [],
+    replaced: string[] = [],
+  ) {
     const { header } = this.auth();
     const next = { ...header, revision: expected + 1 };
     await this.db.transaction(
@@ -349,10 +354,7 @@ export class Vault {
         const h = await this.db.meta.get("vault");
         if (h?.revision !== expected || h.vaultId !== header.vaultId)
           throw Error("Data changed in another window. Refresh and retry.");
-        const changed = [
-          ...remove,
-          ...boxes.filter((b) => b.kind === "entry").map((b) => b.id),
-        ];
+        const changed = [...remove, ...replaced];
         if (changed.length)
           await this.db.lookup.where("id").anyOf(changed).delete();
         if (remove.length) await this.db.records.bulkDelete(remove);
@@ -748,7 +750,7 @@ export class Vault {
           ]
         : []),
     ]);
-    await this.commit(header.revision, boxes);
+    await this.commit(header.revision, boxes, [], old ? ["e:" + id] : []);
     return e;
   }
   async deleteEntry(id: string, revision: number) {

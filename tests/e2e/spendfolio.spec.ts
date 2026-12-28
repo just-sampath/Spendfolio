@@ -1,7 +1,11 @@
 import { test, expect, type Page } from "@playwright/test";
 const password = "synthetic-test-passphrase";
 async function nav(page: Page, name: string) {
-  if (await page.locator(".mobile-menu").isVisible())
+  if (
+    (await page.locator(".mobile-menu").isVisible()) &&
+    (await page.locator(".mobile-menu").getAttribute("aria-expanded")) !==
+      "true"
+  )
     await page.locator(".mobile-menu").click();
   await page.locator("nav").getByRole("button", { name, exact: false }).click();
 }
