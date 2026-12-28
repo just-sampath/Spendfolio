@@ -311,11 +311,22 @@ async function bench(n: number) {
     throw Error("Journal totals mismatch");
   if (matching.count !== Math.ceil(n / 19))
     throw Error("Search count mismatch");
+  metrics.queryIntegrityVerified = true;
+  console.log("QUERY_METRICS " + JSON.stringify(metrics));
+  if (new URLSearchParams(location.search).get("archive") === "0") {
+    metrics.archiveVerified = false;
+    metrics.totalMs = Math.round(performance.now() - t);
+    out.textContent = JSON.stringify(metrics);
+    v.channel?.close();
+    await v.db.delete();
+    return metrics;
+  }
   out.textContent = "Exporting encrypted archive";
   start = performance.now();
   const backup = await v.exportFile();
   metrics.exportMs = Math.round(performance.now() - start);
   metrics.backupBytes = backup.size;
+  console.log("ARCHIVE_EXPORT_METRICS " + JSON.stringify(metrics));
   out.textContent = "Restoring encrypted archive";
   start = performance.now();
   await v.restore(backup, pass);
@@ -327,6 +338,7 @@ async function bench(n: number) {
   )
     throw Error("Restore mismatch");
   metrics.integrityVerified = true;
+  metrics.archiveVerified = true;
   metrics.totalMs = Math.round(performance.now() - t);
   out.textContent = JSON.stringify(metrics);
   v.channel?.close();

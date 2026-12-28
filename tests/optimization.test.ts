@@ -98,6 +98,50 @@ async function legacyExport(v: Vault, records: Box[]) {
     integrity: { iv: b64(nonce), cipher: b64(new Uint8Array(encrypted)) },
   };
 }
+async function firstStreamArchive(v: Vault) {
+  const legacy = JSON.parse(await v.export());
+  const header = v.header!,
+    rows = legacy.records.sort((a: Box, b: Box) =>
+      a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
+    );
+  const hash = async (s: string) =>
+    b64(
+      new Uint8Array(
+        await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)),
+      ),
+    );
+  const lines = rows.map((r: Box) => JSON.stringify(r)),
+    hashes = await Promise.all(lines.map(hash)),
+    groups: string[] = [];
+  for (let i = 0; i < hashes.length; i += 128)
+    groups.push(await hash(hashes.slice(i, i + 128).join("")));
+  const index = await hash(groups.join("")),
+    nonce = crypto.getRandomValues(new Uint8Array(12));
+  const encrypted = await crypto.subtle.encrypt(
+    {
+      name: "AES-GCM",
+      iv: nonce,
+      additionalData: new TextEncoder().encode(
+        "Spendfolio backup 3:" + header.vaultId,
+      ),
+    },
+    v.key!,
+    new TextEncoder().encode(
+      JSON.stringify([header.revision, lines.length, index]),
+    ),
+  );
+  return new Blob([
+    JSON.stringify({
+      format: "spendfolio-encrypted-stream",
+      version: 3,
+      header,
+    }) + "\n",
+    lines.join("\n") + "\n",
+    JSON.stringify({
+      integrity: { iv: b64(nonce), cipher: b64(new Uint8Array(encrypted)) },
+    }) + "\n",
+  ]);
+}
 it("upgrades a v1 IndexedDB and legacy backup, keeping indexed references and embedded receipts", async () => {
   const v = await setup();
   const name = "legacy-" + uid();
@@ -203,9 +247,9 @@ it("binary receipts, streaming archive, tamper and missing-payload checks; no pa
     expect((await v.attachments(entry.id))[0].size).toBe(original.length);
     await v.saveBatch([d(5), d(10)], "batch-once");
     const file = await v.exportFile();
-    expect(await file.slice(0, 70).text()).toContain(
-      "spendfolio-encrypted-stream",
-    );
+    expect(await file.slice(0, 160).text()).toContain("grouped-lines-v1");
+    await w.restore(await firstStreamArchive(v), pass);
+    expect((await w.totals()).expense).toBe(115);
     await w.restore(file, pass);
     expect(await (await w.attachmentFile(a.id)).blob.arrayBuffer()).toEqual(
       original.buffer,

@@ -86,13 +86,23 @@ class SpendDB extends Dexie {
 const enc = new TextEncoder(),
   dec = new TextDecoder();
 const b64 = (x: Uint8Array) => {
+  const native = (x as Uint8Array & { toBase64?: () => string }).toBase64;
+  if (typeof native === "function") return native.call(x);
   let s = "";
   for (let i = 0; i < x.length; i += 8192)
     s += String.fromCharCode(...x.subarray(i, i + 8192));
   return btoa(s);
 };
-const bytes = (s: ByteValue): Uint8Array =>
-  typeof s === "string" ? Uint8Array.from(atob(s), (x) => x.charCodeAt(0)) : s;
+const bytes = (s: ByteValue): Uint8Array => {
+  if (typeof s !== "string") return s;
+  const native = (
+    Uint8Array as typeof Uint8Array & {
+      fromBase64?: (value: string) => Uint8Array;
+    }
+  ).fromBase64;
+  if (typeof native === "function") return native.call(Uint8Array, s);
+  return Uint8Array.from(atob(s), (x) => x.charCodeAt(0));
+};
 const base64 = (x: ByteValue) => (typeof x === "string" ? x : b64(x));
 function storedBox(box: Box): Box {
   return {
@@ -275,13 +285,24 @@ async function manifest(records: Box[]) {
 // V3 uses bounded record batches and authenticated order. Portable v1/v2 JSON
 // backups retain their original manifest algorithm for existing users.
 const STREAM_FORMAT = "spendfolio-encrypted-stream";
+const GROUPED_MANIFEST = "grouped-lines-v1";
 const hashText = async (value: string) =>
   b64(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(value))));
 class StreamManifest {
   private groups: string[] = [];
   private pending: string[] = [];
   count = 0;
+  constructor(private readonly grouped = false) {}
   async append(lines: string[]) {
+    if (!lines.length) return;
+    // A group boundary is deterministic: at most 128 records or about 2 MiB
+    // of line text. Raw lines cannot contain an unescaped newline. One digest
+    // per group avoids a WebCrypto call for every small ledger record.
+    if (this.grouped) {
+      this.groups.push(await hashText(lines.join("\n")));
+      this.count += lines.length;
+      return;
+    }
     const hashes = await Promise.all(lines.map(hashText));
     for (const hash of hashes) {
       this.pending.push(hash);
@@ -339,9 +360,11 @@ async function parseBackup(input: string | Blob): Promise<ParsedBackup> {
   const blob = typeof input === "string" ? new Blob([input]) : input;
   const prefix = await blob.slice(0, 256).text();
   if (prefix.startsWith('{"format":"' + STREAM_FORMAT + '",')) {
-    const records: Box[] = [],
-      manifest = new StreamManifest();
-    let head: { format: string; version: number; header: Header } | undefined;
+    const records: Box[] = [];
+    let manifest: StreamManifest | undefined;
+    let head:
+      | { format: string; version: number; header: Header; manifest?: string }
+      | undefined;
     let integrity: ParsedBackup["integrity"] | undefined;
     let lines: string[] = [],
       length = 0;
@@ -351,9 +374,11 @@ async function parseBackup(input: string | Blob): Promise<ParsedBackup> {
         if (
           head?.format !== STREAM_FORMAT ||
           head.version !== 3 ||
-          !head.header
+          !head.header ||
+          (head.manifest !== undefined && head.manifest !== GROUPED_MANIFEST)
         )
           throw Error("Invalid backup header");
+        manifest = new StreamManifest(head.manifest === GROUPED_MANIFEST);
         continue;
       }
       if (integrity) throw Error("Unexpected data after backup footer");
@@ -376,12 +401,12 @@ async function parseBackup(input: string | Blob): Promise<ParsedBackup> {
       lines.push(line);
       length += line.length;
       if (lines.length >= 128 || length >= 2 * 1024 * 1024) {
-        await manifest.append(lines);
+        await manifest!.append(lines);
         lines = [];
         length = 0;
       }
     }
-    if (!head || !integrity) throw Error("Incomplete backup");
+    if (!head || !integrity || !manifest) throw Error("Incomplete backup");
     await manifest.append(lines);
     return {
       header: head.header,
@@ -1552,10 +1577,14 @@ export class Vault {
     if (!captured || captured.vaultId !== header.vaultId || this.key !== key)
       throw Error("Vault changed");
     const chunks: BlobPart[] = [
-      JSON.stringify({ format: STREAM_FORMAT, version: 3, header: captured }) +
-        "\n",
+      JSON.stringify({
+        format: STREAM_FORMAT,
+        version: 3,
+        manifest: GROUPED_MANIFEST,
+        header: captured,
+      }) + "\n",
     ];
-    const manifest = new StreamManifest();
+    const manifest = new StreamManifest(true);
     let cursor: string | undefined;
     let lines: string[] = [],
       length = 0;
@@ -1575,7 +1604,7 @@ export class Vault {
       if (length >= 2 * 1024 * 1024 || lines.length >= 128) await flush();
     };
     while (true) {
-      const rows = await this.db.transaction(
+      const batch = await this.db.transaction(
         "r",
         this.db.meta,
         this.db.records,
@@ -1590,28 +1619,24 @@ export class Vault {
             cursor === undefined
               ? this.db.records.orderBy("id")
               : this.db.records.where("id").above(cursor);
-          return query.limit(128).primaryKeys();
+          const ids = await query.limit(500).primaryKeys();
+          const ordinary = ids.filter(
+            (id) => !id.startsWith("a:") && !id.startsWith("a-data:"),
+          );
+          return { ids, ordinary: await this.db.records.bulkGet(ordinary) };
         },
       );
-      if (!rows.length) break;
-      // Journal records are fetched in batches; receipts (including legacy
-      // metadata with embedded bytes) are fetched individually.
-      let ordinary: string[] = [];
-      const flushOrdinary = async () => {
-        if (!ordinary.length) return;
-        for (const row of await this.db.records.bulkGet(ordinary))
-          await append(row);
-        ordinary = [];
-      };
-      for (const id of rows) {
-        if (id.startsWith("a:") || id.startsWith("a-data:")) {
-          await flushOrdinary();
+      if (!batch.ids.length) break;
+      // Keep large receipt reads separate. For a journal-only keyset range,
+      // keys and values are captured together in one read transaction.
+      let i = 0;
+      for (const id of batch.ids) {
+        if (id.startsWith("a:") || id.startsWith("a-data:"))
           await append(await this.db.records.get(id));
-        } else ordinary.push(id);
+        else await append(batch.ordinary[i++]);
       }
-      await flushOrdinary();
-      cursor = rows.at(-1);
-      if (rows.length < 128) break;
+      cursor = batch.ids.at(-1);
+      if (batch.ids.length < 500) break;
     }
     await flush();
     const current = await this.db.meta.get("vault");
