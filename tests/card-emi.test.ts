@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { billTotal, cardQuote, estimateCardEmi, expectedRow } from '../src/domain/card-emi'
+import { principalLeft, sum } from '../src/domain/math'
+import type { Account, CardTerms, Claim, Command, Plan } from '../src/domain/model'
+import { Ledger, MemoryAdapter } from '../src/data/repository'
+
+const i=(rupees:number)=>Math.round(rupees*100)
+const date='2026-05-03'
+const root:CardTerms={offer:'upfront',checkout:i(35000),payInFull:i(35000),down:0,booked:0,aprBps:1400,booking:'2026-04-03',basis:'30-day',firstDays:30,gstBps:1800,feeExGst:i(299),offset:0}
+const get=async(l:Ledger,id:string)=>(await l.document<Plan>(id))!
+test('golden Indian No Cost EMI: discounted PV, exact interest/GST, fee and first statement',()=>{
+  const q=estimateCardEmi(root,6,date)
+  const total=q.installments.map(expectedRow)
+  assert.equal(q.terms.booked,3361416)
+  assert.equal(q.terms.offset,138584)
+  assert.equal(sum(total.map(r=>r.interest)),138584)
+  assert.equal(sum(total.map(r=>r.interestGst)),24945)
+  assert.equal(total[0].fee+total[0].feeGst,35282)
+  assert.equal(billTotal(total[0]),625674)
+  assert.equal(sum(total.map(billTotal)),3560227)
+  assert.equal(q.installments.at(-1)?.roundingDelta,-1)
+})
+test('true 0%, partial non-financed checkout, issuer GST override and irregular first periods',()=>{
+  const zero=estimateCardEmi({...root,offer:'zero',aprBps:0,down:i(5000),feeTaxOverride:4200},6,date)
+  assert.equal(zero.terms.booked,i(30000))
+  assert.equal(sum(zero.installments.map(r=>r.interest)),0)
+  assert.equal(zero.installments[0].feeGst,4200)
+  const short=estimateCardEmi({...root,firstDays:20},6,date)
+  const irregular=estimateCardEmi({...root,basis:'actual-365',firstDays:46},6,date)
+  assert.ok(short.terms.booked>irregular.terms.booked)
+  assert.throws(()=>estimateCardEmi({...root,offer:'zero'},6,date),/zero interest/)
+  assert.throws(()=>estimateCardEmi({...root,booked:i(34000),offset:i(1200)},6,date),/plus booked/)
+})
+let seq=0
+const meta=(day:string,label='Issuer update')=>({id:'emi-test-'+ ++seq,label,day})
+const bal=(l:Ledger,id:string)=>l.document<Account>(id).then(x=>x?.balance)
+async function setup(terms:CardTerms) {
+  const l=new Ledger(new MemoryAdapter())
+  for(const [id,kind,opening] of [['card','card',0],['bank','bank',i(70000)],['friend','person',0]] as const)await l.command({...meta('2026-04-01',id),type:'account',account:{type:'account',id,kind,name:id,balance:0,limit:kind==='card'?i(200000):undefined},opening})
+  const {installments,terms:resolved}=estimateCardEmi(terms,6,date)
+  const purchase={...meta('2026-04-03','Laptop'),type:'purchase' as const,category:'shopping',shares:[{person:'friend',amount:i(1000)}],funding:[{account:'card',amount:resolved.checkout-resolved.down-(resolved.offer==='upfront'?resolved.offset:0)},...(resolved.down?[{account:'bank',amount:resolved.down}]:[])]}
+  await l.command(purchase)
+  const plan:Plan={type:'plan',id:'plan',name:'Laptop EMI',debt:'card',purchase:purchase.id,certainty:'estimated',noCost:resolved.offer==='upfront'||resolved.offer==='cashback',subsidy:resolved.offset,installments,cardTerms:resolved}
+  await l.command({...meta('2026-04-03'),type:'plan',plan})
+  return {l,plan,purchase}
+}
+test('conversion and billed principal transfer liability once; direct friend card funding does not duplicate costs',async()=>{
+  const {l,plan,purchase}=await setup(root)
+  assert.equal(await bal(l,'card'),-3361416)
+  const convert={...meta('2026-04-03'),type:'emi-convert' as const,plan:'plan'}
+  await Promise.all([l.command(convert),l.command(convert)])
+  assert.equal(await bal(l,'card'),0);assert.equal(await bal(l,'emi:plan'),-3361416)
+  const actual={...expectedRow(plan.installments[0]),day:date}
+  await l.command({...meta(date),type:'emi-bill',plan:'plan',installment:plan.installments[0].id,actual})
+  assert.equal(await bal(l,'card'),-625674)
+  assert.equal(await bal(l,'emi:plan'),-2817300)
+  const march=(await l.month('2026-04'))!, may=(await l.month('2026-05'))!
+  assert.equal(march.spend,3261416);assert.equal(may.spend,625674-544116)
+  await l.command({...meta(date),type:'card-payment',card:'card',funding:[{account:'bank',amount:i(2500)},{account:'friend',amount:i(500)}],purchase:purchase.id})
+  assert.equal(await bal(l,'card'),-325674);assert.equal(await bal(l,'friend'),i(500))
+  assert.equal(await bal(l,'emi:plan'),-2817300);assert.equal((await get(l,'plan')).installments[0].actual?.day,date)
+  assert.equal((await l.document<Claim>(purchase.id))?.shares[0].settled,i(500))
+  await assert.rejects(l.command({...meta(date),type:'emi-bill',plan:'plan',installment:plan.installments[0].id,actual}),/already posted/)
+  await assert.rejects(l.command({...meta(date),type:'emi-convert',plan:'plan'}),/another conversion/)
+})
+test('pending cashback is not money; refund does not foreclose; posted clawback and closure stay separate',async()=>{
+  const {l,plan,purchase}=await setup({...root,offer:'cashback',offset:i(1450),feeExGst:0})
+  const t=plan.cardTerms!
+  assert.equal(cardQuote(plan).realizedEstimate-cardQuote(plan).expected,t.offset)
+  assert.equal(await bal(l,'card'),-t.booked)
+  const before=await bal(l,'bank')
+  await l.command({...meta('2026-04-04'),type:'emi-convert',plan:plan.id})
+  await l.command({...meta(date),type:'emi-offset',plan:plan.id,account:'bank',amount:i(1450),clawback:false})
+  assert.equal(await bal(l,'bank'),before!+i(1450))
+  await l.command({...meta(date),type:'refund',account:'card',amount:i(500),purchase:purchase.id})
+  await l.command({...meta(date),type:'emi-offset',plan:plan.id,account:'bank',amount:i(250),clawback:true})
+  assert.equal(await bal(l,'emi:plan'),-t.booked)
+  assert.equal(principalLeft(await get(l,plan.id)),t.booked)
+  assert.equal((await l.month('2026-05'))?.cashback,i(1200))
+  const actual={day:date,principal:t.booked,interest:0,interestGst:0,fee:25000,feeGst:4500,adjustment:0,remaining:0}
+  const transfer:Command={...meta(date),type:'emi-close',plan:plan.id,actual}
+  await l.command(transfer)
+  assert.equal(await bal(l,'emi:plan'),0);assert.equal(principalLeft(await get(l,plan.id)),0)
+  assert.equal((await l.month('2026-05'))?.income,0)
+  await assert.rejects(l.command({...transfer,id:'second-close'}),/before recording/)
+})

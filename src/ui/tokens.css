@@ -1,0 +1,41 @@
+/* Spendfolio's "tape and keys" language: paper for evidence, deck for action.
+   Theme settings never change the colour or sign meaning of the ledger. */
+:root {
+  color-scheme:light;
+  --ink:#182220; --soft-ink:#394b46; --muted:#526560;
+  --paper:#eef2ef; --panel:#fcfdfa; --well:#edf1ee; --deck:#e0e7e3;
+  --key:#fbfdfa; --edge:#a9b7b0; --line:#dce3df; --line-2:#c6d1ca;
+  --action:#ffc438; --action-hover:#ffce56; --action-edge:#ae7908; --action-ink:#252013;
+  --link:#235680; --focus:#235680; --sage:#5f9a7e; --sage-deep:#175d46; --success-bg:#e4f2e8;
+  --warn:#69470f; --warn-bg:#fbefcc; --error:#913d2b; --error-bg:#f9ebe4;
+  --quiet:#e5ece8; --accent-bg:#e7eff7; --chart-out:#637a88;
+  --brand-body:#1b2824; --brand-letter:#fffdf3; --shadow:#15231f1a; --backdrop:#111a1dc2;
+  --text:"Reddit Sans Variable","Segoe UI",system-ui,sans-serif;
+  --figures:"Reddit Sans Condensed Variable",var(--text);
+  --display:var(--text);
+  --key-time:85ms;
+}
+:root[data-theme=dark] {
+  color-scheme:dark;
+  --ink:#f0f6f2; --soft-ink:#cbd8d1; --muted:#aabfb5;
+  --paper:#131b1f; --panel:#1b262a; --well:#243239; --deck:#111a1e;
+  --key:#2a373c; --edge:#0c1518; --line:#34474c; --line-2:#45595a;
+  --action:#ffc94a; --action-hover:#ffd670; --action-edge:#936a12; --action-ink:#211b0b;
+  --link:#a9d3ff; --focus:#a9d3ff; --sage:#79af97; --sage-deep:#9cdebb; --success-bg:#203d32;
+  --warn:#f1d393; --warn-bg:#3d3423; --error:#ffb69f; --error-bg:#432d29;
+  --quiet:#25343a; --accent-bg:#253a4c; --chart-out:#91a9bc;
+  --brand-body:#344743; --brand-letter:#f0f6f2; --shadow:#070b0d60; --backdrop:#05090cce;
+}
+@media(prefers-color-scheme:dark) {
+  :root:not([data-theme=light]) {
+    color-scheme:dark;
+    --ink:#f0f6f2; --soft-ink:#cbd8d1; --muted:#aabfb5;
+    --paper:#131b1f; --panel:#1b262a; --well:#243239; --deck:#111a1e;
+    --key:#2a373c; --edge:#0c1518; --line:#34474c; --line-2:#45595a;
+    --action:#ffc94a; --action-hover:#ffd670; --action-edge:#936a12; --action-ink:#211b0b;
+    --link:#a9d3ff; --focus:#a9d3ff; --sage:#79af97; --sage-deep:#9cdebb; --success-bg:#203d32;
+    --warn:#f1d393; --warn-bg:#3d3423; --error:#ffb69f; --error-bg:#432d29;
+    --quiet:#25343a; --accent-bg:#253a4c; --chart-out:#91a9bc;
+    --brand-body:#344743; --brand-letter:#f0f6f2; --shadow:#070b0d60; --backdrop:#05090cce;
+  }
+}
