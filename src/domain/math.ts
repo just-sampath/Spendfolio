@@ -44,6 +44,18 @@ export function addMonths(day: Day, by: number, anchor = Number(day.slice(-2))):
   const end = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate()
   d.setUTCDate(Math.min(anchor, end)); return d.toISOString().slice(0, 10)
 }
+/** The day of the month that a schedule keeps. A short month brings a due date
+ * forward, so 28 February can stand for the 31st. A date that the known day does
+ * not lead to was chosen by hand, and sets the day itself. */
+export const dueDay=(due:Day,known?:number):number=>known!==undefined&&addMonths(due,0,known)===due?known:Number(due.slice(-2))
+/** The same, for a schedule that never wrote its day down: read from its other dates. */
+export function dayInUse(due:Day,schedule:readonly Day[]):number {
+  const months=(d:Day)=>Number(d.slice(0,4))*12+Number(d.slice(5,7)),first=Number(due.slice(-2))
+  const fits=(day:number)=>schedule.filter(d=>addMonths(due,months(d)-months(due),day)===d).length
+  let best=first
+  for(let day=first+1;day<=31&&addMonths(due,0,day)===due;day++)if(fits(day)>fits(best))best=day
+  return best
+}
 export function monthName(month: string, year = true) {
   return new Intl.DateTimeFormat('en-IN', { month: 'long', ...(year ? { year: 'numeric' as const } : {}), timeZone: 'UTC' }).format(new Date(month + '-01T12:00:00Z'))
 }

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { bill, Book, cardBook, emi, pay, spend } from './support/book'
-import { monthReports, projectSlice, queryEvents } from '../src/data/queries'
+import { entryNow, monthReports, projectSlice, queryEvents } from '../src/data/queries'
 import { openShare } from '../src/domain/obligations'
 import { remainingBill } from '../src/domain/math'
-import type { Claim, Entry, Holding, Obligation, Subscription } from '../src/domain/model'
+import type { Claim, Entry, Holding, Obligation, Reconciliation, Subscription } from '../src/domain/model'
 
 const remove=(entry:string,day='2026-12-20')=>({id:'delete-'+entry,type:'delete',day,entry})
 const restore=(entry:string,day='2026-12-20')=>({id:'restore-'+entry,type:'restore',day,entry})
@@ -136,4 +136,15 @@ test('obligation totals agree after deleting the middle of several settlements',
   await b.run({id:'one',type:'settle-in',day:'2026-12-12',person:'ann',account:'bank',amount:400_00});await b.run({id:'two',type:'settle-in',day:'2026-12-13',person:'ann',account:'bank',amount:250_00})
   await b.run(remove('one'));await b.restorable()
   assert.equal(await b.balance('ann'),550_00);assert.equal((await b.ledger.list<Obligation>('obligation')).reduce((n,o)=>n+o.remaining,0),550_00)
+})
+test('a saved valuation or balance check knows what became of its posting',async()=>{
+  const b=await cardBook();await b.account('fund','investment',2_80_000_00)
+  const records=async(account:string)=>Object.fromEntries(await Promise.all((await b.ledger.related<Reconciliation>('reconciliation','account',account)).map(async x=>[x.id,x.entry?(await entryNow(b.ledger,x.entry))?.voided?.how??'counts':'no change'])))
+  await b.run({id:'typo',type:'valuation',day:'2026-12-10',account:'fund',amount:28_00_000_00,absolute:true});await b.run(remove('typo'));assert.deepEqual(await records('fund'),{typo:'deleted'})
+  await b.run({id:'wrong',type:'valuation',day:'2026-12-11',account:'fund',amount:3_00_000_00,absolute:true})
+  await b.run({id:'fix',type:'correct',day:'2026-12-12',entry:'wrong',replacement:{id:'fix:corrected',type:'valuation',day:'2026-12-11',label:'Value',account:'fund',amount:2_90_000_00,absolute:true}})
+  await b.run({id:'same',type:'valuation',day:'2026-12-12',account:'fund',amount:2_90_000_00,absolute:true});assert.deepEqual(await records('fund'),{typo:'deleted',wrong:'corrected','fix:corrected':'counts',same:'no change'})
+  await b.run(restore('typo'));assert.equal((await records('fund')).typo,'counts','a restored valuation counts again')
+  await b.run({id:'check',type:'reconcile',day:'2026-12-12',account:'bank',reported:90_000_00});await b.run({id:'undo',type:'reversal',day:'2026-12-12',entry:'check'});assert.deepEqual(await records('bank'),{check:'reversed'})
+  await b.restorable()
 })

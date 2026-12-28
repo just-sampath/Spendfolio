@@ -3,9 +3,12 @@ import type { FormEvent, ReactNode, MutableRefObject, Ref } from 'react'
 import { Check, ChevronDown, Delete, Link2, Paperclip, Plus, ShieldCheck, Trash2, Users, Wallet } from 'lucide-react'
 import type { Account, Attachment, Command, Entry, Funding, Kind, Claim, CashbackExpectation, ReceiptLink, Correction, Amendment, SimpleCommand, Plan, Project, Statement, Subscription } from '../domain/model'
 import { holdingKinds, liquidKinds } from '../domain/model'
-import { addMonths, dateName, estimatedSchedule, fmt, localTime, installmentDue, must, newId, parseMoney, rupees, sum } from '../domain/math'
+import { dateName, estimatedSchedule, fmt, localTime, installmentDue, must, newId, parseMoney, rupees, sum } from '../domain/math'
 import { estimateCardEmi, taxOn } from '../domain/card-emi'
 import { CardFields, CardPosting, postingTitles, readActual, readTerms } from './card-fields'
+import { nextLoanDue } from '../domain/loans'
+import { LoanPaymentDates } from './loan-fields'
+import { OwedAfter, OwedCheck, owes, signHint, typedMoney } from './owed-check'
 import PowerForms from './power-forms'
 import RewardForm,{CreditApplication,readStatementCredit,safeValue} from './reward-fields'
 import {queryEvents} from '../data/queries'
@@ -15,7 +18,7 @@ import { entryReceipts } from '../domain/journal-operations'
 import { MAX_RECEIPT, receiptTypes } from '../data/repository'
 import { ownAccounts } from './arrange'
 import { accountLabels, Badge, download, entryNames, errorText, Field, Modal, Money, voidedAs } from './common'
-import { BillPosition, Confirm, DeleteEntry, VoidedNote } from './entry-parts'
+import { BillPosition, ClosingDateEffect, Confirm, DeleteEntry, ReleasedFromBill, VoidedNote } from './entry-parts'
 import type { FormRequest, ScreenProps } from './types'
 
 interface Props { p:ScreenProps; req:FormRequest; close:()=>void; after:(name:string)=>void; discardGuard?:MutableRefObject<(()=>boolean)|undefined> }
@@ -40,11 +43,8 @@ const optionBlank=<option value="">Choose…</option>
 function Picker({items,name,initial='',required=true,onPick,...access}:{items:ReactNode;name:string;initial?:string;required?:boolean;onPick?:(value:string)=>void;id?:string;'aria-labelledby'?:string;'aria-describedby'?:string}){
   return <select {...access} aria-label={name==='fund-account'?'Funding account':name==='share-person'?'Friend':undefined} name={name} defaultValue={initial} required={required} onChange={onPick&&(e=>onPick(e.target.value))}>{required?optionBlank:<option value="">None</option>}{items}</select>
 }
-function optionalMoney(raw:string):number|undefined {
-  try { return raw.trim()?parseMoney(raw):undefined } catch { return undefined }
-}
 function amountSum(raw:string[]):number|undefined {
-  try { const parsed=raw.map(optionalMoney);return parsed.some(n=>n===undefined||n<=0)?undefined:sum(parsed as number[]) } catch { return undefined }
+  try { const parsed=raw.map(typedMoney);return parsed.some(n=>n===undefined||n<=0)?undefined:sum(parsed as number[]) } catch { return undefined }
 }
 function Amount({label,name,initial,required=true,suffix,prominent=false,onValue,inputRef}:{label:string;name:string;initial?:number;required?:boolean;suffix?:string;prominent?:boolean;onValue?:(raw:string)=>void;inputRef?:Ref<HTMLInputElement>}) {
   const input=<input ref={inputRef} name={name} {...moneyProps} defaultValue={opc(initial)} required={required} onInput={e=>onValue?.(e.currentTarget.value)}/>
@@ -53,12 +53,12 @@ function Amount({label,name,initial,required=true,suffix,prominent=false,onValue
 /** One row as typed, so an unfinished amount survives as it stands. */
 interface RowDraft { account:string; amount:string }
 const asDraft=(rows?:Funding[]):RowDraft[]|undefined=>rows?.map(r=>({account:r.account,amount:opc(r.amount)}))
-function FundingRows({p,mode,initial,permitted,firstAmount,prefill,gross,day,nextBill=false,onTotal}:{p:ScreenProps;mode:'purchase'|'payment';initial?:string;permitted:Kind[];firstAmount?:number;prefill?:RowDraft[];gross?:number;day?:string;nextBill?:boolean;onTotal?:(n:number|undefined)=>void}) {
+function FundingRows({p,mode,initial,permitted,firstAmount,prefill,gross,day,nextBill=[],onTotal}:{p:ScreenProps;mode:'purchase'|'payment';initial?:string;permitted:Kind[];firstAmount?:number;prefill?:RowDraft[];gross?:number;day?:string;nextBill?:readonly string[];onTotal?:(n:number|undefined)=>void}) {
   const start=prefill?.length?prefill.map((_,i)=>i):[0]
   const [rows,setRows]=useState(start);const next=useRef(start.length)
   const [amounts,setAmounts]=useState<Record<number,string>>(()=>Object.fromEntries(start.map(id=>[id,prefill?.[id]?.amount??(id===0?opc(firstAmount):'')])))
   const [sources,setSources]=useState<Record<number,string>>(()=>Object.fromEntries(start.map(id=>[id,prefill?.[id]?.account??(id===0?initial??'':'')])))
-  const cards=mode==='purchase'?p.data.accounts.filter(a=>a.kind==='card'&&rows.some(id=>sources[id]===a.id)&&(nextBill||day&&nearClose(a,p.data.statements,day))):[]
+  const cards=mode==='purchase'?p.data.accounts.filter(a=>a.kind==='card'&&rows.some(id=>sources[id]===a.id)&&(nextBill.includes(a.id)||day&&nearClose(a,p.data.statements,day))):[]
   const showAmounts=mode==='payment'||rows.length>1
   const total=showAmounts?amountSum(rows.map(id=>amounts[id]??'')):gross
   useEffect(()=>{onTotal?.(total)},[onTotal,total])
@@ -72,7 +72,7 @@ function FundingRows({p,mode,initial,permitted,firstAmount,prefill,gross,day,nex
     </div>)}
     {mode==='purchase'&&(rows.length===1?<small>One account covers the full amount.</small>:<p className={'allocation-hint '+(remainder!==undefined&&remainder!==0?'allocation-warn':'')} role="status">{remainder===undefined?'Enter the exact amount from each account; all sources must add up to the expense.':remainder===0?'Fully allocated · '+fmt(total!):remainder>0?fmt(remainder)+' remaining to allocate':fmt(-remainder)+' over the expense amount'}</p>)}
     {mode==='payment'&&total!==undefined&&<p className="allocation-hint" role="status">Total payment · {fmt(total)}</p>}
-    {cards.map(a=><label className="check" key={a.id}><input type="checkbox" name="next-cycle" value={a.id} defaultChecked={nextBill}/> My bank put this on the next {a.name} bill</label>)}
+    {cards.map(a=><label className="check" key={a.id}><input type="checkbox" name="next-cycle" value={a.id} defaultChecked={nextBill.includes(a.id)}/> My bank put this on the next {a.name} bill</label>)}
   </div>
 }
 function ShareRows({p,person,prefill,gross}:{p:ScreenProps;person?:string;prefill?:RowDraft[];gross?:number}) {
@@ -169,7 +169,7 @@ function WithdrawStatement({p,statement,after}:{p:ScreenProps;statement:Statemen
   const [asking,setAsking]=useState(false),[id]=useState(newId)
   return <div className="wide withdraw-statement"><button type="button" className="text-button" onClick={()=>setAsking(true)}><Trash2 size={15}/> Withdraw this statement</button>
     {asking&&<Confirm title="Withdraw this statement?" action="Withdraw statement" danger close={()=>setAsking(false)} run={async()=>{await p.ledger.command({id,type:'statement-withdraw',statement:statement.id,day:p.day,label:'Withdraw statement'});after('Statement withdrawn')}}>
-      <p>{statement.name} leaves every total and its dates become free for the right statement. Your purchases and payments stay as they are, and any rounding it posted is taken back.</p></Confirm>}</div>
+      <p>{statement.name} leaves every total and its dates become free for the right statement. Your purchases and payments stay as they are, and any rounding it posted is taken back.{statement.creditApplied||statement.sameDayPayment?' Credits and closing-day payments that you counted towards it come off, so count them again from their own pages once the right statement is in.':''}</p></Confirm>}</div>
 }
 function RemoveBudget({p,budget,after}:{p:ScreenProps;budget:{id:string};after:Props['after']}){
   const [asking,setAsking]=useState(false),[id]=useState(newId)
@@ -208,7 +208,12 @@ function StandardForms({p,req,close,after}:Props) {
   const dup=req.action?req.source:undefined
   const sourceFunds=dup?.split??(dup?.kind==='purchase'?dup.legs.filter(l=>!l.account.startsWith('@')&&l.delta<0).map(l=>({account:l.account,amount:-l.delta})):undefined)
   const paidBy=req.account??sourceFunds?.[0]?.account??sub?.account??template?.account
-  const amountDefault=dup?.amount??sub?.amount??insurance?.expected??template?.amount
+  // A correction starts from the points it used. A copy has not used any, so it
+  // starts from the full price.
+  const spent=dup?.rewardUse,program=data.rewardPrograms.find(x=>x.card===spent?.card&&x.checkout&&data.accounts.some(a=>a.id===x.card&&!a.archived))
+  const samePoints=req.action==='correct'&&spent&&safeValue(program?.checkout,spent.points)===spent.value?spent:undefined
+  const discounted=samePoints??(req.action==='duplicate'?spent:undefined)
+  const amountDefault=dup?dup.amount+(discounted?.value??0):sub?.amount??insurance?.expected??template?.amount
   const entryDefault=mode==='valuation'?(dup?undefined:data.accounts.find(a=>a.id===req.account)?.balance):mode==='adjustment'&&dup?dup.legs.find(l=>!l.account.startsWith('@'))?.delta:amountDefault
   const [typedAmount,setTypedAmount]=useState<string>()
   const amountInput=useRef<HTMLInputElement>(null)
@@ -222,11 +227,14 @@ function StandardForms({p,req,close,after}:Props) {
     target.value=next
     setTypedAmount(next)
   }
-  const [rewardCard,setRewardCard]=useState(''),[rewardPoints,setRewardPoints]=useState(''),[cashbackAccount,setCashbackAccount]=useState(req.account??'')
+  const [rewardCard,setRewardCard]=useState(samePoints?.card??''),[rewardPoints,setRewardPoints]=useState(samePoints?String(samePoints.points):''),[cashbackAccount,setCashbackAccount]=useState(req.account??'')
   const checkoutProgram=data.rewardPrograms.find(x=>x.card===rewardCard),discount=safeValue(checkoutProgram?.checkout,rewardPoints)
   const useReward=mode==='purchase'&&!!rewardCard
-  const [paymentTotal,setPaymentTotal]=useState<number>()
-  const visibleAmount=mode==='card-payment'?paymentTotal:typedAmount===undefined?entryDefault:optionalMoney(typedAmount)
+  const [paymentTotal,setPaymentTotal]=useState<number>(),[openingText,setOpeningText]=useState('')
+  const adjusted=dup?.legs.find(l=>!l.account.startsWith('@')),[adjustedAccount,setAdjustedAccount]=useState(req.account??adjusted?.account??'')
+  const [closing,setClosing]=useState<string>()
+  const [loanAmounts,setLoanAmounts]=useState({principal:'',interest:''})
+  const visibleAmount=mode==='card-payment'?paymentTotal:typedAmount===undefined?entryDefault:typedMoney(typedAmount)
   const fundedAmount=useReward&&visibleAmount!==undefined&&discount!==undefined?visibleAmount-discount:visibleAmount
   const formRef=useRef<HTMLFormElement>(null),draft=useRef<Draft>(new Map()),rows=useRef<Record<string,RowDraft[]|undefined>>({})
   /** Changing the type keeps everything typed, also for when it is changed back. */
@@ -408,8 +416,9 @@ function StandardForms({p,req,close,after}:Props) {
   let body:ReactNode=null
   switch(req.kind){
     case 'entry': {
+      const adjusting=mode==='adjustment'?data.accounts.find(a=>a.id===adjustedAccount):undefined
       const simple=['purchase','income','transfer','refund','cashback','adjustment','lend','borrow','settle-in','settle-out','loan-draw','valuation'].includes(mode)
-      const amt=<Amount key={amountSlot(mode)} label={mode==='purchase'?'Full amount (₹)':mode==='valuation'?'Absolute holding value (₹)':mode==='adjustment'?'Signed change (₹)':'Amount (₹)'} name="amount" initial={entryDefault} prominent onValue={setTypedAmount} inputRef={amountInput} suffix={mode==='valuation'?'Enter the confirmed value; only its difference is posted.':mode==='adjustment'?'Use a minus sign to reduce this balance.':undefined}/>
+      const amt=<Amount key={amountSlot(mode)} label={mode==='purchase'?'Full amount (₹)':mode==='valuation'?'Absolute holding value (₹)':mode==='adjustment'?'Signed change (₹)':'Amount (₹)'} name="amount" initial={entryDefault} prominent onValue={setTypedAmount} inputRef={amountInput} suffix={mode==='valuation'?'Enter the confirmed value; only its difference is posted.':mode==='adjustment'?owes(adjusting?.kind)?'Use a minus sign to add to what you owe.':'Use a minus sign to reduce this balance.':undefined}/>
       body=<>
         {!req.subscription&&!req.holding&&!req.action&&!['amend','reversal'].includes(mode)&&<div className="entry-type wide">
           <div className="segmented" aria-label="Common entry types">{['purchase','income','transfer'].map(k=><button type="button" key={k} aria-pressed={mode===k} onClick={()=>selectMode(k)}>{types[k]}</button>)}</div>
@@ -427,18 +436,19 @@ function StandardForms({p,req,close,after}:Props) {
           {mode==='purchase'&&<datalist id="entry-description-suggestions">{data.catalog.merchants.map(m=><option key={m} value={m}/>)}</datalist>}
           {quickType&&<Field label="Note (optional)" wide><textarea name="note" rows={1} maxLength={2000} placeholder="Anything worth remembering" defaultValue={dup?.note??template?.note}/></Field>}
           {mode!=='amend'&&<Field label="Date"><input type="date" name="day" max={p.day} required defaultValue={formDate} onChange={e=>setEntryDay(e.target.value)}/></Field>}<Field label="Time" hint={mode==='amend'?'Leave blank if historical time is unknown.':req.action==='correct'&&!dup?.time?'Original time is unknown; enter the corrected posting’s actual time.':undefined}><input type="time" name="time" required={mode!=='amend'} defaultValue={mode==='amend'||mode==='reversal'?originalEntry?.time??(mode==='amend'?'':localTime()):req.action==='correct'?dup?.time??'':localTime()}/></Field>
-          {mode==='purchase'&&<>{category(dup?.category??sub?.category??template?.category??(insurance?'other':undefined))}{data.rewardPrograms.some(x=>x.checkout)&&<details className="wide form-details"><summary>Points used at checkout <ChevronDown size={15}/></summary><Field label="Redeem from"><select value={rewardCard} onChange={e=>{setRewardCard(e.target.value);setRewardPoints('')}}><option value="">No points redeemed</option>{data.rewardPrograms.filter(x=>x.checkout&&data.accounts.some(a=>a.id===x.card&&!a.archived)).map(x=><option key={x.id} value={x.card}>{x.name} · {data.accounts.find(a=>a.id===x.card)?.name}</option>)}</select></Field>{useReward&&<><p className="caption">{sum(data.rewards.filter(r=>r.card===rewardCard).map(r=>r.points)).toLocaleString('en-IN')} points recorded · {checkoutProgram?.checkout?.points} points = {fmt(checkoutProgram?.checkout?.value??0)}</p><Field label="Points used"><input type="number" min={1} step={1} required value={rewardPoints} onChange={e=>setRewardPoints(e.target.value)}/></Field><div className="notice checkout-breakdown"><div><small>Gross checkout</small><strong>{fmt(visibleAmount??0)}</strong></div><div><small>Points discount</small><strong>{discount===undefined?'—':fmt(discount)}</strong></div><div><small>Net to pay</small><strong>{discount===undefined||fundedAmount===undefined||fundedAmount<0?'Check amounts':fmt(fundedAmount)}</strong></div><small className="checkout-explainer">Split funding and friend shares apply only to this net actual expense.</small></div></>}</details>}{fundedAmount===0&&useReward?<p className="notice wide">Fully covered by points; no payment-account movement.</p>:<FundingRows p={p} mode="purchase" initial={paidBy} prefill={rows.current.purchase??asDraft(sourceFunds)} permitted={[...liquidKinds,'card','loan']} gross={fundedAmount} day={entryDay??formDate} nextBill={Boolean(dup?.nextCycle?.length)}/>}<details className="wide form-details fast-details" open={req.project||dup?.project||req.person||dup?.shares?.length||rows.current.shares?.length||draft.current.get('project')?.[0]?true:undefined}><summary>Share with friends or link a trip / project <ChevronDown size={15}/></summary><div className="form-grid">{project(req.project??dup?.project)}<ShareRows p={p} person={req.person} prefill={rows.current.shares??asDraft(dup?.shares?.map(s=>({account:s.person,amount:s.amount})))} gross={fundedAmount}/></div></details></>}
+          {mode==='purchase'&&<>{category(dup?.category??sub?.category??template?.category??(insurance?'other':undefined))}{data.rewardPrograms.some(x=>x.checkout)&&<details className="wide form-details" open={Boolean(samePoints)||undefined}><summary>Points used at checkout <ChevronDown size={15}/></summary><Field label="Redeem from"><select value={rewardCard} onChange={e=>{setRewardCard(e.target.value);setRewardPoints('')}}><option value="">No points redeemed</option>{data.rewardPrograms.filter(x=>x.checkout&&data.accounts.some(a=>a.id===x.card&&!a.archived)).map(x=><option key={x.id} value={x.card}>{x.name} · {data.accounts.find(a=>a.id===x.card)?.name}</option>)}</select></Field>{useReward&&<><p className="caption">{sum(data.rewards.filter(r=>r.card===rewardCard).map(r=>r.points)).toLocaleString('en-IN')} points recorded · {checkoutProgram?.checkout?.points} points = {fmt(checkoutProgram?.checkout?.value??0)}</p><Field label="Points used"><input type="number" min={1} step={1} required value={rewardPoints} onChange={e=>setRewardPoints(e.target.value)}/></Field><div className="notice checkout-breakdown"><div><small>Gross checkout</small><strong>{fmt(visibleAmount??0)}</strong></div><div><small>Points discount</small><strong>{discount===undefined?'—':fmt(discount)}</strong></div><div><small>Net to pay</small><strong>{discount===undefined||fundedAmount===undefined||fundedAmount<0?'Check amounts':fmt(fundedAmount)}</strong></div><small className="checkout-explainer">Split funding and friend shares apply only to this net actual expense.</small></div></>}</details>}{fundedAmount===0&&useReward?<p className="notice wide">Fully covered by points; no payment-account movement.</p>:<FundingRows p={p} mode="purchase" initial={paidBy} prefill={rows.current.purchase??asDraft(sourceFunds)} permitted={[...liquidKinds,'card','loan']} gross={fundedAmount} day={entryDay??formDate} nextBill={req.action==='correct'?dup?.nextCycle:undefined}/>}<details className="wide form-details fast-details" open={req.project||dup?.project||req.person||dup?.shares?.length||rows.current.shares?.length||draft.current.get('project')?.[0]?true:undefined}><summary>Share with friends or link a trip / project <ChevronDown size={15}/></summary><div className="form-grid">{project(req.project??dup?.project)}<ShareRows p={p} person={req.person} prefill={rows.current.shares??asDraft(dup?.shares?.map(s=>({account:s.person,amount:s.amount})))} gross={fundedAmount}/></div></details></>}
           {mode==='transfer'&&<><Field label="From"><Picker name="from" initial={req.account??dup?.legs.find(l=>l.delta<0)?.account} items={accOpts([...liquid,...holders])}/></Field><Field label="To"><Picker name="to" initial={dup?.legs.find(l=>l.delta>0)?.account} items={accOpts([...liquid,...holders])}/></Field></>}
           {mode==='income'&&cashAccount(req.account??dup?.legs.find(l=>!l.account.startsWith('@')&&l.delta>0)?.account)}
           {(mode==='refund'||mode==='cashback')&&<><Field label="Credited to"><select name="account" data-live="" value={cashbackAccount} required onChange={e=>setCashbackAccount(e.target.value)}>{optionBlank}{accOpts([...liquid,...cards])}</select></Field>{showReference(mode==='refund')}{mode==='cashback'&&cards.some(c=>c.id===cashbackAccount)&&<CreditApplication key={cashbackAccount} p={p} card={cashbackAccount}/>}{mode==='refund'&&<p className="notice wide">The default refund is allocated across remaining original shares. To choose ownership, open the original purchase from Activity.</p>}{mode==='refund'&&claim&&<><label className="check wide"><input type="checkbox" checked={manualRefund} onChange={e=>setManualRefund(e.target.checked)}/> Allocate the credit to specific owners</label>
           {manualRefund&&<div className="form-set wide"><Amount label={'Your refund (remaining '+fmt(claim.own-claim.ownRefunded)+')'} name="own-refund" initial={0}/>
           {claim.shares.map(x=><Amount key={x.person} label={(data.accounts.find(a=>a.id===x.person)?.name??'Friend')+' refundable (₹) · '+fmt(x.amount-x.refunded)} name={'refund-'+x.person} initial={0}/>)}</div>}
           <Field label="Refund category" hint="Blank uses the original category." wide><Picker name="refund-category" required={false} items={categories}/></Field></>}</>}
-          {mode==='card-payment'&&<><Field label="Credit card"><select name="card" data-live="" value={selectedCard} required onChange={e=>setCard(e.target.value)}>{optionBlank}{accOpts(cards)}</select></Field>{paymentStatement(selectedCard,req.statement)}<FundingRows p={p} mode="payment" permitted={[...liquidKinds,'person']} firstAmount={typedAmount===undefined?undefined:optionalMoney(typedAmount)} prefill={rows.current.payment} onTotal={setPaymentTotal}/><details className="wide form-details"><summary>Paid directly by a friend? <ChevronDown size={15}/></summary>{showReference(true)}</details><p className="notice wide">A card payment moves money. It is not another expense.</p></>}
+          {mode==='card-payment'&&<><Field label="Credit card"><select name="card" data-live="" value={selectedCard} required onChange={e=>setCard(e.target.value)}>{optionBlank}{accOpts(cards)}</select></Field>{paymentStatement(selectedCard,req.statement)}<FundingRows p={p} mode="payment" permitted={[...liquidKinds,'person']} firstAmount={typedAmount===undefined?undefined:typedMoney(typedAmount)} prefill={rows.current.payment} onTotal={setPaymentTotal}/><details className="wide form-details"><summary>Paid directly by a friend? <ChevronDown size={15}/></summary>{showReference(true)}</details><p className="notice wide">A card payment moves money. It is not another expense.</p></>}
           {(mode==='lend'||mode==='borrow'||mode==='settle-in'||mode==='settle-out')&&<><Field label="Person"><Picker name="person" initial={req.person} items={peopleOpts(data.accounts)}/></Field>{cashAccount(req.account)}{mode.startsWith('settle')&&showReference()}</>}
           {mode==='loan-draw'&&<><Field label="Loan"><Picker name="loan" initial={req.account} items={accOpts(own.filter(a=>a.kind==='loan'))}/></Field>{cashAccount()}</>}
-          {(mode==='valuation'||mode==='adjustment')&&<Field label="Account"><Picker name="account" initial={req.account??dup?.legs.find(l=>!l.account.startsWith('@'))?.account} items={accOpts(mode==='valuation'?holders:own)}/></Field>}
-          {req.action==='correct'&&<><p className="notice wide">The original remains in history. A compensating entry and the corrected posting save atomically.{dup?.rewardUse?' Its original redeemed points are returned to the recorded reward balance; choose checkout redemption explicitly again if the corrected purchase used points.':''} Linked receipts remain with the original evidence.</p></>}{mode!=='reversal'&&<details className="wide form-details" open={mode==='amend'||undefined}><summary>{quickType?'Merchant, tags & receipt':'Merchant, tags, note & receipt'} <ChevronDown size={15}/></summary><div className="form-grid">
+          {(mode==='valuation'||mode==='adjustment')&&<Field label="Account"><Picker name="account" initial={req.account??adjusted?.account} items={accOpts(mode==='valuation'?holders:own)} onPick={setAdjustedAccount}/></Field>}
+          {adjusting&&<OwedAfter kind={adjusting.kind} before={adjusting.balance-(req.action==='correct'&&adjusted?.account===adjusting.id?adjusted.delta:0)} change={typedAmount===undefined?entryDefault:typedMoney(typedAmount)}/>}
+          {req.action==='correct'&&<><p className="notice wide">The original remains in history. A compensating entry and the corrected posting save atomically.{samePoints?' The points it used are filled in again. Clear them if none were used.':spent?' Its original redeemed points are returned to the recorded reward balance; choose checkout redemption explicitly again if the corrected purchase used points.':''} Linked receipts remain with the original evidence.</p></>}{mode!=='reversal'&&<details className="wide form-details" open={mode==='amend'||undefined}><summary>{quickType?'Merchant, tags & receipt':'Merchant, tags, note & receipt'} <ChevronDown size={15}/></summary><div className="form-grid">
             <Field label="Merchant"><input list="known-merchants" name="merchant" maxLength={100} autoComplete="off" defaultValue={originalEntry?.merchant??dup?.merchant??template?.merchant}/></Field><datalist id="known-merchants">{data.catalog.merchants.map(m=><option key={m} value={m}/>)}</datalist>
             <Field label="Tags, separated by commas"><input name="tags" list="known-tags" maxLength={600} defaultValue={originalEntry?.tags?.join(', ')??dup?.tags?.join(', ')??template?.tags?.join(', ')}/></Field><datalist id="known-tags">{data.catalog.tags.map(t=><option key={t} value={t}/>)}</datalist>
             {!quickType&&note(originalEntry?.note??dup?.note??template?.note)}
@@ -450,7 +460,8 @@ function StandardForms({p,req,close,after}:Props) {
     }
     case 'account':
       body=<>{name(a?.name)}<Field label="Account type">{a?<input value={accountLabels[a.kind]} disabled/>:<select value={accountKind} onChange={e=>setAccountKind(e.target.value as Kind)}>{Object.entries(accountLabels).map(([id,n])=><option key={id} value={id}>{n}</option>)}</select>}</Field>
-        {!a?<Amount label="Opening balance (₹)" name="opening" initial={0} suffix="Enter money owed as a negative balance."/>:<Field label="Current balance"><input value={fmt(a.balance)} disabled/></Field>}
+        {!a?<><Amount label="Opening balance (₹)" name="opening" initial={0} suffix={owes(accountKind)?signHint:accountKind==='person'?'What they owe you. Use a minus sign for what you owe them.':'Use a minus sign if it is overdrawn.'} onValue={setOpeningText} inputRef={amountInput}/>
+          <OwedCheck kind={accountKind} value={typedMoney(openingText)} flip={text=>{if(amountInput.current)amountInput.current.value=text;setOpeningText(text)}}/></>:<Field label="Current balance"><input value={fmt(a.balance)} disabled/></Field>}
         <Field label="Institution (optional)"><input name="institution" defaultValue={a?.institution} maxLength={100}/></Field>
         <Field label="Last four digits (optional)"><input name="lastfour" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} defaultValue={a?.lastFour}/></Field>
         {accountKind==='card'&&<><Amount label="Credit limit (₹)" name="limit" initial={a?.limit}/><Field label="Typical cycle day"><input name="cycle" type="number" min={1} max={31} defaultValue={a?.cycleDay}/></Field><Field label="Typical due day"><input name="due" type="number" min={1} max={31} defaultValue={a?.dueDay}/></Field></>}
@@ -465,12 +476,12 @@ function StandardForms({p,req,close,after}:Props) {
     case 'statement':
       body=<>{name(statement?.name??'Monthly statement')}<Field label="Card" hint={statement?'To move it to another card, withdraw it and add it there.':undefined}><select value={selectedCard} required disabled={Boolean(statement)} onChange={e=>setCard(e.target.value)}>{optionBlank}{accOpts(cards)}</select></Field>
         <Field label="Period start"><input type="date" name="start" required defaultValue={statement?.start??p.month+'-01'}/></Field>
-        <Field label="Closing date"><input type="date" name="close" required defaultValue={statement?.close??formDate}/></Field>
+        <Field label="Closing date"><input type="date" name="close" required defaultValue={statement?.close??formDate} onChange={e=>setClosing(e.target.value)}/></Field>
         <Field label="Due date"><input type="date" name="due" required defaultValue={statement?.due}/></Field>
         <Amount label="Total due (₹)" name="amount" initial={statement?.total}/><Amount label="Minimum due (₹)" name="minimum" initial={statement?.minimum??0}/>
         <label className="check wide"><input type="checkbox" name="rounding" defaultChecked={statement?.rounding}/> Post issuer-confirmed rounding</label>
         <p className="notice wide">Explicit confirmation posts a separate signed paise adjustment up to ₹1 at the closing date. Larger differences remain unreconciled.</p>
-        {statement&&<><p className="caption wide">You can correct the dates too. Payments and credits are counted again from the corrected closing date.</p><WithdrawStatement p={p} statement={statement} after={after}/></>}</>;break
+        {statement&&<><p className="caption wide">You can correct the dates too. Payments and credits are counted again from the corrected closing date.</p>{closing&&<ClosingDateEffect p={p} bill={statement} closing={closing}/>}<ReleasedFromBill p={p} bill={statement}/><WithdrawStatement p={p} statement={statement} after={after}/></>}</>;break
     case 'rewards':
       body=<>{name('Points earned','Description')}<Field label="Card"><Picker name="card" initial={req.account} items={accOpts(cards)}/></Field>
         <Field label="Reward event"><select name="reward-kind"><option value="earn">Earned</option><option value="adjust">Manual adjustment</option><option value="expire">Expired</option></select></Field><Field label="Points change" hint="Earned/expired: positive quantity. Adjustment: signed change."><input type="number" name="points" step={1} required/></Field><Field label="Date"><input name="day" type="date" defaultValue={formDate} required/></Field></>;break
@@ -496,7 +507,7 @@ function StandardForms({p,req,close,after}:Props) {
         <Field label="Annual interest rate (%)"><input name="apr" type="number" min={0} max={100} step="0.01" defaultValue={plan?.loanTerms?plan.loanTerms.aprBps/100:undefined} required/></Field>
         <Amount label="Current EMI (₹)" name="emi" initial={plan?.loanTerms?.emi??(plan?.installments.find(i=>installmentDue(i))?installmentDue(plan.installments.find(i=>installmentDue(i))!):0)}/>
         <Field label="Remaining months"><input name="months" type="number" min={1} max={360} defaultValue={plan?.loanTerms?.months??Math.max(1,plan?.installments.filter(i=>installmentDue(i)).length??1)} required/></Field>
-        <Field label="Next forecast due date"><input name="first" type="date" defaultValue={plan?.installments.find(i=>i.due>formDate&&installmentDue(i))?.due??addMonths(formDate,1)} required/></Field>
+        <Field label="Next forecast due date"><input name="first" type="date" defaultValue={plan&&nextLoanDue(plan,formDate)} required/></Field>
         <Field label="Recalculate"><select name="loan-mode" defaultValue={plan?.loanTerms?.mode??'tenure'}><option value="tenure">Keep EMI; change tenure</option><option value="emi">Keep term; recalculate EMI</option></select></Field></>;break
     case 'loan-contribution':
       body=<>{name('Family loan contribution','Contributor / description')}{cashAccount()}
@@ -504,10 +515,9 @@ function StandardForms({p,req,close,after}:Props) {
         {note()}<p className="notice wide">Money actually received is reserved for this loan; it is not personal income and cannot be counted as a repayment until paid to the lender.</p></>;break
     case 'loan-payment':
       body=<>{name('Loan repayment','Description')}{cashAccount()}
-        <Amount label="Principal actually paid (₹)" name="principal" initial={0}/><Amount label="Interest actually paid (₹)" name="interest" initial={0}/><Amount label="Fees actually paid (₹)" name="fee" initial={0}/>
+        <Amount label="Principal actually paid (₹)" name="principal" initial={0} onValue={principal=>setLoanAmounts(x=>({...x,principal}))}/><Amount label="Interest actually paid (₹)" name="interest" initial={0} onValue={interest=>setLoanAmounts(x=>({...x,interest}))}/><Amount label="Fees actually paid (₹)" name="fee" initial={0}/>
         <Amount label="Of principal, from earmarked contributions (₹)" name="reserve" initial={0}/>
-        <Field label="Actual date"><input name="day" type="date" defaultValue={formDate} required/></Field><Field label="Time"><input name="time" type="time" defaultValue={localTime()} required/></Field>
-        <Field label="Next forecast due date"><input name="first" type="date" defaultValue={plan?.installments.find(i=>i.due>formDate&&installmentDue(i))?.due??addMonths(formDate,1)} required/></Field>
+        {plan&&<LoanPaymentDates plan={plan} opened={formDate} instalment={req.schedule} amounts={loanAmounts} time={<Field label="Time"><input name="time" type="time" defaultValue={localTime()} required/></Field>}/>}
         {note()}<p className="notice wide">Enter the lender's confirmed principal, interest and fees. Only principal reduces debt. The remaining forecast is recalculated.</p></>;break
     case 'installment':
       body=<><p className="notice wide"><strong>{plan?.name}</strong>{installment?' · '+dateName(installment.due,true)+' · '+fmt(installmentDue(installment))+' outstanding':''}</p>

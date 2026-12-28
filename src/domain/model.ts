@@ -25,9 +25,13 @@ export interface Statement {
   creditApplied?:Paise; minimumCreditApplied?:Paise; sameDayCredit?:Paise
   /** Signed card movements dated inside this period but confirmed on the next bill. */
   deferred?:Paise
+  /** What a changed closing date took off this bill. The right date puts it back. */
+  released?:ReleasedLink[]
   /** Entered by mistake. Kept for the audit trail and left out of every calculation. */
   withdrawn?:Day
 }
+/** A payment, credit or charge as it was linked to a bill. */
+export interface ReleasedLink { entry:Id; statement?:true; allocation?:Paise; statementCredit?:StatementCredit }
 /** Exact INR paise per a positive whole number of points, not a cash account. */
 export interface RewardRate { points:number; value:Paise }
 export interface RewardProgram { type:'reward-program'; id:Id; card:Id; name:string; checkout?:RewardRate; statement?:RewardRate & {minimumPoints:number} }
@@ -60,7 +64,7 @@ export interface Installment {
   paidPrincipal: Paise; paidInterest: Paise; paidFee: Paise
   interestGst?: Paise; feeGst?: Paise; roundingDelta?: Paise; actual?: ActualBill; prior?: CardComponents
 }
-export interface LoanTerms { aprBps:number; emi:Paise; months:number; first:Day; mode:'tenure'|'emi'; effective:Day; asOf?:Day }
+export interface LoanTerms { aprBps:number; emi:Paise; months:number; first:Day; mode:'tenure'|'emi'; effective:Day; asOf?:Day; anchorDay?:number }
 export interface Plan {
   type: 'plan'; id: Id; name: string; debt: Id; purchase?: Id; project?: Id; person?: Id
   certainty: 'exact' | 'estimated'; noCost: boolean; subsidy: Paise; installments: Installment[]
@@ -69,7 +73,7 @@ export interface Plan {
 }
 export interface Holding {
   type: 'holding'; id: Id; name: string; account: Id; invested: Paise; next?: Day
-  expected?: Paise; lastPaid?: Day; cadence?: 'once' | 'monthly' | 'yearly'; note?: string; entry?: Id
+  expected?: Paise; lastPaid?: Day; cadence?: 'once' | 'monthly' | 'yearly'; note?: string; entry?: Id; anchorDay?: number
 }
 export interface Share { person: Id; amount: Paise; refunded: Paise; settled: Paise }
 export interface Claim {
@@ -132,7 +136,7 @@ export type Command =
   | (Meta & { type: 'transfer'; from: Id; to: Id; amount: Paise })
   | (Meta & { type: 'adjustment' | 'valuation'; account: Id; amount: Paise; absolute?: boolean })
   | (Meta & { type: 'card-payment'; funding: Funding[]; card: Id; statement?: Id; purchase?:Id })
-  | (Meta & { type: 'statement'; statement: Omit<Statement,'type'|'paid'|'ledger'|'creditApplied'|'minimumCreditApplied'|'sameDayCredit'|'deferred'|'withdrawn'> })
+  | (Meta & { type: 'statement'; statement: Omit<Statement,'type'|'paid'|'ledger'|'creditApplied'|'minimumCreditApplied'|'sameDayCredit'|'deferred'|'released'|'withdrawn'> })
   | (Meta & { type:'statement-withdraw'; statement:Id })
   | (Meta & { type:'bill-link'; entry:Id; statement?:Id; amount?:Paise; minimum?:Paise; nextCycle?:Id[] })
   | (Meta & { type: 'reward'; card: Id; points: number; kind?:'earn'|'adjust'|'expire' })

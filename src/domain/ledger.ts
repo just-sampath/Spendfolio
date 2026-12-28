@@ -3,14 +3,14 @@ import {
 } from './model'
 import type {
   Account, Catalog, Claim, Command, Document, Entry, EventKind, Funding, Id, Patch,
-  Project, Reader, Rollup, Statement, Subscription, Plan, Reversed, Deletion, Editable, Reserve, Obligation, Holding, RewardUse, RewardProgram, Rewards, StatementCredit, Day, BillState,
+  Project, Reader, Rollup, Statement, Subscription, Plan, Reversed, Deletion, Editable, Reserve, Obligation, Holding, ReleasedLink, RewardUse, RewardProgram, Rewards, StatementCredit, Day, BillState,
 } from './model'
 import { billTotal, financeCost, reconcileForecast, validateTerms } from './card-emi'
-import { addMonths, addRollup, dateName, allocate, installmentDue, integer, key, label, LIMIT, money, must, sum, today, validDay, validMonth, validTime, remainingBill, remainingMinimum, principalLeft } from './math'
+import { addMonths, addRollup, dateName, allocate, dueDay, installmentDue, integer, key, label, LIMIT, money, must, sum, today, validDay, validMonth, validTime, remainingBill, remainingMinimum, principalLeft } from './math'
 
 import { baseKind, billTotals, cashMoved, canCreditBill, canPostNextCycle, cardDelta, closingLedger, direction, isPayment, live, paidCard, statementPaid } from './statements'
 import { exposureChange, makeShare, openShare, shareId } from './obligations'
-import { loanReserveId, reviseLoan, remainingMonths } from './loans'
+import { loanDueDay, loanReserveId, reviseLoan, remainingMonths } from './loans'
 import { checkRewardDebit, REWARD_LIMIT, rewardValue, validPoints, validRate, validateRewardProgram } from './rewards'
 
 const EQUITY = '@equity'
@@ -22,8 +22,11 @@ const manualActual=new Set<Command['type']>(['purchase','income','refund','cashb
 /** Postings that can be taken back as if they had never been entered. */
 export const undoable=new Set<EventKind>(['purchase','transfer','income','adjustment','valuation','card-payment','refund','cashback','lend','borrow','settle-in','settle-out','loan-draw'])
 const cadenceMonths={monthly:1,quarterly:3,yearly:12}
+const monthsBetween=(d:Subscription|Holding)=>d.cadence&&d.cadence!=='once'?cadenceMonths[d.cadence]:0
+/** Write down the day a schedule keeps, once its next date no longer shows it. */
+const keepDay=(d:Subscription|Holding,day:number)=>{if(d.anchorDay!==undefined||d.next&&dueDay(d.next)!==day)d.anchorDay=day}
 /** The due date that follows one, on the schedule's own rhythm. */
-const dueAfter=(d:Subscription|Holding,due:Day):Day|undefined=>d.type==='subscription'?addMonths(due,cadenceMonths[d.cadence],d.anchorDay):d.cadence&&d.cadence!=='once'?addMonths(due,d.cadence==='monthly'?1:12):undefined
+const dueAfter=(d:Subscription|Holding,due:Day):Day|undefined=>monthsBetween(d)?addMonths(due,monthsBetween(d),dueDay(due,d.anchorDay)):undefined
 /** Which due date a renewal paid. Entries from an earlier version kept it only in
  * the command that recorded them. */
 export const occurrencePaid=(paid:Entry,command?:Command):Entry['occurrence']=>{
@@ -36,8 +39,7 @@ export function renewalDue(paid:Entry,d:Subscription|Holding,command?:Command):D
   const occurrence=occurrencePaid(paid,command)
   if(d.lastPaid!==paid.day)return undefined
   if(occurrence)return d.next===(occurrence.next??dueAfter(d,occurrence.due))?occurrence.due:undefined
-  if(d.type==='subscription')return addMonths(d.next,-cadenceMonths[d.cadence],d.anchorDay)
-  return d.next&&d.cadence&&d.cadence!=='once'?addMonths(d.next,d.cadence==='monthly'?-1:-12):paid.day
+  return d.next&&monthsBetween(d)?addMonths(d.next,-monthsBetween(d),dueDay(d.next,d.anchorDay)):paid.day
 }
 const allKinds = [...liquidKinds, ...holdingKinds, 'card', 'loan', 'person']
 const tinted = (s: string) => /^#[a-f0-9]{6}$/i.test(s)
@@ -339,7 +341,7 @@ export async function planWrite(r: Reader, cmd: Command, was?: Entry): Promise<P
   const rewindRenewal=async(original:Entry,reversal:Entry)=>{
     const d=await requireRecurring(original.linked!),due=renewalDue(original,d,original.occurrence?undefined:await r.recorded?.(original.id))
     if(!due)return
-    d.next=due;d.lastPaid=original.occurrence?.lastPaid;put(d)
+    const day=dueDay(due,d.anchorDay);d.next=due;keepDay(d,day);d.lastPaid=original.occurrence?.lastPaid;put(d)
     reversal.occurrence={due,...(original.occurrence?.lastPaid?{lastPaid:original.occurrence.lastPaid}:{})}
   }
   /** Mark one due date as paid and move the schedule on. A date that is not the
@@ -347,7 +349,7 @@ export async function planWrite(r: Reader, cmd: Command, was?: Entry): Promise<P
   const payDue=async(d:Subscription|Holding,due:Day|undefined):Promise<Entry['occurrence']>=>{
     if(!due||d.next!==due)return was?.occurrence??(due?{due,next:dueAfter(d,due)}:undefined)
     const paid={due,lastPaid:d.lastPaid,next:was?.occurrence?.next??dueAfter(d,due)}
-    d.next=paid.next as Day;d.lastPaid=cmd.day
+    const day=dueDay(due,d.anchorDay);d.next=paid.next as Day;keepDay(d,day);d.lastPaid=cmd.day
     // A later date restored before this one counts as soon as the gap closes.
     const restored=await Promise.all((await r.list<Deletion>('deletion')).flatMap(x=>x.restored?[r.entry(x.restored)]:[]))
     const later=restored.flatMap(x=>x&&!x.voided&&x.linked===d.id&&x.occurrence?[{day:x.day,...x.occurrence}]:[]).sort((a,b)=>a.due.localeCompare(b.due))
@@ -441,7 +443,9 @@ export async function planWrite(r: Reader, cmd: Command, was?: Entry): Promise<P
         case 'holding':
           await account(record.account,holdingKinds); money(record.invested,true)
           record.lastPaid=prev?.type==='holding'?prev.lastPaid:undefined
-          if (record.next) validDay(record.next); if (record.expected !== undefined) money(record.expected,true)
+          if (record.next) validDay(record.next)
+          record.anchorDay=!record.next?undefined:prev?.type==='holding'&&prev.next===record.next?prev.anchorDay:dueDay(record.next)
+          if (record.expected !== undefined) money(record.expected,true)
           if (record.cadence) must(['once','monthly','yearly'].includes(record.cadence), 'Choose a valid holding schedule.')
           if (record.note) label(record.note,2000); if (record.entry) must(await r.entry(key(record.entry)), 'The linked posting was not found.'); break
         default: throw new Error('Unknown record type.')
@@ -561,22 +565,58 @@ export async function planWrite(r: Reader, cmd: Command, was?: Entry): Promise<P
       const moved=Boolean(old&&(old.close!==s.close||old.start!==s.start))
       const span=[s.start,s.close,...(old?[old.start,old.close]:[])].sort()
       const near=old&&!moved?[]:await r.movements(s.card,span[0],span.at(-1)!)
-      let creditApplied=old?.creditApplied??0,minimumApplied=old?.minimumCreditApplied??0
+      let creditApplied=old?.creditApplied??0,minimumApplied=old?.minimumCreditApplied??0,released=old?.released??[]
+      const counts=async(entry:Entry)=>entry.kind!=='reversal'&&!entry.voided&&!(await reading<Reversed>('reversed:'+entry.id))
+      const taken:ReleasedLink[]=[]
       if(moved)for(const entry of near){
+        const link:ReleasedLink={entry:entry.id}
         // A payment or credit dated before the new close is already inside the bill.
         if(entry.day<s.close&&entry.statementCredit?.id===s.id){
           creditApplied=sum([creditApplied,-direction(entry)*entry.statementCredit.amount]);minimumApplied=sum([minimumApplied,-direction(entry)*(entry.statementCredit.minimum??0)])
-          delete entry.statementCredit;touched.set(entry.id,entry)
+          link.statementCredit=entry.statementCredit;delete entry.statementCredit;touched.set(entry.id,entry)
         }
-        if(entry.day<s.close&&isPayment(entry))unlinkPayment(entry,s.id)
-        if((entry.day<s.start||entry.day>s.close)&&canPostNextCycle(baseKind(entry))&&entry.statement===s.id)await unlinkCharge(entry)
+        if(entry.day<s.close&&isPayment(entry)){
+          if(entry.statement===s.id)link.statement=true
+          link.allocation=entry.statementAllocations?.find(a=>a.id===s.id)?.amount
+          unlinkPayment(entry,s.id)
+        }
+        if((entry.day<s.start||entry.day>s.close)&&canPostNextCycle(baseKind(entry))&&entry.statement===s.id){link.statement=true;await unlinkCharge(entry)}
+        if((link.statement||link.allocation!==undefined||link.statementCredit)&&await counts(entry))taken.push(link)
       }
       must(creditApplied<=s.total&&minimumApplied<=s.minimum,'The new amounts are lower than the issuer credits applied to this bill. Remove those credits from the bill first.')
+      if(moved){
+        // What an earlier change of dates took off comes back with the right date,
+        // unless it was deleted, or linked to a bill again, in the meantime.
+        const waiting:ReleasedLink[]=[]
+        for(const link of released){
+          const id=(await reading<Deletion>('deletion:'+link.entry))?.restored??link.entry
+          const entry=touched.get(id)??near.find(x=>x.id===id)??await r.entry(id)
+          if(!entry||!await counts(entry)||entry.statementCredit||isPayment(entry)&&entry.statementAllocations?.some(a=>a.id===s.id)||canPostNextCycle(entry.kind)&&entry.statement)continue
+          const credit=link.statementCredit
+          if(credit&&entry.day>=s.close&&sum([creditApplied,credit.amount])<=s.total&&sum([minimumApplied,credit.minimum??0])<=s.minimum){
+            creditApplied=sum([creditApplied,credit.amount]);minimumApplied=sum([minimumApplied,credit.minimum??0]);entry.statementCredit=credit
+          }else if(isPayment(entry)&&entry.day>=s.close){
+            if(link.statement)entry.statement??=s.id
+            if(link.allocation!==undefined)(entry.statementAllocations??=[]).push({id:s.id,amount:link.allocation})
+          }else if(canPostNextCycle(entry.kind)&&entry.day>=s.start&&entry.day<=s.close&&!entry.nextCycle?.includes(s.card)){entry.statement=s.id;await setActualStatement(entry,s.id)}
+          else{waiting.push({...link,entry:id});continue}
+          touched.set(entry.id,entry)
+        }
+        released=[...waiting,...taken]
+        // A payment recorded after the bill closed keeps its side when the close
+        // moves to its own day, also one that the bill had no need of.
+        for(const x of near){
+          const entry=touched.get(x.id)??x
+          if(entry.day!==s.close||!isPayment(entry)||entry.statement!==s.id||entry.statementAllocations?.some(a=>a.id===s.id))continue
+          if(await counts(entry))(entry.statementAllocations??=[]).push({id:s.id,amount:Math.min(entry.amount,s.total)});else delete entry.statement
+          touched.set(entry.id,entry)
+        }
+      }
       const totals=old&&!moved?{sameDayPayment:old.sameDayPayment??0,sameDayCredit:old.sameDayCredit??0,deferred:old.deferred??0}:billTotals(s,near.map(x=>touched.get(x.id)??x))
       const balance=await balanceAt(r,(await catalog()).months,s.card,s.close)
       const after=sum((await paymentsTo(s.card,s.close)).filter(([day])=>day>s.close).map(([,n])=>n))
       const snapshot:Statement={...s,type:'statement',ledger:closingLedger(balance,totals),paid:statementPaid(s.total,creditApplied,after,totals.sameDayPayment),roundingEntry:old?.roundingEntry,roundingDelta:old?.roundingDelta,
-        sameDayPayment:totals.sameDayPayment||undefined,sameDayCredit:totals.sameDayCredit||undefined,deferred:totals.deferred||undefined,creditApplied:creditApplied||undefined,minimumCreditApplied:minimumApplied||undefined}
+        sameDayPayment:totals.sameDayPayment||undefined,sameDayCredit:totals.sameDayCredit||undefined,deferred:totals.deferred||undefined,creditApplied:creditApplied||undefined,minimumCreditApplied:minimumApplied||undefined,released:released.length?released:undefined}
       if(old?.roundingDelta&&old.close!==s.close){
         // The earlier rounding belonged to the old closing date. Take it back; the
         // bill then shows whether the right date still needs one.
@@ -712,7 +752,7 @@ export async function planWrite(r: Reader, cmd: Command, was?: Entry): Promise<P
       must(cmd.terms.effective===cmd.day&&(!cmd.terms.asOf||cmd.terms.asOf===cmd.day)&&(!p.loanTerms||cmd.day>=(p.loanTerms.asOf??p.loanTerms.effective)),'Rate changes must be recorded chronologically.')
       must(principalLeft(p)<=Math.max(0,-debt.balance),'Reconcile the loan balance before revising the forecast.')
       put({type:'schedule-revision',id:cmd.id,plan:p.id,day:cmd.day,previous:clone(p.installments),previousLoanTerms:p.loanTerms})
-      reviseLoan(p,{...cmd.terms,asOf:cmd.day},principalLeft(p),cmd.id);put(p);break
+      reviseLoan(p,{...cmd.terms,asOf:cmd.day,anchorDay:loanDueDay(p,cmd.terms.first)},principalLeft(p),cmd.id);put(p);break
     }
     case 'plan': {
       const p=clone(cmd.plan); const debt=await account(p.debt,['card','loan']);await issuerOnly(p.debt)
@@ -795,7 +835,7 @@ export async function planWrite(r: Reader, cmd: Command, was?: Entry): Promise<P
         const remaining=principalLeft(p)-principal,months=remainingMonths(p,x.next)
         const allReserved=await r.list<Reserve>('reserve');must(sum(allReserved.filter(x=>x.loanPlan===p.id).map(x=>x.amount))-reserved<=remaining,'Apply earmarked loan contributions before reducing the loan below their remaining balance.')
         p.installments.push({id:cmd.installment,due:cmd.day,principal,interest,fee,paidPrincipal:principal,paidInterest:interest,paidFee:fee})
-        reviseLoan(p,{...t,asOf:cmd.day,first:x.next,months},remaining,cmd.id);put(p)
+        reviseLoan(p,{...t,asOf:cmd.day,first:x.next,months,anchorDay:loanDueDay(p,x.next)},remaining,cmd.id);put(p)
         e=recorded('emi-payment',n,n-reserved);e.linked=p.id;e.installment=cmd.installment;e.project=p.project;e.cardPaymentTo=a.id
         if(reserve)e.loanReserve={id:reserve.id,amount:reserved}
         e.spend=sum([interest,fee]);e.category='fees';pay(e,cmd.funding);add(e,p.debt,principal);add(e,SPEND,e.spend);break

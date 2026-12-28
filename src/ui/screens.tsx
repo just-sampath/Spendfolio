@@ -17,7 +17,7 @@ import { balanceAt } from '../domain/ledger'
 import { openShare } from '../domain/obligations'
 import { closingLedger } from '../domain/statements'
 import { AccountIcon, accountLabels, Badge, CategoryIcon, Empty, EntryList, entryNames, errorText, Field, LedgerSum, Money, Panel, Section, voidedAs, voidedNames } from './common'
-import { ClosingDayPayments, Confirm, RecentlyDeleted } from './entry-parts'
+import { CheckRecord, ClosingDayPayments, Confirm, RecentlyDeleted, ReleasedFromBill } from './entry-parts'
 import { reminderState } from './reminders'
 import { iconStyle } from './tint'
 import type { ScreenProps } from './types'
@@ -121,7 +121,7 @@ export function Accounts(p:ScreenProps) {
       {g.items.length?<AccountRows p={p} accounts={g.items}/>:<Empty title={'No '+g.title.toLowerCase()+' yet'} description="Add the accounts you want to include in your money book."/>}
     </Panel>)}</div>
     <Panel className="separate" title="Reconciliation history" action={<Field label="Account"><select value={auditAccount} onChange={e=>setAuditAccount(e.target.value)}><option value="">Choose account…</option>{p.data.accounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></Field>}>
-      {audit.length?<ul className="simple-list">{audit.map(a=><li key={a.id}><div><strong>{dateName(a.day,true)} · Confirmed {fmt(a.reported)}</strong><small>{a.note}</small></div><Money value={a.change}/>{a.entry&&<button className="text-button" onClick={()=>p.ledger.entry(a.entry!).then(e=>{if(e)p.inspect(e)})}>Adjustment</button>}</li>)}</ul>:<p className="muted">Select an account to see recorded checks, including checks with no difference.</p>}
+      {audit.length?<ul className="simple-list">{audit.map(a=><CheckRecord key={a.id} p={p} record={a} title={dateName(a.day,true)+' · Confirmed '+fmt(a.reported)} detail={a.note} open="Adjustment"/>)}</ul>:<p className="muted">Select an account to see recorded checks, including checks with no difference.</p>}
     </Panel>
   </>
 }
@@ -170,7 +170,7 @@ export function Cards(p:ScreenProps) {
             {label:'Recorded payments',value:main.paid,operator:'−'},
             {label:'Issuer credit applied',value:main.creditApplied??0,operator:'−'},
           ]}/>}
-          {main&&<ClosingDayPayments p={p} bill={main}/>}
+          {main&&<><ClosingDayPayments p={p} bill={main}/><ReleasedFromBill p={p} bill={main}/></>}
           <div className="card-due-actions"><button className="button card-pay" onClick={()=>p.open({kind:'entry',entryKind:'card-payment',account:card.id,statement:main?.id})}><ArrowUpRight size={16}/> Record payment</button><button className="button card-statement" onClick={()=>p.open({kind:'statement',account:card.id})}><FileText size={17}/> Add statement</button></div>
         </article>
         <section className="card-position" aria-label="Current card position">
@@ -426,7 +426,7 @@ export function Holdings(p:ScreenProps) {
         <Money value={a.balance}/><div className="account-actions"><button className="text-button" onClick={()=>setValuationAccount(a.id)}>Valuation records</button><button className="text-button" onClick={()=>p.navigate('activity',{account:a.id,kind:'valuation'})}>History</button><button className="button small secondary" onClick={()=>p.open({kind:'entry',entryKind:'valuation',account:a.id})}>Valuation</button></div></li>)}</ul>}
     </Panel>
     {valuationAccount&&<Panel className="separate" title={'Valuation records · '+holdings.find(a=>a.id===valuationAccount)?.name} action={<button className="text-button" onClick={()=>setValuationAccount('')}>Hide records</button>}>
-      {valuations.length?<ul className="simple-list">{valuations.map(v=><li key={v.id}><div><strong>{dateName(v.day,true)} · {fmt(v.reported)}</strong><small>Previous recorded value {fmt(v.before)} · {v.note}</small></div><Money value={v.change}/>{v.entry&&<button className="text-button" onClick={()=>p.ledger.entry(v.entry!).then(e=>{if(e)p.inspect(e)})}>Open posting</button>}</li>)}</ul>:<p className="muted">No absolute valuations recorded for this account.</p>}
+      {valuations.length?<ul className="simple-list">{valuations.map(v=><CheckRecord key={v.id} p={p} record={v} title={dateName(v.day,true)+' · '+fmt(v.reported)} detail={'Previous recorded value '+fmt(v.before)+' · '+v.note} open="Open posting"/>)}</ul>:<p className="muted">No absolute valuations recorded for this account.</p>}
     </Panel>}
     <Panel className="separate" title="Maturities & premium dates">
       {!p.data.holdings.length?<Empty title="No schedule recorded" description="Add statements, maturity dates, expected amounts and manual premium dates."/>:<ul className="statement-list">{p.data.holdings.map(h=><li key={h.id}>

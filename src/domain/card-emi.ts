@@ -1,5 +1,5 @@
 import type { CardComponents, CardTerms, Installment, Plan } from './model'
-import { addMonths, allocate, integer, money, must, newId, sum, validDay } from './math'
+import { addMonths, allocate, dayInUse, integer, money, must, newId, sum, validDay } from './math'
 
 const Q=100_000_000_000_000n
 const roundDiv=(a:bigint,b:bigint)=>(a+b/2n)/b
@@ -101,7 +101,7 @@ export function reconcileForecast(p:Plan, day:string, token:string){
   if(sum(pending.map(r=>r.principal))===left)return
   p.staleQuote=true
   if(!pending.length&&left){
-    const due=addMonths(day,1)
+    const last=p.installments.at(-1)!.due,following=addMonths(last,1,dayInUse(last,p.installments.map(r=>r.due))),due=following>day?following:addMonths(day,1)
     p.installments.push({id:'residual:'+token,due,principal:left,interest:0,fee:0,paidPrincipal:0,paidInterest:0,paidFee:0})
     return
   }

@@ -2,11 +2,12 @@ import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { Command, Attachment, SimpleCommand, Installment } from '../domain/model'
 import { holdingKinds, liquidKinds } from '../domain/model'
-import { addMonths, dateName, fmt, localTime, must, newId, parseMoney, principalLeft, rupees } from '../domain/math'
+import { addMonths, dateName, dayInUse, fmt, localTime, must, newId, parseMoney, principalLeft, rupees } from '../domain/math'
 import { taxOn } from '../domain/card-emi'
 import { MAX_RECEIPT, receiptTypes } from '../data/repository'
 import { ownAccounts } from './arrange'
 import { Field, Modal, errorText } from './common'
+import { OwedCheck, owes, signHint, typedMoney } from './owed-check'
 import type { FormRequest, ScreenProps } from './types'
 
 interface Props {p:ScreenProps;req:FormRequest;close:()=>void;after:(s:string)=>void}
@@ -18,8 +19,9 @@ export default function PowerForms({p,req,close,after}:Props){
   const day=p.day,[operation]=useState(newId),[problem,setProblem]=useState(''),[busy,setBusy]=useState(false)
   const pending=useRef(false),next=useRef(2),[rows,setRows]=useState([0,1])
   const account=p.data.accounts.find(a=>a.id===req.account),plan=p.data.plans.find(a=>a.id===req.id)
+  const [reported,setReported]=useState(account?rupees(account.balance):'')
   const [pendingRows,setPendingRows]=useState<Installment[]>(()=>plan?.installments.filter(r=>!r.actual)??[])
-  const addRow=()=>setPendingRows(list=>{const last=list.at(-1);return [...list,{id:operation+':'+next.current++,due:last?addMonths(last.due,1):day,principal:0,interest:0,fee:0,interestGst:0,feeGst:0,paidPrincipal:0,paidInterest:0,paidFee:0}]})
+  const addRow=()=>setPendingRows(list=>{const last=list.at(-1);return [...list,{id:operation+':'+next.current++,due:last?addMonths(last.due,1,dayInUse(last.due,[...plan?.installments??[],...list].map(r=>r.due))):day,principal:0,interest:0,fee:0,interestGst:0,feeGst:0,paidPrincipal:0,paidInterest:0,paidFee:0}]})
   const categories=p.data.catalog.categories.filter(c=>!c.archived)
   const validAccounts=ownAccounts(p.data).filter(a=>!a.archived&&[...liquidKinds,'card','loan',...holdingKinds].includes(a.kind))
   async function submit(event:FormEvent<HTMLFormElement>){
@@ -61,7 +63,8 @@ export default function PowerForms({p,req,close,after}:Props){
       <div className="form-grid">
         {req.kind==='reconcile'&&<>
           <p className="notice wide">{account?.name} · Current recorded balance {fmt(account?.balance??0)}. Enter the actual confirmed balance; Spendfolio records only the difference as a separate audited adjustment.</p>
-          {finance('Confirmed balance (₹)','reported',account?.balance)}
+          <Field label="Confirmed balance (₹)" hint={owes(account?.kind)?signHint:undefined}><input required name="reported" inputMode="decimal" value={reported} onChange={e=>setReported(e.target.value)}/></Field>
+          {account&&<OwedCheck kind={account.kind} value={typedMoney(reported)} was={account.balance} flip={setReported}/>}
           <Field label="Effective date"><input type="date" name="day" defaultValue={day} max={day} required/></Field><Field label="Time"><input type="time" name="time" defaultValue={localTime()} required/></Field>
           <Field label="Why or source of reconciliation" wide><textarea name="note" required rows={2} placeholder="Bank statement, cash count, or actual reported balance"/></Field>
         </>}

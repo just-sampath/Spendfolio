@@ -1,5 +1,5 @@
-import type { Installment, LoanTerms, Plan } from './model'
-import { addMonths, money, must, sum, validDay, installmentDue } from './math'
+import type { Day, Installment, LoanTerms, Plan } from './model'
+import { addMonths, dayInUse, dueDay, money, must, sum, validDay, installmentDue } from './math'
 
 /** Monthly reducing-balance estimate; actual lender interest/fees remain manually recorded. */
 export function monthlyInterest(principal:number,aprBps:number) {
@@ -20,17 +20,42 @@ export function loanForecast(principal:number,terms:LoanTerms,id:string):Install
     while(lo<hi){const mid=lo+Math.floor((hi-lo)/2);if(completes(mid))hi=mid;else lo=mid+1}emi=lo
   }
   money(emi)
-  let left=principal;const rows:Installment[]=[]
+  let left=principal;const rows:Installment[]=[],anchor=dueDay(terms.first,terms.anchorDay)
   for(let i=0;i<360&&left>0;i++){
     const interest=monthlyInterest(left,terms.aprBps),part=Math.min(left,emi-interest)
     must(part>0,'The payment does not cover estimated monthly interest. Increase the EMI.')
-    rows.push({id:id+':forecast:'+i,due:addMonths(terms.first,i),principal:part,interest,fee:0,paidPrincipal:0,paidInterest:0,paidFee:0});left-=part
+    rows.push({id:id+':forecast:'+i,due:addMonths(terms.first,i,anchor),principal:part,interest,fee:0,paidPrincipal:0,paidInterest:0,paidFee:0});left-=part
   }
   must(!left,'The estimate cannot repay within 360 months. Increase the EMI.')
   return rows
 }
 export const paidRows=(p:Plan)=>p.installments.filter(i=>i.paidPrincipal||i.paidInterest||i.paidFee).map(i=>({...i,principal:i.paidPrincipal,interest:i.paidInterest,fee:i.paidFee}))
 export const remainingMonths=(p:Plan,from:string)=>Math.max(1,p.installments.filter(i=>installmentDue(i)>0&&i.due>=from).length)
+const pending=(p:Plan)=>p.installments.filter(i=>installmentDue(i)>0).map(i=>i.due).sort()
+/** The day of the month that a forecast from this date keeps. A date that is on the
+ * schedule, or follows its end, keeps the schedule's day. Any other was chosen. */
+export function loanDueDay(p:Plan,first:Day):number {
+  const dues=pending(p),last=dues.at(-1),planned=dues.includes(first)?first:last&&first>last?last:undefined
+  if(!planned)return dueDay(first)
+  const known=p.loanTerms?.anchorDay
+  return dueDay(first,known!==undefined&&dueDay(planned,known)===known?known:dayInUse(planned,dues))
+}
+/** The first due date after a day, going on past the last one still planned. */
+export function nextLoanDue(p:Plan,after:Day):Day {
+  const dues=pending(p),planned=dues.find(d=>d>after);if(planned)return planned
+  const last=dues.at(-1);if(!last)return addMonths(after,1)
+  const day=loanDueDay(p,last);let months=1
+  while(addMonths(last,months,day)<=after)months++
+  return addMonths(last,months,day)
+}
+/** What a payment made before this instalment is due looks like. A payment towards
+ * principal alone is extra, and one of the instalment's size with interest in it is
+ * the instalment. Anything else only the person can tell. */
+export function loanPaymentGuess(row:Installment,principal:number,interest:number):'instalment'|'extra'|undefined {
+  const owed=row.interest-row.paidInterest,due=installmentDue(row)
+  if(principal>0&&!interest&&owed>0)return 'extra'
+  return interest>0&&Math.abs(principal+interest-due)*50<=due?'instalment':undefined
+}
 export const loanReserveId=(plan:string,account:string)=>'loan-reserve:'+plan+':'+account
 export function reviseLoan(p:Plan,terms:LoanTerms,principal:number,id:string) {
   const history=paidRows(p)

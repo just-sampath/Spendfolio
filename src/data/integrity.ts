@@ -95,6 +95,7 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
   const categoryKeys=new Set(cat.categories.map(c=>c.id))
   const acct=(id:Id,kinds?:string[])=>{const a=accounts.get(id);must(a&&(!kinds||kinds.includes(a.kind)),fail('Missing or incompatible account.'));return a}
   const doc=(id:Id,type:string)=>{need(docKeys.get(id)===type,'Broken '+type+' reference.')}
+  const monthDay=(day:number|undefined)=>need(day===undefined||Number.isInteger(day)&&day>=1&&day<=31,'Invalid due day.')
   const claim=(id:Id|undefined)=>{const s=id?claims.get(id):undefined;must(s,fail('Missing original purchase link.'));return s}
   for(const d of docs.values()){
     switch(d.type){
@@ -113,15 +114,15 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
           need(i.paidPrincipal<=i.principal&&i.paidInterest<=i.interest&&i.paidFee<=i.fee,'An installment is overpaid.')
           if(i.actual){need(sortedDay(i.actual.day)&&Boolean(d.cardTerms)&&!i.paidPrincipal&&!i.paidInterest&&!i.paidFee,'Invalid actual statement row.');for(const n of [i.actual.principal,i.actual.interest,i.actual.interestGst,i.actual.fee,i.actual.feeGst])money(n,true);integer(i.actual.adjustment,100)}
         }
-        if(d.loanTerms){need(!d.cardTerms&&acct(d.debt).kind==='loan'&&sortedDay(d.loanTerms.effective)&&sortedDay(d.loanTerms.asOf??d.loanTerms.effective),'Invalid loan forecast account or date.');loanForecast(principalLeft(d),d.loanTerms,'check')}
+        if(d.loanTerms){need(!d.cardTerms&&acct(d.debt).kind==='loan'&&sortedDay(d.loanTerms.effective)&&sortedDay(d.loanTerms.asOf??d.loanTerms.effective),'Invalid loan forecast account or date.');monthDay(d.loanTerms.anchorDay);loanForecast(principalLeft(d),d.loanTerms,'check')}
         if(d.cardTerms){validateTerms(d.cardTerms);if(d.emiAccount)acct(d.emiAccount,['loan']);if(d.closed)need(Boolean(d.closeBill)&&sortedDay(d.closed),'Invalid issuer closure.')}
         break
       case 'project': validDay(d.start);if(d.end)need(validDay(d.end)>=d.start,'Invalid project dates.');for(const p of d.people)acct(p,['person']);if(d.goal!==undefined)money(d.goal,true);break
       case 'reserve':acct(d.account,liquidKinds);money(d.amount,true);if(d.loanPlan){doc(d.loanPlan,'plan');need(d.id===loanReserveId(d.loanPlan,d.account)&&d.lastLoanDay&&sortedDay(d.lastLoanDay),'Invalid loan contribution reserve identity.')};if(d.goal!==undefined)money(d.goal,true);break
       case 'budget':validMonth(d.month);money(d.amount);need(d.category==='all'||categoryKeys.has(d.category),'Budget category missing.');break
-      case 'subscription':acct(d.account,[...liquidKinds,'card']);validDay(d.next);money(d.amount);need(categoryKeys.has(d.category)&&['active','paused','cancelled'].includes(d.status),'Subscription reference missing.');break
+      case 'subscription':acct(d.account,[...liquidKinds,'card']);validDay(d.next);monthDay(d.anchorDay);money(d.amount);need(categoryKeys.has(d.category)&&['active','paused','cancelled'].includes(d.status),'Subscription reference missing.');break
       case 'template':acct(d.account,[...liquidKinds,'card']);money(d.amount);need(categoryKeys.has(d.category),'Template category missing.');break
-      case 'holding':acct(d.account,holdingKinds);money(d.invested,true);if(d.next)validDay(d.next);if(d.expected!==undefined)money(d.expected,true);break
+      case 'holding':acct(d.account,holdingKinds);money(d.invested,true);if(d.next)validDay(d.next);monthDay(d.anchorDay);if(d.expected!==undefined)money(d.expected,true);break
       case 'reward':
         acct(d.card,['card']);integer(d.points);need(sortedDay(d.date)&&d.points!==0,'Invalid rewards posting.');label(d.note)
         if(d.kind!==undefined){
@@ -376,6 +377,7 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
       if(d.entry){const e=await source.entry(d.entry);need(e?.kind===(d.mode==='valuation'?'valuation':'adjustment')&&e.day===d.day&&e.legs.find(l=>l.account===d.account)?.delta===d.change,'Reconciliation or valuation does not agree with its actual movement.')}
       else need(d.change===0,'A balance check with a difference is missing its movement.')
     }
+    if(d.type==='statement')for(const x of d.released??[]){need(live(d)&&entryHashes.has(x.entry)&&(x.allocation===undefined||Number.isSafeInteger(x.allocation)),'A bill refers to a payment or credit that is not in the journal.');if(x.statementCredit)statementCreditCheck(x.statementCredit)}
     if(d.type==='bill-link')need(entryHashes.has(d.entry)&&sortedDay(d.day),'A bill link has no entry.')
     if(d.type==='statement'&&live(d)){
       const after=sum([...rolls.values()].flatMap(r=>Object.entries(r.cardPayments?.[d.card]??{}).filter(([day])=>day>d.close).map(([,v])=>v)))

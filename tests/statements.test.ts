@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { bill, Book, cardBook, emi, pay, posting, spend } from './support/book'
+import { figures } from './support/figures'
+import { nextAction, openBook, random } from './support/random'
+import { cardMovementSelection, inMovementCycle, offBill } from '../src/data/card-activity'
 import { balanceAt } from '../src/domain/ledger'
 import { remainingBill } from '../src/domain/math'
+import { cardDelta } from '../src/domain/statements'
 import type { Entry, Statement } from '../src/domain/model'
 
 test('correcting a bill total keeps closing-day and later payments, and the book stays restorable',async()=>{
@@ -113,4 +117,62 @@ test('statement ledgers equal the dated balance less confirmed after-close movem
   assert.equal(dated,-380_00);assert.equal(s.ledger,-500_00);assert.equal(remainingBill(s),380_00);await b.restorable()
   const entries=[...b.adapter.records.get('entries')!.values()] as Entry[]
   assert.ok(entries.every(e=>e.legs.reduce((n,l)=>n+l.delta,0)===0))
+})
+const shift=(day:string,by:number)=>new Date(Date.parse(day)+by*86_400_000).toISOString().slice(0,10)
+const shown=(b:Book)=>JSON.parse(JSON.stringify(figures(b)))
+test('putting a closing date back brings back every payment, credit and charge it took off',async()=>{
+  const b=await cardBook()
+  await b.run({id:'phone',...spend(6000_00,{day:'2026-11-05'})});await b.run(emi('plan','phone',6000_00,3));await b.run({type:'emi-convert',day:'2026-11-05',plan:'plan'})
+  await b.run({id:'food',...spend(4000_00)});await b.run(bill(6000_00,{minimum:800_00}))
+  await b.run({id:'emi',type:'emi-bill',day:'2026-12-05',plan:'plan',installment:'plan:0',actual:posting('2026-12-05',2000_00,{statement:'bill'})})
+  await b.run({id:'closing',...pay(300_00,'2026-12-10')});await b.run({id:'after',...pay(200_00,'2026-12-13')})
+  await b.run({id:'cashback',type:'cashback',day:'2026-12-10',account:'card',amount:150_00,statementCredit:{id:'bill',amount:100_00,minimum:40_00}})
+  await b.run({id:'refund',type:'refund',day:'2026-12-12',account:'card',purchase:'food',amount:500_00});await b.run({type:'bill-link',day:'2026-12-20',entry:'refund',statement:'bill',amount:500_00})
+  await b.run(bill(6000_00,{minimum:800_00}));const before=shown(b),left=remainingBill(await b.bill());assert.equal(left,6000_00-300_00-200_00-100_00-500_00)
+  // The page can name everything that the date takes off, before and after it is saved.
+  const off=(await b.ledger.movements('card','2026-12-10','2026-12-16')).filter(e=>offBill(e,{id:'bill',start:'2026-11-11',close:'2026-12-10'},'2026-12-16')).map(e=>e.id).sort();assert.deepEqual(off,['after','cashback','closing','refund'])
+  await b.run(bill(6000_00,{minimum:800_00,close:'2026-12-16'}))
+  assert.equal(remainingBill(await b.bill()),6000_00);assert.deepEqual((await b.bill()).released!.map(x=>x.entry).sort(),off);await b.restorable()
+  // One step back brings some of it, and the right date the rest.
+  await b.run(bill(6000_00,{minimum:800_00,close:'2026-12-12'}));assert.equal(remainingBill(await b.bill()),6000_00-200_00-500_00);assert.deepEqual((await b.bill()).released!.map(x=>x.entry).sort(),['cashback','closing']);await b.restorable()
+  await b.run(bill(6000_00,{minimum:800_00}));assert.deepEqual(shown(b),before);await b.restorable()
+  // A period that starts too late leaves out the EMI charge, and the right one links it again.
+  await b.run(bill(6000_00,{minimum:800_00,start:'2026-12-06'}));assert.equal((await b.ledger.entry('emi'))!.statement,undefined);assert.equal((await b.plan('plan')).installments[0].actual!.statement,undefined)
+  await b.run(bill(6000_00,{minimum:800_00}));assert.equal((await b.plan('plan')).installments[0].actual!.statement,'bill');assert.deepEqual(shown(b),before);await b.restorable()
+})
+test('only what still fits and still counts comes back with a closing date',async()=>{
+  const credit=(id:string,extra:Record<string,unknown>={})=>({id,type:'cashback',day:'2026-12-10',account:'card',amount:100_00,...extra}),applied={statementCredit:{id:'bill',amount:100_00}}
+  const moved=async()=>{const b=await cardBook();await b.run(spend(1000_00));await b.run(bill(1000_00));await b.run(credit('kept',applied));await b.run(credit('gone',applied));await b.run({id:'paid',...pay(300_00,'2026-12-10')});await b.run(bill(1000_00,{close:'2026-12-11'}));return b}
+  const applies=async(b:Book,id:string)=>Boolean((await b.ledger.entry(id))?.statementCredit)
+  // Deleted meanwhile, and deleted then restored.
+  const b=await moved();await b.run({type:'delete',day:'2026-12-20',entry:'gone'});await b.run({type:'delete',day:'2026-12-20',entry:'paid'});await b.run({id:'back',type:'restore',day:'2026-12-20',entry:'paid'})
+  await b.run(bill(1000_00));assert.equal(remainingBill(await b.bill()),1000_00-100_00-300_00);assert.equal(await applies(b,'gone'),false);assert.equal((await b.ledger.entry('back:restored'))!.statement,'bill');assert.equal((await b.bill()).released,undefined);await b.restorable()
+  // A lower total has room for one of the two. The other waits, and can be applied by hand.
+  const c=await moved();await c.run(bill(150_00,{}));const s=await c.bill();assert.equal(s.creditApplied,100_00);assert.equal(s.released!.length,1);assert.equal(remainingBill(s),0);await c.restorable()
+  await c.run(bill(1000_00));const waiting=s.released![0].entry;await c.run({type:'bill-link',day:'2026-12-20',entry:waiting,statement:'bill',amount:60_00})
+  await c.run(bill(1000_00,{close:'2026-12-09'}));assert.equal((await c.ledger.entry(waiting))!.statementCredit!.amount,60_00,'what was applied by hand is not replaced');assert.equal((await c.bill()).released,undefined);await c.restorable()
+  // Withdrawing the bill ends it.
+  const d=await moved();await d.run({type:'statement-withdraw',day:'2026-12-20',statement:'bill'});assert.equal((await d.bill()).released,undefined);await d.restorable()
+})
+test('an extra payment on a paid bill stays on its side when the bill closes on its day',async()=>{
+  const b=await cardBook();await b.run(spend(100_00));await b.run(bill(100_00));await b.run({id:'full',...pay(100_00,'2026-12-12')});await b.run({id:'extra',...pay(50_00,'2026-12-15')})
+  await b.run({id:'undone',...pay(20_00,'2026-12-15')});await b.run({type:'delete',day:'2026-12-20',entry:'undone'})
+  await b.run(bill(100_00,{close:'2026-12-15'}));const s=await b.bill(),{filters}=cardMovementSelection('card',[s],'bill','2026-12','2026-12-28')
+  const listed=(await b.ledger.movements('card','2026-11-11','2026-12-15')).filter(e=>inMovementCycle(e,filters.cycle)).reduce((n,e)=>n+cardDelta(e,'card'),0)
+  assert.deepEqual([s.ledger+0,listed],[0,0]);assert.equal(remainingBill(s),50_00,'it counts towards the bill, and the payment before the close does not');await b.restorable()
+})
+test('for any book, a closing date changed by mistake and put back leaves every figure as it was',async()=>{
+  let compared=0,taken=0
+  for(let seed=1;seed<=70;seed++){
+    const r=random(seed),b=new Book();await openBook(b);const refused=(e:unknown)=>assert.equal((e as Error).name,'RuleError',(e as Error).stack)
+    for(let step=0;step<45;step++){const c=nextAction(b,r,step);if(c&&!(c.type==='statement'&&(c.statement as {rounding:boolean}).rounding))await b.run(c).catch(refused)}
+    for(const s of (await b.ledger.list<Statement>('statement')).filter(s=>!s.withdrawn&&!s.released))for(const by of [1,5,-3]){
+      const save=(close:string)=>b.run({type:'statement',day:'2026-12-28',statement:{id:s.id,name:s.name,card:s.card,start:s.start,due:s.due,total:s.total,minimum:s.minimum,rounding:false,close}})
+      await save(s.close).catch(refused);const before=shown(b),wrong=shift(s.close,by);if(wrong<s.start)continue
+      try{await save(wrong)}catch(e){refused(e);continue}
+      taken+=(await b.bill(s.id)).released?.length??0;await save(s.close);assert.deepEqual(shown(b),before,'run '+seed+' '+s.id+' '+by);compared++
+    }
+    await b.restorable()
+  }
+  assert.ok(compared>60&&taken>25,compared+' compared, '+taken+' taken off')
 })

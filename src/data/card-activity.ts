@@ -1,5 +1,6 @@
 import type { Account, Day, Entry, Id, Statement } from '../domain/model'
 import { addMonths, monthEnd, validMonth } from '../domain/math'
+import { isPayment } from '../domain/statements'
 import type { Filters } from './queries'
 
 /** A recorded cycle preserves explicit after-close issuer allocations, even when
@@ -10,6 +11,9 @@ export type MovementCycle={card:Id;start?:Day;carriedFrom?:Day;after?:CycleBill;
 export function afterClose(e:Entry,s:CycleBill|undefined) {
   return Boolean(s&&e.day===s.close&&(e.statementCredit?.id===s.id||e.statementAllocations?.some(a=>a.id===s.id)||!e.statementAllocations&&['card-payment','emi-payment'].includes(e.kind)&&e.statement===s.id))
 }
+/** Whether a later closing date takes this payment or credit off the bill. It is
+ * then dated before the close, so the issuer's total already includes it. */
+export const offBill=(e:Entry,s:CycleBill,closing:Day)=>e.kind!=='reversal'&&e.day<closing&&(e.statementCredit?.id===s.id||isPayment(e)&&(e.day>s.close||e.day===s.close&&Boolean(e.statementAllocations?.some(a=>a.id===s.id))))
 export const onNextBill=(e:Entry,card:Id)=>Boolean(e.nextCycle?.includes(card))
 export function inMovementCycle(e:Entry,cycle:MovementCycle|undefined) {
   if(!cycle)return true
