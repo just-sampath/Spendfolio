@@ -51,7 +51,17 @@ test('real encrypted vault records an expense offline and unlocks after offline 
   await nav(page,'Settings')
   const downloaded=page.waitForEvent('download')
   await page.getByRole('button',{name:'Export encrypted backup'}).click()
-  expect((await downloaded).suggestedFilename()).toMatch(/\.spendfolio$/)
+  const sealed=await downloaded
+  expect(sealed.suggestedFilename()).toMatch(/\.spendfolio$/)
+  const backupPath=await sealed.path()
+  expect(backupPath).toBeTruthy()
+  await page.getByRole('button',{name:'Restore',exact:true}).click()
+  const restore=page.getByRole('dialog',{name:'Restore encrypted backup'})
+  await restore.getByLabel('Backup file').setInputFiles({name:'offline.spendfolio',mimeType:'application/x-spendfolio',buffer:await import('node:fs/promises').then(m=>m.readFile(backupPath!))})
+  await restore.getByLabel('Backup passphrase').fill(phrase)
+  await restore.getByLabel('Replace the current vault after verification').check()
+  await restore.getByRole('button',{name:'Verify & restore'}).click()
+  await expect(page.getByText('Offline coffee')).toBeVisible()
   expect(errors).toEqual([]);expect(external).toEqual([])
 })
 test('card statements, exact and estimated EMI rows, and multi-person trip work in the sample',async({page})=>{
@@ -88,8 +98,9 @@ test('live tabs see changes and locking one locks the other',async({page,context
   await expect(second.getByRole('button',{name:'Unlock vault'})).toBeVisible()
 })
 test('generic viewport checks and pen interaction use real reachable controls',async({page,context})=>{
+  await sample(page)
   for(const v of [{width:1920,height:1080},{width:1440,height:900},{width:1280,height:800},{width:800,height:1280},{width:412,height:915},{width:390,height:844},{width:360,height:800}]){
-    await page.setViewportSize(v);await sample(page)
+    await page.setViewportSize(v)
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy()
     const add=page.getByRole('button',{name:'New entry',exact:true})
     await add.click()
