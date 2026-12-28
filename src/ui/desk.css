@@ -43,9 +43,31 @@ button,summary,input,select,textarea {touch-action:manipulation}
 .panel-head .subtle-icon,.row-chevron {color:var(--muted)}
 .entry-row,.due-list button {border-radius:6px}
 .entry-row:hover,.due-list button:hover,.switch-list button:hover {background:var(--well)}
-.entry-row .entry-icon {border-radius:7px;width:32px;height:32px;color:#23362e}
+.entry-row .entry-icon {border-radius:7px;width:32px;height:32px}
 .entry-row .row-title strong {font-size:.88rem}
 .entry-row .row-amount {font-size:.94rem}
+.entry-row .row-amount .money {white-space:nowrap}
+.entry-row .row-title .badge {padding:1px 6px;font-size:.68rem;vertical-align:baseline}
+.voided strong,.voided .money {text-decoration:line-through;text-decoration-thickness:1px;color:var(--muted)}
+.button.danger {background:var(--error-bg);border-color:var(--error);color:var(--error);box-shadow:none}
+.button.danger:hover:enabled {background:var(--error);color:var(--panel)}
+.confirm-body {display:grid;gap:8px;font-size:.93rem;line-height:1.5}
+.deleted-entries {margin-top:14px;border-top:1px solid var(--line)}
+.deleted-toggle {display:grid;grid-template-columns:22px minmax(0,1fr) auto 18px;gap:10px;align-items:center;width:100%;min-height:56px;padding:8px 2px;background:none;border:0;color:var(--ink);text-align:left;font-size:.82rem}
+.deleted-toggle strong,.deleted-toggle small,.deleted-entry strong,.deleted-entry small {display:block}
+.deleted-toggle small,.deleted-entry small {color:var(--muted);font-size:.75rem;margin-top:2px}
+.deleted-toggle:hover strong,.deleted-entry:hover strong {text-decoration:underline}
+.deleted-toggle svg {color:var(--muted)}
+.deleted-toggle[aria-expanded=true]>svg:last-child {transform:rotate(180deg)}
+.deleted-entry {flex:1;min-width:0;min-height:44px;background:none;border:0;padding:0;color:var(--ink);text-align:left;overflow-wrap:anywhere}
+.simple-list li>.notice {margin:0}
+.bill-position>div,.bill-position>form {display:grid;gap:8px;justify-items:start;padding:8px 0;border-top:1px solid var(--line)}
+.bill-position>form {justify-items:stretch}
+.bill-position h3+div,.bill-position h3+form {border-top:0}
+.closing-payments {display:grid;gap:4px;justify-items:start}
+.device-status {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:12px 0}
+.withdraw-statement {border-top:1px solid var(--line);padding-top:6px}
+.notice>p+p,.notice>p+.button,.notice>p+.text-button {margin-top:6px}
 .entry-row .row-title small,.entry-row .row-amount small,.row-date,.row-account {font-size:.73rem}
 .summary-rail,.number-band {background:var(--well);border:1px solid var(--line);border-radius:9px}
 .summary-rail strong,.number-band .money,.plan-totals .money {font-family:var(--figures);letter-spacing:-.02em}

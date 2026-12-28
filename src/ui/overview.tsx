@@ -4,22 +4,23 @@ import { billTotal, expectedRow } from '../domain/card-emi'
 import { balances } from '../data/queries'
 import type { Rollup } from '../domain/model'
 import type { ScreenProps } from './types'
+import { chartAxis } from './chart'
 import { Badge, Empty, EntryList, LedgerSum, Money, Panel, Section } from './common'
 
 export function Bars({rolls,month,large=false}:{rolls:Rollup[];month:string;large?:boolean}) {
   const months=Array.from({length:6},(_,i)=>addMonths(month+'-01',i-5).slice(0,7))
   const items=months.map(m=>({m,roll:rolls.find(r=>r.month===m)}))
-  const max=Math.max(100,...items.flatMap(({roll})=>[roll?.cashIn??0,roll?.cashOut??0]))
+  const {top,marks}=chartAxis(Math.max(0,...items.flatMap(({roll})=>[roll?.cashIn??0,roll?.cashOut??0])))
   return <div className={'bar-view '+(large?'expanded':'')} aria-label="Six months of cash in and cash out">
     <div className="chart-axis">
-      {[max,max*2/3,max/3,0].map((v,i)=><span key={i}>{v>10000?'₹'+(v/100_000).toLocaleString('en-IN',{maximumFractionDigits:0})+'k':fmt(v)}</span>)}
+      {marks.map(m=><span key={m.value}>{m.label}</span>)}
     </div>
     <div className="bar-plot">
       <div className="gridlines"><i/><i/><i/><i/></div>
       {items.map(({m,roll},i)=><div className={'bar-set '+(i===5?'current':'')} key={m}>
         <div className="bars">
-          <span className="bar one" style={{height:String(Math.max(0,(roll?.cashIn??0)/max*100))+'%'}} title={'In: '+fmt(roll?.cashIn??0)}/>
-          <span className="bar two" style={{height:String(Math.max(0,(roll?.cashOut??0)/max*100))+'%'}} title={'Out: '+fmt(roll?.cashOut??0)}/>
+          <span className="bar one" style={{height:String(Math.max(0,(roll?.cashIn??0)/top*100))+'%'}} title={'In: '+fmt(roll?.cashIn??0)}/>
+          <span className="bar two" style={{height:String(Math.max(0,(roll?.cashOut??0)/top*100))+'%'}} title={'Out: '+fmt(roll?.cashOut??0)}/>
         </div>
         <span className="bar-label">{monthName(m,false).slice(0,3)}</span>
       </div>)}
@@ -48,13 +49,13 @@ export function Overview(p:ScreenProps) {
   const compare=roll&&old&&old.spend>0?Math.round((roll.spend-old.spend)/old.spend*100):null
   const dueRows=(rows:typeof queue)=><ul className="due-list">{rows.map(a=><li key={a.route+':'+a.id}><button onClick={()=>navigate(a.route)} className={a.route==='cards'?'due-card':''}>
     <time className="date-chip" dateTime={a.day}><strong>{Number(a.day.slice(-2))}</strong><small>{dateName(a.day).replace(/^[0-9]+\s/,'')}</small></time>
-    <span><strong>{a.label}</strong><small>{a.type}</small></span><Money value={a.amount} precise/><ChevronRight size={14}/></button></li>)}</ul>
+    <span><strong>{a.label}</strong><small>{a.type}</small></span><Money value={a.amount}/><ChevronRight size={14}/></button></li>)}</ul>
   return <div className="today-view">
     <Section title="Today" eyebrow={dateName(p.day,true)} action={<Badge tone={p.demo?'amber':'green'}>{p.demo?'Sample book':'Private vault'}</Badge>}/>
     {!data.accounts.length&&<Panel className="first-step"><Empty title="Your book starts here" description="Add a bank account, wallet or cash balance. Nothing starts with sample money." action={<button className="button primary" onClick={()=>open({kind:'account'})}><CirclePlus size={17}/> Add an account</button>}/></Panel>}
     <section className="today-balance" aria-label="Live balance summary">
       <div className="balance-highlight">
-        <div><p className="hero-label">Available after reserves</p><Money value={b.cash-held} className="net" precise/></div>
+        <div><p className="hero-label">Available after reserves</p><Money value={b.cash-held} className="net"/></div>
         <span className="balance-stamp"><Wallet size={15}/> Liquid</span>
       </div>
       <p className="balance-qualification">Before upcoming bills and payments.</p>
@@ -65,7 +66,7 @@ export function Overview(p:ScreenProps) {
           <div><dt><Users size={14}/> Friends owe you</dt><dd><Money value={b.receivable}/></dd></div>
           <div><dt><Users size={14}/> You owe friends</dt><dd><Money value={b.payable}/></dd></div>
           <div><dt><PiggyBank size={14}/> Holdings</dt><dd><Money value={b.holdings}/></dd></div>
-          <div><dt><Wallet size={14}/> Net worth</dt><dd><Money value={b.net} precise/></dd></div>
+          <div><dt><Wallet size={14}/> Net worth</dt><dd><Money value={b.net}/></dd></div>
         </dl>
       </details>
     </section>
@@ -80,7 +81,7 @@ export function Overview(p:ScreenProps) {
       {featured.length?<>{dueRows(featured)}{other.length>0&&<details className="today-more"><summary>More upcoming <ChevronDown size={14}/></summary>{dueRows(other)}</details>}</>:<Empty title="All clear" description="Bills, repayments and renewals will appear here."/>}
     </Panel>
     <Panel className="today-list ledger-panel" title="Recently logged" action={<button className="text-button" onClick={()=>navigate('activity')}>All activity <ArrowRight size={15}/></button>}>
-      {data.recent.length?<EntryList items={data.recent.slice(0,3)} accounts={data.accounts} categories={data.catalog.categories} inspect={inspect}/>:<Empty title="Nothing recorded this month" description="Add an entry whenever money moves."/>}
+      {data.recent.length?<EntryList items={data.recent.slice(0,3)} accounts={data.accounts} categories={data.catalog.categories} inspect={inspect} voided={data.voided}/>:<Empty title="Nothing recorded this month" description="Add an entry whenever money moves."/>}
     </Panel>
     <div className="today-trends">
       <div className="today-metrics">

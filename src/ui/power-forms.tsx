@@ -2,9 +2,10 @@ import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { Command, Attachment, SimpleCommand, Installment } from '../domain/model'
 import { holdingKinds, liquidKinds } from '../domain/model'
-import { dateName, fmt, localTime, must, newId, parseMoney, principalLeft, rupees } from '../domain/math'
+import { addMonths, dateName, fmt, localTime, must, newId, parseMoney, principalLeft, rupees } from '../domain/math'
 import { taxOn } from '../domain/card-emi'
 import { MAX_RECEIPT, receiptTypes } from '../data/repository'
+import { ownAccounts } from './arrange'
 import { Field, Modal, errorText } from './common'
 import type { FormRequest, ScreenProps } from './types'
 
@@ -12,15 +13,15 @@ interface Props {p:ScreenProps;req:FormRequest;close:()=>void;after:(s:string)=>
 const text=(f:FormData,k:string)=>String(f.get(k)??'').trim()
 const val=(f:FormData,k:string)=>parseMoney(text(f,k))
 const finance=(label:string,name:string,initial?:number)=><Field label={label}><input required name={name} inputMode="decimal" defaultValue={initial===undefined?'':rupees(initial)}/></Field>
-const powerTitles:Record<string,string>={reconcile:'Reconcile account',batch:'Batch manual entry','receipt-add':'Attach a receipt',requote:'Update remaining EMI forecast'}
+const powerTitles:Record<string,string>={reconcile:'Reconcile account',batch:'Batch manual entry','receipt-add':'Attach a receipt',requote:'Change remaining instalments'}
 export default function PowerForms({p,req,close,after}:Props){
-  const [operation]=useState(newId),[problem,setProblem]=useState(''),[busy,setBusy]=useState(false)
+  const day=p.day,[operation]=useState(newId),[problem,setProblem]=useState(''),[busy,setBusy]=useState(false)
   const pending=useRef(false),next=useRef(2),[rows,setRows]=useState([0,1])
   const account=p.data.accounts.find(a=>a.id===req.account),plan=p.data.plans.find(a=>a.id===req.id)
-  const pendingRows=plan?.installments.filter(r=>!r.actual)??[]
+  const [pendingRows,setPendingRows]=useState<Installment[]>(()=>plan?.installments.filter(r=>!r.actual)??[])
+  const addRow=()=>setPendingRows(list=>{const last=list.at(-1);return [...list,{id:operation+':'+next.current++,due:last?addMonths(last.due,1):day,principal:0,interest:0,fee:0,interestGst:0,feeGst:0,paidPrincipal:0,paidInterest:0,paidFee:0}]})
   const categories=p.data.catalog.categories.filter(c=>!c.archived)
-  const validAccounts=p.data.accounts.filter(a=>!a.archived&&[...liquidKinds,'card','loan',...holdingKinds].includes(a.kind))
-  const day=p.demo?p.day:p.day
+  const validAccounts=ownAccounts(p.data).filter(a=>!a.archived&&[...liquidKinds,'card','loan',...holdingKinds].includes(a.kind))
   async function submit(event:FormEvent<HTMLFormElement>){
     event.preventDefault();if(pending.current)return;pending.current=true;setBusy(true);setProblem('')
     const f=new FormData(event.currentTarget)
@@ -36,10 +37,10 @@ export default function PowerForms({p,req,close,after}:Props){
         command={...meta,type:'receipt-add',entry:req.source.id,attachment:attachment.id,receipt:attachment.id}
       }else if(req.kind==='requote'){
         must(plan?.cardTerms,'Choose a card plan.')
-        const installments:Installment[]=pendingRows.map((row,i)=>{
-          const principal=val(f,'principal-'+i),interest=val(f,'interest-'+i),fee=val(f,'fee-'+i)
-          return {id:row.id,due:text(f,'due-'+i),principal,interest,fee,interestGst:val(f,'tax-'+i),feeGst:val(f,'fee-tax-'+i),paidPrincipal:0,paidInterest:0,paidFee:0}
-        })
+        const installments:Installment[]=pendingRows.map(row=>({
+          id:row.id,due:text(f,'due-'+row.id),principal:val(f,'principal-'+row.id),interest:val(f,'interest-'+row.id),fee:val(f,'fee-'+row.id),
+          interestGst:val(f,'tax-'+row.id),feeGst:val(f,'fee-tax-'+row.id),paidPrincipal:0,paidInterest:0,paidFee:0,
+        }))
         command={...meta,type:'requote',plan:plan.id,installments,certainty:text(f,'certainty')==='estimated'?'estimated':'exact'}
       }else{
         const postings:SimpleCommand[]=rows.map((id,i)=>{
@@ -59,7 +60,7 @@ export default function PowerForms({p,req,close,after}:Props){
     <form className="entry-form" onSubmit={submit}>
       <div className="form-grid">
         {req.kind==='reconcile'&&<>
-          <p className="notice wide">{account?.name} · Current recorded balance {fmt(account?.balance??0,true)}. Enter the actual confirmed balance; Spendfolio records only the difference as a separate audited adjustment.</p>
+          <p className="notice wide">{account?.name} · Current recorded balance {fmt(account?.balance??0)}. Enter the actual confirmed balance; Spendfolio records only the difference as a separate audited adjustment.</p>
           {finance('Confirmed balance (₹)','reported',account?.balance)}
           <Field label="Effective date"><input type="date" name="day" defaultValue={day} max={day} required/></Field><Field label="Time"><input type="time" name="time" defaultValue={localTime()} required/></Field>
           <Field label="Why or source of reconciliation" wide><textarea name="note" required rows={2} placeholder="Bank statement, cash count, or actual reported balance"/></Field>
@@ -69,16 +70,18 @@ export default function PowerForms({p,req,close,after}:Props){
           <Field label="Receipt file" wide><input required type="file" name="receipt" accept={receiptTypes.join(',')}/></Field>
         </>}
         {req.kind==='requote'&&<>
-          <p className="notice wide">Unposted principal must total {fmt(plan?principalLeft(plan):0,true)}. Actual issuer postings stay unchanged; old forecast rows are kept in history.</p>
+          <p className="notice wide">Unposted principal must total {fmt(plan?principalLeft(plan):0)}. Actual issuer postings stay unchanged; old forecast rows are kept in history.</p>
           <Field label="Source" wide><select name="certainty" defaultValue="exact"><option value="exact">Confirmed lender schedule</option><option value="estimated">Updated estimate</option></select></Field>
-          {pendingRows.map((row,i)=><fieldset className="wide schedule-editor" key={row.id}><legend>{dateName(row.due,true)}</legend>
-            <Field label="Due date"><input required type="date" name={'due-'+i} defaultValue={row.due}/></Field>
-            {finance('Remaining principal (₹)','principal-'+i,row.principal)}
-            {finance('Interest (₹)','interest-'+i,row.interest)}
-            {finance('Interest GST (₹)','tax-'+i,row.interestGst??taxOn(row.interest,plan?.cardTerms?.gstBps??0))}
-            {finance('Fee (₹)','fee-'+i,row.fee)}
-            {finance('Fee GST (₹)','fee-tax-'+i,row.feeGst??taxOn(row.fee,plan?.cardTerms?.gstBps??0))}
+          {pendingRows.map((row,i)=><fieldset className="wide schedule-editor" key={row.id}><legend>Instalment {i+1} · {dateName(row.due,true)}</legend>
+            <Field label="Due date"><input required type="date" name={'due-'+row.id} defaultValue={row.due}/></Field>
+            {finance('Remaining principal (₹)','principal-'+row.id,row.principal)}
+            {finance('Interest (₹)','interest-'+row.id,row.interest)}
+            {finance('Interest GST (₹)','tax-'+row.id,row.interestGst??taxOn(row.interest,plan?.cardTerms?.gstBps??0))}
+            {finance('Fee (₹)','fee-'+row.id,row.fee)}
+            {finance('Fee GST (₹)','fee-tax-'+row.id,row.feeGst??taxOn(row.fee,plan?.cardTerms?.gstBps??0))}
+            {pendingRows.length>1&&<button type="button" className="text-button" onClick={()=>setPendingRows(list=>list.filter(x=>x.id!==row.id))}>Remove instalment {i+1}</button>}
           </fieldset>)}
+          {pendingRows.length<360&&<button type="button" className="button secondary wide" onClick={addRow}>Add an instalment</button>}
         </>}
         {req.kind==='batch'&&<>
           <p className="notice wide">Record up to 25 actual expenses, income or account transfers at once. Every row is validated and saved together, or nothing changes. Add splits and receipt files separately.</p>

@@ -1,21 +1,27 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { FormEvent } from 'react'
 import {
   ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUpFromLine, BarChart3, Bell, BookOpen, CalendarDays,
   ChevronLeft, ChevronRight, ChevronDown, ClipboardList, CreditCard, Database, Globe2, Landmark,
   LayoutGrid, LockKeyhole, Menu, Plus, Repeat2, Settings2, Shield, ShieldCheck, Tags, Users, Wallet, Moon, Sun, Monitor,
 } from 'lucide-react'
-import type { Budget, Entry, Holding, Plan, Project, Reserve, Rewards, RewardProgram, Statement, Subscription, Template } from '../domain/model'
+import type { Budget, Deletion, Entry, Holding, Plan, Project, Reserve, Reversed, Rewards, RewardProgram, Statement, Subscription, Template } from '../domain/model'
 import { addMonths, dateName, monthEnd, monthName, today } from '../domain/math'
+import { restorableUntil } from '../domain/journal-operations'
 import type { Filters } from '../data/queries'
 import {queryEvents} from '../data/queries'
 import { Ledger } from '../data/repository'
-import { createVault, restoreVault, unlockVault, unlockVaultQuick, quickUnlockStatus, VaultAdapter, vaultExists } from '../data/vault'
+import { BackupCheckError, createVault, restoreVault, unlockVault, unlockVaultQuick, quickUnlockStatus, VaultAdapter, vaultExists } from '../data/vault'
 import { DEMO_DATE, DEMO_MONTH, demoBook } from '../data/demo'
 import { Badge, download, Empty, errorText, Field, Mark, Modal, Panel, Section } from './common'
 import { Overview } from './overview'
 import { Planning } from './planning'
 import { appearanceModes, useAppearance, useVisualViewport } from './appearance'
+import { arrange } from './arrange'
+import { idleGuard } from './idle'
+import { offlineState, startOffline, watchOffline } from './offline'
+import type { OfflineState } from './offline'
+import { remind, reminderState } from './reminders'
 import { Accounts, Activity, Budgets, Cards, Holdings, People, Plans, Projects, Reports, Subscriptions } from './screens'
 import type { FormRequest, Route, ScreenProps, Workspace } from './types'
 
@@ -143,14 +149,16 @@ function Gate({exists,initialProblem,activate,sample}:{exists:boolean;initialPro
   </main>
 }
 
-async function loadWorkspace(ledger:Ledger,month:string):Promise<Workspace>{return ledger.snapshot('workspace:'+month,async()=>{
-  const [accounts,catalog,recent,statements,rewards,rewardPrograms,plans,projects,holdings,subscriptions,reserves,budgets,templates]=await Promise.all([
+async function loadWorkspace(ledger:Ledger,month:string,day:string):Promise<Workspace>{return ledger.snapshot('workspace:'+month,async()=>{
+  const [accounts,catalog,recent,statements,rewards,rewardPrograms,plans,projects,holdings,subscriptions,reserves,budgets,templates,reversed,deletions]=await Promise.all([
     ledger.accounts(),ledger.book(),queryEvents(ledger,{from:month+'-01',through:monthEnd(month)}),ledger.list<Statement>('statement'),ledger.list<Rewards>('reward'),ledger.list<RewardProgram>('reward-program'),ledger.list<Plan>('plan'),
     ledger.list<Project>('project'),ledger.list<Holding>('holding'),ledger.list<Subscription>('subscription'),ledger.list<Reserve>('reserve'),
-    ledger.list<Budget>('budget'),ledger.list<Template>('template'),
+    ledger.list<Budget>('budget'),ledger.list<Template>('template'),ledger.list<Reversed>('reversed'),ledger.list<Deletion>('deletion'),
   ])
   const months=(await Promise.all(Array.from({length:6},(_,i)=>ledger.month(addMonths(month+'-01',i-5).slice(0,7))))).filter(r=>r!==undefined)
-  return {accounts,catalog,recent:recent.items.slice(0,10),statements,rewards,rewardPrograms,plans,projects,holdings,subscriptions,reserves,budgets,templates,months}
+  return arrange({accounts,catalog,recent:recent.items.slice(0,10),statements,rewards,rewardPrograms,plans,projects,holdings,subscriptions,reserves,budgets,templates,months,
+    voided:new Map(reversed.map(r=>[r.id.slice('reversed:'.length),r.by.endsWith(':reversal')?'corrected':'reversed'])),
+    deletions:deletions.filter(d=>!d.restored&&restorableUntil(d.day)>=day).sort((a,b)=>b.day.localeCompare(a.day)||a.entry.localeCompare(b.entry))})
 })}
 const screens={overview:Overview,activity:Activity,accounts:Accounts,cards:Cards,people:People,projects:Projects,planning:Planning,plans:Plans,subscriptions:Subscriptions,holdings:Holdings,budgets:Budgets,reports:Reports}
 function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()=>void;activate:(a:VaultAdapter)=>void;appearance:ReturnType<typeof useAppearance>}){
@@ -159,7 +167,7 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
   const [route,setRoute]=useState<Route>('overview'),[initialFilters,setInitialFilters]=useState<Filters>(),[month,setMonth]=useState(demo?DEMO_MONTH:day.slice(0,7))
   const [rev,setRev]=useState(0),[data,setData]=useState<Workspace>(),[problem,setProblem]=useState(''),[notice,setNotice]=useState('')
   const [form,setForm]=useState<{id:number;request:FormRequest}>(),[selected,setSelected]=useState<Entry>(),[more,setMore]=useState(false)
-  const formIndex=useRef(0),notified=useRef(new Set<string>())
+  const formIndex=useRef(0),notified=useRef(new Set<string>()),[remindersFailed,setRemindersFailed]=useState(false)
   const discardGuard=useRef<(()=>boolean)|undefined>(undefined), formActive=useRef(false), leavingFormHistory=useRef(false)
   const canDiscard=()=>discardGuard.current?.()!==false
   const dismissForm=()=>{
@@ -180,37 +188,46 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
     if(!(ledger.adapter instanceof VaultAdapter))return
     const adapter=ledger.adapter
     const unsubscribe=adapter.subscribe(locked=>{ledger.clearProjections();if(locked)leave();else setRev(v=>v+1)})
-    let last=Date.now()
-    const touch=()=>{last=Date.now()}
-    const timeout=setInterval(()=>{if(Date.now()-last>=10*60_000)adapter.lock()},15_000)
+    const idle=idleGuard(()=>adapter.lock())
+    // Capture runs before any button, so the tap that wakes the book cannot also act on it.
+    const touch=(e:Event)=>{if(idle.touch())e.stopImmediatePropagation()}
+    const wake=()=>{idle.check()}
+    const timeout=setInterval(wake,15_000)
     const closePage=()=>adapter.lock(false)
-    for(const key of ['pointerdown','keydown','touchstart'])window.addEventListener(key,touch,{passive:true})
+    const activity=['pointerdown','keydown','touchstart'],waking=['focus','pageshow']
+    for(const name of activity)window.addEventListener(name,touch,{capture:true,passive:true})
+    for(const name of waking)window.addEventListener(name,wake)
+    document.addEventListener('visibilitychange',wake)
     window.addEventListener('pagehide',closePage)
-    return()=>{unsubscribe();clearInterval(timeout);window.removeEventListener('pagehide',closePage);for(const k of ['pointerdown','keydown','touchstart'])window.removeEventListener(k,touch)}
+    return()=>{
+      unsubscribe();clearInterval(timeout);window.removeEventListener('pagehide',closePage);document.removeEventListener('visibilitychange',wake)
+      for(const name of activity)window.removeEventListener(name,touch,{capture:true})
+      for(const name of waking)window.removeEventListener(name,wake)
+    }
   },[ledger])
   useEffect(()=>{
     let alive=true;setProblem('')
-    loadWorkspace(ledger,month).then(v=>{if(alive)setData(v)}).catch(e=>{if(alive)setProblem(errorText(e))})
+    loadWorkspace(ledger,month,day).then(v=>{if(alive)setData(v)}).catch(e=>{if(alive)setProblem(errorText(e))})
     return()=>{alive=false}
-  },[ledger,rev,month])
+  },[ledger,rev,month,day])
   useEffect(()=>{
     if(!notice)return;const timer=setTimeout(()=>setNotice(''),3600);return()=>clearTimeout(timer)
   },[notice])
   useEffect(()=>{
-    if(demo||!data||typeof Notification==='undefined'||Notification.permission!=='granted')return
+    if(demo||!data||reminderState()!=='on')return
     for(const s of data.subscriptions){
       const k=s.id+':'+s.next
       if(s.reminder&&s.status==='active'&&s.next<=day&&!notified.current.has(k)){
         notified.current.add(k)
-        try{new Notification('Spendfolio reminder',{body:'A subscription you marked for reminders is due.'})}catch{ /* Some browsers only offer installed-app notifications. */ }
+        void remind('A subscription you marked for reminders is due.',k).then(shown=>setRemindersFailed(!shown))
       }
     }
   },[data,day,demo])
   const navigate=(r:Route,filters?:Filters)=>{if(formActive.current){if(!canDiscard())return;dismissForm()}setInitialFilters(r==='activity'?filters:undefined);setRoute(r);setMore(false);window.scrollTo(0,0)}
   const open=(request:FormRequest)=>{if(formActive.current&&!canDiscard())return;setSelected(undefined);setMore(false);if(!formActive.current&&!history.state?.spendfolioForm&&!leavingFormHistory.current)history.pushState({...history.state,spendfolioForm:true},'');formActive.current=true;setForm({id:++formIndex.current,request})}
   const lock=()=>{if(formActive.current){if(!canDiscard())return;dismissForm()}return ledger.adapter instanceof VaultAdapter?ledger.adapter.lock():leave()}
-  const after=(text:string)=>{dismissForm();setNotice(text);if(demo)setRev(n=>n+1)}
-  const props=data?{data,ledger,month,day,demo,rev,initialFilters,navigate,open,inspect:setSelected}:undefined
+  const after=(text:string)=>{dismissForm();setSelected(undefined);setNotice(text);if(demo)setRev(n=>n+1)}
+  const props=data?{data,ledger,month,day,demo,rev,initialFilters,remindersFailed,navigate,open,inspect:setSelected,saved:after}:undefined
   const current=nav.find(i=>i.id===route)!
   const active=routeGroup(route)
   const mainRef=useRef<HTMLElement>(null)
@@ -263,8 +280,21 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
   </div>
 }
 
+const offlineText:Record<OfflineState,string>={
+  checking:'Saving the app for offline use…',
+  ready:'Works offline. Every app file is saved on this device.',
+  missing:'Not ready for offline use. Some app files are missing from this browser.',
+  failed:'Not ready for offline use. The app files could not be saved.',
+  unsupported:'This browser cannot keep the app for offline use.',
+  off:'Offline use is only set up in the published app.',
+}
+function OfflineStatus(){
+  const state=useSyncExternalStore(watchOffline,offlineState)
+  return <div className="device-status"><p role="status"><Badge tone={state==='ready'?'green':state==='checking'||state==='off'?'soft':'amber'}>{state==='ready'?'Offline ready':state==='checking'?'Checking':'Online only'}</Badge> {offlineText[state]}</p>
+    {(state==='missing'||state==='failed')&&<button className="button small secondary" onClick={()=>void startOffline()}>Try again</button>}</div>
+}
 function Settings({p,lock,activate,appearance}:{p:ScreenProps;lock:()=>void;activate:(a:VaultAdapter)=>void;appearance:ReturnType<typeof useAppearance>}){
-  const [operation,setOperation]=useState(''),[error,setError]=useState(''),[status,setStatus]=useState(''),[restore,setRestore]=useState(false)
+  const [operation,setOperation]=useState(''),[error,setError]=useState(''),[status,setStatus]=useState(''),[restore,setRestore]=useState(false),[unproven,setUnproven]=useState<Blob>()
   const adapter=p.ledger.adapter instanceof VaultAdapter?p.ledger.adapter:undefined
   const [lastBackup,setLastBackup]=useState<string>(),[capacity,setCapacity]=useState<StorageEstimate>()
   const [restorePhase,setRestorePhase]=useState('checking'),cancellation=useRef<AbortController|undefined>(undefined)
@@ -309,9 +339,14 @@ function Settings({p,lock,activate,appearance}:{p:ScreenProps;lock:()=>void;acti
   }
   async function backup(){
     if(!adapter||operation)return
-    setOperation('Preparing encrypted backup…');setError('');setStatus('')
-    try{download(await adapter.backup(n=>setOperation('Sealing '+n+' records…')),'spendfolio-'+today()+'.spendfolio');refresh();setStatus('Encrypted backup prepared. Keep it somewhere separate from this browser.')}
-    catch(e){setError(errorText(e))}finally{setOperation('')}
+    setOperation('Preparing encrypted backup…');setError('');setStatus('');setUnproven(undefined)
+    try{
+      const file=await adapter.backup(n=>setOperation('Sealing '+n+' records…'),phase=>{if(phase==='checking')setOperation('Checking that this backup can be restored…')})
+      download(file,'spendfolio-'+today()+'.spendfolio');refresh();setStatus('Backup saved and checked. It can be restored with your passphrase. Keep it somewhere separate from this browser.')
+    }catch(e){
+      if(e instanceof BackupCheckError){setUnproven(e.file);setError('This backup would not restore, so it was not saved. '+e.message.replace(/^Book integrity: /,'').replace(' Nothing was replaced.','')+' Your book on this device is unchanged.')}
+      else setError(errorText(e))
+    }finally{setOperation('')}
   }
   async function restoreFrom(e:FormEvent<HTMLFormElement>){
     e.preventDefault();if(operation)return
@@ -331,15 +366,16 @@ function Settings({p,lock,activate,appearance}:{p:ScreenProps;lock:()=>void;acti
     }catch(e){setError(errorText(e))}
   }
   async function reminders(){
-    if(typeof Notification==='undefined'){setStatus('This browser does not expose notification permission in this mode.');return}
+    setStatus('')
+    if(reminderState()==='unsupported'){setStatus('This browser cannot show reminders. On an iPhone or iPad, add Spendfolio to the Home Screen first.');return}
     try {
-      const state=await Notification.requestPermission()
-      setStatus(state==='granted'?'Allowed while Spendfolio is open. Enable reminders only on the subscriptions you choose.':'Notifications remain off. You can see renewals in the app.')
+      if(await Notification.requestPermission()!=='granted'){setStatus('Reminders stay off. Renewals still appear under Coming up.');return}
+      setStatus(await remind('Reminders are on. A due subscription will look like this.','spendfolio-check')?'A sample reminder was sent. If you did not see it, check this device’s notification settings.':'You allowed reminders, but this browser cannot show them. Renewals still appear under Coming up.')
     }catch(e){setError(errorText(e))}
   }
   return <>
     <Section eyebrow="ON THIS DEVICE" title="Vault" description="Protect your book, control its appearance, and keep a recoverable copy."/>
-    {error&&!restore&&<p className="notice error" role="alert">{error}</p>}
+    {error&&!restore&&<div className="notice error" role="alert"><p>{error}</p>{unproven&&<><p>Delete or correct the entry behind it, then export again. You can still keep this file, but do not rely on it.</p><button className="button small secondary" onClick={()=>{download(unproven,'spendfolio-'+today()+'-not-restorable.spendfolio');setUnproven(undefined)}}>Save the file anyway</button></>}</div>}
     {status&&<p className="notice" role="status">{status}</p>}
     <div className="overview-grid settings-grid">
       <Panel title="Privacy & backup" eyebrow="LOCAL VAULT">
@@ -366,11 +402,12 @@ function Settings({p,lock,activate,appearance}:{p:ScreenProps;lock:()=>void;acti
       </Panel>
       <Panel title="Appearance & device" eyebrow="BROWSER CONTROLS">
         <fieldset className="appearance-setting"><legend>Appearance</legend><div className="segmented" aria-label="Appearance">{appearanceModes.map((mode,i)=>{const Icon=[Monitor,Sun,Moon][i];return <button key={mode} type="button" aria-pressed={appearance.mode===mode} onClick={()=>appearance.setMode(mode)}><Icon size={16}/>{mode.charAt(0).toUpperCase()+mode.slice(1)}</button>})}</div><p className="caption">System follows this device. This preference does not change your vault or backup.</p></fieldset>
-        <p className="muted">Use your browser’s Install app or Add to Home Screen menu. Once the app shell has cached, the vault works offline on the same origin.</p>
+        <OfflineStatus/>
+        <p className="muted">To install it, use your browser’s Install app or Add to Home Screen menu.</p>
         <div className="toolbar inline"><button disabled={p.demo} className="button secondary" onClick={storage}><Database size={16}/> Keep storage</button>
           <button className="button secondary" disabled={p.demo} onClick={reminders}><Bell size={16}/> Allow reminders</button></div>
         {capacity?.quota&&capacity.usage!==undefined&&<p className="caption">Browser estimate: {(capacity.usage/1024/1024).toFixed(1)} MiB used · {((capacity.quota-capacity.usage)/1024/1024).toFixed(0)} MiB available for this origin. Actual recovery needs room for the existing and staged vault.</p>}
-        <p className="caption">With permission, Spendfolio can remind you about chosen subscriptions while open. It never records a payment automatically.</p>
+        <p className="caption">{p.demo?'Reminders work in your own book.':p.remindersFailed?'This browser would not show the last reminder. Renewals still appear under Coming up.':{on:'Reminders are allowed. They appear for the subscriptions you choose, while Spendfolio is open.',off:'Reminders are off. Once allowed, they appear for the subscriptions you choose, while Spendfolio is open.',blocked:'Reminders are blocked for Spendfolio in this browser’s settings.',unsupported:'This browser cannot show reminders. On an iPhone or iPad, add Spendfolio to the Home Screen first.'}[reminderState()]} It never records a payment automatically.</p>
       </Panel>
     </div>
     <Panel className="separate" title="Ledger preferences" action={<button className="button secondary" onClick={()=>p.open({kind:'catalog'})}><Tags size={17}/> Edit categories &amp; suggestions</button>}>

@@ -21,9 +21,9 @@ export function parseMoney(text: string): Paise {
   return integer(clean.startsWith('-') ? -n : n, LIMIT)
 }
 export const rupees = (n: Paise) => (n / 100).toFixed(2)
-const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2, minimumFractionDigits: 0 })
-const exactInr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2, minimumFractionDigits: 2 })
-export const fmt = (n: Paise, precise = false) => (precise ? exactInr : inr).format(n / 100)
+const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2, minimumFractionDigits: 2 })
+/** Every amount shows its paise, so two figures always compare at a glance. */
+export const fmt = (n: Paise) => inr.format((n + 0) / 100)
 export const newId = (): Id => crypto.randomUUID()
 export function validDay(date: Day) {
   must(/^\d{4}-\d{2}-\d{2}$/.test(date) && date >= '1900-01-01' && date <= '2199-12-31', 'Choose a valid date.')

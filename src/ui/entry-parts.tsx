@@ -1,0 +1,118 @@
+import { useEffect, useRef, useState } from 'react'
+import type { FormEvent, ReactNode } from 'react'
+import { ChevronDown, ChevronRight, RotateCcw, Trash2 } from 'lucide-react'
+import type { Command, Entry, Statement } from '../domain/model'
+import { dateName, fmt, newId, parseMoney, remainingBill, remainingMinimum } from '../domain/math'
+import { restorableUntil } from '../domain/journal-operations'
+import { canCreditBill, canPostNextCycle, cardDelta, isPayment, paidCard } from '../domain/statements'
+import { onNextBill } from '../data/card-activity'
+import { Badge, errorText, Field, Modal, Money } from './common'
+import type { ScreenProps } from './types'
+
+/** Ask before an action, then keep the dialog open if the ledger refuses it. */
+export function Confirm({title,action,danger=false,close,run,children}:{title:string;action:string;danger?:boolean;close:()=>void;run:()=>Promise<void>;children:ReactNode}){
+  const [busy,setBusy]=useState(false),[problem,setProblem]=useState('')
+  const confirm=async()=>{if(busy)return;setBusy(true);setProblem('');try{await run()}catch(e){setProblem(errorText(e));setBusy(false)}}
+  return <Modal title={title} className="confirm-modal" close={()=>{if(!busy)close()}}>
+    <div className="confirm-body">{children}</div>
+    {problem&&<p className="notice error" role="alert">{problem}</p>}
+    <div className="modal-foot"><button type="button" className="button secondary" disabled={busy} onClick={close}>Keep it</button><button type="button" className={'button '+(danger?'danger':'primary')} disabled={busy} onClick={confirm}>{busy?'Saving…':action}</button></div>
+  </Modal>
+}
+export function DeleteEntry({p,entry,close}:{p:ScreenProps;entry:Entry;close:()=>void}){
+  const [id]=useState(newId)
+  return <Confirm title="Delete this entry?" action="Delete entry" danger close={close} run={async()=>{await p.ledger.command({id,type:'delete',entry:entry.id,day:p.day,label:'Delete entry'});p.saved('Entry deleted. You can restore it from the end of Activity.')}}>
+    <p>{entry.kind==='purchase'?fmt(entry.amount)+' goes back to the accounts that paid.':'Its '+fmt(entry.amount)+' is taken out of every balance, bill and total.'} You can restore the entry for 30 days, from the end of Activity.</p>
+  </Confirm>
+}
+export function RestoreEntry({p,entry,small=false}:{p:ScreenProps;entry:Entry;small?:boolean}){
+  const [id]=useState(newId),[busy,setBusy]=useState(false),[problem,setProblem]=useState('')
+  const restore=async()=>{if(busy)return;setBusy(true);setProblem('');try{await p.ledger.command({id,type:'restore',entry:entry.id,day:p.day,label:'Restore entry'});p.saved('Entry restored')}catch(e){setProblem(errorText(e));setBusy(false)}}
+  return <><button className={'button secondary '+(small?'small':'')} disabled={busy} onClick={restore} aria-label={'Restore '+entry.label}><RotateCcw size={15}/> Restore</button>{problem&&<p className="notice error" role="alert">{problem}</p>}</>
+}
+/** The last row of Activity: what was deleted and can still come back. */
+export function RecentlyDeleted({p}:{p:ScreenProps}){
+  const [entries,setEntries]=useState<Entry[]>([]),[open,setOpen]=useState(false),deletions=p.data.deletions
+  useEffect(()=>{
+    if(!open)return
+    let alive=true
+    Promise.all(deletions.map(d=>p.ledger.entry(d.entry))).then(rows=>{if(alive)setEntries(rows.flatMap(e=>e?[e]:[]))}).catch(()=>{})
+    return()=>{alive=false}
+  },[open,deletions,p.ledger])
+  return <section className="deleted-entries">
+    <button type="button" className="deleted-toggle" aria-expanded={open} onClick={()=>setOpen(!open)}><Trash2 size={17}/><span><strong>Recently deleted</strong><small>{deletions.length===0?'Deleted entries stay here for 30 days':deletions.length===1?'You can still restore it':'You can still restore them'}</small></span><span>{deletions.length===1?'1 entry':deletions.length+' entries'}</span><ChevronDown size={16}/></button>
+    {open&&(deletions.length===0?<p className="muted">Nothing deleted lately</p>:<>
+      <p className="caption">Not counted in any balance or total. Each one can be restored for 30 days after you deleted it.</p>
+      <ul className="simple-list" aria-label="Recently deleted entries">{deletions.map(d=>{const e=entries.find(x=>x.id===d.entry);return e&&<li key={d.id}><button className="deleted-entry" onClick={()=>p.inspect(e)}><strong>{e.label}</strong><small>{dateName(e.day,true)} · Kept until {dateName(restorableUntil(d.day))}</small></button><Money value={e.amount}/><RestoreEntry p={p} entry={e} small/></li>})}</ul></>)}
+  </section>
+}
+
+const billName=(s:Statement)=>s.name+' · closed '+dateName(s.close,true)
+/** Where an entry sits between a card's bills, and the ways to put that right
+ * once the bank's statement shows it. Nothing here moves money. */
+export function BillPosition({p,entry}:{p:ScreenProps;entry:Entry}){
+  const operation=useRef(newId()),[busy,setBusy]=useState(false),[problem,setProblem]=useState(''),[choice,setChoice]=useState('')
+  const link=async(change:Omit<Extract<Command,{type:'bill-link'}>,'id'|'type'|'day'|'label'|'entry'>,done:string)=>{
+    if(busy)return;setBusy(true);setProblem('')
+    try{await p.ledger.command({id:operation.current,type:'bill-link',entry:entry.id,day:p.day,label:'Change bill',...change});p.saved(done)}
+    catch(e){setProblem(errorText(e));setBusy(false)}
+  }
+  const account=(id:string)=>p.data.accounts.find(a=>a.id===id),bills=(card:string)=>p.data.statements.filter(s=>s.card===card)
+  const parts:ReactNode[]=[]
+  if(isPayment(entry)){
+    const card=paidCard(entry),closing=card&&account(card)?.kind==='card'?bills(card).find(s=>s.close===entry.day):undefined
+    if(closing){
+      const counted=entry.statementAllocations?.some(a=>a.id===closing.id)
+      parts.push(<div key="payment"><p>{counted?'Counted towards '+billName(closing)+'.':'Paid on the day this bill closed: '+billName(closing)+'. It does not reduce the bill unless your bank took it after closing.'}</p>
+        <button className="button small secondary" disabled={busy} onClick={()=>link(counted?{}:{statement:closing.id},counted?'Payment taken off that bill':'Payment counted towards the bill')}>{counted?'Do not count it towards this bill':'Count it towards this bill'}</button></div>)
+    }
+  }else if(canCreditBill(entry.kind)){
+    const card=entry.legs.find(l=>l.delta>0&&account(l.account)?.kind==='card')?.account
+    if(card){
+      const current=p.data.statements.find(s=>s.id===entry.statementCredit?.id),open=bills(card).filter(s=>s.close<=entry.day&&remainingBill(s)>0)
+      const chosen=open.find(s=>s.id===choice)
+      const apply=(e:FormEvent<HTMLFormElement>)=>{
+        e.preventDefault();const f=new FormData(e.currentTarget),text=(k:string)=>String(f.get(k)??'').trim()
+        try{void link({statement:choice,amount:parseMoney(text('bill-amount')),...(text('bill-minimum')?{minimum:parseMoney(text('bill-minimum'))}:{})},'Credit applied to the bill')}catch(x){setProblem(errorText(x))}
+      }
+      if(current)parts.push(<div key="credit"><p>{fmt(entry.statementCredit!.amount)} of it reduces {billName(current)}.</p><button className="button small secondary" disabled={busy} onClick={()=>link({},'Credit taken off that bill')}>Take it off this bill</button></div>)
+      else if(open.length)parts.push(<form key="credit" className="form-grid" onSubmit={apply}><p className="caption wide">If your bank took this off a bill that had already closed, record it here.</p>
+        <Field label="Bill it reduced" wide><select value={choice} required onChange={e=>setChoice(e.target.value)}><option value="">Choose…</option>{open.map(s=><option key={s.id} value={s.id}>{billName(s)} · {fmt(remainingBill(s))} left</option>)}</select></Field>
+        {chosen&&<><Field label="Amount taken off (₹)"><input key={chosen.id} name="bill-amount" inputMode="decimal" required defaultValue={(Math.min(entry.amount,remainingBill(chosen))/100).toFixed(2)}/></Field>
+          {remainingMinimum(chosen)>0&&<Field label="Of that, off the minimum due (₹)" hint="Leave blank unless your bank says so."><input name="bill-minimum" inputMode="decimal"/></Field>}</>}
+        <button className="button small secondary" disabled={busy||!chosen}>Apply to this bill</button></form>)
+    }
+  }else if(canPostNextCycle(entry.kind)){
+    const cards=entry.legs.filter(l=>account(l.account)?.kind==='card'&&cardDelta(entry,l.account)<0).map(l=>l.account)
+    for(const card of cards){
+      const moved=onNextBill(entry,card),name=account(card)!.name
+      parts.push(<div key={'next:'+card}><p>{moved?'On the next '+name+' bill, though it is dated '+dateName(entry.day)+'.':'On the '+name+' bill that covers '+dateName(entry.day)+'.'}</p>
+        <button className="button small secondary" disabled={busy} onClick={()=>link({nextCycle:moved?entry.nextCycle!.filter(x=>x!==card):[...entry.nextCycle??[],card]},moved?'Charge back on the bill of its date':'Charge moved to the next bill')}>{moved?'Put it back on the bill of its date':'My bank put this on the next bill'}</button></div>)
+      if(entry.kind!=='purchase'){
+        const current=p.data.statements.find(s=>s.id===entry.statement)
+        const covering=moved?bills(card).filter(s=>s.start>entry.day).at(-1):bills(card).find(s=>s.start<=entry.day&&entry.day<=s.close)
+        if(current)parts.push(<div key="posting"><p>Linked to {billName(current)}.</p><button className="button small secondary" disabled={busy} onClick={()=>link({},'Charge unlinked from that bill')}>Unlink from this bill</button></div>)
+        else if(covering)parts.push(<div key="posting"><p>{billName(covering)} covers this charge.</p><button className="button small secondary" disabled={busy} onClick={()=>link({statement:covering.id},'Charge linked to the bill')}>Link to this bill</button></div>)
+        else parts.push(<p key="posting" className="caption">Add the card statement that covers this charge to link it.</p>)
+      }
+    }
+  }
+  if(!parts.length)return null
+  return <section className="receipt-section bill-position" aria-label="Card bill"><h3>Card bill</h3>{parts}{problem&&<p className="notice error" role="alert">{problem}</p>}</section>
+}
+/** Payments made on the day a bill closed count only once confirmed. */
+export function ClosingDayPayments({p,bill}:{p:ScreenProps;bill:Statement}){
+  const [found,setFound]=useState<Entry[]>([])
+  useEffect(()=>{
+    let alive=true;setFound([])
+    p.ledger.movements(bill.card,bill.close,bill.close).then(rows=>{if(alive)setFound(rows.filter(e=>e.kind!=='reversal'&&!e.voided&&!p.data.voided.has(e.id)&&isPayment(e)&&!e.statementAllocations?.some(a=>a.id===bill.id)))}).catch(()=>{})
+    return()=>{alive=false}
+  },[p.ledger,p.rev,bill.id,bill.card,bill.close,p.data.voided])
+  if(!found.length||remainingBill(bill)===0)return null
+  return <div className="notice closing-payments"><p>{found.length===1?'A payment':'These payments'} on the closing day {found.length===1?'is':'are'} not counted towards this bill yet.</p>{found.map(e=><button key={e.id} className="text-button" onClick={()=>p.inspect(e)}>{e.label} · {fmt(e.amount)} <ChevronRight size={14}/></button>)}</div>
+}
+export function VoidedNote({p,entry,how,openEntry}:{p:ScreenProps;entry:Entry;how:'corrected'|'reversed'|'deleted';openEntry:(id:string)=>void}){
+  const deletion=p.data.deletions.find(d=>d.entry===entry.id)
+  if(how==='deleted')return <div className="notice"><p>{deletion?'Deleted on '+dateName(deletion.day,true)+'. You can restore it until '+dateName(restorableUntil(deletion.day),true)+'.':'Deleted. The 30 days to restore it have passed, or a restored copy has replaced it.'}</p>{deletion&&<RestoreEntry p={p} entry={entry}/>}</div>
+  return <div className="notice"><p><Badge>{how==='corrected'?'Corrected':'Reversed'}</Badge> {how==='corrected'?'A corrected entry replaced this one.':'This entry was reversed.'} It no longer counts in your totals.</p>{entry.voided&&<button className="text-button" onClick={()=>openEntry(entry.voided!.by)}>Open the reversing entry</button>}</div>
+}

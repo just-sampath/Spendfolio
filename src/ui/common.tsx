@@ -7,6 +7,7 @@ import {
 } from 'lucide-react'
 import type { Account, Entry } from '../domain/model'
 import { dateName, fmt } from '../domain/math'
+import { iconStyle } from './tint'
 
 export function Mark({className=''}:{className?:string}) {
   return <svg className={'book-mark '+className} width="36" height="36" viewBox="0 0 40 40" fill="none" aria-hidden="true">
@@ -39,12 +40,12 @@ export function Field({label,hint,children,wide=false}:{label:string;hint?:strin
 export function Badge({children,tone='soft'}:{children:ReactNode;tone?:'soft'|'green'|'amber'|'ink'}) {
   return <span className={'badge '+tone}>{children}</span>
 }
-export function Money({value,precise=false,className=''}:{value:number;precise?:boolean;className?:string}) {
-  return <span className={'money '+className}>{fmt(value,precise)}</span>
+export function Money({value,className=''}:{value:number;className?:string}) {
+  return <span className={'money '+className}>{fmt(value)}</span>
 }
 export function LedgerSum({label,lines}:{label:string;lines:readonly {label:string;value:number;operator?:'+'|'−'|'=';detail?:string}[]}){
   return <dl className="ledger-sum" aria-label={label}>{lines.map(line=><div key={line.label} className={line.operator==='='?'ledger-total':''}>
-    <span className="ledger-sign" aria-hidden="true">{line.operator??''}</span><dt>{line.label}{line.detail&&<small>{line.detail}</small>}</dt><dd><Money value={line.value} precise/></dd>
+    <span className="ledger-sign" aria-hidden="true">{line.operator??''}</span><dt>{line.label}{line.detail&&<small>{line.detail}</small>}</dt><dd><Money value={line.value}/></dd>
   </div>)}</dl>
 }
 export const accountLabels:Record<Account['kind'],string>={bank:'Bank account',wallet:'Wallet',cash:'Cash',card:'Credit card',loan:'Loan',person:'Person',investment:'Investment',fd:'Fixed deposit',insurance:'Insurance'}
@@ -61,21 +62,25 @@ export const entryNames:Record<Entry['kind'],string>={
   refund:'Refund',cashback:'Cashback','reward-credit':'Reward statement credit','card-payment':'Card payment',lend:'Lent',borrow:'Borrowed',
   'settle-in':'Reimbursement','settle-out':'Repaid','loan-draw':'Loan draw','loan-contribution':'Loan contribution','emi-payment':'EMI payment',valuation:'Valuation',reversal:'Reversal','emi-convert':'EMI conversion','emi-bill':'EMI statement charge','emi-offset':'EMI cashback adjustment','emi-close':'EMI closure','statement-rounding':'Issuer rounding adjustment',
 }
-export function EntryList({items,accounts,categories,inspect,dates=true}:{items:Entry[];accounts:Account[];categories:{id:string;name:string;icon:string;tint:string}[];inspect:(e:Entry)=>void;dates?:boolean}) {
+/** How an entry was taken out of the totals, including by an earlier version. */
+export const voidedAs=(e:Entry,marks:ReadonlyMap<string,'corrected'|'reversed'>)=>e.voided?.how??marks.get(e.id)
+export const voidedNames={corrected:'Corrected',reversed:'Reversed',deleted:'Deleted'}
+export function EntryList({items,accounts,categories,inspect,voided,dates=true}:{items:Entry[];voided:ReadonlyMap<string,'corrected'|'reversed'>;accounts:Account[];categories:{id:string;name:string;icon:string;tint:string}[];inspect:(e:Entry)=>void;dates?:boolean}) {
   return <ul className="entry-list">
     {items.map(e=>{
       const category=categories.find(c=>c.id===e.category)
       const outgoing=e.split?.[0]?.account??e.legs.find(l=>!l.account.startsWith('@'))?.account
       const account=accounts.find(a=>a.id===outgoing)
       const direct=e.kind==='purchase'?-e.own:e.kind==='income'||e.kind==='cashback'||e.kind==='reward-credit'||e.kind==='refund'||e.kind==='settle-in'?e.amount:e.kind==='emi-payment'?-e.amount:0
-      return <li key={e.id}><button className="entry-row" onClick={()=>inspect(e)}>
-        <span className="entry-icon" style={{background:category?.tint??'var(--lilac)'}}>
+      const gone=voidedAs(e,voided)
+      return <li key={e.id}><button className={'entry-row '+(gone?'voided':'')} onClick={()=>inspect(e)}>
+        <span className="entry-icon" style={iconStyle(category?.tint)}>
           {e.kind==='income'?<ArrowDownLeft size={19}/>:e.kind==='transfer'?<ArrowLeftRight size={17}/>:e.kind==='refund'||e.kind==='cashback'||e.kind==='reward-credit'?<ArrowUpRight size={18}/>:<CategoryIcon name={category?.icon}/>}
         </span>
-        <span className="row-title"><strong>{e.label}</strong><small>{category?.name??entryNames[e.kind]}{e.shares?.length?' · Shared':''}<span className="compact-account"> · {account?.name??'Ledger'}</span></small></span>
+        <span className="row-title"><strong>{e.label}</strong><small>{gone&&<Badge>{voidedNames[gone]}</Badge>} {category?.name??entryNames[e.kind]}{e.shares?.length?' · Shared':''}<span className="compact-account"> · {account?.name??'Ledger'}</span></small></span>
         {dates&&<span className="row-date">{dateName(e.day)}{e.time?' · '+e.time:''}</span>}
         <span className="row-account">{account?.name??'—'}</span>
-        <span className="row-amount"><Money value={e.kind==='purchase'?direct:direct===0?e.amount:direct} className={direct>0?'positive':''}/><small>{e.shares?.length && e.kind==='purchase' ? 'Your share' : entryNames[e.kind]}</small></span>
+        <span className="row-amount"><Money value={e.kind==='purchase'?direct:direct===0?e.amount:direct} className={direct>0&&!gone?'positive':''}/><small>{e.shares?.length && e.kind==='purchase' ? 'Your share' : entryNames[e.kind]}</small></span>
         <ChevronRight className="row-chevron" size={14}/>
       </button></li>
     })}

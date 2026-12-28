@@ -442,7 +442,7 @@ dl,dd,dt {margin:0}
   .summary-rail>div,.number-band>div {padding:9px 10px}
   .summary-rail strong {font-size:1.05rem}
   .summary-rail small {font-size:.6rem}
-  .entry-row {grid-template-columns:33px minmax(60px,1fr) minmax(30px,.35fr) minmax(56px,.55fr) 7px;min-height:55px;gap:6px}
+  .entry-row {grid-template-columns:33px minmax(60px,1fr) minmax(30px,.35fr) minmax(56px,max-content) 7px;min-height:55px;gap:6px}
   .entry-row .row-chevron {width:9px}
   .row-title strong,.row-amount {font-size:.76rem}
   .row-date {font-size:.61rem}
@@ -496,7 +496,7 @@ dl,dd,dt {margin:0}
   .month-control .icon-button {min-width:25px}
   .month-control label {font-size:.63rem}
   .schedule-cols {font-size:.61rem;grid-template-columns:minmax(65px,1fr) repeat(3,minmax(32px,.65fr)) minmax(52px,.75fr) minmax(41px,.58fr)}
-  .entry-row {grid-template-columns:31px minmax(55px,1fr) minmax(25px,.35fr) minmax(55px,.5fr)}
+  .entry-row {grid-template-columns:31px minmax(55px,1fr) minmax(25px,.35fr) minmax(55px,max-content)}
   .row-chevron {display:none}
 }
 @media(prefers-reduced-motion:reduce) {

@@ -1,4 +1,4 @@
-import type { Account, Budget, Catalog, Entry, Holding, Plan, Project, Reserve, Rewards, RewardProgram, Rollup, Statement, Subscription, Template } from '../domain/model'
+import type { Account, Budget, Catalog, Deletion, Entry, Holding, Plan, Project, Reserve, Rewards, RewardProgram, Rollup, Statement, Subscription, Template } from '../domain/model'
 import type { Filters } from '../data/queries'
 import type { Ledger } from '../data/repository'
 
@@ -12,8 +12,12 @@ export interface Workspace {
   accounts:Account[]; catalog:Catalog; recent:Entry[]; statements:Statement[]; rewards:Rewards[]; rewardPrograms:RewardProgram[]
   plans:Plan[]; projects:Project[]; holdings:Holding[]; subscriptions:Subscription[]; reserves:Reserve[]
   budgets:Budget[]; templates:Template[]; months:Rollup[]
+  /** Entries that a correction or reversal has taken out of the totals. */
+  voided:ReadonlyMap<string,'corrected'|'reversed'>
+  /** Deleted entries that can still be restored, latest first. */
+  deletions:Deletion[]
 }
 export interface ScreenProps {
   data:Workspace; ledger:Ledger; month:string; day:string; demo:boolean; rev:number
-  initialFilters?:Filters; navigate:(r:Route,filters?:Filters)=>void; open:(request:FormRequest)=>void; inspect:(e:Entry)=>void
+  initialFilters?:Filters; remindersFailed:boolean; navigate:(r:Route,filters?:Filters)=>void; open:(request:FormRequest)=>void; inspect:(e:Entry)=>void; saved:(notice:string)=>void
 }
