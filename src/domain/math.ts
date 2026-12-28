@@ -83,7 +83,7 @@ export const principalLeft = (p: Plan) => p.closed || p.cancelled ? 0 : p.cardTe
 export const remainingBill = (s: Statement) => Math.max(0, s.total - s.paid - (s.creditApplied??0))
 export const remainingMinimum = (s: Statement) => Math.min(remainingBill(s),Math.max(0,s.minimum-s.paid-(s.minimumCreditApplied??0)))
 export const statementDifference = (s: Statement) => s.total - Math.max(0, -s.ledger)
-export const roundingAccepted = (s: Statement) => s.rounding && Boolean(s.roundingEntry) && statementDifference(s) === 0
+export const roundingAccepted = (s: Statement) => s.rounding && Boolean(s.roundingEntry) && Math.abs(s.roundingDelta??0)>0 && Math.abs(s.roundingDelta??0)<=100 && statementDifference(s) === 0
 export const installmentDue = (r: Installment) => sum([r.principal-r.paidPrincipal, r.interest-r.paidInterest, r.fee-r.paidFee])
 export function estimatedSchedule(days: number, start: Day, principal: Paise, interest: Paise, fee: Paise): Installment[] {
   must(Number.isInteger(days) && days >= 1 && days <= 360, 'Choose between 1 and 360 instalments.')

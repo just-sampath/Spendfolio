@@ -41,12 +41,19 @@ export interface StatementImport {
   data:ParsedStatement
   /** Confirmation is about the issuer's displayed rounding only. No posting. */
   reviewed:{ issuerRounding?:Paise }
+  /** A staged duplicate can be taken out of review without erasing its evidence. */
+  discarded?:{day:Day;operation:Id}
 }
 export const MAX_IMPORT_BYTES=24*1024*1024
 export const MAX_IMPORT_PAGES=36
 export const MAX_IMPORT_ROWS=1500
 export const MAX_IMPORT_ISSUES=MAX_IMPORT_ROWS+MAX_IMPORT_PAGES
 export const statementImportId=(sourceHash:string)=>'statement-import:'+sourceHash
+/** Partial dates can prove a duplicate close but never prove a whole interval. */
+export function sameImportPeriod(a:ParsedStatement['period'],b:ParsedStatement['period']){
+  return Boolean(a.close&&b.close&&(a.close===b.close||
+    a.start&&b.start&&a.start<=a.close&&b.start<=b.close&&a.start<=b.close&&b.start<=a.close))
+}
 const exactFields=(o:unknown,allowed:readonly string[])=>must(o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).every(k=>allowed.includes(k)),'Invalid statement evidence fields.')
 const has=<T extends string>(values:readonly T[],value:T)=>values.includes(value)
 const safeString=(value:unknown,max:number)=>typeof value==='string'&&value.trim().length>0&&value.length<=max&&!/[\u0000-\u001f\u007f-\u009f]/u.test(value)
@@ -119,9 +126,13 @@ export function assessStatementImport(d:ParsedStatement):ImportAssessment {
     completeness:gaps?'review-needed':'no-known-gaps',status:gaps||difference.length?'needs-review':missing?'unverified':'figures-match',roundingCandidate}
 }
 export function validateStatementImport(d:StatementImport) {
-  exactFields(d,['type','id','card','sourceHash','stagedOn','data','reviewed'])
+  exactFields(d,['type','id','card','sourceHash','stagedOn','data','reviewed','discarded'])
   must(d.type==='statement-import'&&typeof d.sourceHash==='string'&&/^[0-9a-f]{64}$/.test(d.sourceHash)&&d.id===statementImportId(d.sourceHash),'Invalid statement source identity.')
   key(d.card);validDay(d.stagedOn)
+  if(d.discarded!==undefined){
+    exactFields(d.discarded,['day','operation']);key(d.discarded.operation)
+    must(validDay(d.discarded.day)>=d.stagedOn,'The discard cannot predate the original import.')
+  }
   validateParsedStatement(d.data)
   exactFields(d.reviewed,['issuerRounding'])
   if(d.reviewed.issuerRounding!==undefined){
@@ -134,4 +145,9 @@ export function validateStatementImportCommand(c:Extract<Command,{type:'statemen
   exactFields(c,['type','id','day','label','staged'])
   must(c.type==='statement-import'&&c.day===c.staged?.stagedOn,'The import review must keep its own date and cannot include a raw file.')
   validateStatementImport(c.staged)
+  must(!c.staged.discarded,'Do not stage an already discarded import.')
+}
+export function validateStatementImportDiscardCommand(c:Extract<Command,{type:'statement-import-discard'}>){
+  exactFields(c,['type','id','day','label','importId'])
+  key(c.importId)
 }

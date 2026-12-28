@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Account, Statement } from '../src/domain/model'
 import { Ledger } from '../src/data/repository'
+import { readCardAnalytics } from '../src/data/card-analytics'
+import { summarizeCardActivity } from '../src/domain/card-analytics'
 import { digest } from '../src/data/repository'
 import { canonical } from '../src/domain/math'
 import { statementImportId } from '../src/domain/statement-import'
@@ -9,7 +11,7 @@ import type { ParsedStatement, StatementImport, StatementImportRow } from '../sr
 import { reviewId } from '../src/domain/statement-reconciliation'
 import type { ReviewAction, ReviewCycle, StatementReconciliation, StatementReviewCommand } from '../src/domain/statement-reconciliation'
 import type { Operation, Write } from '../src/data/repository'
-import { Book, RecordedAdapter, cardBook, emi, pay, spend } from './support/book'
+import { Book, RecordedAdapter, cardBook, emi, pay, posting, spend } from './support/book'
 import { random } from './support/random'
 
 const cycle:ReviewCycle={start:'2026-11-01',close:'2026-11-30',due:'2026-12-19'}
@@ -451,5 +453,93 @@ test('a user-entered cycle can be corrected only after the source-created money 
   assert.deepEqual(v.review?.cycle,corrected)
   assert.deepEqual(v.source.data.period,{due:cycle.due})
   assert.equal(await b.balance('card'),0)
+  await b.restorable()
+})
+
+test('overlapping staged import blocks only while active; a legacy duplicate can be discarded without deleting evidence or postings',async()=>{
+  const b=await cardBook(),otherCycle={start:'2026-11-25',close:'2026-12-15',due:'2026-12-27'}
+  const first=source([charge(100_00,'2026-11-27')]),second=source([charge(100_00,'2026-11-27')],{period:otherCycle})
+  await stage(b,first)
+  await assert.rejects(stage(b,second),/overlapping PDF/)
+  // Model exactly what the preceding release wrote: valid immutable stage
+  // document and audit, but no accepted review or card transaction.
+  const revision=await b.adapter.revision()
+  const cmd={type:'statement-import',id:'legacy-overlap-stage',staged:second,day:on,label:'Stage overlapping source'} as const
+  const fingerprint=await digest(new TextEncoder().encode(canonical({cmd})))
+  assert.ok(await b.adapter.compareAndWrite(revision,[
+    {store:'documents',id:second.id,bucket:second.type,order:second.id,value:second},
+    {store:'operations',id:cmd.id,value:{id:cmd.id,revision:revision+1,command:cmd,fingerprint}},
+  ]))
+  await b.restorable()
+  await assert.rejects(cover(b,first),/Another staged PDF overlaps/)
+  await assert.rejects(cover(b,second,otherCycle),/Another staged PDF overlaps/)
+  const discard=await b.run({type:'statement-import-discard',day:on,importId:second.id})
+  assert.deepEqual(await b.ledger.document(second.id),{...second,discarded:{day:on,operation:discard}})
+  assert.equal(await b.balance('card'),0)
+  await assert.rejects(cover(b,second,otherCycle),/active staged source/)
+  await cover(b,first)
+  await post(b,first,1,expense('2026-11-27'))
+  await act(b,first,{type:'record-bill'})
+  await assert.rejects(b.run({type:'statement-import-discard',day:on,importId:first.id}),/confirmed review/)
+  await assert.rejects(stage(b,source([charge(100_00,'2026-11-27')],{period:otherCycle})),/overlapping PDF/)
+  assert.equal((await check(b,first)).status,'reconciled')
+  assert.equal(await b.balance('card'),-100_00)
+  const analytics=await readCardAnalytics(b.ledger,{mode:'billing',month:'2026-11',card:'card',today:on})
+  assert.deepEqual(analytics.sources.map(s=>s.id),[first.id])
+  await b.restorable()
+  const ops=b.adapter.records.get('operations')!,op=ops.get(discard)
+  ops.delete(discard)
+  await assert.rejects(b.restorable(),/missing a later audit operation/)
+  ops.set(discard,op)
+  await b.restorable()
+})
+
+test('explicitly moved EMI belongs to its recorded destination across a gap, without moving unrelated transactions or subtracting a prior deferral twice',async()=>{
+  for(const adjacent of [false,true]){
+    const b=await cardBook(),purchase=await b.run(spend(300_00,{day:'2026-10-05'}))
+    await b.run(emi('delayed',purchase,300_00,2,'2026-10-05'))
+    await b.run({type:'emi-convert',plan:'delayed',day:'2026-10-06'})
+    const entry=await b.run({type:'emi-bill',plan:'delayed',installment:'delayed:0',day:'2026-10-28',actual:posting('2026-10-28',150_00)})
+    const unrelated=await b.run(spend(25_00,{day:'2026-10-29'}))
+    if(adjacent)await b.run({type:'statement',day:on,statement:{id:'oct',name:'October',card:'card',start:'2026-10-01',close:'2026-10-31',due:'2026-11-18',total:25_00,minimum:0,rounding:false}})
+    await b.run({type:'statement',day:on,statement:{id:'nov',name:'November',card:'card',...cycle,total:175_00,minimum:0,rounding:false}})
+    await b.run({type:'bill-link',entry,day:on,nextCycle:['card']})
+    await b.run({type:'bill-link',entry,day:on,statement:'nov'})
+    const s=source([base('emi',150_00,'2026-11-01','EMI billed principal')],{printed:{previousBalance:25_00,totalDue:175_00}})
+    await stage(b,s);await cover(b,s)
+    const v=await b.ledger.statementReview(s.id)
+    const candidates=await b.ledger.statementCandidates(s.id,v.revision,[{row:'row:1'}])
+    assert.deepEqual(candidates.items.map(x=>[x.entry.id,x.unavailable]),[[entry,undefined]])
+    assert.deepEqual(v.report.ledger?.unmatched.map(x=>x.entry),[entry])
+    assert.equal(v.report.ledger?.previousSigned,-25_00)
+    assert.equal(v.report.ledger?.previousDifference,0)
+    assert.equal(v.report.ledger?.closingSigned,-175_00)
+    await link(b,s,1,entry,'emi')
+    await act(b,s,{type:'attach-bill',bill:'nov'})
+    assert.equal((await check(b,s)).status,'reconciled')
+    const analytics=await readCardAnalytics(b.ledger,{mode:'billing',month:'2026-11',card:'card',today:on})
+    assert.equal(summarizeCardActivity(analytics.current,{},7).totals.emiPrincipal,150_00)
+    assert.equal(summarizeCardActivity(analytics.previous,{},7).totals.emiPrincipal,0)
+    assert.ok(!analytics.current.movement.some(x=>x.id===unrelated))
+    assert.equal(await b.balance('card'),-175_00)
+    await b.restorable()
+  }
+})
+
+test('canceled rounding stays auditable but does not block a corrected PDF on the same close',async()=>{
+  const b=await cardBook(),purchase=await b.run(spend(100_00,{day:'2026-11-09'}))
+  const obsolete=await b.run({type:'statement',day:on,statement:{id:'obsolete',name:'Old November bill',card:'card',...cycle,total:100_60,minimum:0,rounding:true}})
+  const withdrawn=await b.run({type:'statement-withdraw',day:on,statement:'obsolete'})
+  assert.equal((await b.ledger.entry(obsolete))?.kind,'statement-rounding')
+  assert.equal((await b.ledger.entry(withdrawn))?.roundingUndo,true)
+  const s=source([charge(100_00,'2026-11-09')])
+  await stage(b,s);await cover(b,s);await link(b,s,1,purchase)
+  const projected=await b.ledger.statementReview(s.id)
+  assert.deepEqual(projected.report.flags,['bill-unlinked'])
+  assert.deepEqual(projected.report.ledger?.unmatched,[])
+  assert.equal(projected.billOption?.state,'record')
+  await act(b,s,{type:'record-bill'})
+  assert.equal((await check(b,s)).status,'reconciled')
+  assert.equal(await b.balance('card'),-100_00)
   await b.restorable()
 })

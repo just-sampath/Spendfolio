@@ -118,6 +118,8 @@ export interface Entry {
   /** A deleted entry or its cancelling posting: kept in the journal, left out of lists. */
   hidden?:true
   roundingUndo?:true
+  /** Delta from a prior rounding adjustment to a newly confirmed net amount. */
+  roundingRevision?:true
   income: Paise; spend: Paise; cashback: Paise; refund: Paise; cashIn: Paise; cashOut: Paise
 }
 export interface Slice { gross: Paise; own: Paise; recovered: Paise; refunded: Paise; expected: Paise }
@@ -141,6 +143,7 @@ export type Command =
   | (Meta & { type: 'card-payment'; funding: Funding[]; card: Id; statement?: Id; purchase?:Id; beforeClose?:true })
   | (Meta & { type: 'statement'; statement: Omit<Statement,'type'|'paid'|'ledger'|'creditApplied'|'minimumCreditApplied'|'sameDayCredit'|'deferred'|'released'|'withdrawn'> })
   | (Meta & { type:'statement-import'; staged:StatementImport })
+  | (Meta & { type:'statement-import-discard'; importId:Id })
   | (Meta & { type:'statement-withdraw'; statement:Id })
   | (Meta & { type:'bill-link'; entry:Id; statement?:Id; amount?:Paise; minimum?:Paise; nextCycle?:Id[] })
   | (Meta & { type: 'reward'; card: Id; points: number; kind?:'earn'|'adjust'|'expire' })

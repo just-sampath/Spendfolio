@@ -5,7 +5,7 @@ In **Credit cards → Statement imports → Import PDF**, pick a statement for t
 
 **Save for review** stores only normalized source evidence in the existing encrypted vault. It does not create a card statement, transaction, categorization, reward redemption, loan movement, bill payment, or balance change. It does not retain the PDF, its filename, a page image, or the password. The sample book is memory-only.
 
-Native and scanned PDFs are supported for the tested Slice, Scapia/Federal Bank, and HDFC layouts. An explicit INR generic card table is supported conservatively; its headline balance formula is not assumed. Blank, foreign-currency, damaged, unknown and unsupported sections may require the manual entry flow. Date or monetary details not present in the source are not copied from the selected card or today's date. A year omitted by an issuer can be resolved only from an unambiguous compatible cycle; the record and preview identify that derivation.
+Native and scanned PDFs are supported for the tested Slice, Scapia/Federal Bank, and HDFC layouts. Generic tables require an explicit INR declaration or INR amount-column label; choosing an INR card is not currency evidence. Explicitly foreign, conflicting or unverified currencies are not imported. The generic layout has no assumed headline balance formula. Blank, damaged or unsupported sections may require the manual entry flow. Date or monetary details not present in the source are not copied from the selected card or today's date. A year omitted by an issuer can be resolved only from an unambiguous compatible cycle; the record and preview identify that derivation.
 
 The offline shell caches local program and engine files, not documents or extraction output. The reader does not connect to a CDN: the build pins PDF.js, Tesseract.js, Tesseract core and English language data, lazily starts their workers, and ships notices in the deployed assets. PDF parsing ignores forms and actions. The file limit is 24 MiB, 36 pages and 1,500 usable rows; individual page sizes, rendered pixels and the total processing time are bounded. High-resolution scans take longer than text PDFs. They can be canceled.
 
@@ -15,7 +15,7 @@ See [the domain types](../src/domain/statement-import.ts), [repository](../src/d
 
 | Field | Promise |
 | --- | --- |
-| Statement import ID | `statement-import:<SHA-256 of exact PDF bytes>`. Reopening the same source is idempotent across cards and vault tabs. A second staged import with the same card and a known closing date is blocked, even if its bytes differ. |
+| Statement import ID | `statement-import:<SHA-256 of exact PDF bytes>`. Reopening the same source is idempotent across cards and vault tabs. On the same card, active sources with identical known closing dates or overlapping known periods cannot both be staged, even if their bytes differ. |
 | `data.version` | 1. `issuer` is a layout identifier, not proof of identity. `currency` is INR. |
 | `card` | The existing card account chosen by the person. PDF identity is not silently mapped onto an account. |
 | `data.period` | Optional source `start`, `close`, `statementDate`, `due` (ISO local dates). A statement generation date is not automatically a closing date. `yearDerived` names any year resolved against the source's dated rows/printed cycle. Missing dates are not inferred from transaction bounds. |
@@ -24,8 +24,9 @@ See [the domain types](../src/domain/statement-import.ts), [repository](../src/d
 | `data.pages`, `data.issues` | Source page count, text/scan method by page, and unreadable/ambiguous/unsupported evidence. Rows use 1-based page references. |
 | `assessStatementImport` | Runtime-derived checks. `figures-match` applies only to compared totals; it is not an OCR accuracy certificate or a ledger reconciliation. Do not equate an unmatched credit with repayment, refund or cashback. |
 | `reviewed.issuerRounding` | Explicit source notation only; never an accounting adjustment. |
+| `discarded` | Optional local audit marker for a staged import taken out of review before any billing dates were confirmed. It is not a deletion or a financial movement. |
 
-Stage through `ledger.command({type:'statement-import',id,day,label,staged})`. Find imports by card with `ledger.relatedPage('statement-import','card',cardId,limit,cursor)` or by source ID with `ledger.document`. A restore checks the normalized evidence against the immutable staging operation. No new physical store or storage migration is required. Earlier app versions cannot restore a newer backup containing document kinds they do not understand.
+Stage through `ledger.command({type:'statement-import',id,day,label,staged})`. Find imports by card with `ledger.relatedPage('statement-import','card',cardId,limit,cursor)` or by source ID with `ledger.document`. If the wrong PDF blocks a corrected one, use **Discard unposted import** in the import list and explicitly confirm. Its evidence stays in history, but it no longer blocks a replacement. A source with a confirmed review cannot be discarded. Restore checks both the immutable staging operation and the discard operation. No new physical store or storage migration is required. Use the current app to restore backups that contain the new discard operation.
 
 V3 keeps a separate decision history, requires explicit confirmation and revalidates effective links against actual card movements. See [statement reconciliation](statement-reconciliation.md) for date and rounding rules, the posting workflow, and the read-only V4 contract.
 

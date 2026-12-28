@@ -1,4 +1,5 @@
 import type { Command, Correction, Deletion, Document, Id, Reader, Reversed } from '../domain/model'
+import { sameImportPeriod } from '../domain/statement-import'
 import type { StatementImport } from '../domain/statement-import'
 import { canonical, must, sum, today } from '../domain/math'
 import { cardDelta } from '../domain/statements'
@@ -20,6 +21,7 @@ export class ReviewIntegrity {
   readonly children=new Map<Id,Event<Command>[]>()
   readonly billHistory=new Map<Id,Event<BillCommand>[]>()
   readonly imports=new Map<Id,number>()
+  readonly discards=new Map<Id,number>()
   readonly hasReviews:boolean
   constructor(readonly docs:Map<Id,Document>,readonly read:Linked,readonly legacy:boolean){
     this.hasReviews=[...docs.values()].some(d=>d.type==='statement-reconciliation')
@@ -30,6 +32,12 @@ export class ReviewIntegrity {
       this.reviews.push({command:c,revision})
     }
     if(c.type==='statement-import')this.imports.set(c.staged.id,revision)
+    if(c.type==='statement-import-discard'){
+      const s=this.docs.get(c.importId)
+      need(!this.discards.has(c.importId)&&s?.type==='statement-import'&&s.discarded?.operation===c.id&&s.discarded.day===c.day,
+        'A discarded statement does not match its audit operation.')
+      this.discards.set(c.importId,revision)
+    }
     if(this.hasReviews&&(c.type==='statement'||c.type==='statement-withdraw')){
       const id=c.type==='statement'?c.statement.id:c.statement,history=this.billHistory.get(id)??[]
       history.push({command:c,revision});this.billHistory.set(id,history)
@@ -46,7 +54,7 @@ export class ReviewIntegrity {
       if(c.type==='statement-withdraw'){total=0;close=undefined;continue}
       if(c.statement.close!==close){total=0;close=c.statement.close}
       const e=await this.read.entry(c.id)
-      if(e?.kind==='statement-rounding'&&!e.roundingUndo&&e.linked===id&&e.day===close)total=sum([total,-cardDelta(e,card)])
+      if(e?.kind==='statement-rounding'&&e.linked===id&&e.day===close)total=sum([total,-cardDelta(e,card)])
     }
     return total
   }
@@ -67,13 +75,15 @@ export class ReviewIntegrity {
   async validate(revisionOf:(id:Id)=>number|undefined,check:()=>void){
     const records=new Map<Id,StatementReconciliation>(),revisions=new Set<number>(),active=new Map<string,Id>()
     const publishedSources=[...this.docs.values()].filter((x):x is StatementImport=>x.type==='statement-import')
+    for(const s of publishedSources)if(s.discarded)
+      need((this.imports.get(s.id)??Infinity)<(this.discards.get(s.id)??-Infinity),'A discarded statement is missing a later audit operation.')
     this.reviews.sort((a,b)=>a.revision-b.revision)
     for(const history of this.billHistory.values())history.sort((a,b)=>a.revision-b.revision)
     for(const {command:c,revision} of this.reviews){
       check()
       need(!revisions.has(revision),'Two review operations claim the same vault revision.');revisions.add(revision)
       const s=this.docs.get(c.importId),old=records.get(c.importId)
-      must(s?.type==='statement-import'&&(this.imports.get(s.id)??Infinity)<revision,'Book integrity: A review predates or has no staged source. Nothing was replaced.')
+      must(s?.type==='statement-import'&&!s.discarded&&(this.imports.get(s.id)??Infinity)<revision,'Book integrity: A review predates, has no staged source, or refers to a discarded source. Nothing was replaced.')
       validateReviewCommand(c,s,old)
       const expected=reviewChild(s,old,c),child=this.children.get(c.id)??[]
       need(expected?child.length===1&&child[0].revision===revision&&canonical(child[0].command)===canonical(expected):child.length===0,'A statement review is missing its exact atomic child or has an unexpected posting.')
@@ -82,8 +92,8 @@ export class ReviewIntegrity {
         if(old&&!sameCycle(old.cycle,a.cycle))for(const origin of old.origins)
           need(!(await this.effectiveAt(origin.entry,c.expectedRevision,revisionOf)),'A review changed its confirmed cycle while a source posting was still active.')
         need(dayDistance(a.cycle.start,a.cycle.close)<=93&&![...records.values()].some(x=>x.card===s.card&&x.source!==s.id&&overlaps(x.cycle,a.cycle)),'A statement review overlaps another confirmed review cycle.')
-        need(!publishedSources.some(x=>x.card===s.card&&x.id!==s.id&&((this.imports.get(x.id)??Infinity)<revision)&&
-          (x.data.period.close===a.cycle.close||Boolean(x.data.period.start&&x.data.period.close&&overlaps({start:x.data.period.start,close:x.data.period.close},a.cycle)))),'A review duplicates a different staged PDF cycle.')
+        need(!publishedSources.some(x=>x.card===s.card&&x.id!==s.id&&(this.imports.get(x.id)??Infinity)<revision&&
+          (this.discards.get(x.id)??Infinity)>=revision&&sameImportPeriod(x.data.period,a.cycle)),'A review duplicates a different staged PDF cycle.')
       }
       if(a.type==='dismiss'||a.type==='post'||a.type==='link'){
         const rows=new Set(a.type==='dismiss'?[a.row]:a.rows.map(ref=>ref.row))
@@ -136,8 +146,7 @@ export class ReviewIntegrity {
     for(const x of records.values()){
       check()
       need(this.docs.get(x.id)?.type==='statement-reconciliation','A statement review decision record is missing.')
-      need(!publishedSources.some(s=>s.card===x.card&&s.id!==x.source&&
-        (s.data.period.close===x.cycle.close||Boolean(s.data.period.start&&s.data.period.close&&overlaps({start:s.data.period.start,close:s.data.period.close},x.cycle)))),'Two saved PDF sources claim the same confirmed card cycle.')
+      need(!publishedSources.some(s=>s.card===x.card&&s.id!==x.source&&!s.discarded&&sameImportPeriod(s.data.period,x.cycle)),'Two saved PDF sources claim the same confirmed card cycle.')
       const liveOrigins=new Set<Id>()
       for(const origin of x.origins){
         check()

@@ -24,7 +24,7 @@ export interface BillTotals { sameDayPayment:Paise; sameDayCredit:Paise; deferre
 export function billTotals(s:Pick<Statement,'id'|'card'|'start'|'close'>,entries:readonly Entry[]):BillTotals {
   let sameDayPayment=0,sameDayCredit=0,deferred=0
   for(const e of entries){
-    if(e.day===s.close&&isPayment(e)&&e.statementAllocations?.some(a=>a.id===s.id))sameDayPayment=sum([sameDayPayment,direction(e)*e.amount])
+    if(e.day===s.close&&isPayment(e)&&e.statementAllocations?.some(a=>a.id===s.id))sameDayPayment=sum([sameDayPayment,cardDelta(e,s.card)])
     if(e.day===s.close&&e.statementCredit?.id===s.id)sameDayCredit=sum([sameDayCredit,direction(e)*e.amount])
     if(e.day>=s.start&&e.day<=s.close&&e.nextCycle?.includes(s.card))deferred=sum([deferred,cardDelta(e,s.card)])
   }

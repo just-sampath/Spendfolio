@@ -1,9 +1,10 @@
-import type { Account, ActualBill, Catalog, Command, Correction, Day, Deletion, Entry, Id, Paise, Plan, Reader, Reversed, Statement } from './model'
+import type { Account, ActualBill, BillLink, Catalog, Command, Correction, Day, Deletion, Entry, Id, Paise, Plan, Reader, Reversed, Statement } from './model'
 import { balanceAt } from './ledger'
 import { canonical, must, remainingBill, remainingMinimum, sum, today } from './math'
-import { assessStatementImport } from './statement-import'
+import { assessStatementImport, sameImportPeriod } from './statement-import'
 import type { StatementImport, StatementImportRow, StatementRowKind } from './statement-import'
 import { billTotals, cardDelta, closingLedger, isPayment, live } from './statements'
+import { explicitChargeBill, netIssuerRounding } from './statement-attribution'
 import {
   billAgrees, compatibleDays, dayDistance, emiParts, isReviewLink, matchDays, movementEvidence, movementKind, overlaps, possibleEmiRow, reviewId, reviewPrinted, rowBindings, sameCycle, signedRow,
   sourceRow, targetBill, targetEntry, validateMovement, validateReviewCommand,
@@ -78,34 +79,62 @@ export async function reviewEmiActual(r:Pick<Reader,'document'>,e:Entry,card:Id)
 }
 interface Context {
   card:Id;cycle:ReviewCycle;existing?:Statement;previous?:Statement;overlap?:Statement
-  entries:Entry[];period:Entry[];entryMap:Map<Id,Entry>;cancels:Map<Id,Entry>;amounts:Map<Paise,Entry[]>
+  bills:Map<Id,Statement>;entries:Entry[];period:Entry[];entryMap:Map<Id,Entry>;cancels:Map<Id,Entry>;amounts:Map<Paise,Entry[]>
   guardStart:Day;guardEnd:Day
 }
-export function countsInReviewCycle(e:Entry,cycle:ReviewCycle,card:Id,existing?:Statement,prev?:Statement){
+function countsInReviewCycle(e:Entry,c:Pick<Context,'card'|'cycle'|'existing'|'previous'|'bills'>){
+  const {cycle,card,existing,previous}=c
   if(e.day>cycle.close||afterClosing(e,existing))return false
+  const pinned=explicitChargeBill(e,card,c.bills)
+  if(pinned)return pinned.id===existing?.id
   const next=Boolean(e.nextCycle?.includes(card))
   if(e.day>=cycle.start)return !next
-  if(!prev||e.day<prev.start)return false
-  // A later linked charge or a closing-day payment/credit confirmed after the
-  // preceding close is included once, not in both source reviews.
-  return next||afterClosing(e,prev)
+  if(!previous||e.day<previous.start)return false
+  // Inferred carry only crosses an adjacent recorded close. A gap alone does
+  // not prove this movement belonged to the next recorded bill.
+  return next||afterClosing(e,previous)
 }
-async function context(r:Reader,card:Id,cycle:ReviewCycle,known?:Statement[]):Promise<Context>{
-  const all=(known??await related<Statement>(r,'statement',card)).filter(live).sort((a,b)=>compare(b.close,a.close))
+async function context(r:Reader,card:Id,cycle:ReviewCycle):Promise<Context>{
+  const all=(await related<Statement>(r,'statement',card)).filter(live).sort((a,b)=>compare(b.close,a.close))
   const existing=all.find(s=>boundsEqual(s,cycle)),overlap=all.find(s=>overlaps(s,cycle)&&s.id!==existing?.id)
-  const previous=all.find(s=>s.close===priorDay(cycle.start))
+  const previous=all.find(s=>s.close===priorDay(cycle.start)),bills=new Map(all.map(b=>[b.id,b]))
   const start=dayBy(cycle.start,-matchDays),guardStart=previous&&previous.start<start?previous.start:start,guardEnd=dayBy(cycle.close,matchDays)
-  const entries=await r.movements(card,guardStart,guardEnd)
-  const entryMap=new Map(entries.map(e=>[e.id,e])),cancels=new Map<Id,Entry>()
+  const entryMap=new Map((await r.movements(card,guardStart,guardEnd)).map(e=>[e.id,e])),cancels=new Map<Id,Entry>()
+  if(all.some(s=>s.close>=cycle.start)){
+    // Only an explicit V1 association can put an older dated charge on a
+    // non-adjacent bill. Follow that audit, not all movement in the gap.
+    const links=new Set((await r.list<BillLink>('bill-link')).map(l=>l.entry))
+    for(const id of links){
+      if(entryMap.has(id))continue
+      const e=await r.entry(id),pinned=e&&explicitChargeBill(e,card,bills)
+      if(e&&pinned&&e.day<guardStart&&pinned.close>=cycle.start)entryMap.set(id,e)
+    }
+  }
+  const entries=[...entryMap.values()],scope={card,cycle,existing,previous,bills}
   for(const e of entries)if(e.kind==='reversal'&&e.linked)cancels.set(e.linked,e)
-  const period=entries.filter(e=>cardDelta(e,card)!==0&&countsInReviewCycle(e,cycle,card,existing,previous))
+  const period=entries.filter(e=>cardDelta(e,card)!==0&&countsInReviewCycle(e,scope))
   const amounts=new Map<Paise,Entry[]>()
   for(const e of period){
     if(e.kind==='reversal'||e.hidden||e.voided||cancels.has(e.id)||!movementKind(e,card))continue
     const delta=cardDelta(e,card),bucket=amounts.get(delta)??[]
     bucket.push(e);amounts.set(delta,bucket)
   }
-  return {card,cycle,existing,previous,overlap,entries,period,entryMap,cancels,amounts,guardStart,guardEnd}
+  return {...scope,overlap,entries,period,entryMap,cancels,amounts,guardStart,guardEnd}
+}
+/** A charge deliberately moved across a gap was not in the issuer's balance
+ * before its destination cycle. Avoid subtracting it twice when billTotals
+ * already knows the transaction was deferred from the adjacent bill. */
+function issuerClosing(raw:Paise,c:Context,close:Day,bill?:Pick<Statement,'id'|'card'|'start'|'close'>){
+  const totals=bill?billTotals(bill,c.entries):undefined
+  const outside=c.entries.flatMap(e=>{
+    if(e.day>close)return []
+    const pinned=explicitChargeBill(e,c.card,c.bills)
+    if(!pinned)return []
+    const deferred=Boolean(bill&&e.day>=bill.start&&e.nextCycle?.includes(c.card))
+    const pending=pinned.close>close
+    return pending===deferred?[]:[(pending?-1:1)*cardDelta(e,c.card)]
+  })
+  return sum([closingLedger(raw,totals??{}),...outside])
 }
 const expected:Record<StatementRowKind,ReviewKind|undefined>={
   purchase:'purchase',payment:'payment',refund:'refund',cashback:'cashback',fees:'fees',emi:'emi','other-charge':undefined,'other-credit':undefined,
@@ -153,7 +182,7 @@ async function ranked(r:Reader,c:Context,source:StatementImport,refs:ReviewRowRe
     const kind=movementKind(e,source.card)
     if(!kind||as&&kind!==as||await r.document<Reversed>('reversed:'+e.id))continue
     const facts=rows.map(row=>hints(row,e,kind)),score=facts[0].score.map((_,p)=>sum(facts.map(x=>x.score[p])))
-    const belongs=countsInReviewCycle(e,c.cycle,c.card,c.existing,c.previous)&&!(kind==='emi'&&e.statement&&e.statement!==c.existing?.id)
+    const belongs=countsInReviewCycle(e,c)
     const actual=group&&belongs?await reviewEmiActual(r,e,c.card):undefined
     const unavailable=!belongs?'outside-cycle':group&&(!actual||emiParts.some(k=>group[k]!==actual[k]))?'emi-components':undefined
     candidates.push({e,kind,score,days:Math.max(...facts.map(f=>f.days)),exactDate:facts.every(f=>f.date||f.posted),exactTime:facts.every(f=>f.exactTime),
@@ -222,8 +251,7 @@ async function projection(r:Reader,source:StatementImport,review?:StatementRecon
         if(!e||e.voided||e.hidden||ctx.cancels.has(e.id)||await r.document<Reversed>('reversed:'+e.id)){
           const lineage=e?await reviewLineage(r,e.id,e):undefined
           changed=lineage?.current?'replaced':'cancelled'
-        }else if(!countsInReviewCycle(e,review.cycle,source.card,ctx.existing,ctx.previous)||
-          (d.as==='emi'&&e.statement&&e.statement!==ctx.existing?.id))changed='cycle'
+        }else if(!countsInReviewCycle(e,ctx))changed='cycle'
         else {
           try{validateMovement(source,d.rows,d.as,e,await reviewEmiActual(r,e,source.card))
             if(canonical(movementEvidence(e,source.card))!==canonical(d.movement))changed='evidence'
@@ -242,12 +270,14 @@ async function projection(r:Reader,source:StatementImport,review?:StatementRecon
     report.matched.movements=matched.size
     const months=(await r.document<Catalog>('catalog'))?.months??[]
     const rawPrevious=await balanceAt(r,months,source.card,priorDay(review.cycle.start))
-    const previousSigned=ctx.previous?closingLedger(rawPrevious,billTotals(ctx.previous,ctx.entries)):rawPrevious
+    const previousSigned=issuerClosing(rawPrevious,ctx,priorDay(review.cycle.start),ctx.previous)
     const rawClose=await balanceAt(r,months,source.card,review.cycle.close)
-    const closingSigned=closingLedger(rawClose,billTotals({...review.cycle,card:source.card,id:ctx.existing?.id??''},ctx.entries))
-    const unmatched:ReviewMovement[]=[]
+    const closingSigned=issuerClosing(rawClose,ctx,review.cycle.close,{...review.cycle,card:source.card,id:ctx.existing?.id??''})
+    const unmatched:ReviewMovement[]=netIssuerRounding(ctx.period,source.card,ctx.bills)
+      .filter(e=>!ctx.existing||e.id!==ctx.existing.roundingEntry||e.day!==ctx.existing.close||cardDelta(e,source.card)!==-ctx.existing.roundingDelta!)
+      .map(e=>movementEvidence(e,source.card))
     for(const e of ctx.period){
-      if(matched.has(e.id)||e.kind==='statement-rounding'&&e.linked===ctx.existing?.id)continue
+      if(matched.has(e.id)||e.kind==='statement-rounding')continue
       if(e.kind==='reversal'){
         const original=e.linked?(ctx.entryMap.get(e.linked)??await r.entry(e.linked)):undefined
         if(original?.day===e.day)continue
@@ -293,7 +323,7 @@ function billOption(source:StatementImport,review:StatementReconciliation,report
 }
 export async function readStatementReview(r:Reader,id:Id,revision:number):Promise<ReviewView>{
   const source=await r.document<StatementImport>(id)
-  must(source?.type==='statement-import','The saved statement evidence is not available.')
+  must(source?.type==='statement-import'&&!source.discarded,'The source is unavailable or was discarded.')
   const review=await r.document<StatementReconciliation>(reviewId(id))
   const ctx=review?await context(r,source.card,review.cycle):undefined
   const report=await projection(r,source,review,ctx)
@@ -324,14 +354,13 @@ async function noCycleDuplicate(r:Reader,source:StatementImport,cycle:ReviewCycl
   must(dayDistance(cycle.start,cycle.close)<=93,'Cycles longer than 94 days must use the manual statement workflow.')
   must(!others.some(x=>x.source!==source.id&&overlaps(x.cycle,cycle)),'Another import already has a confirmed overlapping cycle on this card.')
   const othersWithDates=await related<StatementImport>(r,'statement-import',source.card)
-  must(!othersWithDates.some(x=>x.id!==source.id&&(x.data.period.close===cycle.close||
-    x.data.period.start&&x.data.period.close&&overlaps({start:x.data.period.start,close:x.data.period.close},cycle))),'Another staged PDF already names this card cycle. Review that source instead.')
+  must(!othersWithDates.some(x=>x.id!==source.id&&!x.discarded&&sameImportPeriod(x.data.period,cycle)),'Another staged PDF overlaps this card cycle. Discard the incorrect unposted import before confirming dates.')
   const bills=(await related<Statement>(r,'statement',source.card)).filter(live)
   must(!bills.some(b=>overlaps(b,cycle)&&!boundsEqual(b,cycle)),'The chosen cycle overlaps an existing bill on this card. Check the original dates.')
 }
 export async function reviewInputs(r:Reader,cmd:StatementReviewCommand){
   const source=await r.document<StatementImport>(cmd.importId)
-  must(source?.type==='statement-import','Open the staged source before confirming its review.')
+  must(source?.type==='statement-import'&&!source.discarded,'Open an active staged source before confirming its review.')
   const previous=await r.document<StatementReconciliation>(reviewId(source.id))
   validateReviewCommand(cmd,source,previous)
   must(cmd.day<=today(),'Actual review confirmations cannot be future dated.')
@@ -375,7 +404,6 @@ export async function verifyReviewBefore(r:Reader,source:StatementImport,previou
     const e=ctx.entryMap.get(a.entry)
     must(e&&ctx.amounts.get(info.delta)?.some(x=>x.id===e.id)&&!(await r.document<Reversed>('reversed:'+e.id)),'Choose an active movement that belongs to this card and billing cycle.')
     must(!owned.has(e.id),'This card movement is already used by a different source row. Inspect the existing link instead.')
-    must(as!=='emi'||!e.statement||e.statement===ctx.existing?.id,'This EMI was already recorded against another bill.')
     validateMovement(source,a.rows,as,e,await reviewEmiActual(r,e,source.card));return
   }
   // Include wrong-type matches too: a pending typo is not grounds for another
@@ -416,7 +444,7 @@ export async function verifyReviewResult(r:Reader,source:StatementImport,previou
   validateMovement(source,decision.rows,decision.type==='link'?decision.as:decision.posting.kind,e,await reviewEmiActual(r,e,source.card))
   if(decision.type==='post'){
     const ctx=await context(r,source.card,previous!.cycle)
-    must(countsInReviewCycle(e,previous!.cycle,source.card,ctx.existing,ctx.previous),'The new movement fell outside the confirmed billing cycle. Nothing was saved.')
+    must(countsInReviewCycle(e,ctx),'The new movement fell outside the confirmed billing cycle. Nothing was saved.')
   }
   return movementEvidence(e,source.card)
 }

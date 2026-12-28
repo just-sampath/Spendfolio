@@ -326,7 +326,7 @@ function StandardForms({p,req,close,after}:Props) {
             case 'valuation':case 'adjustment':
               command={...m,type:mode,account:select(f,'account'),amount:amount(f,'amount'),absolute:mode==='valuation'};break
             case 'card-payment':
-              command={...m,type:mode,card:select(f,'card'),funding:readFunding(f),statement:optional(f,'statement'),purchase:req.purchase??optional(f,'purchase-id')??optional(f,'purchase')};break
+              command={...m,type:mode,card:select(f,'card'),funding:readFunding(f),statement:optional(f,'statement'),...(!optional(f,'statement')?{beforeClose:true as const}:{}),purchase:req.purchase??optional(f,'purchase-id')??optional(f,'purchase')};break
             case 'lend':case 'borrow':case 'settle-in':case 'settle-out':
               command={...m,type:mode,account:select(f,'account'),person:select(f,'person'),amount:amount(f,'amount'),obligation:req.obligation,purchase:mode.startsWith('settle')?(req.purchase??optional(f,'purchase-id')??optional(f,'purchase')):undefined};break
             case 'loan-draw':
@@ -436,7 +436,7 @@ function StandardForms({p,req,close,after}:Props) {
   const category=(initial?:string)=><Field label="Category"><Picker name="category" initial={initial} items={categories}/></Field>
   const cashAccount=(initial?:string)=><Field label="Money account"><Picker name="account" initial={initial} items={accOpts(liquid)}/></Field>
   const project=(initial?:string)=><Field label="Trip or project"><Picker name="project" initial={initial} items={projectOpts} required={false}/></Field>
-  const paymentStatement=(card:string,initial?:string)=><Field label="Link statement (optional)" wide><Picker key={card} name="statement" initial={initial} items={data.statements.filter(s=>s.card===card).map(s=><option key={s.id} value={s.id}>{s.name} · {dateName(s.close)}</option>)} required={false}/></Field>
+  const paymentStatement=(card:string,initial?:string)=><Field label="Link statement (optional)" hint="On a bill’s closing date, leave blank if this payment was already included in that bill. Select that bill only for a payment after it closed." wide><Picker key={card} name="statement" initial={initial} items={data.statements.filter(s=>s.card===card).map(s=><option key={s.id} value={s.id}>{s.name} · {dateName(s.close)}</option>)} required={false}/></Field>
   const fast=req.kind==='entry'
   const quickType=fast&&['purchase','income','transfer'].includes(mode)
   const useTemplates=quickType&&!req.action&&!req.holding&&!req.subscription&&mode==='purchase'

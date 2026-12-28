@@ -72,7 +72,28 @@ const nonAsciiControl=/[\u0000-\u001f\u007f-\u009f]/gu
 const safeDescription=(s:string)=>s.replace(nonAsciiControl,' ').replace(/\s+/g,' ').trim()
 const candidateDate=/^\s*(?:VISA|RUPAY\w*)?\s*\d{1,2}\s*(?:[/.-]\s*\d{1,2}|[A-Za-z]{3}\b)/i
 const has=(lines:Line[],re:RegExp)=>lines.some(l=>re.test(l.text))
-const isForeign=/\b(?:USD|EUR|GBP|AUD|CAD|AED|JPY|SGD|HKD|CHF|CNY|THB|NZD|foreign currency)\b|[$£€]/i
+const isForeign=/\b(?:USD|EUR|GBP|AUD|CAD|AED|JPY|SGD|HKD|CHF|CNY|THB|NZD|ZAR|KRW|MYR|IDR|PHP|TWD|VND|BDT|PKR|LKR|NPR|SAR|QAR|OMR|KWD|BHD|TRY|RUB|BRL|MXN|SEK|NOK|DKK|PLN|CZK|ILS|EGP|NGN|KES|ARS|CLP|COP|PEN|ISK|foreign currency)\b|[$£€¥₩₽₺₫]/i
+const isInr=/\b(?:INR|Indian rupees?)\b|₹/i
+const explicitCurrencyLabel=/^(?:(?:statement|billing|account|card|base)\s+currency(?:\s+code)?|currency(?:\s+code)?)\s*[:=|]\s*(.*)$/i
+const namedCurrencyLabel=/^(?:(?:statement|billing|account|card|base)\s+currency(?:\s+code)?|currency\s+code)(?!\s+(?:conversion|markup|exchange|rate)\b)(?:\s+(?:is\s+)?(.*))?$/i
+const bareCurrencyLabel=/^currency(?:\s+((?:[A-Za-z]{3}(?!\w)|Indian rupees?|[₹$£€¥]|Rs\.?)(?:\s*\([^)]*\))?(?:\s*[/,]\s*.+)?))?$/i
+const currencyDeclaration=(lines:Line[][]):boolean=>{
+  let inr=false
+  for(const ls of lines)for(const [i,l] of ls.entries()){
+    // A currency declaration refers to the statement, not the original
+    // merchant transaction (which may have been converted by the issuer).
+    // Bare "Currency conversion charges..." boilerplate is not a declaration.
+    const m=explicitCurrencyLabel.exec(l.text)??namedCurrencyLabel.exec(l.text)??bareCurrencyLabel.exec(l.text)??/^all amounts(?: are)?(?: shown| stated| expressed)? in\s+(.+)$/i.exec(l.text)
+    if(!m)continue
+    const below=ls[i+1]
+    const value=m[1]||below&&below.y-l.y<=l.h*3&&below.text||''
+    // Conflicting, unknown or multiple currency declarations cannot be
+    // silently resolved by the chosen INR card or a familiar layout.
+    if(!/^(?:INR|Indian rupees?|₹)(?:\s*\((?:INR|Indian rupees?|₹|Rs\.?)\))?\s*$/i.test(value))throw new LayoutError('unsupported')
+    inr=true
+  }
+  return inr
+}
 const blankAmount=(s:string)=>!s.trim()||/^[–—-]$/.test(s.trim())
 interface Context {
   p:StatementPage[]; lines:Line[][]; data:ParsedStatement
@@ -226,7 +247,18 @@ function slice(c:Context){
   if(pending)c.issue('missing-date',pending.page)
 }
 const purchaseKind=(description:string):StatementRowKind=>/\b(?:GST|IGST|CGST|SGST|(?:EM[IL][, ]*)?INT NBR|interest|fees?|surcharge)\b/i.test(description)?'fees':/\bEMI[, ]*PRIN\b/i.test(description)?'emi':'purchase'
-const creditKind=(description:string):StatementRowKind=>/\b(?:PYMT|PAYMENT (?:RECEIVED|THANK YOU|CREDITED|VIA|THROUGH)|BILL PAYMENT|AUTOPAY)\b/i.test(description)?'payment':/\b(?:refund(?:ed)?|reversal|reversed)\b/i.test(description)?'refund':/\bcashback\b/i.test(description)?'cashback':'other-credit'
+const refundLabel=/\b(?:refund(?:ed)?|reversal|reversed)\b/i
+const repaymentLabel=/\b(?:PYMT|PAYMENT (?:RECEIVED|THANK YOU|CREDITED|VIA|THROUGH)|BILL PAYMENT|AUTOPAY)\b/i
+function creditKind(description:string,indicator=''):StatementRowKind{
+  const refund=refundLabel.test(description)||/\brefund\b/i.test(indicator)
+  const payment=repaymentLabel.test(description)||/\bpayment\b/i.test(indicator)
+  const cashback=/\bcashback\b/i.test(description)
+  // A description such as UPI PAYMENT REFUND names a refunded purchase:
+  // the bare word PAYMENT is not evidence of a card repayment. If two
+  // independent labels do conflict, leave the exact credit for review.
+  if(Number(refund)+Number(payment)+Number(cashback)!==1)return 'other-credit'
+  return refund?'refund':payment?'payment':'cashback'
+}
 const scapiaFields:Partial<Record<StatementField,RegExp>>={
   previousBalance:/^previous balance\s*(.+)$/i,totalCredits:/^payments and refunds\s+(.+)$/i,
   totalDebits:/^transactions\s+(.+)$/i,cashWithdrawal:/^cash withdrawal\s+(.+)$/i,
@@ -252,7 +284,7 @@ function scapia(c:Context){
       const refund=/refund/i.test(indicator),pay=/payment/i.test(indicator)||/bill payment/i.test(desc)
       const credit=m.mark==='plus'||m.mark==='cr'
       if((refund||pay)&&!credit||m.mark==='minus'||credit&&group==='emi'){c.issue('ambiguous-direction',i+1);continue}
-      const kind=group==='emi'?'emi':pay?'payment':refund?'refund':credit?creditKind(desc):purchaseKind(desc)
+      const kind=group==='emi'?'emi':credit?creditKind(desc,indicator):purchaseKind(desc)
       c.row(d,desc,m.amount,kind,group,i+1)
     }
   }
@@ -296,14 +328,18 @@ function hdfc(c:Context){
         if(m.mark==='minus'){c.issue('ambiguous-direction',i+1);continue}
         const credit=m.mark==='plus'||m.mark==='cr'
         if(!credit&&/\b(?:PAYMENT RECEIVED|BILL PAYMENT|PYMT|REFUND(?:ED)?)\b/i.test(desc)){c.issue('ambiguous-direction',i+1);continue}
-        c.row(d,desc,m.amount,credit?(/\bPAYMENT\b/i.test(desc)?'payment':creditKind(desc)):purchaseKind(desc),'transactions',i+1)
+        c.row(d,desc,m.amount,credit?creditKind(desc):purchaseKind(desc),'transactions',i+1)
       }
     }
   }
 }
 const genericHeading=/\b(?:credit card (?:account )?statement|statement of credit card)\b/i
 const genericHeader=/\bdate\b.*\b(?:description|particulars|merchant|narration)\b.*\b(?:amount|debit|credit)\b/i
-function generic(c:Context){
+function generic(c:Context,declaredInr:boolean){
+  for(const l of c.lines[0])for(const label of Object.values(hdfcLabels)){
+    const m=label.exec(l.text)
+    if(m&&isForeign.test(m[1]))throw new LayoutError('unsupported')
+  }
   printed(c,hdfcLabels,c.lines[0],c.p[0].method==='ocr')
   for(let i=0;i<c.lines.length;i++){
     const p=c.p[i],ls=c.lines[i],ocr=p.method==='ocr'
@@ -314,11 +350,14 @@ function generic(c:Context){
         const col=(re:RegExp)=>l.words.find(w=>re.test(w.t))?.x0,
           a=col(/^(?:description|particulars|merchant|narration)$/i),debit=col(/^debit$/i),credit=col(/^credit$/i),xAmount=col(/^amount$/i)
         const first=debit!==undefined&&credit!==undefined?Math.min(debit,credit):xAmount
-        if(a!==undefined&&first!==undefined&&first>a&&!isForeign.test(l.text)&&!/\b(?:posting|posted|value)\s+date\b/i.test(l.text)){
+        // Unlike recognized domestic issuer tables, a generic table cannot
+        // inherit currency from the selected card or merely from its shape.
+        if(isForeign.test(l.text)||!declaredInr&&!isInr.test(l.text))throw new LayoutError('unsupported')
+        if(a!==undefined&&first!==undefined&&first>a&&!/\b(?:posting|posted|value)\s+date\b/i.test(l.text)){
           const tolerance=Math.min(p.width*.018,10),start=l.words[0].x0-tolerance
           cols={start,desc:a-tolerance,first:first-tolerance,
             ...debit!==undefined&&credit!==undefined&&{second:Math.max(debit,credit)-tolerance,firstDebit:debit<credit},
-            explicitDebit:/\bamount\s+(?:in\s+)?(?:INR|Rs)\b/i.test(l.text)||/\bINR\b/i.test(l.text)}
+            explicitDebit:isInr.test(l.text)}
         }else c.issue('unsupported-section',i+1)
         continue
       }
@@ -328,6 +367,7 @@ function generic(c:Context){
       if(!d){if(candidateDate.test(left))c.issue('missing-date',i+1);continue}
       const desc=within(l.words,cols.desc,cols.first)
       const first=within(l.words,cols.first,cols.second??p.width+1),second=cols.second===undefined?'':within(l.words,cols.second,p.width+1)
+      if(isForeign.test(first)||isForeign.test(second))throw new LayoutError('unsupported')
       let v=readAmount(first,ocr),credit:boolean
       if(cols.second!==undefined){
         if(blankAmount(first)===blankAmount(second)){c.issue('ambiguous-direction',i+1);continue}
@@ -357,8 +397,11 @@ export function parseStatementPages(pages:StatementPage[]):ParsedStatement {
     has(first,genericHeading)&&lines.some(l=>has(l,genericHeader))?'generic-inr':undefined
   if(!issuer)throw new LayoutError('unsupported')
   const c=context(issuer,pages,lines)
-  const readers={slice,hdfc,scapia,'generic-inr':generic}
-  readers[issuer](c);period(c)
+  const declaredInr=currencyDeclaration(lines)
+  const readers={slice,hdfc,scapia}
+  if(issuer==='generic-inr')generic(c,declaredInr)
+  else readers[issuer](c)
+  period(c)
   if(!c.data.rows.length)throw new LayoutError('no-rows')
   validateParsedStatement(c.data)
   return c.data

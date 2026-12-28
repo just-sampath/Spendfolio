@@ -1,6 +1,6 @@
-import { validateStatementImportCommand } from './statement-import'
+import { sameImportPeriod, validateStatementImportCommand, validateStatementImportDiscardCommand } from './statement-import'
 import type { StatementImport } from './statement-import'
-import { overlaps } from './statement-reconciliation'
+import { reviewId } from './statement-reconciliation'
 import type { StatementReconciliation } from './statement-reconciliation'
 import {
   defaultCatalog, holdingKinds, liquidKinds,
@@ -62,7 +62,7 @@ export function applyRollup(roll: Rollup, e: Entry): void {
   for (const l of e.legs) if (!l.account.startsWith('@')) deltaAt((roll.accounts[l.account] ??= {}), e.day, l.delta)
   if (isPayment(e)) {
     const debt=paidCard(e)
-    if(debt)deltaAt(((roll.cardPayments??={})[debt]??={}),e.day,direction(e)*e.amount)
+    if(debt)deltaAt(((roll.cardPayments??={})[debt]??={}),e.day,cardDelta(e,debt))
   }
   if (e.project) {
     const p = roll.projects[e.project] ??= { gross:0, own:0, recovered:0, refunded:0, expected:0 }
@@ -232,11 +232,12 @@ export async function planWrite(r: Reader, cmd: Command, was?: Entry): Promise<P
       const bills=card?(await cardBills(card)).filter(s=>s.close<=original.day):[]
       if(card&&bills.length){
         const rows=await paymentsTo(card,bills.map(s=>s.close).sort()[0])
+        const amount=cardDelta(original,card)
         for(const s of bills){
           const linked=s.close===original.day&&original.statementAllocations?.some(a=>a.id===s.id)
           if(s.close===original.day&&!linked)continue
-          if(linked)s.sameDayPayment=sum([s.sameDayPayment??0,-original.amount])||undefined
-          const after=sum([...rows.filter(([day])=>day>s.close).map(([,n])=>n),s.close<original.day?-original.amount:0])
+          if(linked)s.sameDayPayment=sum([s.sameDayPayment??0,-amount])||undefined
+          const after=sum([...rows.filter(([day])=>day>s.close).map(([,n])=>n),s.close<original.day?-amount:0])
           s.paid=statementPaid(s.total,s.creditApplied??0,after,s.sameDayPayment??0);put(s)
         }
       }
@@ -261,7 +262,11 @@ export async function planWrite(r: Reader, cmd: Command, was?: Entry): Promise<P
   }
   const allocateBill = async (card: Id, id: Id | undefined, amount: number, day: string, e:Entry, beforeClose=false) => {
     if(id){const s=await requireDoc<Statement>(id,'statement');must(live(s)&&s.card===card&&day>=s.close,'Choose a statement for this card which has already closed.')}
-    const eligible=(await cardBills(card)).filter(s=>s.close<day||s.close===day&&(!beforeClose||Boolean(was))).sort((a,b)=>b.close.localeCompare(a.close))
+    // With no confirmed closing-day link, manual payments belong inside the
+    // current printed bill. A selected older bill is not confirmation that the
+    // payment happened after a different bill's close.
+    if(!amount){delete e.statement;return}
+    const eligible=(await cardBills(card)).filter(s=>s.close<day||s.close===day&&(was?was.statementAllocations?.some(a=>a.id===s.id):!beforeClose&&(!id||id===s.id))).sort((a,b)=>b.close.localeCompare(a.close))
     e.statement=was?id:id??eligible[0]?.id
     const earlier=eligible.length?await paymentsTo(card,eligible.at(-1)!.close):[]
     for(const s of eligible){
@@ -310,12 +315,14 @@ export async function planWrite(r: Reader, cmd: Command, was?: Entry): Promise<P
     // side of the close confirmed.
     const closing=(await cardBills(card)).filter(s=>s.close===entry.day)
     must(target||closing.length,'This payment came after the bill closed, so it counts towards the bill by its date.')
+    const amount=cardDelta(entry,card)
+    must(amount>0,'This repayment did not reduce the card principal.')
     for(const s of closing){
-      const linked=Boolean(entry.statementAllocations?.some(a=>a.id===s.id)),want=Boolean(target)
+      const linked=Boolean(entry.statementAllocations?.some(a=>a.id===s.id)),want=target?.id===s.id
       if(linked===want)continue
-      s.sameDayPayment=sum([s.sameDayPayment??0,want?entry.amount:-entry.amount])||undefined
-      s.ledger=sum([s.ledger,want?-entry.amount:entry.amount])
-      if(want)(entry.statementAllocations??=[]).push({id:s.id,amount:Math.min(remainingBill(s),entry.amount)})
+      s.sameDayPayment=sum([s.sameDayPayment??0,want?amount:-amount])||undefined
+      s.ledger=sum([s.ledger,want?-amount:amount])
+      if(want)(entry.statementAllocations??=[]).push({id:s.id,amount:Math.min(remainingBill(s),amount)})
       else entry.statementAllocations=entry.statementAllocations!.filter(a=>a.id!==s.id)
       await repay(s)
     }
@@ -467,10 +474,21 @@ export async function planWrite(r: Reader, cmd: Command, was?: Entry): Promise<P
       const card=await account(d.card,['card'])
       must(!card.archived,'Choose an active card for this statement.')
       must(!await reading(d.id),'This PDF has already been saved for review. Open the existing import.')
-      if(d.data.period.close)must(!(await related<StatementImport>('statement-import','card',d.card)).some(i=>i.data.period.close===d.data.period.close),'An import for this card and closing date already exists. Review that import to avoid recording this bill twice.')
-      const {start,close}=d.data.period
-      if(close)must(!(await related<StatementReconciliation>('statement-reconciliation','card',d.card)).some(r=>r.cycle.close===close||Boolean(start&&overlaps({start,close},r.cycle))),'A reviewed source already covers this card cycle. Open it instead of staging a duplicate.')
+      const period=d.data.period
+      if(period.close){
+        const staged=(await related<StatementImport>('statement-import','card',d.card)).filter(i=>!i.discarded)
+        must(!staged.some(i=>i.data.period.close===period.close),'An import for this card and closing date already exists. Review it or discard it if unposted.')
+        must(!staged.some(i=>sameImportPeriod(i.data.period,period)),'An overlapping PDF is already saved for this card. Review it or discard it if unposted.')
+        must(!(await related<StatementReconciliation>('statement-reconciliation','card',d.card)).some(r=>sameImportPeriod(period,r.cycle)),'A reviewed source already covers this card cycle. Open it instead of staging a duplicate.')
+      }
       put(d);break
+    }
+    case 'statement-import-discard': {
+      validateStatementImportDiscardCommand(cmd)
+      const d=await requireDoc<StatementImport>(cmd.importId,'statement-import')
+      must(!d.discarded&&d.stagedOn<=cmd.day,'Choose a currently staged import.')
+      must(!await reading<StatementReconciliation>(reviewId(d.id)),'A source with a confirmed review cannot be discarded. Its decisions and postings stay in the audit.')
+      put({...d,discarded:{day:cmd.day,operation:cmd.id}});break
     }
     case 'remove-budget': {
       must(!cmd.receipt,'A budget has no receipt.')
@@ -623,7 +641,7 @@ export async function planWrite(r: Reader, cmd: Command, was?: Entry): Promise<P
         for(const x of near){
           const entry=touched.get(x.id)??x
           if(entry.day!==s.close||!isPayment(entry)||entry.statement!==s.id||entry.statementAllocations?.some(a=>a.id===s.id))continue
-          if(await counts(entry))(entry.statementAllocations??=[]).push({id:s.id,amount:Math.min(entry.amount,s.total)});else delete entry.statement
+          if(await counts(entry)&&cardDelta(entry,s.card)>0)(entry.statementAllocations??=[]).push({id:s.id,amount:Math.min(cardDelta(entry,s.card),s.total)});else delete entry.statement
           touched.set(entry.id,entry)
         }
       }
@@ -639,12 +657,21 @@ export async function planWrite(r: Reader, cmd: Command, was?: Entry): Promise<P
         snapshot.roundingEntry=undefined;snapshot.roundingDelta=undefined
         put(snapshot);break
       }
-      const ledger=snapshot.ledger,diff=s.total-Math.max(0,-ledger)
-      if(s.rounding&&diff!==0&&Math.abs(diff)<=100&&ledger<=0&&s.total>=0){
-        e=recorded('statement-rounding',Math.abs(diff));e.day=s.close;delete e.time;e.linked=s.id
-        add(e,s.card,-diff);add(e,EQUITY,diff)
-        snapshot.ledger=ledger-diff;snapshot.roundingEntry=e.id;snapshot.roundingDelta=sum([old?.roundingDelta??0,diff])
+      // Confirm the *net* adjustment against the original unrounded closing
+      // debt, never against an amount already rounded by a previous edit.
+      const previous=old?.roundingDelta??0,unrounded=sum([snapshot.ledger,previous])
+      const diff=s.total-Math.max(0,-unrounded)
+      const desired=s.rounding&&Math.abs(diff)<=100&&unrounded<=0?diff:0
+      const change=desired-previous
+      if(change){
+        e=recorded('statement-rounding',Math.abs(change));e.day=s.close;delete e.time;e.linked=s.id
+        if(!desired)e.roundingUndo=true
+        else if(previous)e.roundingRevision=true
+        add(e,s.card,-change);add(e,EQUITY,change)
       }
+      snapshot.ledger=sum([unrounded,-desired])
+      snapshot.roundingEntry=desired?(e?.id??old?.roundingEntry):undefined
+      snapshot.roundingDelta=desired||undefined
       put(snapshot);break
     }
     case 'statement-withdraw': {
@@ -696,7 +723,7 @@ export async function planWrite(r: Reader, cmd: Command, was?: Entry): Promise<P
         must(q&&s&&q.funding.some(x=>x.account===cmd.card),'A friend-funded card payment must link their original card purchase.')
         await settle(a.id,f.amount,true,undefined,q.id,e);(e.shares??=[]).push({person:a.id,amount:f.amount});e.linked=q.id;e.project=q.project
       }
-      await allocateBill(cmd.card,cmd.statement,n,cmd.day,e,cmd.beforeClose); break
+      await allocateBill(cmd.card,cmd.statement,n,cmd.day,e,cmd.beforeClose??Boolean(cmd.manual&&!cmd.statement)); break
     }
     case 'reward-program': {
       await account(cmd.program.card,['card'])
@@ -872,7 +899,7 @@ export async function planWrite(r: Reader, cmd: Command, was?: Entry): Promise<P
       for(const f of friends)await settle(f.person,f.amount,true,undefined,p.purchase,e)
       e.linked=p.id
       e.spend=fee+interest; e.category='fees'; pay(e,cmd.funding); add(e,p.debt,principal); add(e,SPEND,fee+interest)
-      if(a.kind==='card')await allocateBill(a.id,cmd.statement,n,cmd.day,e);else must(!cmd.statement,'Only card EMIs can link to a card statement.')
+      if(a.kind==='card')await allocateBill(a.id,cmd.statement,principal,cmd.day,e,Boolean(cmd.manual&&!cmd.statement));else must(!cmd.statement,'Only card EMIs can link to a card statement.')
       break
     }
     case 'emi-convert': {

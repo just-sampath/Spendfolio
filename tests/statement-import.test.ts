@@ -157,3 +157,49 @@ test('source evidence survives encrypted vault archive round-trip without storin
     }finally{restored.lock(false)}
   }finally{adapter.lock(false)}
 })
+
+test('generic statements require explicit INR currency evidence and reject conflicting or unverified currencies',()=>{
+  const generic=(currency:string|undefined,header='Debit',amount='125.24')=>page([
+    [['Credit card statement',20]],...currency?[ [['Statement currency: '+currency,20]] as [string,number][] ]:[],
+    [['Statement period: 01/11/2026 to 30/11/2026',20]],
+    [['Total amount due 125.24',20]],[['Total debits 125.24',20]],[['Total credits 0.00',20]],
+    [['Date',20],['Description',165],[header,385],['Credit',500]],
+    [['05/11/2026',20],['FICTIONAL SHOP',165],[amount,385]],
+  ])
+  for(const c of ['USD','XXX','Rs.','INR / USD','INR (ZZZ)'])
+    assert.throws(()=>parseStatementPages([generic(c)]),/unsupported/,c)
+  assert.throws(()=>parseStatementPages([generic(undefined)]),/unsupported/)
+  assert.throws(()=>parseStatementPages([generic('USD','Debit INR')]),/unsupported/)
+  assert.throws(()=>parseStatementPages([generic('INR','Debit USD')]),/unsupported/)
+  assert.throws(()=>parseStatementPages([generic('INR','Debit','$125.24')]),/unsupported/)
+  assert.equal(parseStatementPages([generic('INR')]).rows[0].amount,12524)
+  assert.equal(parseStatementPages([generic(undefined,'Debit INR')]).rows[0].amount,12524)
+  const separated=generic(undefined,'Debit INR')
+  separated.words.push(...page([[['Statement currency',20]],[['USD',20]]]).words.map(w=>({...w,y:w.y+400})))
+  assert.throws(()=>parseStatementPages([separated]),/unsupported/,'currency printed below the label is still evidence')
+  const contradictorySummary=generic('INR')
+  contradictorySummary.words.push(...page([[['Total amount due EUR 125.24',20]]]).words.map(w=>({...w,y:400})))
+  assert.throws(()=>parseStatementPages([contradictorySummary]),/unsupported/)
+  const p=sampleHdfc()
+  p.words.push(...page([[['Currency conversion charges apply to foreign transactions.',20]]]).words.map(w=>({...w,y:380})))
+  assert.equal(parseStatementPages([p]).issuer,'hdfc','ordinary issuer terms do not declare the statement currency')
+  p.words.push(...page([[['Statement currency: USD',20]]]).words.map(w=>({...w,y:400})))
+  assert.throws(()=>parseStatementPages([p]),/unsupported/,'a familiar issuer must not override the source currency')
+})
+
+test('HDFC explicit refund language is not a card payment and conflicting credits remain unclassified',()=>{
+  const p=page([
+    [['HDFC Bank',20]],[['Domestic Transactions',155]],hdfcHeader,
+    [['01/11/2026',155],['FICTIONAL SHOP',247],['INR 100.00',520]],
+    [['02/11/2026',155],['UPI PAYMENT REFUND',247],['INR 25.00 CR',520]],
+    [['03/11/2026',155],['PAYMENT RECEIVED',247],['INR 50.00 CR',520]],
+    [['04/11/2026',155],['PAYMENT RECEIVED REFUND',247],['INR 5.00 CR',520]],
+    [['05/11/2026',155],['UPI PAYMENT',247],['INR 10.00 CR',520]],
+    [['06/11/2026',155],['UPI PAYMENT REFUND',247],['INR 2.00 DR',520]],
+  ])
+  const d=parseStatementPages([p])
+  assert.deepEqual(d.rows.map(r=>[r.kind,r.direction,r.amount]),[
+    ['purchase','charge',10000],['refund','credit',2500],['payment','credit',5000],['other-credit','credit',500],['other-credit','credit',1000],
+  ])
+  assert.ok(d.issues.some(x=>x.code==='ambiguous-direction'))
+})

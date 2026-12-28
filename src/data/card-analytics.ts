@@ -9,6 +9,7 @@ import {
 import { expectedRow, billTotal } from '../domain/card-emi'
 import { canonical, must, remainingBill, remainingMinimum, sum, today } from '../domain/math'
 import { baseKind, cardDelta, direction, isPayment, live, paidCard } from '../domain/statements'
+import { explicitChargeBill, netIssuerRounding } from '../domain/statement-attribution'
 import type { Ledger } from './repository'
 import { term } from './references'
 
@@ -90,7 +91,8 @@ const onCycle=(w:ActivityWindow,card:Id,e:Entry,bills:Map<Id,Statement>)=>{
   if(!w.through||w.card&&w.card!==card||e.day>w.through)return false
   // Manual links may explicitly put a deferred charge on the next recorded bill
   // across a missing cycle; never infer the same placement for other charges.
-  if(w.cycle&&e.statement&&isCharge(e)&&bills.get(e.statement)?.card===card)return w.cycle.bill?.id===e.statement
+  const pinned=w.cycle&&explicitChargeBill(e,card,bills)
+  if(pinned)return w.cycle?.bill?.id===pinned.id
   return windowIncludes(w,card,e)
 }
 
@@ -123,6 +125,7 @@ async function buildCardAnalytics(book:Ledger,request:CardAnalyticsRequest,revis
   for(const {a,bills,reviews,imports} of byCard){
     const reviewBySource=new Map(reviews.map(r=>[r.source,r]))
     for(const s of imports){
+      if(s.discarded)continue
       const review=reviewBySource.get(s.id),cycle=review?.cycle
       const cycleInfo=cycle&&{id:review.id,card:s.card,...cycle,importId:s.id}
       const close=cycle?.close??knownClose(s)
@@ -226,25 +229,12 @@ async function buildCardAnalytics(book:Ledger,request:CardAnalyticsRequest,revis
     for(const span of requested)for(const e of await book.movements(card,span.start,span.end))hits.set(e.id,e)
     for(const [id,e] of hits)entries.set(id,Promise.resolve(e))
     const effective=[...hits.values()].filter(e=>e.kind!=='statement-rounding')
-    const roundingGroups=new Map<string,{first:Entry;delta:Paise;active?:Entry}>()
     const backedRounding=new Set<Id>()
-    for(const e of hits.values()){
-      if(e.kind!=='statement-rounding'||e.hidden)continue
-      // Correcting a bill can post several rounding adjustments, undo their
-      // total on the old closing date and then reapply rounding. Those audit
-      // rows never become several issuer movements. Sum per bill and original
-      // closing date, giving the single effective adjustment for that date.
-      const key=canonical([e.linked,e.day]),g=roundingGroups.get(key)??{first:e,delta:0}
-      g.delta=sum([g.delta,cardDelta(e,card)])
-      const b=e.linked?billsById.get(e.linked):undefined
-      if(b?.roundingEntry===e.id&&b.close===e.day&&!e.roundingUndo)g.active=e
-      roundingGroups.set(key,g)
-    }
-    for(const {first,delta,active} of roundingGroups.values()){
-      if(!delta)continue
-      const e=active??first,bill=active?.linked?billsById.get(active.linked):undefined
-      if(bill&&-delta===bill.roundingDelta&&sourceBills.get(bill.id)==='reconciled')backedRounding.add(e.id)
-      effective.push({...e,amount:Math.abs(delta),legs:[{account:card,delta}]})
+    for(const e of netIssuerRounding(hits.values(),card,billsById)){
+      const bill=e.linked?billsById.get(e.linked):undefined
+      if(bill?.roundingEntry===e.id&&bill.close===e.day&&!e.roundingUndo&&
+        -cardDelta(e,card)===bill.roundingDelta&&sourceBills.get(bill.id)==='reconciled')backedRounding.add(e.id)
+      effective.push(e)
     }
     for(const e of effective){
       if(!await included(e))continue

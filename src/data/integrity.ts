@@ -1,10 +1,10 @@
 import { ReviewIntegrity } from './statement-review-integrity'
-import { validateStatementImport, validateStatementImportCommand } from '../domain/statement-import'
+import { validateStatementImport, validateStatementImportCommand, validateStatementImportDiscardCommand } from '../domain/statement-import'
 import type { Account, Claim, Document, Entry, EventKind, Obligation, Plan, Rollup, Statement, Id, Catalog, Command, ReceiptLink, Attachment, RewardRate, RewardUse, RewardProgram, Rewards, Deletion } from '../domain/model'
 import { defaultCatalog, holdingKinds, liquidKinds } from '../domain/model'
 import { addRollup, canonical, integer, key, label, money, must, principalLeft, sum, today, validDay, validMonth } from '../domain/math'
 import { applyRollup, undoable } from '../domain/ledger'
-import { baseKind, canCreditBill, canPostNextCycle, cardDelta, direction, isPayment, live, oldCorrection, paidCard, statementPaid } from '../domain/statements'
+import { baseKind, canCreditBill, canPostNextCycle, cardDelta, closingLedger, direction, isPayment, live, oldCorrection, paidCard, statementPaid } from '../domain/statements'
 import { loanReserveId, loanForecast } from '../domain/loans'
 import { billTotal, financeCost, reconcileForecast, validateTerms } from '../domain/card-emi'
 import { makeShare, shareId } from '../domain/obligations'
@@ -20,7 +20,7 @@ const hashLike=(x:unknown)=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)
 const encoding=new TextEncoder()
 const homeAccountKinds=[...liquidKinds,...holdingKinds,'card','loan','person']
 const eventKinds:EventKind[]=['purchase','income','transfer','opening','adjustment','refund','cashback','card-payment','lend','borrow','settle-in','settle-out','loan-draw','emi-payment','valuation','reversal','emi-convert','emi-bill','emi-offset','emi-close','statement-rounding','reward-credit','loan-contribution']
-const metaKinds=['account','save','catalog','statement','statement-import','statement-review','reward','plan','requote','amend','receipt-add','receipt-remove','correct','batch','reconcile','reward-program','cashback-expectation','link-cashback','loan-revise','statement-withdraw','bill-link','plan-cancel','remove-budget','delete','restore']
+const metaKinds=['account','save','catalog','statement','statement-import','statement-import-discard','statement-review','reward','plan','requote','amend','receipt-add','receipt-remove','correct','batch','reconcile','reward-program','cashback-expectation','link-cashback','loan-revise','statement-withdraw','bill-link','plan-cancel','remove-budget','delete','restore']
 const allDocTypes=['account','catalog','project','budget','reserve','statement','statement-import','statement-reconciliation','reward','subscription','template','plan','holding','claim','amendment','reversed','obligation','reconciliation','correction','receipt-link','schedule-revision','reward-program','cashback-expectation','cashback-link','bill-link','deletion']
 const refMap=(parts:{account:Id;delta:number}[])=>Object.fromEntries(parts.map(p=>[p.account,p.delta]))
 const moneyMap=(parts:{account:Id;amount:number}[])=>Object.fromEntries(parts.map(p=>[p.account,p.amount]))
@@ -53,6 +53,10 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
   const obligationsByPerson=new Map<Id,Obligation[]>(),rolls=new Map<string,Rollup>(),totals=new Map<Id,number>()
   const loanReserves=new Map<string,number>(),loanReserveDates=new Map<string,string>()
   const loanReserveMove=(id:string,amount:number,day:string)=>{plus(loanReserves,id,amount);if(day>(loanReserveDates.get(id)??''))loanReserveDates.set(id,day)}
+  // Previous editions credited the whole direct-EMI debit to its debt. Keep
+  // only the exact, independently derived difference for restoring old books.
+  const grossExtras=new Map<string,NonNullable<Rollup['cardPayments']>>(),sameDayGrossExtra=new Map<Id,number>()
+  const grossExtra=(e:Entry,card:Id)=>direction(e)*e.amount-cardDelta(e,card)
   const planEvents=new Map<Id,Entry[]>(),sameDayPayments=new Map<Id,number>(),reversals:Entry[]=[],reversedOriginal=new Set<Id>(),migration:Document[]=[],upgraded:Entry[]=[]
   const rewardRows=new Map<Id,Rewards>(),checkedRewards=new Set<Id>(),creditAmounts=new Map<Id,number>(),creditMinimums=new Map<Id,number>(),sameDayCredits=new Map<Id,number>()
   const linkAudits=new Map<Id,{purchase:Id;id:Id;day:string}>(),linkedCreditOps=new Set<Id>(),timeHistory=new Map<Id,{revision:number;time?:string;previous?:string}[]>(),originalTimes=new Map<Id,string|undefined>()
@@ -62,7 +66,7 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
   const deferred=new Map<Id,number>(),deletions=new Map<Id,Deletion>(),hidden=new Set<Id>(),voided=new Map<Id,NonNullable<Entry['voided']>>()
   const billEdits=new Map<Id,number>(),closes=new Map<Id,Set<string>>(),linkedLater=new Set<Id>(),nextCycles=new Map<Id,Id[]|undefined>()
   const billLinked:{revision:number;command:Extract<Command,{type:'bill-link'}>}[]=[],laterChecks:(()=>void)[]=[]
-  const roundings:{statement:Id;day:string}[]=[],oldCash=new Map<string,number>(),originalCycles=new Map<Id,Id[]|undefined>(),commandTypes=new Map<Id,Command['type']>()
+  const roundings=new Map<Id,{id:Id;statement:Id;day:string;delta:number;revision?:number;adjusted?:true;undo?:true}>(),oldCash=new Map<string,number>(),originalCycles=new Map<Id,Id[]|undefined>(),commandTypes=new Map<Id,Command['type']>()
   let catalog:Catalog|undefined
   const seenMonths=new Set<string>(),sourceMeta=new Map<Id,{kind:EventKind;day:string;amount:number;revision?:number;category?:Id;linked?:Id;person?:Id;allocations?:Id[];card?:Id;installment?:Id;statement?:Id;time?:string;rewardUse?:RewardUse;statementCredit?:Entry['statementCredit'];creditAccount?:Id}>()
   for await(const {value:d} of source.scan<Document>('documents')){
@@ -105,7 +109,7 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
     switch(d.type){
       case 'statement-import': {
         validateStatementImport(d);acct(d.card,['card']);need(sortedDay(d.stagedOn),'Future statement import.')
-        if(d.data.period.close){const cycle=d.card+'|'+d.data.period.close;need(!importCycles.has(cycle),'Duplicate card statement import cycle.');importCycles.add(cycle)}
+        if(!d.discarded&&d.data.period.close){const cycle=d.card+'|'+d.data.period.close;need(!importCycles.has(cycle),'Duplicate card statement import cycle.');importCycles.add(cycle)}
         break
       }
       case 'statement':
@@ -216,7 +220,7 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
       else for(const l of real)acct(l.account,[...liquidKinds,...holdingKinds])
     }else if(e.kind==='opening'||e.kind==='adjustment'||e.kind==='valuation'||e.kind==='statement-rounding'){
       singleEquity();if(e.kind==='valuation')acct(real[0].account,holdingKinds)
-      if(e.kind==='statement-rounding'){const s=e.linked?bills.get(e.linked):undefined;need(Boolean(s)&&s!.card===real[0].account&&(e.amount<=100||e.roundingUndo),'Invalid issuer rounding posting.');roundings.push({statement:e.linked!,day:e.day})}
+      if(e.kind==='statement-rounding'){const s=e.linked?bills.get(e.linked):undefined;need(Boolean(s)&&s!.card===real[0].account&&(e.amount<=100||e.roundingUndo||e.roundingRevision)&&!(e.roundingUndo&&e.roundingRevision),'Invalid issuer rounding posting.');roundings.set(e.id,{id:e.id,statement:e.linked!,day:e.day,delta:-cardDelta(e,s!.card),adjusted:e.roundingRevision,undo:e.roundingUndo})}
       if(kindOf(real[0])==='person'){
         const id=(e.kind==='opening'?'opening:':'adjustment:')+e.id
         expectedObligations.set(id,{type:'obligation',id,person:real[0].account,source:e.id,day:e.day,label:e.label,kind:e.kind==='opening'?'opening':'adjustment',original:real[0].delta,remaining:real[0].delta})
@@ -280,14 +284,27 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
     }
     for(const a of e.statementAllocations??[]){
       const s=bills.get(a.id);need(isPayment(e)&&Boolean(s)&&live(s!)&&s!.card===paidCard(e)&&s!.close<=e.day&&a.amount>=0&&a.amount<=e.amount,'Invalid linked bill payment.')
-      if(s!.close===e.day)plus(sameDayPayments,a.id,direction(e)*e.amount)
+      if(s!.close===e.day){
+        plus(sameDayPayments,a.id,cardDelta(e,s!.card))
+        plus(sameDayGrossExtra,a.id,grossExtra(e,s!.card))
+      }
+    }
+    if(e.statementAllocations&&baseKind(e)==='emi-payment'&&paidCard(e)){
+      const amount=Math.abs(cardDelta(e,paidCard(e)!))
+      if(e.statementAllocations.some(a=>a.amount>amount))upgraded.push({...e,statementAllocations:e.statementAllocations.map(a=>({...a,amount:Math.min(a.amount,amount)}))})
     }
     if(legacy&&!e.statementAllocations&&e.statement&&bills.get(e.statement)?.close===e.day&&['card-payment','emi-payment'].includes(e.kind)){
       // The first archives kept a closing-day payment's bill in one field. Write down
       // that it counts, so that deleting it takes it off the bill again.
-      plus(sameDayPayments,e.statement,e.amount);if(!e.voided)upgraded.push({...e,statementAllocations:[{id:e.statement,amount:Math.min(e.amount,bills.get(e.statement)!.total)}]})
+      const card=bills.get(e.statement)!.card,amount=cardDelta(e,card)
+      plus(sameDayPayments,e.statement,amount);plus(sameDayGrossExtra,e.statement,grossExtra(e,card));if(!e.voided)upgraded.push({...e,statementAllocations:[{id:e.statement,amount:Math.min(amount,bills.get(e.statement)!.total)}]})
     }
-    const month=e.day.slice(0,7),roll=rolls.get(month)??addRollup(month);applyRollup(roll,e);rolls.set(month,roll);if(oldCorrection(e))plus(oldCash,month,e.cashIn+e.cashOut)
+    const month=e.day.slice(0,7)
+    if(isPayment(e)){
+      const card=paidCard(e),extra=card?grossExtra(e,card):0
+      if(card&&extra){const byCard=grossExtras.get(month)??{},days=byCard[card]??={};days[e.day]=sum([days[e.day]??0,extra]);grossExtras.set(month,byCard)}
+    }
+    const roll=rolls.get(month)??addRollup(month);applyRollup(roll,e);rolls.set(month,roll);if(oldCorrection(e))plus(oldCash,month,e.cashIn+e.cashOut)
     need(!entryHashes.has(e.id),'Duplicate journal identity.');entryHashes.set(e.id,hash);sourceMeta.set(e.id,{kind:e.kind,day:e.day,amount:e.amount,category:e.category,linked:e.linked,person:e.person,allocations:e.allocations?.map(a=>a.obligation),card:e.cardPaymentTo,installment:e.installment,statement:e.statement,time:e.time,rewardUse:e.rewardUse,statementCredit:e.statementCredit,creditAccount:pos.length===1?pos[0].account:undefined})
   }
   for(const e of reversals){
@@ -392,12 +409,18 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
       const after=sum([...rolls.values()].flatMap(r=>Object.entries(r.cardPayments?.[d.card]??{}).filter(([day])=>day>d.close).map(([,v])=>v)))
       const credit=d.creditApplied??0,sameDay=sameDayPayments.get(d.id)??0,expected=statementPaid(d.total,credit,after,sameDay)
       need(credit===(creditAmounts.get(d.id)??0)&&(d.minimumCreditApplied??0)===(creditMinimums.get(d.id)??0)&&(d.sameDayCredit??0)===(sameDayCredits.get(d.id)??0),'Statement credits disagree with their actual issuer postings.')
-      if(legacy&&(d.sameDayPayment??0)!==sameDay)migration.push({...d,paid:expected,sameDayPayment:sameDay||undefined})
-      else{
-        need((d.sameDayPayment??0)===sameDay&&(d.deferred??0)===(deferred.get(d.id)??0),'Statement repayments disagree with the source journal.')
-        // Earlier versions could drop a closing-day payment when a bill was corrected.
-        // The journal has the right figure, so the restored bill takes it from there.
-        if(d.paid!==expected){need(legacy||d.paid<expected&&d.paid>=statementPaid(d.total,credit,after,0),'Statement repayments disagree with the source journal.');migration.push({...d,paid:expected})}
+      const oldSameDay=sum([sameDay,sameDayGrossExtra.get(d.id)??0])
+      const oldAfter=sum([after,...[...grossExtras.values()].flatMap(r=>Object.entries(r[d.card]??{}).filter(([day])=>day>d.close).map(([,v])=>v))])
+      const oldExpected=statementPaid(d.total,credit,oldAfter,oldSameDay)
+      const sameDayChanged=(d.sameDayPayment??0)!==sameDay
+      // Do not accept arbitrary changed figures: an overstated repayment must
+      // agree with the old gross-funding calculation, not merely be plausible.
+      need(!sameDayChanged||legacy||(d.sameDayPayment??0)===oldSameDay,'Statement repayments disagree with the source journal.')
+      need(legacy&&sameDayChanged||(d.deferred??0)===(deferred.get(d.id)??0),'Statement repayments disagree with the source journal.')
+      if(d.paid!==expected)need(legacy||d.paid===oldExpected||d.paid<expected&&d.paid>=statementPaid(d.total,credit,after,0),'Statement repayments disagree with the source journal.')
+      if(sameDayChanged||d.paid!==expected){
+        const balance=sum([...rolls.values()].flatMap(r=>Object.entries(r.accounts[d.card]??{}).filter(([day])=>day<=d.close).map(([,v])=>v)))
+        migration.push({...d,paid:expected,sameDayPayment:sameDay||undefined,...(sameDayChanged?{ledger:closingLedger(balance,{...d,sameDayPayment:sameDay})}:{})})
       }
     }
   }
@@ -406,7 +429,17 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
     const got=rolls.get(old.month);seenMonths.add(old.month);need(Boolean(got),'Monthly rollup has no source journal.')
     const comparable=legacy?{...got,cardPayments:old.cardPayments}:got
     const inflated=oldCash.get(old.month)
-    need(eq(old,comparable)||inflated&&eq(old,{...comparable,cashIn:sum([got!.cashIn,inflated]),cashOut:sum([got!.cashOut,inflated])}),'Monthly summary differs from the independently rebuilt journal.')
+    const matches=(candidate:Rollup|undefined)=>eq(old,candidate)||inflated&&eq(old,{...candidate,cashIn:sum([got!.cashIn,inflated]),cashOut:sum([got!.cashOut,inflated])})
+    let valid=matches(comparable as Rollup|undefined)
+    const extra=grossExtras.get(old.month)
+    if(!valid&&!legacy&&extra){
+      const oldPayments=structuredClone(got!.cardPayments??{})
+      for(const [card,days] of Object.entries(extra))for(const [day,n] of Object.entries(days)){
+        const target=oldPayments[card]??={};target[day]=sum([target[day]??0,n])
+      }
+      valid=matches({...got!,cardPayments:oldPayments})
+    }
+    need(valid,'Monthly summary differs from the independently rebuilt journal.')
   }
   need(seenMonths.size===rolls.size,'A journal month has no stored summary.')
   need(eq([...rolls.keys()].sort(),[...cat.months].sort()),'Catalog months do not agree with the journal.')
@@ -434,11 +467,21 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
       if(fingerprintChecks.length>=256)await flushFingerprints()
       const actual=sourceMeta.get(c.id)
       if(actual&&reviewAudit.hasReviews)actual.revision=op.revision
+      if(actual?.kind==='statement-rounding'){
+        const rounding=roundings.get(c.id)
+        need(rounding&&(c.type==='statement'&&c.statement.id===rounding.statement||c.type==='statement-withdraw'&&c.statement===rounding.statement),'Issuer rounding differs from its statement operation.')
+        rounding!.revision=op.revision
+      }
       reviewAudit.see(c,op.revision!,op.parent,op.attachmentHash)
       if(c.type==='statement-import'){
         validateStatementImportCommand(c)
-        need(!actual&&!op.parent&&!c.receipt&&!op.attachmentHash&&c.day===c.staged.stagedOn&&!auditedImports.has(c.staged.id)&&eq(docs.get(c.staged.id),c.staged),'Statement evidence differs from its review operation.')
+        const d=docs.get(c.staged.id)
+        need(!actual&&!op.parent&&!c.receipt&&!op.attachmentHash&&c.day===c.staged.stagedOn&&!auditedImports.has(c.staged.id)&&d?.type==='statement-import'&&eq({...d,discarded:undefined},c.staged),'Statement evidence differs from its review operation.')
         auditedImports.add(c.staged.id)
+      }
+      if(c.type==='statement-import-discard'){
+        validateStatementImportDiscardCommand(c)
+        need(!actual&&!op.parent&&!op.attachmentHash,'A discard operation cannot contain a posting or attachment.')
       }
       need(c.time===undefined||clock(c.time),'Invalid command local time.');if(c.manual&&actual)need(clock(c.time),'Manual actual posting has no valid local time.')
       if(actual){originalTimes.set(c.id,c.time);if(actual.rewardUse)need(rewardRows.get('reward:'+c.id)?.note===c.label.trim(),'Reward posting label differs from its original command.')}
@@ -493,7 +536,20 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
   for(const {command:c} of billLinked){linkedLater.add(c.entry);if(c.nextCycle!==undefined)originalCycles.set(c.entry,c.nextCycle.length?c.nextCycle:undefined)}
   for(const check of laterChecks)check()
   for(const [id,cycle] of nextCycles)if(cycle||originalCycles.get(id))need(eq([...cycle??[]].sort(),[...originalCycles.get(id)??[]].sort()),'A charge moved to the next bill without a confirmation.')
-  for(const x of roundings)need(bills.get(x.statement)?.close===x.day||closes.get(x.statement)?.has(x.day),'Issuer rounding is dated away from its statement.')
+  const roundingNet=new Map<string,number>()
+  for(const x of [...roundings.values()].sort((a,b)=>(a.revision??0)-(b.revision??0))){
+    need(bills.get(x.statement)?.close===x.day||closes.get(x.statement)?.has(x.day),'Issuer rounding is dated away from its statement.')
+    const key=canonical([x.statement,x.day]),previous=roundingNet.get(key)??0,next=sum([previous,x.delta])
+    if(x.adjusted)need(x.revision&&previous!==0&&next!==0&&Math.abs(next)<=100,'Issuer rounding revision did not replace an earlier adjustment with a valid net amount.')
+    if(x.undo&&(!legacy||x.revision))need(next===0,'Issuer rounding cancellation did not remove the previous net amount.')
+    roundingNet.set(key,next)
+  }
+  // Old, over-rounded books remain restorable so the user can correct them;
+  // never let a declared adjustment differ from the actual source postings.
+  for(const d of bills.values()){
+    const expected=roundingNet.get(canonical([d.id,d.close]))??0
+    if(!legacy)need(expected===(d.roundingDelta??0),'Issuer rounding does not agree with its audit postings.')
+  }
   for(const [id,a] of linkAudits){need(linkedCreditOps.has(id)&&sourceMeta.get(id)?.linked===a.purchase,'Cashback association is missing its operation.')}
   for(const d of docs.values()){
     if(d.type==='statement-import')need(auditedImports.has(d.id),'Statement evidence is missing its review operation.')
