@@ -6,7 +6,7 @@ import { baseKind, canCreditBill, canPostNextCycle, cardDelta, direction, isPaym
 import { loanReserveId, loanForecast } from '../domain/loans'
 import { billTotal, financeCost, reconcileForecast, validateTerms } from '../domain/card-emi'
 import { makeShare, shareId } from '../domain/obligations'
-import { entryReceipts, restorableUntil } from '../domain/journal-operations'
+import { correctionReason, entryReceipts, restorableUntil } from '../domain/journal-operations'
 import { attachmentBytes, digest } from './repository'
 import type { Operation, Store } from './repository'
 
@@ -506,7 +506,7 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
     if(parent.type==='batch')need(parent.postings.some(c=>c.id===p.child&&eq(c,p.command)),'Batch child differs from its canonical parent.')
     else if(p.child===parent.id+':reversal'){
       const c=p.command,original=sourceMeta.get(parent.entry)
-      need(parent.type!=='restore'&&c.type==='reversal'&&c.entry===parent.entry&&c.day===original?.day&&(parent.type==='correct'?c.note===parent.reason&&c.how!=='deleted':c.how==='deleted'),'Compensating child differs from the correction command.')
+      need(parent.type!=='restore'&&c.type==='reversal'&&c.entry===parent.entry&&c.day===original?.day&&(parent.type==='correct'?c.note===correctionReason(parent)&&c.how!=='deleted':c.how==='deleted'),'Compensating child differs from the correction command.')
     }else if(parent.type==='restore'){
       const before=sourceMeta.get(parent.entry),after=sourceMeta.get(p.child)
       need(p.child===parent.id+':restored'&&before&&after&&before.kind===after.kind&&before.day===after.day&&before.amount===after.amount,'A restored entry differs from the one that was deleted.')
@@ -520,7 +520,7 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
     if(p.type==='restore'){const d=deletions.get(p.entry);need(d&&d.restored===expected[0]&&p.day<=restorableUntil(d.day),'Restored entry differs from its command.')}
     if(p.type==='correct'){
       const d=docs.get(p.id)
-      need(d?.type==='correction'&&d.original===p.entry&&d.reason===p.reason&&d.reversal===expected[0]&&d.replacement===expected[1],'Correction audit record differs from its parent command.')
+      need(d?.type==='correction'&&d.original===p.entry&&d.reason===correctionReason(p)&&d.reversal===expected[0]&&d.replacement===expected[1],'Correction audit record differs from its parent command.')
     }
   }
   return {documents:migration,months:[...rolls.values()],maxRevision}

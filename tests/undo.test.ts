@@ -103,6 +103,15 @@ test('corrections and same-day reversals are left out of money in and out',async
     assert.equal((await b.ledger.entry('first'))!.voided?.how,'corrected');assert.equal((await b.ledger.entry('fix:reversal'))!.amount,100_00);await b.restorable()
   }
 })
+test('a correction saved without a reason, or with spaces around it, still restores from a backup',async()=>{
+  for(const [reason,kept] of [[undefined,'User corrected posting'],['','User corrected posting'],['   ','User corrected posting'],[' Wrong amount ','Wrong amount']]){
+    const b=await cardBook();await b.run({id:'tea',...spend(100_00)})
+    await b.run({id:'fix',type:'correct',day:'2026-12-02',entry:'tea',...(reason===undefined?{}:{reason}),replacement:{id:'fix:corrected',day:'2026-12-01',label:'Tea',...spend(150_00)}})
+    assert.equal((await b.ledger.entry('fix:reversal'))!.note,kept);await b.restorable()
+    // A reason that really differs is still caught.
+    const audit=(b.adapter.records.get('documents')!.get('fix') as {reason:string});audit.reason='Something else';await assert.rejects(b.restorable(),/Correction audit record/)
+  }
+})
 test('money that really came back on another day still counts as money in',async()=>{
   const b=await cardBook();await b.run({id:'rent',type:'purchase',day:'2026-12-01',funding:[{account:'bank',amount:100_00}],category:'home',shares:[]});await b.run({type:'reversal',day:'2026-12-05',entry:'rent'})
   assert.deepEqual([(await b.month()).cashIn,(await b.month()).cashOut],[100_00,100_00]);await b.restorable()

@@ -40,6 +40,8 @@ export const RESTORE_DAYS=30
 /** The last day on which a deleted entry can be brought back. */
 export const restorableUntil=(day:string)=>new Date(Date.parse(day+'T00:00:00Z')+RESTORE_DAYS*86_400_000).toISOString().slice(0,10)
 const simple=(c:SimpleCommand,renewal=false)=>['purchase','income','transfer','adjustment','valuation'].includes(c.type)&&!c.receipt&&!(c.type==='purchase'&&!renewal&&(c.subscription||c.holding))
+/** Why an entry was corrected, as the journal keeps it. */
+export const correctionReason=(cmd:{reason?:string})=>cmd.reason?.trim()||'User corrected posting'
 /** Bring a deleted entry back by recording its original command again, with the
  * wording it had when it was deleted. Bills and schedules may have moved since. */
 async function replay(r:Reader,id:Id,entry:Entry):Promise<Command>{
@@ -80,7 +82,7 @@ export async function expandedCommands(r:Reader,cmd:Command):Promise<Command[]>{
   }
   if(cmd.type==='correct'){
     const original=await r.entry(cmd.entry);must(original,'Choose an existing posting to correct.')
-    const reason=cmd.reason?.trim()||'User corrected posting';label(reason,2000)
+    const reason=correctionReason(cmd);label(reason,2000)
     const undo:Command={type:'reversal',id:cmd.id+':reversal',day:original.day,...(original.time===undefined?{}:{time:original.time}),label:'Correction of '+original.label.slice(0,82),entry:original.id,note:reason,how:'corrected'}
     if(cmd.replacement){
       must(cmd.replacement.id===cmd.id+':corrected'&&simple(cmd.replacement,original.kind==='purchase'&&Boolean(original.linked)),'Enter a stable, independent replacement movement.')
@@ -107,7 +109,7 @@ export async function planOperation(r:Reader,cmd:Command,expanded:Command[]):Pro
     validDay(cmd.day);must(cmd.day<=today(),'Actual correction or batch confirmations cannot be future dated.');key(cmd.id);label(cmd.label)
     const overlay=new Overlay(r)
     for(const step of expanded)overlay.apply(await planWrite(overlay,step))
-    if(cmd.type==='correct')overlay.docs.set(cmd.id,{type:'correction',id:cmd.id,original:cmd.entry,reversal:expanded[0].id,replacement:expanded[1]?.id,day:cmd.day,reason:cmd.reason?.trim()||'User corrected posting'})
+    if(cmd.type==='correct')overlay.docs.set(cmd.id,{type:'correction',id:cmd.id,original:cmd.entry,reversal:expanded[0].id,replacement:expanded[1]?.id,day:cmd.day,reason:correctionReason(cmd)})
     if(cmd.type==='delete'){const id='deletion:'+cmd.entry;overlay.docs.set(id,{type:'deletion',id,entry:cmd.entry,reversal:expanded[0].id,day:cmd.day})}
     if(cmd.type==='restore'){
       const id='deletion:'+cmd.entry,d=(await overlay.document<Deletion>(id))!,next=expanded[0].id
