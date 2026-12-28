@@ -21,8 +21,17 @@ export interface Reserve { type: 'reserve'; id: Id; name: string; account: Id; a
 export interface Statement {
   type: 'statement'; id: Id; name: string; card: Id; start: Day; close: Day; due: Day
   total: Paise; minimum: Paise; ledger: Paise; rounding: boolean; paid: Paise; roundingEntry?:Id; roundingDelta?:Paise; sameDayPayment?:Paise
+  /** Explicit issuer-confirmed credits, separate from payments and the printed bill. */
+  creditApplied?:Paise; minimumCreditApplied?:Paise; sameDayCredit?:Paise
 }
-export interface Rewards { type: 'reward'; id: Id; card: Id; date: Day; points: number; note: string }
+/** Exact INR paise per a positive whole number of points, not a cash account. */
+export interface RewardRate { points:number; value:Paise }
+export interface RewardProgram { type:'reward-program'; id:Id; card:Id; name:string; checkout?:RewardRate; statement?:RewardRate & {minimumPoints:number} }
+export interface RewardUse { card:Id; points:number; rate:RewardRate; value:Paise; minimumPoints?:number }
+export interface StatementCredit { id:Id; amount:Paise; minimum?:Paise }
+export interface Rewards { type:'reward'; id:Id; card:Id; date:Day; points:number; note:string; kind?:'earn'|'adjust'|'expire'|'checkout'|'statement-credit'|'return'; entry?:Id; rate?:RewardRate; value?:Paise; minimumPoints?:number }
+export interface CashbackExpectation { type:'cashback-expectation'; id:Id; purchase:Id; day:Day; rateBps?:number; amount?:Paise }
+export interface CashbackLink { type:'cashback-link'; id:Id; purchase:Id; entry:Id; day:Day }
 export interface Subscription {
   type: 'subscription'; id: Id; name: string; amount: Paise; category: Id; account: Id
   next: Day; cadence: 'monthly' | 'quarterly' | 'yearly'; status: 'active' | 'paused' | 'cancelled'
@@ -59,7 +68,7 @@ export interface Holding {
 export interface Share { person: Id; amount: Paise; refunded: Paise; settled: Paise }
 export interface Claim {
   type: 'claim'; id: Id; total: Paise; refunded: Paise; own: Paise; ownRefunded: Paise
-  shares: Share[]; project?: Id; category: Id; funding: Funding[]; cashback: Paise; plans: Id[]; reversed?: boolean
+  shares: Share[]; project?: Id; category: Id; funding: Funding[]; cashback: Paise; plans: Id[]; reversed?: boolean; rewardUse?:RewardUse
 }
 export interface Obligation {
   type:'obligation'; id:Id; person:Id; source:Id; day:Day; label:string; kind:'share'|'lend'|'borrow'|'opening'|'adjustment'|'legacy'
@@ -69,40 +78,44 @@ export interface Reconciliation { type:'reconciliation'; id:Id; account:Id; day:
 export interface Correction { type:'correction'; id:Id; original:Id; reversal:Id; replacement?:Id; day:Day; reason:string }
 export interface ReceiptLink { type:'receipt-link'; id:Id; receipt:Id; entry:Id; added:Day; removed?:Day; name?:string; mime?:string; size?:number }
 export interface ScheduleRevision { type:'schedule-revision'; id:Id; plan:Id; day:Day; previous:Installment[] }
-export interface Amendment { type: 'amendment'; id: Id; entry: Id; day: Day; previous: Pick<Entry,'label'|'note'|'merchant'|'tags'> }
+export interface Amendment { type: 'amendment'; id: Id; entry: Id; day: Day; previous: Pick<Entry,'label'|'note'|'merchant'|'tags'|'time'> }
 export interface Reversed { type: 'reversed'; id: Id; by: Id }
-export type Document = Obligation | Reconciliation | Correction | ReceiptLink | ScheduleRevision | Amendment | Reversed | Account | Catalog | Project | Budget | Reserve | Statement | Rewards | Subscription | Template | Plan | Holding | Claim
+export type Document = Obligation | Reconciliation | Correction | ReceiptLink | ScheduleRevision | Amendment | Reversed | Account | Catalog | Project | Budget | Reserve | Statement | Rewards | RewardProgram | CashbackExpectation | CashbackLink | Subscription | Template | Plan | Holding | Claim
 export type Editable = Project | Budget | Reserve | Subscription | Template | Holding
 
 export interface Funding { account: Id; amount: Paise }
 export interface Leg { account: Id; delta: Paise }
-export type EventKind = 'purchase' | 'income' | 'transfer' | 'opening' | 'adjustment' | 'refund' | 'cashback' | 'card-payment' | 'lend' | 'borrow' | 'settle-in' | 'settle-out' | 'loan-draw' | 'emi-payment' | 'valuation' | 'reversal' | 'emi-convert' | 'emi-bill' | 'emi-offset' | 'emi-close' | 'statement-rounding'
+export type EventKind = 'purchase' | 'income' | 'transfer' | 'opening' | 'adjustment' | 'refund' | 'cashback' | 'card-payment' | 'lend' | 'borrow' | 'settle-in' | 'settle-out' | 'loan-draw' | 'emi-payment' | 'valuation' | 'reversal' | 'emi-convert' | 'emi-bill' | 'emi-offset' | 'emi-close' | 'statement-rounding' | 'reward-credit'
 export interface Entry {
-  id: Id; day: Day; kind: EventKind; label: string; amount: Paise; own: Paise; legs: Leg[]
+  id: Id; day: Day; time?:string; kind: EventKind; label: string; amount: Paise; own: Paise; legs: Leg[]
   category?: Id; project?: Id; person?: Id; linked?: Id; statement?: Id
   merchant?: string; tags?: string[]; note?: string; receipt?: Id; receipts?:Id[]; reversalKind?:EventKind; installment?:Id; cardPaymentTo?:Id; allocations?:{obligation:Id;amount:Paise}[]; statementAllocations?:{id:Id;amount:Paise}[]; projectSettlements?:{project:Id;amount:Paise}[]; shares?: { person: Id; amount: Paise }[]
-  split?: Funding[]; income: Paise; spend: Paise; cashback: Paise; refund: Paise; cashIn: Paise; cashOut: Paise
+  split?: Funding[]; rewardUse?:RewardUse; statementCredit?:StatementCredit; income: Paise; spend: Paise; cashback: Paise; refund: Paise; cashIn: Paise; cashOut: Paise
 }
 export interface Slice { gross: Paise; own: Paise; recovered: Paise; refunded: Paise; expected: Paise }
 export interface Rollup {
   month: string; entries: number; income: Paise; spend: Paise; cashback: Paise; refund: Paise; cashIn: Paise; cashOut: Paise
   categories: Record<string, Paise>; days: Record<string, Paise>
   accounts: Record<Id, Record<Day, Paise>>
-  projects: Record<Id, Slice>; cardPayments?:Record<Id,Record<Day,Paise>>
+  projects: Record<Id, Slice>; cardPayments?:Record<Id,Record<Day,Paise>>; rewardCredits?:Paise; rewardSavings?:Paise
 }
 export interface Attachment { id: Id; name: string; mime: string; bytes: Uint8Array }
-export interface Meta { id: Id; day: Day; label: string; note?: string; merchant?: string; tags?: string[]; receipt?: Id }
+export interface Meta { id: Id; day: Day; time?:string; manual?:boolean; label: string; note?: string; merchant?: string; tags?: string[]; receipt?: Id }
 export type Command =
   | (Meta & { type: 'account'; account: Account; opening: Paise })
   | (Meta & { type: 'catalog'; categories?: Category[]; merchant?: string; tag?: string })
   | (Meta & { type: 'save'; record: Editable })
-  | (Meta & { type: 'purchase'; funding: Funding[]; category: Id; shares: { person: Id; amount: Paise }[]; project?: Id; subscription?: Id; subscriptionDue?: Day; holding?:Id; holdingDue?:Day })
-  | (Meta & { type: 'income' | 'cashback' | 'refund'; account: Id; amount: Paise; purchase?: Id; allocation?: {own:Paise;shares:{person:Id;amount:Paise}[]}; category?:Id })
+  | (Meta & { type: 'purchase'; funding: Funding[]; category: Id; shares: { person: Id; amount: Paise }[]; project?: Id; subscription?: Id; subscriptionDue?: Day; holding?:Id; holdingDue?:Day; redemption?:{card:Id;points:number}; checkout?:Paise })
+  | (Meta & { type: 'income' | 'cashback' | 'refund'; account: Id; amount: Paise; purchase?: Id; allocation?: {own:Paise;shares:{person:Id;amount:Paise}[]}; category?:Id; statementCredit?:StatementCredit })
   | (Meta & { type: 'transfer'; from: Id; to: Id; amount: Paise })
   | (Meta & { type: 'adjustment' | 'valuation'; account: Id; amount: Paise; absolute?: boolean })
   | (Meta & { type: 'card-payment'; funding: Funding[]; card: Id; statement?: Id; purchase?:Id })
-  | (Meta & { type: 'statement'; statement: Omit<Statement,'type'|'paid'|'ledger'> })
-  | (Meta & { type: 'reward'; card: Id; points: number })
+  | (Meta & { type: 'statement'; statement: Omit<Statement,'type'|'paid'|'ledger'|'creditApplied'|'minimumCreditApplied'|'sameDayCredit'> })
+  | (Meta & { type: 'reward'; card: Id; points: number; kind?:'earn'|'adjust'|'expire' })
+  | (Meta & { type:'reward-program';program:RewardProgram })
+  | (Meta & { type:'reward-credit';card:Id;points:number;amount:Paise;statementCredit?:StatementCredit })
+  | (Meta & { type:'cashback-expectation';purchase:Id;rateBps?:number;amount?:Paise })
+  | (Meta & { type:'link-cashback';purchase:Id;credit:Id })
   | (Meta & { type: 'lend' | 'borrow' | 'settle-in' | 'settle-out'; person: Id; account: Id; amount: Paise; purchase?: Id; obligation?:Id })
   | (Meta & { type: 'loan-draw'; loan: Id; account: Id; amount: Paise })
   | (Meta & { type: 'plan'; plan: Plan })

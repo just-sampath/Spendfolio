@@ -53,7 +53,7 @@ export function CategoryIcon({name,size=18}:{name?:string;size?:number}) {
 }
 export const entryNames:Record<Entry['kind'],string>={
   purchase:'Expense',income:'Income',transfer:'Transfer',opening:'Opening balance',adjustment:'Adjustment',
-  refund:'Refund',cashback:'Cashback','card-payment':'Card payment',lend:'Lent',borrow:'Borrowed',
+  refund:'Refund',cashback:'Cashback','reward-credit':'Reward statement credit','card-payment':'Card payment',lend:'Lent',borrow:'Borrowed',
   'settle-in':'Reimbursement','settle-out':'Repaid','loan-draw':'Loan draw','emi-payment':'EMI payment',valuation:'Valuation',reversal:'Reversal','emi-convert':'EMI conversion','emi-bill':'EMI statement charge','emi-offset':'EMI cashback adjustment','emi-close':'EMI closure','statement-rounding':'Issuer rounding adjustment',
 }
 export function EntryList({items,accounts,categories,inspect,dates=true}:{items:Entry[];accounts:Account[];categories:{id:string;name:string;icon:string;tint:string}[];inspect:(e:Entry)=>void;dates?:boolean}) {
@@ -62,15 +62,15 @@ export function EntryList({items,accounts,categories,inspect,dates=true}:{items:
       const category=categories.find(c=>c.id===e.category)
       const outgoing=e.split?.[0]?.account??e.legs.find(l=>!l.account.startsWith('@'))?.account
       const account=accounts.find(a=>a.id===outgoing)
-      const direct=e.kind==='purchase'?-e.own:e.kind==='income'||e.kind==='cashback'||e.kind==='refund'||e.kind==='settle-in'?e.amount:e.kind==='emi-payment'?-e.amount:0
+      const direct=e.kind==='purchase'?-e.own:e.kind==='income'||e.kind==='cashback'||e.kind==='reward-credit'||e.kind==='refund'||e.kind==='settle-in'?e.amount:e.kind==='emi-payment'?-e.amount:0
       return <li key={e.id}><button className="entry-row" onClick={()=>inspect(e)}>
         <span className="entry-icon" style={{background:category?.tint??'var(--lilac)'}}>
-          {e.kind==='income'?<ArrowDownLeft size={19}/>:e.kind==='transfer'?<ArrowLeftRight size={17}/>:e.kind==='refund'||e.kind==='cashback'?<ArrowUpRight size={18}/>:<CategoryIcon name={category?.icon}/>}
+          {e.kind==='income'?<ArrowDownLeft size={19}/>:e.kind==='transfer'?<ArrowLeftRight size={17}/>:e.kind==='refund'||e.kind==='cashback'||e.kind==='reward-credit'?<ArrowUpRight size={18}/>:<CategoryIcon name={category?.icon}/>}
         </span>
         <span className="row-title"><strong>{e.label}</strong><small>{category?.name??entryNames[e.kind]}{e.shares?.length?' · Shared':''}<span className="compact-account"> · {account?.name??'Ledger'}</span></small></span>
-        {dates&&<span className="row-date">{dateName(e.day)}</span>}
+        {dates&&<span className="row-date">{dateName(e.day)}{e.time?' · '+e.time:''}</span>}
         <span className="row-account">{account?.name??'—'}</span>
-        <span className="row-amount"><Money value={direct===0?e.amount:direct} className={direct>0?'positive':''}/><small>{e.shares?.length && e.kind==='purchase' ? 'Your share' : entryNames[e.kind]}</small></span>
+        <span className="row-amount"><Money value={e.kind==='purchase'?direct:direct===0?e.amount:direct} className={direct>0?'positive':''}/><small>{e.shares?.length && e.kind==='purchase' ? 'Your share' : entryNames[e.kind]}</small></span>
         <ChevronRight className="row-chevron" size={14}/>
       </button></li>
     })}

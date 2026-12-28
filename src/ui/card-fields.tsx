@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { Account, ActualBill, CardTerms, Installment, Plan, Statement } from '../domain/model'
 import { liquidKinds } from '../domain/model'
 import { offerNames, expectedRow } from '../domain/card-emi'
-import { dateName, fmt, parseMoney, principalLeft, rupees } from '../domain/math'
+import { dateName, fmt, localTime, parseMoney, principalLeft, rupees } from '../domain/math'
 import { Field } from './common'
 
 const read=(f:FormData,k:string)=>String(f.get(k)??'').trim()
@@ -42,7 +42,7 @@ export function CardPosting({plan,row,mode,day,accounts,statements}:{plan:Plan;r
   const t=plan.cardTerms!;const expected=row?expectedRow(row):undefined
   return <>
     <Field label="Ledger description" wide><input name="title" defaultValue={plan.name+' · '+postingTitles[mode]} required maxLength={100}/></Field>
-    <Field label="Actual issuer date"><input name="day" type="date" defaultValue={day} required/></Field>
+    <Field label="Actual issuer date"><input name="day" type="date" defaultValue={day} required/></Field><Field label="Time"><input name="time" type="time" defaultValue={localTime()} required/></Field>
     {mode==='convert'&&<p className="notice wide">Move {fmt(t.booked,true)} from card payable to unbilled EMI principal. This does not record a second purchase.</p>}
     {mode==='offset'&&<><Field label="Account credited or charged"><select name="offset-account" defaultValue={plan.debt} required>{accounts.filter(a=>liquidKinds.includes(a.kind)||a.kind==='card').map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></Field>
       <Amt label="Actually posted" name="offset-amount" initial={Math.max(0,t.offset-(plan.offsetNet??0))} required/>

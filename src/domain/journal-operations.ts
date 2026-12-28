@@ -38,7 +38,7 @@ export async function expandedCommands(r:Reader,cmd:Command):Promise<Command[]>{
   if(cmd.type==='correct'){
     const original=await r.entry(cmd.entry);must(original,'Choose an existing posting to correct.')
     label(cmd.reason,2000)
-    const undo:Command={type:'reversal',id:cmd.id+':reversal',day:original.day,label:'Correction of '+original.label.slice(0,82),entry:original.id,note:cmd.reason}
+    const undo:Command={type:'reversal',id:cmd.id+':reversal',day:original.day,...(original.time===undefined?{}:{time:original.time}),label:'Correction of '+original.label.slice(0,82),entry:original.id,note:cmd.reason}
     if(cmd.replacement){
       must(cmd.replacement.id===cmd.id+':corrected'&&simple(cmd.replacement),'Enter a stable, independent replacement movement.')
       return [undo,cmd.replacement]

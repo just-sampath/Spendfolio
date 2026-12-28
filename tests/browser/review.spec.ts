@@ -35,6 +35,7 @@ test('batch, correction, duplicate and category report drill lead to actual jour
   const correction=page.getByRole('dialog',{name:'Correct posting'})
   await correction.getByLabel('Description').fill('Corrected coffee expense')
   await correction.getByLabel('Full amount (₹)').fill('56.20')
+  await correction.getByLabel('Time',{exact:true}).fill('13:40')
   await correction.getByLabel('Reason for correction').fill('Receipt confirms the actual price')
   await correction.getByRole('button',{name:'Save correction'}).click()
   await expect(correction).toHaveCount(0);await row(page,'Corrected coffee expense').click()

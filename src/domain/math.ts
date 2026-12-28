@@ -30,6 +30,10 @@ export function validDay(date: Day) {
   const value = new Date(date + 'T12:00:00Z')
   must(!Number.isNaN(+value) && value.toISOString().startsWith(date), 'Choose a valid date.'); return date
 }
+export function validTime(time:string) {
+  must(typeof time==='string'&&/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(time),'Enter a valid local time (HH:mm).');return time
+}
+export function localTime(date=new Date()){return [date.getHours(),date.getMinutes()].map(n=>String(n).padStart(2,'0')).join(':')}
 export const validMonth = (month: string) => validDay(month + '-01').slice(0, 7)
 export function today(date = new Date()): Day {
   return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-')
@@ -64,7 +68,8 @@ export function addRollup(month: string): Rollup {
   return { month, entries: 0, income: 0, spend: 0, cashback: 0, refund: 0, cashIn: 0, cashOut: 0, categories: {}, days: {}, accounts: {}, projects: {} }
 }
 export const principalLeft = (p: Plan) => p.closed ? 0 : p.cardTerms ? Math.max(0,p.cardTerms.booked-sum(p.installments.flatMap(i=>i.actual?[i.actual.principal]:[]))) : sum(p.installments.map(r => r.principal - r.paidPrincipal))
-export const remainingBill = (s: Statement) => Math.max(0, s.total - s.paid)
+export const remainingBill = (s: Statement) => Math.max(0, s.total - s.paid - (s.creditApplied??0))
+export const remainingMinimum = (s: Statement) => Math.min(remainingBill(s),Math.max(0,s.minimum-s.paid-(s.minimumCreditApplied??0)))
 export const statementDifference = (s: Statement) => s.total - Math.max(0, -s.ledger)
 export const roundingAccepted = (s: Statement) => s.rounding && Boolean(s.roundingEntry) && statementDifference(s) === 0
 export const installmentDue = (r: Installment) => sum([r.principal-r.paidPrincipal, r.interest-r.paidInterest, r.fee-r.paidFee])

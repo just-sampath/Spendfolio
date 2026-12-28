@@ -9,7 +9,8 @@ export interface Filters {
   from?:string; through?:string; search?:string; account?:string; category?:string; project?:string
   person?:string; kind?:EventKind; order?:'new'|'old'|'amount'; merchant?:string; tag?:string; linked?:string
 }
-export interface QueryCursor { month:number; row?:string; identity:string; revision:number; filters:string; last?:Pick<Entry,'id'|'day'|'amount'> }
+type EntryKey=Pick<Entry,'id'|'day'|'amount'|'time'>
+export interface QueryCursor { month:number; identity:string; revision:number; filters:string; last:EntryKey }
 export interface QueryResult { items:Entry[]; next?:QueryCursor }
 const lex=(a:string,b:string)=>a===b?0:a<b?-1:1
 function matcher(f:Filters) {
@@ -44,26 +45,50 @@ export async function queryEvents(book:Ledger,f:Filters,cursor?:QueryCursor):Pro
   const months=monthSet((await book.book()).months,f),old=f.order==='old',amount=f.order==='amount'
   if(old)months.reverse()
   const match=matcher(f);const hits:Entry[]=[]
-  const compare=(a:Pick<Entry,'id'|'day'|'amount'>,b:Pick<Entry,'id'|'day'|'amount'>)=>b.amount-a.amount||lex(b.day,a.day)||lex(b.id,a.id)
+  // Local time is encrypted, never included in the storage/index order key. Unknown
+  // historical times sort before known times ascending and after them descending.
+  const chronological=(a:EntryKey,b:EntryKey)=>lex(a.day,b.day)||lex(a.time??'',b.time??'')||lex(a.id,b.id)
+  const compare=amount?(a:EntryKey,b:EntryKey)=>b.amount-a.amount||chronological(b,a):old?chronological:(a:EntryKey,b:EntryKey)=>chronological(b,a)
+  const key=(e:Entry):EntryKey=>({id:e.id,day:e.day,amount:e.amount,time:e.time})
+  const pageLimit=50
+  const trim=()=>{hits.sort(compare);if(hits.length>pageLimit+1)hits.length=pageLimit+1}
+  const result=():QueryResult=>{
+    trim()
+    const items=hits.slice(0,pageLimit)
+    const last=items.at(-1)
+    return {items,next:hits.length>pageLimit&&last?{month:amount?0:months.indexOf(last.day.slice(0,7)),last:key(last),identity,revision,filters}:undefined}
+  }
+  if(cursor)must(cursor.last&&Number.isInteger(cursor.month)&&cursor.month>=0,'This result changed. Restart the report from its first page.')
+  // All rows on the cursor's day must be reconsidered: ID order doesn't encode
+  // time. A date prefix jumps straight to that day without a scan of newer days.
+  const boundary=(day:string)=>day.slice(-2)+(old?':':':\uffff')
   for(let i=amount?0:cursor?.month??0;i<months.length;i++){
-    const reference=await narrowest(book,months[i],f)
-    let row=!amount&&i===cursor?.month?cursor.row:undefined
+    const month=months[i]
+    const reference=await narrowest(book,month,f)
+    let row:string|undefined
+    if(!amount&&cursor&&i===cursor.month)row=boundary(cursor.last.day)
+    else if(!amount){
+      const limit=old?f.from:f.through
+      if(limit?.slice(0,7)===month)row=boundary(limit)
+    }
     do{
-      const p=await book.page(months[i],96,row,reference,old?'next':'prev');row=p.next
-      for(const e of p.items)if(match(e)&&(!amount||!cursor?.last||compare(e,cursor.last)>0)){
-        hits.push(e)
-        if(!amount&&hits.length===50){
-          await check()
-          return {items:hits,next:{month:i,row:e.day.slice(-2)+':'+e.id,identity,revision,filters}}
-        }
-      }
-      if(amount&&hits.length>51){hits.sort(compare);hits.length=51}
+      const p=await book.page(month,96,row,reference,old?'next':'prev');row=p.next
+      for(const e of p.items)if(match(e)&&(!cursor||(!amount&&i>cursor.month)||compare(e,cursor.last)>0))hits.push(e)
+      trim()
       await check()
+      // Stop only once the physical scan has passed the day's boundary of the
+      // 50th result. A later ID on that same date might have an earlier clock
+      // time. Keep only the best 51 rows plus the current bounded storage page.
+      if(!amount&&hits.length>pageLimit){
+        const physicalLast=p.items.at(-1),cutoff=hits[pageLimit-1]
+        if(!row||physicalLast&&(old?physicalLast.day>cutoff.day:physicalLast.day<cutoff.day))return result()
+      }
+      const physicalLast=p.items.at(-1)
+      if(!amount&&physicalLast&&(old?f.through&&physicalLast.day>f.through:f.from&&physicalLast.day<f.from))break
     }while(row)
   }
   await check()
-  if(amount){hits.sort(compare);return {items:hits.slice(0,50),next:hits.length>50?{month:0,last:hits[49],identity,revision,filters}:undefined}}
-  return {items:hits}
+  return result()
 }
 export async function monthReports(book:Ledger,f:Filters) {
   const revision=await book.adapter.revision()

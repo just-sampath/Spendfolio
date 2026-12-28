@@ -1,4 +1,4 @@
-import type { Account, Claim, Document, Entry, EventKind, Obligation, Plan, Rollup, Statement, Id, Catalog, Command, ReceiptLink, Attachment } from '../domain/model'
+import type { Account, Claim, Document, Entry, EventKind, Obligation, Plan, Rollup, Statement, Id, Catalog, Command, ReceiptLink, Attachment, RewardRate, RewardUse, RewardProgram, Rewards } from '../domain/model'
 import { defaultCatalog, holdingKinds, liquidKinds } from '../domain/model'
 import { addRollup, canonical, integer, key, label, money, must, principalLeft, sum, today, validDay, validMonth } from '../domain/math'
 import { applyRollup } from '../domain/ledger'
@@ -15,14 +15,19 @@ const need=(ok:unknown,message:string):void=>must(ok,fail(message))
 const hashLike=(x:unknown)=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)
 const encoding=new TextEncoder()
 const homeAccountKinds=[...liquidKinds,...holdingKinds,'card','loan','person']
-const eventKinds:EventKind[]=['purchase','income','transfer','opening','adjustment','refund','cashback','card-payment','lend','borrow','settle-in','settle-out','loan-draw','emi-payment','valuation','reversal','emi-convert','emi-bill','emi-offset','emi-close','statement-rounding']
-const metaKinds=['account','save','catalog','statement','reward','plan','requote','amend','receipt-add','receipt-remove','correct','batch','reconcile']
-const allDocTypes=['account','catalog','project','budget','reserve','statement','reward','subscription','template','plan','holding','claim','amendment','reversed','obligation','reconciliation','correction','receipt-link','schedule-revision']
+const eventKinds:EventKind[]=['purchase','income','transfer','opening','adjustment','refund','cashback','card-payment','lend','borrow','settle-in','settle-out','loan-draw','emi-payment','valuation','reversal','emi-convert','emi-bill','emi-offset','emi-close','statement-rounding','reward-credit']
+const metaKinds=['account','save','catalog','statement','reward','plan','requote','amend','receipt-add','receipt-remove','correct','batch','reconcile','reward-program','cashback-expectation','link-cashback']
+const allDocTypes=['account','catalog','project','budget','reserve','statement','reward','subscription','template','plan','holding','claim','amendment','reversed','obligation','reconciliation','correction','receipt-link','schedule-revision','reward-program','cashback-expectation','cashback-link']
 const refMap=(parts:{account:Id;delta:number}[])=>Object.fromEntries(parts.map(p=>[p.account,p.delta]))
 const moneyMap=(parts:{account:Id;amount:number}[])=>Object.fromEntries(parts.map(p=>[p.account,p.amount]))
 const sharesMap=(parts:{person:Id;amount:number}[])=>Object.fromEntries(parts.map(p=>[p.person,p.amount]))
 const eq=(a:unknown,b:unknown)=>canonical(a)===canonical(b)
 const sortedDay=(s:string)=>{validDay(s);return s<=today()}
+const clock=(t:unknown)=>typeof t==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t)
+const rateCheck=(r:RewardRate)=>{need(r&&Number.isSafeInteger(r.points)&&r.points>0&&r.points<=10_000_000,'Invalid reward conversion rate.');money(r.value)}
+const rewardValueCheck=(u:RewardUse)=>{rateCheck(u.rate);need(Number.isSafeInteger(u.points)&&u.points>0&&u.points<=10_000_000,'Invalid reward redemption quantity.');money(u.value);need(BigInt(u.points)*BigInt(u.rate.value)===BigInt(u.value)*BigInt(u.rate.points),'Reward value differs from its exact conversion rate.');if(u.minimumPoints!==undefined)need(Number.isSafeInteger(u.minimumPoints)&&u.minimumPoints>0&&u.minimumPoints<=u.points,'Reward redemption does not satisfy its minimum threshold.');key(u.card)}
+const normalizedCredit=(c:Entry['statementCredit'])=>c?{id:c.id,amount:c.amount,...(c.minimum?{minimum:c.minimum}:{})}:undefined
+const statementCreditCheck=(c:NonNullable<Entry['statementCredit']>)=>{key(c.id);money(c.amount);money(c.minimum??0,true);need((c.minimum??0)<=c.amount,'Minimum-due credit exceeds the statement credit.')}
 
 export function receiptRecord(bytes:Uint8Array):Attachment {
   const split=bytes.indexOf(10);must(split>0&&split<2048,fail('Malformed receipt metadata.'))
@@ -43,16 +48,20 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
   const receipts=new Map<Id,Id>(),receiptLinks:ReceiptLink[]=[],docKeys=new Map<Id,string>(),entryHashes=new Map<Id,string>(),operations=new Set<string>()
   const obligationsByPerson=new Map<Id,Obligation[]>(),rolls=new Map<string,Rollup>(),totals=new Map<Id,number>()
   const planEvents=new Map<Id,Entry[]>(),billPayments=new Map<Id,number>(),sameDayPayments=new Map<Id,number>(),reversals:Entry[]=[],reversedOriginal=new Set<Id>(),migration:Document[]=[]
+  const rewardRows=new Map<Id,Rewards>(),checkedRewards=new Set<Id>(),creditAmounts=new Map<Id,number>(),creditMinimums=new Map<Id,number>(),sameDayCredits=new Map<Id,number>()
+  const linkAudits=new Map<Id,{purchase:Id;id:Id;day:string}>(),linkedCreditOps=new Set<Id>(),timeHistory=new Map<Id,{revision:number;time?:string;previous?:string}[]>(),originalTimes=new Map<Id,string|undefined>()
+  const programHistory=new Map<Id,{revision:number;record:RewardProgram}[]>(),redemptionHistory:{revision:number;use:RewardUse;kind:'checkout'|'statement-credit'}[]=[]
+  const latestPrograms=new Map<Id,{revision:number;record:RewardProgram}>(),latestExpectations=new Map<Id,{revision:number;record:Document}>()
   const commandHistory=new Set<Id>(),parentCommands=new Map<Id,Extract<Command,{type:'batch'|'correct'}>>(),commandParents:{child:Id;parent:Id;command:Command}[]=[],receiptHashes=new Map<Id,string>()
   let catalog:Catalog|undefined
-  const seenMonths=new Set<string>(),sourceMeta=new Map<Id,{kind:EventKind;day:string;amount:number;category?:Id;linked?:Id;person?:Id;allocations?:Id[];card?:Id;installment?:Id;statement?:Id}>()
+  const seenMonths=new Set<string>(),sourceMeta=new Map<Id,{kind:EventKind;day:string;amount:number;category?:Id;linked?:Id;person?:Id;allocations?:Id[];card?:Id;installment?:Id;statement?:Id;time?:string;rewardUse?:RewardUse;statementCredit?:Entry['statementCredit'];creditAccount?:Id}>()
   for await(const {value:d} of source.scan<Document>('documents')){
     check();need(d&&typeof d==='object','Malformed encrypted document.');checkNames(d);need(!docKeys.has(d.id),'Duplicate document identity.')
     docKeys.set(d.id,d.type)
     // Claims are the growing collection: keep compact link/ownership metadata here, never the original encrypted record.
     if(d.type==='claim'){
-      money(d.total);money(d.own,true);money(d.refunded,true);money(d.ownRefunded,true);money(d.cashback,true)
-      need(d.shares.length<=30&&d.funding.length>0&&d.funding.length<=30&&new Set(d.shares.map(s=>s.person)).size===d.shares.length&&new Set(d.funding.map(f=>f.account)).size===d.funding.length,'Invalid purchase allocations.')
+      money(d.total,Boolean(d.rewardUse));if(d.rewardUse){rewardValueCheck(d.rewardUse);need(d.rewardUse.minimumPoints===undefined,'Checkout redemption must not use a statement threshold.')}money(d.own,true);money(d.refunded,true);money(d.ownRefunded,true);money(d.cashback,true)
+      need(d.shares.length<=30&&(d.funding.length>0||Boolean(d.rewardUse)&&d.total===0&&d.shares.length===0)&&d.funding.length<=30&&new Set(d.shares.map(s=>s.person)).size===d.shares.length&&new Set(d.funding.map(f=>f.account)).size===d.funding.length,'Invalid purchase allocations.')
       for(const f of d.funding){key(f.account);money(f.amount)}
       for(const s of d.shares){key(s.person);money(s.amount);money(s.refunded,true);money(s.settled,true);need(s.refunded<=s.amount&&s.settled<=s.amount,'An ownership allocation exceeds the purchase.')}
       need(sum(d.funding.map(f=>f.amount))===d.total&&sum([d.own,...d.shares.map(s=>s.amount)])===d.total&&d.ownRefunded<=d.own&&d.refunded<=d.total&&sum([d.ownRefunded,...d.shares.map(s=>s.refunded)])===d.refunded&&d.cashback<=d.total,'Purchase totals disagree with their allocations.')
@@ -68,6 +77,8 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
     if(d.type==='catalog'){need(d.id==='catalog'&&!catalog,'Invalid catalog identity.');catalog=d;need(d.categories.length>0&&d.categories.length<=150&&new Set(d.categories.map(c=>c.id)).size===d.categories.length,'Invalid category catalog.');for(const c of d.categories){key(c.id);label(c.name);need(/^#[a-f0-9]{6}$/i.test(c.tint),'Invalid category color.')}for(const m of d.months)validMonth(m)}
     if(d.type==='plan')plans.set(d.id,d)
     if(d.type==='statement')bills.set(d.id,d)
+    if(d.type==='reward')rewardRows.set(d.id,d)
+    if(d.type==='cashback-link'){need(!linkAudits.has(d.entry)&&sortedDay(d.day),'Duplicate or future cashback association.');linkAudits.set(d.entry,{purchase:d.purchase,id:d.id,day:d.day})}
     if(d.type==='obligation'){integer(d.original);integer(d.remaining);need(sortedDay(d.day),'Future obligation source.');obligations.set(d.id,d)}
     if(d.type==='receipt-link'){key(d.entry);key(d.receipt);need(sortedDay(d.added),'Future attachment history.');if(d.removed)need(sortedDay(d.removed)&&d.removed>=d.added,'Receipt action predates attachment or is future-dated.');receiptLinks.push(d)}
   }
@@ -80,7 +91,7 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
     switch(d.type){
       case 'statement':
         acct(d.card,['card']);validDay(d.start);need(sortedDay(d.close)&&d.start<=d.close&&d.close<=validDay(d.due),'Invalid statement dates.')
-        money(d.total,true);money(d.minimum,true);money(d.paid,true);integer(d.ledger);need(d.minimum<=d.total&&d.paid<=d.total,'Invalid statement amounts.');break
+        money(d.total,true);money(d.minimum,true);money(d.paid,true);money(d.creditApplied??0,true);money(d.minimumCreditApplied??0,true);money(d.sameDayCredit??0,true);integer(d.ledger);need(d.minimum<=d.total&&sum([d.paid,d.creditApplied??0])<=d.total&&(d.minimumCreditApplied??0)<=Math.min(d.minimum,d.creditApplied??0),'Invalid statement amounts.');break
       case 'plan':
         acct(d.debt,['card','loan']);if(d.purchase){const q=claim(d.purchase).q;need(q.plans.includes(d.id)&&q.funding.some(f=>f.account===d.debt),'Plan purchase link is not reciprocal.')}
         if(d.project)doc(d.project,'project');if(d.person)acct(d.person,['person'])
@@ -99,7 +110,21 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
       case 'subscription':acct(d.account,[...liquidKinds,'card']);validDay(d.next);money(d.amount);need(categoryKeys.has(d.category)&&['active','paused','cancelled'].includes(d.status),'Subscription reference missing.');break
       case 'template':acct(d.account,[...liquidKinds,'card']);money(d.amount);need(categoryKeys.has(d.category),'Template category missing.');break
       case 'holding':acct(d.account,holdingKinds);money(d.invested,true);if(d.next)validDay(d.next);if(d.expected!==undefined)money(d.expected,true);break
-      case 'reward':acct(d.card,['card']);integer(d.points);need(sortedDay(d.date),'Future rewards posting.');break
+      case 'reward':
+        acct(d.card,['card']);integer(d.points);need(sortedDay(d.date)&&d.points!==0,'Invalid rewards posting.');label(d.note)
+        if(d.kind!==undefined){
+          need(['earn','adjust','expire','checkout','statement-credit','return'].includes(d.kind),'Unknown rewards posting type.')
+          if(d.kind==='earn'||d.kind==='return')need(d.points>0,'Earned or returned rewards must be positive.')
+          if(['expire','checkout','statement-credit'].includes(d.kind))need(d.points<0,'Spent or expired points must be negative.')
+          if(['checkout','statement-credit','return'].includes(d.kind)){need(d.entry&&d.rate&&d.value&&d.id==='reward:'+d.entry,'Missing redemption audit link.');rewardValueCheck({card:d.card,points:Math.abs(d.points),rate:d.rate!,value:d.value!,minimumPoints:d.minimumPoints});need(d.kind==='statement-credit'?d.minimumPoints!==undefined:d.minimumPoints===undefined,'Invalid historic redemption threshold.')}
+          else need(d.entry===undefined&&d.rate===undefined&&d.value===undefined&&d.minimumPoints===undefined,'Manual points cannot contain an issuer redemption.')
+        }else need(d.entry===undefined&&d.rate===undefined&&d.value===undefined&&d.minimumPoints===undefined,'Legacy points cannot contain a redemption link.')
+        break
+      case 'reward-program':
+        acct(d.card,['card']);need(d.id==='reward-program:'+d.card,'Invalid reward program identity.');label(d.name);if(d.checkout)rateCheck(d.checkout);if(d.statement){rateCheck(d.statement);need(Number.isSafeInteger(d.statement.minimumPoints)&&d.statement.minimumPoints>0&&d.statement.minimumPoints<=10_000_000,'Invalid minimum points threshold.')}break
+      case 'cashback-expectation':
+        claim(d.purchase);need(d.id==='cashback-expectation:'+d.purchase&&sortedDay(d.day),'Invalid anticipated cashback identity or date.');if(d.rateBps!==undefined)need(Number.isSafeInteger(d.rateBps)&&d.rateBps>=0&&d.rateBps<=10000,'Invalid anticipated cashback rate.');if(d.amount!==undefined){money(d.amount,true);need(d.amount<=claim(d.purchase).q.total,'Anticipated cashback exceeds the net funded purchase.')}break
+      case 'cashback-link':claim(d.purchase);key(d.entry);break
       case 'obligation':acct(d.person,['person']);if(d.purchase)claim(d.purchase);break
       case 'reconciliation':acct(d.account);integer(d.reported);integer(d.before);need(d.reported-d.before===d.change&&sortedDay(d.day),'Invalid reconciliation.');break
     }
@@ -112,16 +137,18 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
   }
   for await(const {hash,value:e} of source.scan<Entry>('entries')){
     check();need(e&&typeof e==='object'&&eventKinds.includes(e.kind),'Unknown journal entry.');key(e.id);label(e.label);need(sortedDay(e.day),'A future-dated actual posting must be corrected in the original version.')
-    money(e.amount);money(e.own,true);need(e.own<=e.amount,'Personal share exceeds the movement.')
+    const zeroCheckout=e.amount===0&&Boolean(e.rewardUse)&&(e.kind==='purchase'||e.kind==='reversal'&&e.reversalKind==='purchase')
+    money(e.amount,zeroCheckout);money(e.own,true);need(e.own<=e.amount,'Personal share exceeds the movement.');need(e.time===undefined||clock(e.time),'Invalid local transaction time.')
+    if(e.rewardUse){rewardValueCheck(e.rewardUse);acct(e.rewardUse.card,['card']);const u=e.rewardUse;need(e.kind==='purchase'||e.kind==='reward-credit'||e.kind==='reversal'&&e.reversalKind==='purchase','Unexpected linked reward redemption.');const row=rewardRows.get('reward:'+e.id);const kind=e.kind==='purchase'?'checkout':e.kind==='reward-credit'?'statement-credit':'return';need(row&&row.entry===e.id&&row.kind===kind&&row.card===u.card&&row.date===e.day&&row.points===(kind==='return'?u.points:-u.points)&&eq(row.rate,u.rate)&&row.value===u.value&&row.minimumPoints===u.minimumPoints,'Reward transaction does not agree with its points movement.');checkedRewards.add('reward:'+e.id)}
     for(const n of [e.income,e.spend,e.refund,e.cashback,e.cashIn,e.cashOut])integer(n)
-    need(e.cashIn>=0&&e.cashOut>=0&&e.legs.length>=2&&e.legs.length<=63&&new Set(e.legs.map(l=>l.account)).size===e.legs.length&&sum(e.legs.map(l=>l.delta))===0,'Unbalanced or invalid posting legs.')
+    need(e.cashIn>=0&&e.cashOut>=0&&(e.legs.length>=2||zeroCheckout&&e.legs.length===0)&&e.legs.length<=63&&new Set(e.legs.map(l=>l.account)).size===e.legs.length&&sum(e.legs.map(l=>l.delta))===0,'Unbalanced or invalid posting legs.')
     if(e.category)need(categoryKeys.has(e.category),'Missing journal category.');if(e.project)doc(e.project,'project')
     const real=e.legs.filter(l=>!l.account.startsWith('@')),virtual=e.legs.filter(l=>l.account.startsWith('@'))
-    for(const l of virtual)need(['@equity','@spend','@income','@cashback'].includes(l.account),'Unknown balancing account.')
+    for(const l of virtual)need(['@equity','@spend','@income','@cashback','@reward-credit'].includes(l.account),'Unknown balancing account.')
     const pos=real.filter(l=>l.delta>0),neg=real.filter(l=>l.delta<0)
     for(const l of real){acct(l.account);integer(l.delta);need(l.delta!==0,'Zero posting leg.');plus(totals,l.account,l.delta)}
     const pseudo=(id:string)=>virtual.find(l=>l.account===id)?.delta??0
-    need(pseudo('@spend')===e.spend&&pseudo('@income')===-e.income&&pseudo('@cashback')===-e.cashback,'Summary classifications do not agree with posting legs.')
+    need(pseudo('@spend')===e.spend&&pseudo('@income')===-e.income&&pseudo('@cashback')===-e.cashback&&pseudo('@reward-credit')===(e.kind==='reward-credit'?-e.amount:0),'Summary classifications do not agree with posting legs.')
     const cash=sum(real.filter(l=>liquidKinds.includes(acct(l.account).kind)).map(l=>l.delta))
     const noncash=['opening','adjustment','valuation','statement-rounding'].includes(e.kind)||e.kind==='reversal'&&['adjustment','valuation','opening'].includes(e.reversalKind??'')
     need(e.cashIn===(noncash?0:Math.max(cash,0))&&e.cashOut===(noncash?0:Math.max(-cash,0)),'Cash movement does not agree with the journal.')
@@ -130,7 +157,7 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
     const singleEquity=()=>need(real.length===1&&virtual.length===1&&virtual[0].account==='@equity'&&Math.abs(real[0].delta)===e.amount,'Invalid balance adjustment.')
     if(e.kind==='purchase'){
       const s=claim(e.id),q=s.q
-      need(!s.purchase&&e.amount===q.total&&e.own===q.own&&e.spend===q.own&&e.project===q.project&&e.category===q.category,'Purchase source differs from its claim.')
+      need(eq(e.rewardUse,q.rewardUse)&&!s.purchase&&e.amount===q.total&&e.own===q.own&&e.spend===q.own&&e.project===q.project&&e.category===q.category,'Purchase source differs from its claim.')
       need(eq(moneyMap(q.funding),Object.fromEntries(neg.map(l=>[l.account,-l.delta])))&&eq(sharesMap(q.shares),Object.fromEntries(pos.map(l=>[l.account,l.delta]))),'Purchase funding or ownership differs from posting legs.')
       for(const l of pos)acct(l.account,['person']);for(const l of neg)acct(l.account,[...liquidKinds,'card','loan'])
       need(virtual.every(l=>l.account==='@spend'),'Invalid purchase classification.')
@@ -142,8 +169,11 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
       for(const l of neg){acct(l.account,['person']);need(s.q.shares.some(x=>x.person===l.account),'Refund owner did not fund the original purchase.');plus(s.shareRefund,l.account,-l.delta)}
     }else if(e.kind==='cashback'||e.kind==='emi-offset'){
       need(real.length===1&&[...liquidKinds,'card'].includes(kindOf(real[0]))&&e.cashback===real[0].delta&&Math.abs(e.cashback)===e.amount&&virtual.every(l=>l.account==='@cashback'),'Invalid separately posted cashback.')
+      if(e.kind==='cashback')need(e.cashback===e.amount,'Direct cashback must be a positive actual credit.')
       if(e.kind==='emi-offset'){const p=e.linked?plans.get(e.linked):undefined;must(p?.cardTerms?.offer==='cashback'&&p.purchase,fail('Cashback adjustment has no matching offer.'));const s=claim(p.purchase);s.cashback=sum([s.cashback,e.cashback])}
       else if(e.linked){const s=claim(e.linked);s.cashback=sum([s.cashback,e.cashback])}
+    }else if(e.kind==='reward-credit'){
+      const u=e.rewardUse;need(u&&u.minimumPoints!==undefined&&u.value===e.amount&&e.own===e.amount&&pos.length===1&&real.length===1&&pos[0].account===u.card&&pos[0].delta===e.amount&&kindOf(pos[0])==='card'&&virtual.length===1&&virtual[0].account==='@reward-credit'&&!e.spend&&!e.income&&!e.cashback,'Invalid issuer points credit posting.')
     }else if(e.kind==='income'){
       need(real.length===1&&pos.length===1&&liquidKinds.includes(kindOf(pos[0]))&&e.income===e.amount&&pos[0].delta===e.amount&&virtual.every(l=>l.account==='@income'),'Invalid income posting.')
     }else if(e.kind==='transfer'||e.kind==='loan-draw'){
@@ -202,17 +232,22 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
       if(purchase&&claims.has(purchase))for(const [p,delta] of personDeltas)plus(claim(purchase).settled,p,-delta)
     }
     for(const id of entryReceipts(e)){key(id);need(!receipts.has(id),'A receipt has multiple current owners.');receipts.set(id,e.id)}
+    if(e.statementCredit){
+      const credit=e.statementCredit;statementCreditCheck(credit);const s=bills.get(credit.id)
+      need((e.kind==='cashback'||e.kind==='reward-credit')&&s&&real.length===1&&pos.length===1&&s.card===pos[0].account&&s.close<=e.day&&credit.amount<=e.amount,'Invalid issuer-confirmed statement credit.')
+      plus(creditAmounts,credit.id,credit.amount);plus(creditMinimums,credit.id,credit.minimum??0);if(s!.close===e.day)plus(sameDayCredits,credit.id,e.amount)
+    }
     for(const a of e.statementAllocations??[]){
       const s=bills.get(a.id);need(Boolean(s)&&s!.card===(e.cardPaymentTo??pos.find(l=>accounts.get(l.account)?.kind==='card')?.account)&&s!.close<=e.day&&a.amount>=0&&a.amount<=e.amount&&['card-payment','emi-payment'].includes(e.kind),'Invalid linked bill payment.')
       if(s!.close===e.day){plus(billPayments,a.id,a.amount);plus(sameDayPayments,a.id,e.amount)}
     }
     if(legacy&&!e.statementAllocations&&e.statement&&bills.get(e.statement)?.close===e.day&&['card-payment','emi-payment'].includes(e.kind)){plus(billPayments,e.statement,e.amount);plus(sameDayPayments,e.statement,e.amount)}
     const month=e.day.slice(0,7),roll=rolls.get(month)??addRollup(month);applyRollup(roll,e);rolls.set(month,roll)
-    need(!entryHashes.has(e.id),'Duplicate journal identity.');entryHashes.set(e.id,hash);sourceMeta.set(e.id,{kind:e.kind,day:e.day,amount:e.amount,category:e.category,linked:e.linked,person:e.person,allocations:e.allocations?.map(a=>a.obligation),card:e.cardPaymentTo,installment:e.installment,statement:e.statement})
+    need(!entryHashes.has(e.id),'Duplicate journal identity.');entryHashes.set(e.id,hash);sourceMeta.set(e.id,{kind:e.kind,day:e.day,amount:e.amount,category:e.category,linked:e.linked,person:e.person,allocations:e.allocations?.map(a=>a.obligation),card:e.cardPaymentTo,installment:e.installment,statement:e.statement,time:e.time,rewardUse:e.rewardUse,statementCredit:e.statementCredit,creditAccount:pos.length===1?pos[0].account:undefined})
   }
   for(const e of reversals){
     const original=await source.entry(e.linked!);must(original&&original.kind!=='reversal'&&original.day<=e.day,fail('Invalid compensating entry link.'))
-    need(eq(refMap(e.legs),Object.fromEntries(original.legs.map(l=>[l.account,-l.delta])))&&e.spend===-original.spend&&e.income===-original.income&&(!e.reversalKind||e.reversalKind===original.kind),'Compensating movement differs from its original.')
+    need(eq(refMap(e.legs),Object.fromEntries(original.legs.map(l=>[l.account,-l.delta])))&&eq(e.rewardUse,original.rewardUse)&&e.spend===-original.spend&&e.income===-original.income&&(!e.reversalKind||e.reversalKind===original.kind),'Compensating movement differs from its original.')
     if(original.kind==='adjustment'&&original.legs.some(l=>accounts.get(l.account)?.kind==='person'))loanReversals.add('adjustment:'+original.id)
     const marker=docs.get('reversed:'+original.id);need(marker?.type==='reversed'&&marker.by===e.id,'Missing reversal audit marker.')
   }
@@ -277,7 +312,8 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
     }
     if(d.type==='statement'){
       const after=sum([...rolls.values()].flatMap(r=>Object.entries(r.cardPayments?.[d.card]??{}).filter(([day])=>day>d.close).map(([,v])=>v)))
-      const expected=Math.min(d.total,after+(billPayments.get(d.id)??0))
+      const expected=Math.min(d.total-(d.creditApplied??0),after+(billPayments.get(d.id)??0))
+      need((d.creditApplied??0)===(creditAmounts.get(d.id)??0)&&(d.minimumCreditApplied??0)===(creditMinimums.get(d.id)??0)&&(d.sameDayCredit??0)===(sameDayCredits.get(d.id)??0),'Statement credits disagree with their actual issuer postings.')
       const sameDay=sameDayPayments.get(d.id)??0
       if(legacy&&(d.paid!==expected||(d.sameDayPayment??0)!==sameDay))migration.push({...d,paid:expected,sameDayPayment:sameDay||undefined})
       else need(d.paid===expected&&(d.sameDayPayment??0)===sameDay,'Statement repayments disagree with the source journal.')
@@ -309,12 +345,24 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
       fingerprintChecks.push(digest(encoding.encode(canonical({cmd:c,attachment:op.attachmentHash}))).then(h=>h===op.fingerprint))
       if(fingerprintChecks.length>=256)await flushFingerprints()
       const actual=sourceMeta.get(c.id)
-      if(['purchase','income','transfer','refund','cashback','lend','borrow','settle-in','settle-out','card-payment','loan-draw','emi-payment','emi-convert','emi-bill','emi-offset','emi-close','reversal'].includes(c.type))need(actual,'An actual posting command has no source journal entry.')
+      need(c.time===undefined||clock(c.time),'Invalid command local time.');if(c.manual&&actual)need(clock(c.time),'Manual actual posting has no valid local time.')
+      if(actual){originalTimes.set(c.id,c.time);if(actual.rewardUse)need(rewardRows.get('reward:'+c.id)?.note===c.label.trim(),'Reward posting label differs from its original command.')}
+      if(c.type==='amend'){
+        const audit=docs.get(c.id);must(audit?.type==='amendment'&&audit.entry===c.entry&&audit.day===c.day,fail('Time amendment does not match its audit record.'))
+        need(audit.previous.time===undefined||clock(audit.previous.time),'Invalid prior local time in amendment audit.');const history=timeHistory.get(c.entry)??[];history.push({revision:op.revision!,time:c.time,previous:audit.previous.time});timeHistory.set(c.entry,history)
+      }
+      if(c.type==='link-cashback'){const a=linkAudits.get(c.credit),event=sourceMeta.get(c.credit);need(a&&a.id===c.id&&a.purchase===c.purchase&&a.day===c.day&&event?.kind==='cashback'&&event.linked===c.purchase&&event.day<=c.day&&claims.get(c.purchase)?.purchase&&claims.get(c.purchase)!.purchase!.day<=event.day,'Cashback association differs from its audit command.');linkedCreditOps.add(c.credit)}
+      if(c.type==='reward-program'){const program=c.program,prev=latestPrograms.get(program.id),history=programHistory.get(program.card)??[];history.push({revision:op.revision!,record:program});programHistory.set(program.card,history);if(!prev||prev.revision<op.revision!)latestPrograms.set(program.id,{revision:op.revision!,record:program})}
+      if(c.type==='cashback-expectation'){const id='cashback-expectation:'+c.purchase,prev=latestExpectations.get(id);if(!prev||prev.revision<op.revision!)latestExpectations.set(id,{revision:op.revision!,record:{type:'cashback-expectation',id,purchase:c.purchase,day:c.day,rateBps:c.rateBps,amount:c.amount}})}
+      if(c.type==='reward'){const row=rewardRows.get(c.id);need(row&&row.card===c.card&&row.date===c.day&&row.points===c.points&&row.note===c.label.trim()&&row.kind===c.kind,'Manual rewards differ from the command history.');checkedRewards.add(c.id)}
+      if(['purchase','income','transfer','refund','cashback','lend','borrow','settle-in','settle-out','card-payment','loan-draw','emi-payment','emi-convert','emi-bill','emi-offset','emi-close','reversal','reward-credit'].includes(c.type))need(actual,'An actual posting command has no source journal entry.')
       if(c.type==='account'&&c.opening!==0)need(actual,'An opening balance command has no source journal entry.')
       const expectedKind=c.type==='account'?'opening':c.type==='reconcile'?'adjustment':c.type==='statement'?'statement-rounding':c.type
       if(actual){
         need(actual.kind===expectedKind&&(c.type==='statement'||actual.day===c.day),'Operation kind or effective date differs from the journal.')
-        if(c.type==='purchase')need(actual.amount===sum(c.funding.map(f=>f.amount))&&actual.category===c.category,'Purchase operation differs from the journal.')
+        if(c.type==='purchase'){need(actual.amount===sum(c.funding.map(f=>f.amount))&&actual.category===c.category,'Purchase operation differs from the journal.');const u=actual.rewardUse;need(c.redemption?u&&u.card===c.redemption.card&&u.points===c.redemption.points&&c.checkout===actual.amount+u.value&&u.minimumPoints===undefined:!u,'Purchase points redemption differs from the operation.');if(u)redemptionHistory.push({revision:op.revision!,use:u,kind:'checkout'})}
+        if(c.type==='reward-credit'){need(actual.creditAccount===c.card&&actual.amount===c.amount&&actual.rewardUse?.card===c.card&&actual.rewardUse?.points===c.points&&eq(normalizedCredit(c.statementCredit),actual.statementCredit),'Issuer points credit differs from the command.');redemptionHistory.push({revision:op.revision!,use:actual.rewardUse!,kind:'statement-credit'})}
+        if(c.type==='cashback'){need(actual.creditAccount===c.account&&eq(normalizedCredit(c.statementCredit),actual.statementCredit),'Issuer cashback differs from its confirmed credit.');if(c.purchase)need(c.purchase===actual.linked&&!linkAudits.has(c.id),'Original cashback association differs from the command.');else if(actual.linked)need(linkAudits.get(c.id)?.purchase===actual.linked,'Later cashback association has no audit command.')}
         if(c.type==='income'||c.type==='transfer'||c.type==='refund'||c.type==='cashback'||c.type==='lend'||c.type==='borrow'||c.type==='settle-in'||c.type==='settle-out')need(c.amount===actual.amount,'Operation amount differs from the journal.')
         if(c.type==='settle-in'||c.type==='settle-out'){
           const ref=c.purchase?shareId(c.purchase,c.person):c.obligation
@@ -337,6 +385,32 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
     }else need(legacy,'A current operation is missing its canonical command.')
   }
   await flushFingerprints()
+  for(const [id,a] of linkAudits){need(linkedCreditOps.has(id)&&sourceMeta.get(id)?.linked===a.purchase,'Cashback association is missing its operation.')}
+  for(const d of docs.values()){
+    if(d.type==='reward-program')need(eq(latestPrograms.get(d.id)?.record,d),'Reward program differs from its latest settings command.')
+    if(d.type==='cashback-expectation')need(eq(latestExpectations.get(d.id)?.record,d)&&claims.get(d.purchase)?.purchase&&d.day>=claims.get(d.purchase)!.purchase!.day&&(!claims.get(d.purchase)!.q.reversed||d.rateBps===undefined&&d.amount===undefined),'Anticipated cashback differs from its latest command or active purchase.')
+  }
+  for(const id of latestPrograms.keys())need(docs.get(id)?.type==='reward-program','Missing reward program settings record.')
+  for(const id of latestExpectations.keys())need(docs.get(id)?.type==='cashback-expectation','Missing anticipated cashback record.')
+  for(const history of programHistory.values())history.sort((a,b)=>a.revision-b.revision)
+  for(const redemption of redemptionHistory){
+    const history=programHistory.get(redemption.use.card)??[];let lo=0,hi=history.length
+    while(lo<hi){const mid=(lo+hi)>>>1;if(history[mid].revision<redemption.revision)lo=mid+1;else hi=mid}
+    const p=history[lo-1]?.record,r=redemption.kind==='checkout'?p?.checkout:p?.statement
+    need(r&&r.points===redemption.use.rate.points&&r.value===redemption.use.rate.value&&(redemption.kind==='checkout'||p?.statement?.minimumPoints===redemption.use.minimumPoints),'Historic redemption rate or threshold differs from the active reward program.')
+  }
+  const rewardHistory=new Map<Id,Map<string,{points:number;debit:boolean}>>()
+  for(const d of rewardRows.values()){
+    need(checkedRewards.has(d.id)||legacy&&d.kind===undefined,'Points movement is missing its source operation.')
+    const byDay=rewardHistory.get(d.card)??new Map<string,{points:number;debit:boolean}>(),row=byDay.get(d.date)??{points:0,debit:false};row.points=sum([row.points,d.points]);row.debit||=d.kind!==undefined&&d.points<0;byDay.set(d.date,row);rewardHistory.set(d.card,byDay)
+  }
+  for(const days of rewardHistory.values()){let balance=0,checked=false;for(const [,row] of [...days].sort(([a],[b])=>a.localeCompare(b))){balance=sum([balance,row.points]);checked||=row.debit;need(!checked||balance>=0,'Points history overdraws its reward balance.')}}
+  for(const [id,e] of sourceMeta){
+    if(legacy&&!originalTimes.has(id)&&!timeHistory.has(id))continue
+    let time=originalTimes.get(id);const history=timeHistory.get(id)??[]
+    for(const amendment of history.sort((a,b)=>a.revision-b.revision)){need(amendment.previous===time,'Prior transaction time differs from its amendment history.');if(amendment.time!==undefined)time=amendment.time}
+    need(e.time===time,'Transaction time differs from the command and amendment history.')
+  }
   const ids=[...entryHashes.keys()]
   for(let i=0;i<ids.length;i+=512){check();const hashes=await Promise.all(ids.slice(i,i+512).map(id=>source.operationHash(id)));for(const h of hashes)need(operations.has(h),'A journal posting is missing its operation history.')}
   const childrenByParent=new Map<Id,Set<Id>>()

@@ -3,17 +3,20 @@ import {
 } from './model'
 import type {
   Account, Catalog, Claim, Command, Document, Entry, EventKind, Funding, Id, Patch,
-  Project, Reader, Rollup, Statement, Subscription, Plan, Reversed, Editable, Reserve, Obligation, Holding,
+  Project, Reader, Rollup, Statement, Subscription, Plan, Reversed, Editable, Reserve, Obligation, Holding, RewardUse, RewardProgram, Rewards, StatementCredit,
 } from './model'
 import { billTotal, financeCost, reconcileForecast, validateTerms } from './card-emi'
-import { addMonths, addRollup, allocate, installmentDue, integer, key, label, LIMIT, money, must, sum, today, validDay, validMonth } from './math'
+import { addMonths, addRollup, allocate, installmentDue, integer, key, label, LIMIT, money, must, sum, today, validDay, validMonth, validTime, remainingBill, remainingMinimum } from './math'
 
 import { exposureChange, makeShare, openShare, shareId } from './obligations'
+import { checkRewardDebit, REWARD_LIMIT, rewardValue, validPoints, validRate, validateRewardProgram } from './rewards'
 
 const EQUITY = '@equity'
 const SPEND = '@spend'
 const INCOME = '@income'
 const CASHBACK = '@cashback'
+const REWARD_CREDIT = '@reward-credit'
+const manualActual=new Set<Command['type']>(['purchase','income','refund','cashback','reward-credit','transfer','adjustment','valuation','card-payment','lend','borrow','settle-in','settle-out','loan-draw','emi-payment','emi-convert','emi-bill','emi-offset','emi-close','reversal','reconcile'])
 const allKinds = [...liquidKinds, ...holdingKinds, 'card', 'loan', 'person']
 const tinted = (s: string) => /^#[a-f0-9]{6}$/i.test(s)
 const clone = <T>(x: T) => structuredClone(x)
@@ -22,6 +25,8 @@ const deltaAt = (map: Record<Id, number>, id: Id, delta: number) => { map[id] = 
 export function applyRollup(roll: Rollup, e: Entry): void {
   roll.entries++
   for (const key of ['income','spend','cashback','refund','cashIn','cashOut'] as const) roll[key] = sum([roll[key],e[key]])
+  if(e.kind==='reward-credit')roll.rewardCredits=sum([roll.rewardCredits??0,e.amount])
+  if(e.rewardUse&&(e.kind==='purchase'||e.kind==='reversal'&&e.reversalKind==='purchase'))roll.rewardSavings=sum([roll.rewardSavings??0,e.kind==='reversal'?-e.rewardUse.value:e.rewardUse.value])
   if (e.category && e.spend) deltaAt(roll.categories, e.category, e.spend)
   if (e.spend) deltaAt(roll.days, e.day, e.spend)
   for (const l of e.legs) if (!l.account.startsWith('@')) deltaAt((roll.accounts[l.account] ??= {}), e.day, l.delta)
@@ -54,6 +59,8 @@ export async function balanceAt(r: Reader, months: string[], account: Id, close:
 
 export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
   key(cmd.id); validDay(cmd.day); label(cmd.label)
+  if(cmd.time!==undefined)validTime(cmd.time)
+  if(cmd.manual&&(manualActual.has(cmd.type)||cmd.type==='account'&&cmd.opening!==0))must(cmd.time!==undefined,'Enter the local transaction time.')
   must(cmd.day<=today(),'Future actual postings are not allowed. Record future commitments in a schedule or subscription instead.')
   if (cmd.note) label(cmd.note, 2000)
   if (cmd.merchant) label(cmd.merchant)
@@ -77,7 +84,7 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
   const category = async (id: Id) => must((await catalog()).categories.some(c => c.id === id && !c.archived), 'Choose an active category.')
   const unique = <T>(items: T[], message: string) => must(items.length === new Set(items).size, message)
   const recorded = (kind: EventKind, amount: number, own = amount): Entry => ({
-    id:cmd.id, day:cmd.day, label:cmd.label.trim(), kind, amount, own, receipt:cmd.receipt,
+    id:cmd.id, day:cmd.day, ...(cmd.time!==undefined?{time:cmd.time}:{}), label:cmd.label.trim(), kind, amount, own, receipt:cmd.receipt,
     note:cmd.note?.trim(), merchant:cmd.merchant?.trim(), tags:[...new Set(cmd.tags ?? [])],
     legs:[], income:0, spend:0, cashback:0, refund:0, cashIn:0, cashOut:0,
   })
@@ -131,12 +138,47 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
       if(entry)(entry.allocations??=[]).push({obligation:o.id,amount:incoming?applied:-applied})
     }
   }
+  const rewardRows=async(card:Id)=>related<Rewards>('reward','card',card)
+  const redeem=async(card:Id,points:number,mechanism:'checkout'|'statement-credit'):Promise<RewardUse>=>{
+    await account(card,['card']);validPoints(points)
+    const program=await requireDoc<RewardProgram>('reward-program:'+card,'reward-program')
+    const configured=mechanism==='checkout'?program.checkout:program.statement
+    must(configured,'Enable this redemption mechanism and enter its conversion rate first.')
+    const rate=validRate(configured),value=rewardValue(rate,points)
+    const minimumPoints=mechanism==='statement-credit'?program.statement!.minimumPoints:undefined
+    if(minimumPoints!==undefined)must(points>=minimumPoints,'The issuer redemption threshold has not been reached.')
+    checkRewardDebit(await rewardRows(card),cmd.day,points)
+    return {card,points,rate,value,...(minimumPoints!==undefined?{minimumPoints}:{})}
+  }
+  const rewardEntry=async(use:RewardUse,kind:'checkout'|'statement-credit'|'return',entry:Entry)=>{
+    const id='reward:'+entry.id;must(!(await reading<Rewards>(id)),'This reward posting already exists.')
+    put({type:'reward',id,card:use.card,date:entry.day,points:kind==='return'?use.points:-use.points,note:entry.label,kind,entry:entry.id,rate:use.rate,value:use.value,...(use.minimumPoints!==undefined?{minimumPoints:use.minimumPoints}:{})})
+  }
+  const applyStatementCredit=async(card:Id,n:number,credit:StatementCredit|undefined,entry:Entry)=>{
+    if(!credit)return
+    await account(card,['card'])
+    const s=await requireDoc<Statement>(credit.id,'statement')
+    must(s.card===card&&s.close<=entry.day,'Choose an already-closed statement for the credited card.')
+    const applied=money(credit.amount),minimum=money(credit.minimum??0,true)
+    must(applied<=n&&applied<=remainingBill(s),'Issuer-confirmed credit cannot exceed the actual credit or the outstanding bill.')
+    must(minimum<=applied&&minimum<=remainingMinimum(s),'Issuer-confirmed minimum-due credit cannot exceed the applied credit or outstanding minimum.')
+    s.creditApplied=sum([s.creditApplied??0,applied])
+    if(minimum)s.minimumCreditApplied=sum([s.minimumCreditApplied??0,minimum])
+    if(s.close===entry.day)s.sameDayCredit=sum([s.sameDayCredit??0,n])
+    entry.statementCredit={id:s.id,amount:applied,...(minimum?{minimum}:{})}
+    put(s)
+  }
+  const creditClaim=async(q:Claim,n:number,day:string)=>{
+    const purchase=await r.entry(q.id)
+    must(purchase&&purchase.kind==='purchase'&&day>=purchase.day&&!q.reversed&&n<=q.total-q.cashback,'Linked cashback must follow an active purchase and cannot exceed its remaining paid amount.')
+    q.cashback=sum([q.cashback,n]);put(q)
+  }
   const allocateBill = async (card: Id, id: Id | undefined, amount: number, day: string, e:Entry) => {
     if(id){const s=await requireDoc<Statement>(id,'statement');must(s.card===card&&day>=s.close,'Choose a statement for this card which has already closed.')}
     const eligible=(await related<Statement>('statement','card',card)).filter(s=>s.close<=day).sort((a,b)=>b.close.localeCompare(a.close))
     e.statement=id??eligible[0]?.id
     for(const s of eligible){
-      const applied=Math.min(s.total-s.paid,amount)
+      const applied=Math.min(remainingBill(s),amount)
       if(s.close===day)s.sameDayPayment=sum([s.sameDayPayment??0,amount])
       if(applied>0||s.close===day){
         s.paid=sum([s.paid,applied]);put(s);(e.statementAllocations??=[]).push({id:s.id,amount:applied})
@@ -160,7 +202,7 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
       a.balance = prev?.balance ?? 0
       if(a.kind==='person'){a.receivable=prev?.receivable??Math.max(0,a.balance);a.payable=prev?.payable??Math.max(0,-a.balance)}
       if(a.archived&&a.kind==='person')must(!a.receivable&&!a.payable,'Settle both directions of this person’s obligations before archiving.')
-      if(a.archived&&a.kind==='card'){const open=(await related<Statement>('statement','card',a.id)).sort((a,b)=>b.close.localeCompare(a.close))[0];must(!open||open.paid>=open.total,'Reconcile the latest bill before archiving.')}
+      if(a.archived&&a.kind==='card'){const open=(await related<Statement>('statement','card',a.id)).sort((a,b)=>b.close.localeCompare(a.close))[0];must(!open||remainingBill(open)===0,'Reconcile the latest bill before archiving.')}
       if(a.archived){
         must(a.balance===0&&cmd.opening===0,'Only zero-balance accounts can be archived.')
         must(!(await related<Reserve>('reserve','account',a.id)).some(x=>x.amount>0),'Release reserved money before archiving this account.')
@@ -226,7 +268,9 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
       put(record); break
     }
     case 'purchase': {
-      const gross = await funding(cmd.funding,[...liquidKinds,'card','loan'])
+      const use=cmd.redemption?await redeem(cmd.redemption.card,cmd.redemption.points,'checkout'):undefined
+      const gross = cmd.funding.length?await funding(cmd.funding,[...liquidKinds,'card','loan']):0
+      must(use?cmd.checkout!==undefined&&money(cmd.checkout)===sum([gross,use.value]):gross>0&&cmd.checkout===undefined,'Funding must equal checkout minus the exact reward discount; only a fully redeemed checkout can have no funding.')
       await category(cmd.category); await project(cmd.project)
       must(cmd.shares.length <= 30,'A purchase can have up to 30 friends.')
       unique(cmd.shares.map(s => s.person),'Choose each person only once.')
@@ -248,12 +292,14 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
       }
       e = recorded('purchase',gross,gross-friends); e.spend=e.own; e.category=cmd.category; e.project=cmd.project; e.linked=cmd.subscription??cmd.holding; e.shares=cmd.shares
       pay(e,cmd.funding); add(e,SPEND,e.own)
+      if(use){e.rewardUse=use;await rewardEntry(use,'checkout',e)}
       for (const s of cmd.shares) add(e,s.person,s.amount)
-      const q:Claim={type:'claim',id:cmd.id,total:gross,own:e.own,ownRefunded:0,refunded:0,cashback:0,project:cmd.project,category:cmd.category,shares:cmd.shares.map(s=>({...s,refunded:0,settled:0})),funding:cmd.funding,plans:[]}
+      const q:Claim={type:'claim',id:cmd.id,total:gross,own:e.own,ownRefunded:0,refunded:0,cashback:0,project:cmd.project,category:cmd.category,shares:cmd.shares.map(s=>({...s,refunded:0,settled:0})),funding:cmd.funding,plans:[],...(use?{rewardUse:use}:{})}
       put(q);for(const s of q.shares)await addObligation(makeShare(q,s,cmd.day,cmd.label))
       break
     }
     case 'income': {
+      must(!cmd.statementCredit,'Only a confirmed issuer credit can be applied to a statement.')
       await account(cmd.account,liquidKinds); const n=money(cmd.amount); e=recorded('income',n); e.income=n
       add(e,cmd.account,n); add(e,INCOME,-n); break
     }
@@ -264,6 +310,7 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
       e=recorded(cmd.type,n); e.linked=q?.id
       add(e,cmd.account,n)
       if (cmd.type === 'refund') {
+        must(!cmd.statementCredit,'This application is only for confirmed cashback or reward credits.')
         must(q&&!q.reversed,'A refund must link to an active original purchase.')
         const original=await r.entry(q.id);must(original&&cmd.day>=original.day,'A refund cannot precede the original purchase.')
         must(n <= q.total-q.refunded,'This refund exceeds the unrefunded purchase amount.')
@@ -282,8 +329,8 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
         for (const s of q.shares) { const part=splits.get(s.person) ?? 0; if(part){s.refunded=sum([s.refunded,part]); add(e,s.person,-part);(e.shares??=[]).push({person:s.person,amount:part});await refreshShare(q,s)} }
         put(q)
       } else {
-        if (q) { must(!q.reversed&&n <= q.total-q.cashback,'Linked cashback exceeds the purchase amount.'); q.cashback=sum([q.cashback,n]); put(q) }
-        e.cashback=n; add(e,CASHBACK,-n)
+        if(q)await creditClaim(q,n,cmd.day)
+        e.cashback=n; add(e,CASHBACK,-n);await applyStatementCredit(cmd.account,n,cmd.statementCredit,e)
       }
       break
     }
@@ -316,14 +363,14 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
       money(s.total,true);money(s.minimum,true);must(s.minimum<=s.total,'Minimum due cannot exceed total due.')
       must(typeof s.rounding==='boolean','Choose whether issuer rounding is explicitly confirmed.')
       const old=await reading<Statement>(s.id)
-      must(!old||(old.type==='statement'&&old.card===s.card&&old.close===s.close&&old.paid<=s.total),'The statement has linked payments or is not editable this way.')
+      must(!old||(old.type==='statement'&&old.card===s.card&&old.close===s.close&&sum([old.paid,old.creditApplied??0])<=s.total&&(old.minimumCreditApplied??0)<=s.minimum),'The statement has linked payments or is not editable this way.')
       must(!(await related<Statement>('statement','card',s.card)).some(x=>x.id!==s.id&&s.start<=x.close&&x.start<=s.close),'This card statement overlaps an existing billing cycle or closing date.')
-      const months=(await catalog()).months,ledger=sum([await balanceAt(r,months,s.card,s.close),-(old?.sameDayPayment??0)])
+      const months=(await catalog()).months,ledger=sum([await balanceAt(r,months,s.card,s.close),-(old?.sameDayPayment??0),-(old?.sameDayCredit??0)])
       const paidAfter=sum((await Promise.all(months.filter(m=>m>=s.close.slice(0,7)).map(m=>r.month(m)))).flatMap(r=>Object.entries(r?.cardPayments?.[s.card]??{}).filter(([day])=>day>s.close).map(([,n])=>n)))
-      const snapshot:Statement={...s,type:'statement',ledger,paid:Math.min(s.total,Math.max(old?.paid??0,paidAfter)),roundingEntry:old?.roundingEntry,roundingDelta:old?.roundingDelta,sameDayPayment:old?.sameDayPayment}
+      const snapshot:Statement={...s,type:'statement',ledger,paid:Math.min(s.total-(old?.creditApplied??0),Math.max(old?.paid??0,paidAfter)),roundingEntry:old?.roundingEntry,roundingDelta:old?.roundingDelta,sameDayPayment:old?.sameDayPayment,creditApplied:old?.creditApplied,minimumCreditApplied:old?.minimumCreditApplied,sameDayCredit:old?.sameDayCredit}
       const diff=s.total-Math.max(0,-ledger)
       if(s.rounding&&diff!==0&&Math.abs(diff)<=100&&ledger<=0&&s.total>=0){
-        e=recorded('statement-rounding',Math.abs(diff));e.day=s.close;e.linked=s.id
+        e=recorded('statement-rounding',Math.abs(diff));e.day=s.close;delete e.time;e.linked=s.id
         add(e,s.card,-diff);add(e,EQUITY,diff)
         snapshot.ledger=ledger-diff;snapshot.roundingEntry=e.id;snapshot.roundingDelta=sum([old?.roundingDelta??0,diff])
       }
@@ -342,9 +389,40 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
       }
       await allocateBill(cmd.card,cmd.statement,n,cmd.day,e); break
     }
-    case 'reward':
-      await account(cmd.card,['card']); integer(cmd.points,10_000_000); must(cmd.points !== 0,'Enter a positive or negative points change.')
-      put({type:'reward',id:cmd.id,card:cmd.card,date:cmd.day,points:cmd.points,note:cmd.label.trim()}); break
+    case 'reward-program': {
+      await account(cmd.program.card,['card'])
+      const program=validateRewardProgram(clone(cmd.program))
+      const old=await reading<RewardProgram>(program.id);must(!old||old.type==='reward-program'&&old.card===program.card,'Invalid reward program record.')
+      put(program);break
+    }
+    case 'reward': {
+      await account(cmd.card,['card']);integer(cmd.points,REWARD_LIMIT);must(cmd.points!==0,'Enter a positive or negative points change.')
+      if(cmd.kind!==undefined){must(['earn','adjust','expire'].includes(cmd.kind),'Choose a manual reward action.');must(cmd.kind==='adjust'||cmd.kind==='earn'&&cmd.points>0||cmd.kind==='expire'&&cmd.points<0,'Use a positive earn or negative expiry amount.')}
+      if(cmd.points<0)checkRewardDebit(await rewardRows(cmd.card),cmd.day,-cmd.points)
+      put({type:'reward',id:cmd.id,card:cmd.card,date:cmd.day,points:cmd.points,note:cmd.label.trim(),...(cmd.kind?{kind:cmd.kind}:{})});break
+    }
+    case 'reward-credit': {
+      const use=await redeem(cmd.card,cmd.points,'statement-credit')
+      must(money(cmd.amount)===use.value,'Enter the confirmed issuer credit matching the configured conversion rate.')
+      e=recorded('reward-credit',use.value);e.rewardUse=use
+      add(e,cmd.card,use.value);add(e,REWARD_CREDIT,-use.value)
+      await applyStatementCredit(cmd.card,use.value,cmd.statementCredit,e);await rewardEntry(use,'statement-credit',e);break
+    }
+    case 'cashback-expectation': {
+      const q=await requireDoc<Claim>(cmd.purchase,'claim'),original=await r.entry(q.id)
+      must(original?.kind==='purchase'&&!q.reversed&&cmd.day>=original.day,'Choose an active purchase for the expectation.')
+      if(cmd.rateBps!==undefined){integer(cmd.rateBps,10000);must(cmd.rateBps>=0,'Enter a rate from 0–100%.')}
+      if(cmd.amount!==undefined){money(cmd.amount,true);must(cmd.amount<=q.total,'Expected cashback cannot exceed the net funded purchase.')}
+      put({type:'cashback-expectation',id:'cashback-expectation:'+q.id,purchase:q.id,day:cmd.day,rateBps:cmd.rateBps,amount:cmd.amount});break
+    }
+    case 'link-cashback': {
+      must(!cmd.receipt,'Linking an existing credit cannot attach a different receipt.')
+      const q=await requireDoc<Claim>(cmd.purchase,'claim'),credit=await r.entry(key(cmd.credit))
+      must(credit?.kind==='cashback'&&!credit.linked&&cmd.day>=credit.day,'Choose an actual, previously unlinked cashback credit.')
+      await creditClaim(q,credit.amount,credit.day)
+      put({type:'cashback-link',id:cmd.id,purchase:q.id,entry:credit.id,day:cmd.day})
+      return {docs:[...docs.values()],entry:{...credit,linked:q.id}}
+    }
     case 'borrow':
     case 'lend':
     case 'settle-in':
@@ -484,9 +562,9 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
       must(!cmd.receipt,'Attachments cannot be changed from this form.')
       const existing=await r.entry(key(cmd.entry)); must(existing,'That entry could not be found.')
       const c=await catalog()
-      const {label:oldLabel, note, merchant, tags}=existing
-      put({type:'amendment',id:cmd.id,entry:existing.id,day:cmd.day,previous:{label:oldLabel,note,merchant,tags}})
-      const updated={...existing,label:cmd.label.trim(),note:cmd.note?.trim(),merchant:cmd.merchant?.trim(),tags:[...new Set(cmd.tags ?? [])]}
+      const {label:oldLabel, note, merchant, tags, time}=existing
+      put({type:'amendment',id:cmd.id,entry:existing.id,day:cmd.day,previous:{label:oldLabel,note,merchant,tags,time}})
+      const updated={...existing,...(cmd.time!==undefined?{time:cmd.time}:{}),label:cmd.label.trim(),note:cmd.note?.trim(),merchant:cmd.merchant?.trim(),tags:[...new Set(cmd.tags ?? [])]}
       if(updated.merchant && !c.merchants.includes(updated.merchant)) { c.merchants=[...c.merchants,updated.merchant].slice(-1000);put(c) }
       if(updated.tags.some(t=>!c.tags.includes(t))) {c.tags=[...new Set([...c.tags,...updated.tags])].slice(-150);put(c)}
       return {docs:[...docs.values()],entry:updated}
@@ -499,6 +577,7 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
       if(original.kind==='purchase'){
         const q=await requireDoc<Claim>(original.id,'claim')
         must(!original.linked&&!q.reversed&&!q.refunded&&!q.cashback&&!q.plans.length&&q.shares.every(s=>!s.settled),'Resolve the linked schedule, refund, cashback, EMI or reimbursement first; its audited movements cannot be silently rewritten.')
+        const expectation=await reading<import('./model').CashbackExpectation>('cashback-expectation:'+q.id);must(expectation?.rateBps===undefined&&expectation?.amount===undefined,'Clear the purchase’s cashback expectation before reversing its posting.')
         q.reversed=true;put(q);for(const s of q.shares)await refreshShare(q,s)
       }
       for(const leg of original.legs){
@@ -512,6 +591,7 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
         }
       }
       e=recorded('reversal',original.amount,original.own);e.linked=original.id;e.reversalKind=original.kind
+      if(original.rewardUse&&original.kind==='purchase'){await account(original.rewardUse.card,['card']);e.rewardUse=original.rewardUse;await rewardEntry(original.rewardUse,'return',e)}
       e.category=original.category;e.project=original.project;e.shares=original.shares
       for(const l of original.legs)add(e,l.account,-l.delta)
       e.income=-original.income;e.spend=-original.spend
@@ -541,7 +621,8 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
   const condensed=new Map<Id, number>()
   for (const leg of e.legs) condensed.set(leg.account,sum([condensed.get(leg.account) ?? 0,leg.delta]))
   e.legs=[...condensed].filter(([,n])=>n!==0).map(([account,delta])=>({account,delta}))
-  must(e.legs.length >= 2 && sum(e.legs.map(l=>l.delta))===0,'The posting does not balance.')
+  const fullyRedeemed=e.amount===0&&e.legs.length===0&&Boolean(e.rewardUse)&&(e.kind==='purchase'||e.kind==='reversal'&&e.reversalKind==='purchase')
+  must((fullyRedeemed||e.legs.length>=2)&&sum(e.legs.map(l=>l.delta))===0,'The posting does not balance.')
   let cash=0
   for (const l of e.legs) if (!l.account.startsWith('@')) {
     const a=await account(l.account)

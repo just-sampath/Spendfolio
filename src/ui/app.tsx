@@ -5,9 +5,10 @@ import {
   ChevronLeft, ChevronRight, ChevronDown, ClipboardList, CreditCard, Database, Globe2, Landmark,
   LayoutGrid, LockKeyhole, Menu, Plus, Repeat2, Settings2, Shield, ShieldCheck, Tags, Users, Wallet,
 } from 'lucide-react'
-import type { Budget, Entry, Holding, Plan, Project, Reserve, Rewards, Statement, Subscription, Template } from '../domain/model'
-import { addMonths, dateName, monthName, today } from '../domain/math'
+import type { Budget, Entry, Holding, Plan, Project, Reserve, Rewards, RewardProgram, Statement, Subscription, Template } from '../domain/model'
+import { addMonths, dateName, monthEnd, monthName, today } from '../domain/math'
 import type { Filters } from '../data/queries'
+import {queryEvents} from '../data/queries'
 import { Ledger } from '../data/repository'
 import { createVault, restoreVault, unlockVault, VaultAdapter, vaultExists } from '../data/vault'
 import { DEMO_DATE, DEMO_MONTH, demoBook } from '../data/demo'
@@ -95,13 +96,13 @@ function Gate({exists,initialProblem,activate,sample}:{exists:boolean;initialPro
 }
 
 async function loadWorkspace(ledger:Ledger,month:string):Promise<Workspace>{return ledger.snapshot('workspace:'+month,async()=>{
-  const [accounts,catalog,recent,statements,rewards,plans,projects,holdings,subscriptions,reserves,budgets,templates]=await Promise.all([
-    ledger.accounts(),ledger.book(),ledger.page(month,10),ledger.list<Statement>('statement'),ledger.list<Rewards>('reward'),ledger.list<Plan>('plan'),
+  const [accounts,catalog,recent,statements,rewards,rewardPrograms,plans,projects,holdings,subscriptions,reserves,budgets,templates]=await Promise.all([
+    ledger.accounts(),ledger.book(),queryEvents(ledger,{from:month+'-01',through:monthEnd(month)}),ledger.list<Statement>('statement'),ledger.list<Rewards>('reward'),ledger.list<RewardProgram>('reward-program'),ledger.list<Plan>('plan'),
     ledger.list<Project>('project'),ledger.list<Holding>('holding'),ledger.list<Subscription>('subscription'),ledger.list<Reserve>('reserve'),
     ledger.list<Budget>('budget'),ledger.list<Template>('template'),
   ])
   const months=(await Promise.all(Array.from({length:6},(_,i)=>ledger.month(addMonths(month+'-01',i-5).slice(0,7))))).filter(r=>r!==undefined)
-  return {accounts,catalog,recent:recent.items,statements,rewards,plans,projects,holdings,subscriptions,reserves,budgets,templates,months}
+  return {accounts,catalog,recent:recent.items.slice(0,10),statements,rewards,rewardPrograms,plans,projects,holdings,subscriptions,reserves,budgets,templates,months}
 })}
 const screens={overview:Overview,activity:Activity,accounts:Accounts,cards:Cards,people:People,projects:Projects,plans:Plans,subscriptions:Subscriptions,holdings:Holdings,budgets:Budgets,reports:Reports}
 function MoneyBook({session,leave,activate}:{session:Session;leave:()=>void;activate:(a:VaultAdapter)=>void}){

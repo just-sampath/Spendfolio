@@ -8,7 +8,7 @@ import type { Filters, QueryCursor } from '../data/queries'
 import { work } from '../data/work'
 import type { Account, Entry, Rollup, Claim, Obligation, Reconciliation, ScheduleRevision } from '../domain/model'
 import { holdingKinds, liquidKinds } from '../domain/model'
-import { addMonths, dateName, fmt, installmentDue, monthEnd, monthName, principalLeft, remainingBill, roundingAccepted, statementDifference, sum } from '../domain/math'
+import { addMonths, dateName, fmt, installmentDue, monthEnd, monthName, principalLeft, remainingBill, remainingMinimum, roundingAccepted, statementDifference, sum } from '../domain/math'
 import { billTotal, cardQuote, expectedRow, offerNames } from '../domain/card-emi'
 import { balanceAt } from '../domain/ledger'
 import { openShare } from '../domain/obligations'
@@ -19,8 +19,16 @@ import { Bars, Orbit } from './overview'
 function Add({label,click}:{label:string;click:()=>void}) {
   return <button className="button primary" onClick={click}><Plus size={18}/>{label}</button>
 }
-function QueryRows(props:{p:ScreenProps;filters:Filters;empty?:string;totals?:boolean}){return <QueryPage key={JSON.stringify(props.filters)+':'+props.p.rev} {...props}/>}
-function QueryPage({p,filters,empty='No matching entries',totals=false}:{p:ScreenProps;filters:Filters;empty?:string;totals?:boolean}) {
+type MovementCycle={start?:string;after?:ScreenProps['data']['statements'][number];closing?:ScreenProps['data']['statements'][number]}
+function afterClose(e:Entry,s:MovementCycle['after']) {return Boolean(s&&e.day===s.close&&(e.statementCredit?.id===s.id||e.statementAllocations?.some(a=>a.id===s.id)||!e.statementAllocations&&['card-payment','emi-payment'].includes(e.kind)&&e.statement===s.id))}
+function inMovementCycle(e:Entry,cycle:MovementCycle|undefined) {
+  if(!cycle)return true
+  if(afterClose(e,cycle.closing))return false
+  if(cycle.start&&e.day<cycle.start)return afterClose(e,cycle.after)
+  return true
+}
+function QueryRows(props:{p:ScreenProps;filters:Filters;empty?:string;totals?:boolean;movementAccount?:string;movementCycle?:MovementCycle}){return <QueryPage key={JSON.stringify(props.filters)+':'+props.p.rev} {...props}/>}
+function QueryPage({p,filters,empty='No matching entries',totals=false,movementAccount,movementCycle}:{p:ScreenProps;filters:Filters;empty?:string;totals?:boolean;movementAccount?:string;movementCycle?:MovementCycle}) {
   const key=JSON.stringify(filters)
   const [rows,setRows]=useState<Entry[]>([])
   const [next,setNext]=useState<QueryCursor>()
@@ -48,12 +56,14 @@ function QueryPage({p,filters,empty='No matching entries',totals=false}:{p:Scree
     },160)
     return()=>{alive=false;clearTimeout(timer);cancel?.()}
   },[key,p.ledger,p.rev,cursor])
+  const shown=movementAccount?rows.filter(e=>inMovementCycle(e,movementCycle)):rows
   return <>
     {totals&&<div className="matched-summary" role="status"><strong>{sum(aggregate.map(r=>r.entries))} matched entries</strong><span>Own spending {fmt(sum(aggregate.map(r=>r.spend)),true)} · Income {fmt(sum(aggregate.map(r=>r.income)),true)} · Cash in {fmt(sum(aggregate.map(r=>r.cashIn)),true)} · Cash out {fmt(sum(aggregate.map(r=>r.cashOut)),true)}<small>All matches, not just the displayed page. Refunds reduce personal spending.</small></span></div>}
     {failure&&<p className="notice error" role="alert">{failure}</p>}
-    {rows.length>0&&<EntryList items={rows} accounts={p.data.accounts} categories={p.data.catalog.categories} inspect={p.inspect}/>}
-    {!rows.length&&!loading&&!failure&&<Empty title={empty} description="Entries that match this view will appear here."/>}
-    <div className="query-foot" aria-live="polite">{loading?'Reading the ledger…':rows.length>0?rows.length+' entries shown':''}
+    {shown.length>0&&movementAccount&&<ul className="simple-list card-movements" aria-label="Card statement movements">{shown.map(e=>{const delta=e.legs.find(l=>l.account===movementAccount)?.delta??0;return <li key={e.id}><button className="cycle-movement" onClick={()=>p.inspect(e)}><span><strong>{e.label}</strong><small>{dateName(e.day,true)}{e.time?' · '+e.time:''} · {entryNames[e.kind]}{afterClose(e,movementCycle?.after)?' · After statement close':''}</small></span><Money precise value={delta} className={delta>0?'positive':''}/><ChevronRight size={15}/></button></li>})}</ul>}
+    {rows.length>0&&!movementAccount&&<EntryList items={rows} accounts={p.data.accounts} categories={p.data.catalog.categories} inspect={p.inspect}/>}
+    {!shown.length&&!loading&&!failure&&<Empty title={empty} description="Entries that match this view will appear here."/>}
+    <div className="query-foot" aria-live="polite">{loading?'Reading the ledger…':shown.length>0?shown.length+' entries shown':''}
       {next&&!loading&&<button className="button secondary" onClick={()=>setCursor(next)}>Load more</button>}</div>
   </>
 }
@@ -114,6 +124,20 @@ export function Accounts(p:ScreenProps) {
   </>
 }
 
+function CardCycle({p,card,bills}:{p:ScreenProps;card:string;bills:ScreenProps['data']['statements']}) {
+  const latest=bills[0]
+  const [choice,setChoice]=useState(latest?.id??'all')
+  const statement=bills.find(s=>s.id===choice)
+  const previous=statement?bills.find(s=>s.close<statement.start):undefined
+  const nextDay=latest?new Date(Date.parse(latest.close+'T00:00:00Z')+86_400_000).toISOString().slice(0,10):undefined
+  const movementCycle:MovementCycle|undefined=statement?{start:statement.start,after:previous,closing:statement}:choice==='unbilled'&&latest?{start:nextDay,after:latest}:undefined
+  const filters:Filters={account:card,...(statement?{from:previous?.close??statement.start,through:statement.close}:choice==='unbilled'&&latest?{from:latest.close,through:p.day}:{})}
+  return <Panel title="Card activity by cycle" eyebrow="ACTUAL POSTED MOVEMENTS" className="separate" action={<Field label="Statement or cycle"><select value={choice} onChange={e=>setChoice(e.target.value)}>{bills.map(b=><option key={b.id} value={b.id}>{b.name} · {dateName(b.close,true)}</option>)}{latest&&<option value="unbilled">Since latest close</option>}<option value="all">All recorded card activity</option></select></Field>}>
+    <p className="caption">Actual card-account movements only. Charges are negative; issuer credits and payments are positive. Compare these dated amounts to the issuer's records; same-day movements explicitly applied after close belong to the following cycle and retain their actual date. Points used at checkout don't create an extra posting.</p>
+    {filters.from&&filters.through&&filters.from>filters.through?<p className="muted">No days have elapsed since the latest close.</p>:<QueryRows p={p} filters={filters} empty="No card movements in this cycle" movementAccount={card} movementCycle={movementCycle}/>}
+  </Panel>
+}
+
 export function Cards(p:ScreenProps) {
   const billsDue=(id:string)=>remainingBill(p.data.statements.filter(b=>b.card===id).toSorted((a,b)=>b.close.localeCompare(a.close))[0]??{total:0,paid:0} as (typeof p.data.statements)[number])
   const cards=p.data.accounts.filter(a=>a.kind==='card'&&!a.archived).sort((a,b)=>billsDue(b.id)-billsDue(a.id)||a.name.localeCompare(b.name))
@@ -124,7 +148,7 @@ export function Cards(p:ScreenProps) {
   const liveBills=useMemo(()=>bills.slice(0,8),[p.data.statements,card?.id]) // bounded live recalculation; historical snapshots remain preserved
   useEffect(()=>{
     let alive=true
-    if(card) Promise.all(liveBills.map(async s=>[s.id,sum([await balanceAt(p.ledger,p.data.catalog.months,card.id,s.close),-(s.sameDayPayment??0)])] as const)).then(r=>{if(alive)setSnap(Object.fromEntries(r))}).catch(()=>{})
+    if(card) Promise.all(liveBills.map(async s=>[s.id,sum([await balanceAt(p.ledger,p.data.catalog.months,card.id,s.close),-(s.sameDayPayment??0),-(s.sameDayCredit??0)])] as const)).then(r=>{if(alive)setSnap(Object.fromEntries(r))}).catch(()=>{})
     return()=>{alive=false}
   },[p.ledger,p.data.catalog.months,card?.id,liveBills,p.rev])
   const now=Math.max(0,-(card?.balance??0)),limit=card?.limit??0
@@ -138,29 +162,31 @@ export function Cards(p:ScreenProps) {
         <article className="folio-hero card-due" aria-label="Latest card bill">
           <Orbit/><div className="card-due-identity"><span><CreditCard size={19}/> {card.name}</span><span>•••• {card.lastFour??'••••'}</span></div>
           <div className="card-due-main"><div><p className="hero-label">{main?'Statement left to pay':'Statement not recorded'}</p>{main?<Money value={remainingBill(main)} className="net" precise/>:<p className="card-no-bill">No bill yet</p>}</div>
-            {main&&<div className="card-due-date"><span>Due date</span><strong>{dateName(main.due,true)}</strong>{remainingBill(main)===0&&<span className="bill-cleared">Paid in full</span>}</div>}</div>
-          {main&&<><div className="bill-progress" role="progressbar" aria-label="Statement payment progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={main.total?Math.min(100,Math.round(main.paid/main.total*100)):100}><span style={{width:(main.total?Math.min(100,main.paid/main.total*100):100)+'%'}}/></div><div className="card-bill-note"><span>{fmt(main.paid,true)} paid of {fmt(main.total,true)}</span><span>{dateName(main.start)} – {dateName(main.close,true)}</span></div></>}
+            {main&&<div className="card-due-date"><span>Due date</span><strong>{dateName(main.due,true)}</strong>{remainingBill(main)===0&&<span className="bill-cleared">Statement cleared</span>}</div>}</div>
+          {main&&<><div className="bill-progress" role="progressbar" aria-label="Statement settlement progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={main.total?Math.min(100,Math.round((main.paid+(main.creditApplied??0))/main.total*100)):100}><span style={{width:(main.total?Math.min(100,(main.paid+(main.creditApplied??0))/main.total*100):100)+'%'}}/></div><div className="card-bill-note"><span>{fmt(main.paid,true)} paid · {fmt(main.creditApplied??0,true)} issuer credit of {fmt(main.total,true)}</span><span>{dateName(main.start)} – {dateName(main.close,true)}</span></div></>}
           <div className="card-due-actions"><button className="button card-pay" onClick={()=>p.open({kind:'entry',entryKind:'card-payment',account:card.id,statement:main?.id})}><ArrowUpRight size={16}/> Record payment</button><button className="button card-statement" onClick={()=>p.open({kind:'statement',account:card.id})}><FileText size={17}/> Add statement</button></div>
         </article>
         <section className="card-position" aria-label="Current card position">
           <header className="today-section-head"><h2>Current position</h2><button className="text-button" onClick={()=>p.open({kind:'account',id:card.id})}>Edit card</button></header>
           <div className="card-position-values"><div><small>Posted card payable</small><Money value={now} precise/><span>All posted balance, not just this bill</span></div><div><small>Unbilled linked EMI principal</small><Money value={unbilled} precise/><span>Not part of statement due</span></div></div>
           <div className="card-credit"><div><strong>{use}% utilised</strong><span>{fmt(Math.max(0,limit-now-unbilled))} available of {fmt(limit)}{(card.balance??0)>0?' · '+fmt(card.balance)+' credit balance':''}</span></div><div className="progress" role="progressbar" aria-label="Card utilisation" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(use,100)}><span style={{width:Math.min(use,100)+'%'}}/></div></div>
-          <div className="card-minor"><div><small>Minimum left</small>{main?<Money value={Math.max(0,main.minimum-main.paid)}/>:<strong>Not recorded</strong>}</div><div><small>Billing cycle</small><strong>{card.cycleDay?'Day '+card.cycleDay:'Manual'}</strong><span>{card.dueDay?'Typical due day '+card.dueDay:'Due date on each bill'}</span></div><div><small>Reward points</small><strong>{points.toLocaleString('en-IN')}</strong><button className="text-button" onClick={()=>p.open({kind:'rewards',account:card.id})}>Update points</button></div></div>
+          <div className="card-minor"><div><small>Minimum left</small>{main?<Money value={remainingMinimum(main)}/>:<strong>Not recorded</strong>}</div><div><small>Billing cycle</small><strong>{card.cycleDay?'Day '+card.cycleDay:'Manual'}</strong><span>{card.dueDay?'Typical due day '+card.dueDay:'Due date on each bill'}</span></div><div><small>Reward points</small><strong>{points.toLocaleString('en-IN')}</strong><button className="text-button" onClick={()=>p.open({kind:'rewards',account:card.id})}>Update points</button></div></div>
         </section>
       </div>
       <Panel title="Statement history" eyebrow="ISSUER SNAPSHOTS">
         {bills.length?<ul className="statement-list">{bills.map(s=>{
           const checked={...s,ledger:snap[s.id]??s.ledger};const diff=statementDifference(checked)
           return <li key={s.id}><div><strong>{s.name}</strong><small>{dateName(s.start)} to {dateName(s.close)} · Due {dateName(s.due)}</small>
-            <small>Recorded on close: {fmt(Math.max(0,-checked.ledger),true)} · Paid {fmt(s.paid,true)}</small></div>
+            <small>Recorded on close: {fmt(Math.max(0,-checked.ledger),true)} · Paid {fmt(s.paid,true)} · Issuer credit {fmt(s.creditApplied??0,true)}</small></div>
             <Badge tone={diff===0||roundingAccepted(checked)?'green':'amber'}>{roundingAccepted(checked)?'Issuer rounding':diff===0?'Reconciled':s.rounding&&Math.abs(diff)<=100?'Rounding needs posting':fmt(Math.abs(diff),true)+' difference'}</Badge>
             <div className="right"><Money value={s.total} precise/><small>{fmt(remainingBill(s),true)} left</small></div>
             <button className="button small secondary" onClick={()=>p.open({kind:'statement',id:s.id,account:card.id})}>Review</button>
           </li>
         })}</ul>:<Empty title="No statement snapshots" description="Add the total, minimum and dates from your issuer to track the bill separately."/>}
       </Panel>
-      {p.data.rewards.some(r=>r.card===card.id)&&<Panel className="separate" title="Points activity"><ul className="simple-list">{p.data.rewards.filter(r=>r.card===card.id).sort((a,b)=>b.date.localeCompare(a.date)).map(r=><li key={r.id}><div><strong>{r.note}</strong><small>{dateName(r.date)}</small></div><strong>{r.points>0?'+':''}{r.points.toLocaleString('en-IN')} pts</strong></li>)}</ul></Panel>}
+      <Panel title="Credit-card rewards" eyebrow="PROGRAM & POSTED BENEFITS" className="separate"><p className="caption"><strong>{points.toLocaleString('en-IN')} points</strong> · Points are not money until redeemed; cashback is a separate posted credit.</p><div className="toolbar inline"><button className="button secondary" onClick={()=>p.open({kind:'entry',entryKind:'cashback',account:card.id})}>Record direct cashback</button><button className="button secondary" onClick={()=>p.open({kind:'reward-program',account:card.id})}>Reward program</button><button className="button secondary" onClick={()=>p.open({kind:'rewards',account:card.id})}>Record points</button><button className="button primary" disabled={!p.data.rewardPrograms.some(x=>x.card===card.id&&x.statement)} onClick={()=>p.open({kind:'reward-credit',account:card.id})}>Redeem to statement</button></div>{p.data.rewardPrograms.filter(x=>x.card===card.id).map(x=><p key={x.id} className="caption">{x.name} · {x.checkout?x.checkout.points+' checkout points = '+fmt(x.checkout.value,true):'Checkout redemption off'} · {x.statement?x.statement.points+' points = '+fmt(x.statement.value,true)+' statement credit, minimum '+x.statement.minimumPoints+' points':'Statement redemption off'}</p>)}</Panel>
+      <CardCycle key={card.id} p={p} card={card.id} bills={bills}/>
+      {p.data.rewards.some(r=>r.card===card.id)&&<Panel className="separate" title="Points activity"><ul className="simple-list">{p.data.rewards.filter(r=>r.card===card.id).sort((a,b)=>b.date.localeCompare(a.date)).map(r=><li key={r.id}><div><strong>{r.note}</strong><small>{dateName(r.date)} · {r.kind??'Legacy points change'}{r.value!==undefined?' · '+fmt(r.value,true):''}</small></div><strong>{r.points>0?'+':''}{r.points.toLocaleString('en-IN')} pts</strong></li>)}</ul></Panel>}
     </>}
   </div>
 }
@@ -291,7 +317,7 @@ function CardPlan({ p, plan }: {p:ScreenProps;plan:ScreenProps['data']['plans'][
             <span role="cell"><Money value={row.interest} precise/><small>+{fmt(row.interestGst,true)}</small></span>
             <span role="cell"><Money value={row.fee} precise/><small>+{fmt(row.feeGst,true)}</small></span>
             <span role="cell"><Money value={billTotal(row)} precise/>{row.adjustment!==0&&<small>{fmt(row.adjustment,true)} rounding</small>}</span>
-            <span role="cell">{actual?<Badge tone={linked&&remainingBill(linked)===0?'green':'soft'}>{linked&&remainingBill(linked)===0?'Paid':'Posted'}</Badge>:plan.emiAccount&&!plan.closed?<><Badge>Scheduled</Badge><button className="button small secondary" onClick={()=>show('bill',i.id)} aria-label={'Post installment due '+dateName(i.due,true)}>Record posting</button></>:<Badge>{plan.closed?'Closed':'Forecast'}</Badge>}</span>
+            <span role="cell">{actual?<Badge tone={linked&&remainingBill(linked)===0?'green':'soft'}>{linked&&remainingBill(linked)===0?(linked.creditApplied?'Cleared':'Paid'):'Posted'}</Badge>:plan.emiAccount&&!plan.closed?<><Badge>Scheduled</Badge><button className="button small secondary" onClick={()=>show('bill',i.id)} aria-label={'Post installment due '+dateName(i.due,true)}>Record posting</button></>:<Badge>{plan.closed?'Closed':'Forecast'}</Badge>}</span>
           </div>
         })}
       </div>
@@ -406,7 +432,7 @@ export function Reports(p:ScreenProps) {
   const maximum=Math.max(1,...totals.map(c=>Math.abs(c.amount)))
   const b=balances(p.data.accounts)
   const exportTotals=()=>{
-    const csv=['Month,Income INR,Personal spending INR,Cashback INR,Refunds INR,Cash in INR,Cash out INR',...rolls.map(r=>[r.month,...[r.income,r.spend,r.cashback,r.refund,r.cashIn,r.cashOut].map(n=>(n/100).toFixed(2))].join(','))].join('\n')
+    const csv=['Month,Income INR,Personal spending INR,Cashback INR,Refunds INR,Cash in INR,Cash out INR,Checkout reward savings INR,Issuer reward credit INR',...rolls.map(r=>[r.month,...[r.income,r.spend,r.cashback,r.refund,r.cashIn,r.cashOut,r.rewardSavings??0,r.rewardCredits??0].map(n=>(n/100).toFixed(2))].join(','))].join('\n')
     const file=new Blob([csv],{type:'text/csv'});const url=URL.createObjectURL(file);const a=document.createElement('a');a.download='spendfolio-report.csv';a.href=url;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
   }
   return <>
@@ -415,7 +441,7 @@ export function Reports(p:ScreenProps) {
       <span className="muted" role="status">{loading?'Preparing report on this device…':rolls.length+(rolls.length===1?' month with activity':' months with activity')}</span></div>
     {reportError&&<p className="notice error" role="alert">{reportError}</p>}
     <div className="number-band"><div><small>Income in period</small><Money value={sum(rolls.map(r=>r.income))}/></div><div><small>Personal spending</small><Money value={sum(rolls.map(r=>r.spend))}/></div><div><small>Cashback</small><Money value={sum(rolls.map(r=>r.cashback))}/></div><div><small>Refunds</small><Money value={sum(rolls.map(r=>r.refund))}/></div></div>
-    <div className="overview-grid"><Panel title="Cash flow" eyebrow="LAST SIX MONTHS IN RANGE" className="chart-panel"><Bars rolls={rolls} month={range.through.slice(0,7)||p.month} large/><p className="caption"><ArrowDownLeft size={15}/> Green: cash in <ArrowUpRight size={15}/> Violet: cash out</p></Panel>
+    <Panel title="Realised reward benefits" className="separate"><div className="number-band halved"><div><small>Checkout reward savings</small><Money value={sum(rolls.map(r=>r.rewardSavings??0))}/></div><div><small>Issuer reward statement credits</small><Money value={sum(rolls.map(r=>r.rewardCredits??0))}/></div></div><p className="caption">Checkout savings are already reflected in net actual spending and are not new income or cash movements. Issuer reward credits are actual posted card benefits, not direct cashback.</p></Panel><div className="overview-grid"><Panel title="Cash flow" eyebrow="LAST SIX MONTHS IN RANGE" className="chart-panel"><Bars rolls={rolls} month={range.through.slice(0,7)||p.month} large/><p className="caption"><ArrowDownLeft size={15}/> Green: cash in <ArrowUpRight size={15}/> Violet: cash out</p></Panel>
       <Panel title="Where you spent" eyebrow="PERSONAL SHARE, NET OF REFUNDS">
         {totals.length?<ul className="budget-list report-cats">{totals.map(c=><li key={c.id}><button onClick={()=>p.navigate('activity',{...range,category:c.id})} aria-label={'View journal for '+c.name}><span className="entry-icon" style={{background:c.tint}}><CategoryIcon name={c.icon}/></span><strong>{c.name}</strong><Money value={c.amount}/></button><div className="progress"><span style={{width:Math.abs(c.amount)/maximum*100+'%',background:c.tint}}/></div></li>)}</ul>:<Empty title="No category spending here" description="Try a range with expense entries."/>}
       </Panel></div>

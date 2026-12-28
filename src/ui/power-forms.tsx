@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { Command, Attachment, SimpleCommand, Installment } from '../domain/model'
 import { holdingKinds, liquidKinds } from '../domain/model'
-import { dateName, fmt, must, newId, parseMoney, principalLeft, rupees } from '../domain/math'
+import { dateName, fmt, localTime, must, newId, parseMoney, principalLeft, rupees } from '../domain/math'
 import { taxOn } from '../domain/card-emi'
 import { MAX_RECEIPT, receiptTypes } from '../data/repository'
 import { Field, Modal, errorText } from './common'
@@ -26,7 +26,7 @@ export default function PowerForms({p,req,close,after}:Props){
     const f=new FormData(event.currentTarget)
     try{
       let attachment:Attachment|undefined,command:Command
-      const meta={id:operation,label:powerTitles[req.kind],day:text(f,'day')||day,note:text(f,'note')||undefined}
+      const meta={id:operation,label:powerTitles[req.kind],day:text(f,'day')||day,...(req.kind==='reconcile'?{time:text(f,'time'),manual:true}:{}),note:text(f,'note')||undefined}
       if(req.kind==='reconcile'){
         must(account,'Choose an account.')
         command={...meta,type:'reconcile',account:account.id,reported:val(f,'reported')}
@@ -43,7 +43,7 @@ export default function PowerForms({p,req,close,after}:Props){
         command={...meta,type:'requote',plan:plan.id,installments,certainty:text(f,'certainty')==='estimated'?'estimated':'exact'}
       }else{
         const postings:SimpleCommand[]=rows.map((id,i)=>{
-          const item={id:operation+':'+i,day:text(f,'day-'+id),label:text(f,'label-'+id)}
+          const item={id:operation+':'+i,day:text(f,'day-'+id),time:text(f,'time-'+id),manual:true,label:text(f,'label-'+id)}
           const amount=val(f,'amount-'+id),account=text(f,'account-'+id),kind=text(f,'kind-'+id)
           if(kind==='income')return {...item,type:'income',amount,account}
           if(kind==='transfer')return {...item,type:'transfer',amount,from:account,to:text(f,'to-'+id)}
@@ -61,7 +61,7 @@ export default function PowerForms({p,req,close,after}:Props){
         {req.kind==='reconcile'&&<>
           <p className="notice wide">{account?.name} · Current recorded balance {fmt(account?.balance??0,true)}. Enter the actual confirmed balance; Spendfolio records only the difference as a separate audited adjustment.</p>
           {finance('Confirmed balance (₹)','reported',account?.balance)}
-          <Field label="Effective date"><input type="date" name="day" defaultValue={day} max={day} required/></Field>
+          <Field label="Effective date"><input type="date" name="day" defaultValue={day} max={day} required/></Field><Field label="Time"><input type="time" name="time" defaultValue={localTime()} required/></Field>
           <Field label="Why or source of reconciliation" wide><textarea name="note" required rows={2} placeholder="Bank statement, cash count, or actual reported balance"/></Field>
         </>}
         {req.kind==='receipt-add'&&<>
@@ -96,7 +96,7 @@ function BatchRow({id,number,day,options,categories,remove,removable}:{id:number
   return <fieldset className="wide batch-row"><legend>Posting {number}</legend>
     <Field label={'Type '+number}><select name={'kind-'+id} value={kind} onChange={e=>setKind(e.target.value)}><option value="purchase">Expense</option><option value="income">Income</option><option value="transfer">Transfer</option></select></Field>
     <Field label={'Date '+number}><input required type="date" name={'day-'+id} defaultValue={day} max={day}/></Field>
-    <Field label={'Description '+number} wide><input required name={'label-'+id} maxLength={100}/></Field>
+    <Field label={'Time '+number}><input type="time" name={'time-'+id} defaultValue={localTime()} required/></Field><Field label={'Description '+number} wide><input required name={'label-'+id} maxLength={100}/></Field>
     {finance('Amount '+number+' (₹)','amount-'+id)}
     <Field label={'Account '+number}><select required name={'account-'+id}><option value="">Choose…</option>{options}</select></Field>
     {kind==='purchase'&&<Field label={'Category '+number}><select required name={'category-'+id}>{categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
