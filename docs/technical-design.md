@@ -23,3 +23,7 @@ Benchmark targets (not guarantees): 100,000 entries as normal upper dataset, 500
 - Review performance with realistic multi-year histories and large attachments. For very large vaults, encrypted backup currently materializes the archive; streaming/volume limits require further validation. Broad text searches may take longer than indexed reports.
 - Review cryptography and threat model independently before treating the vault as a production security guarantee. No certification is claimed.
 - CI verifies TypeScript, tests, production build, and Chromium browser tests. The UI can be rewritten without modifying the core or these tests; the browser suite should be adapted to the replacement UI while preserving functional assertions.
+
+## Measured candidate results
+
+Using Chromium on a cloud test host, 100,000 generated entries spanning 240 months plus ten write probes were indexed and encrypted. The canonical and rollup counts both equalled 100,010. Ten repeated probes each (maximum of ten reported as an approximate p95): 50-row date page 40 ms; indexed account page 61 ms; write 27 ms; all monthly summaries 61 ms; unfiltered all-history rollup plus 250-row first page 87 ms. Exhaustively decrypting all records took 23.5 s, so arbitrary full-text search still needs optimization and these are not physical mobile-device results. Do not extrapolate these timings to every device or claim the 500k stress and attachment-heavy backup gates are passed.

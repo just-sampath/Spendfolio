@@ -259,11 +259,13 @@ test("specialized manual finance workflows and linked plans", async ({
   await d.getByRole("button", { name: "Save transaction" }).click();
   await expect(d).not.toBeVisible();
   await expect(page.getByText("Receivable ₹2,000.00")).toBeVisible();
+  if (process.env.CAPTURE_DIR)
+    await page.screenshot({
+      path: process.env.CAPTURE_DIR + "/planning.png",
+      fullPage: true,
+    });
   await nav(page, "Transactions");
-  const row = page
-    .getByText("Shared hotel", { exact: true })
-    .locator("../..")
-    .locator("..");
+  const row = page.locator(".transaction").filter({ hasText: "Shared hotel" });
   await row.locator("summary").click();
   await row.getByRole("button", { name: "Create EMI plan" }).click();
   d = page.locator("dialog");
@@ -283,6 +285,11 @@ test("specialized manual finance workflows and linked plans", async ({
   await page.getByRole("button", { name: "Full plan" }).click();
   await expect(page.locator("dialog")).toContainText("₹9,300.00");
   await expect(page.locator("dialog")).toContainText("Friend A");
+  if (process.env.CAPTURE_DIR)
+    await page.screenshot({
+      path: process.env.CAPTURE_DIR + "/repayment-plan.png",
+      fullPage: false,
+    });
   await page.locator("dialog").getByRole("button", { name: "Close" }).click();
   await page
     .getByRole("button", { name: "+ Subscription", exact: true })
@@ -294,6 +301,11 @@ test("specialized manual finance workflows and linked plans", async ({
   await d.getByRole("button", { name: "Save", exact: true }).click();
   await expect(d).not.toBeVisible();
   await expect(page.getByText("Example AI", { exact: true })).toBeVisible();
+  if (process.env.CAPTURE_DIR)
+    await page.screenshot({
+      path: process.env.CAPTURE_DIR + "/commitments.png",
+      fullPage: true,
+    });
   await nav(page, "Accounts");
   await page.getByRole("button", { name: "+ Valuation", exact: true }).click();
   d = page.locator("dialog");
