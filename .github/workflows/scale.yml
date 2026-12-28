@@ -1,15 +1,5 @@
 name: Spendfolio scale benchmark
 on:
-  push:
-    branches: [feat/spendfolio-independent-max]
-    paths:
-      - '.github/workflows/scale.yml'
-      - 'scripts/benchmark*.mjs'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'vite.config.mjs'
-      - 'index.html'
-      - 'src/**'
   workflow_dispatch:
 permissions:
   contents: read
