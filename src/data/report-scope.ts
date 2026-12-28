@@ -1,5 +1,5 @@
 import type { Account, Entry, Obligation, Rollup } from '../domain/model'
-import { baseKind, cashMoved, direction } from '../domain/statements'
+import { baseKind, direction } from '../domain/statements'
 import { liquidKinds } from '../domain/model'
 import { allocate, sum } from '../domain/math'
 import type { Ledger } from './repository'
@@ -33,6 +33,8 @@ export function attributable(value:number,e:Entry,ids:Set<string>,direction:'in'
   return Math.sign(value)*sum([...parts].filter(([id])=>ids.has(id)).map(([,n])=>n))
 }
 
+/** Adds one posting that counts to a report. Entries taken back on their own date
+ * never reach it, so a reversal here is money that moved back on a later day. */
 export async function makeReportProjection(book:Ledger,f:Filters){
   const accounts=new Map((await book.list<Account>('account')).map(x=>[x.id,x]))
   const ids=new Set(selectedAccounts(f))
@@ -50,7 +52,6 @@ export async function makeReportProjection(book:Ledger,f:Filters){
     }
     return received
   }
-  const sameDay=async(e:Entry)=>(await book.entry(e.linked!))?.day===e.day
   return async(roll:ReportRollup,e:Entry)=>{
     const kind=e.kind==='reversal'?e.reversalKind:e.kind
     const reversed=e.kind==='reversal'
@@ -74,12 +75,7 @@ export async function makeReportProjection(book:Ledger,f:Filters){
     }
     if(measures.has('reimbursements'))roll.reimbursements=sum([roll.reimbursements??0,recovered])
     roll.net=sum([roll.income,-roll.spend])
-    const moved=cashMoved(e)
-    const cash=ids.size?(e.cashIn||e.cashOut||kind==='transfer'?sum(e.legs.filter(l=>ids.has(l.account)&&liquidKinds.includes(accounts.get(l.account)?.kind??'person')).map(l=>l.delta)):0):moved.cashIn-moved.cashOut
-    // An entry taken back on its own date removes its cash movement. It is not a
-    // second movement the other way.
-    const takenBack=reversed&&(moved.cashIn<0||moved.cashOut<0||kind==='transfer'&&!e.cashIn&&!e.cashOut&&await sameDay(e))
-    if(takenBack){roll.cashIn=sum([roll.cashIn,-Math.max(0,-cash)]);roll.cashOut=sum([roll.cashOut,-Math.max(0,cash)])}
-    else{roll.cashIn=sum([roll.cashIn,Math.max(0,cash)]);roll.cashOut=sum([roll.cashOut,Math.max(0,-cash)])}
+    const cash=ids.size?(e.cashIn||e.cashOut||kind==='transfer'?sum(e.legs.filter(l=>ids.has(l.account)&&liquidKinds.includes(accounts.get(l.account)?.kind??'person')).map(l=>l.delta)):0):e.cashIn-e.cashOut
+    roll.cashIn=sum([roll.cashIn,Math.max(0,cash)]);roll.cashOut=sum([roll.cashOut,Math.max(0,-cash)])
   }
 }

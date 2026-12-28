@@ -47,8 +47,8 @@ test('measure selection and known merchant exact case-folded lookup',async()=>{
  const income=(await monthReports(l,{report:true,from:day,through:day,measures:['income']}))[0]
  assert.equal(income.net,2000)
  const merchant=(await monthReports(l,{report:true,merchant:'fresh foods'}))[0]
- assert.equal(merchant.spend,699)
- assert.deepEqual((await queryEvents(l,{merchant:'Fresh Foods',accounts:['a','b']})).items.map(x=>x.id),['mixed'])
+ assert.equal(merchant.spend,629,'the refund of 70 counts under its purchase’s merchant')
+ assert.deepEqual((await queryEvents(l,{merchant:'Fresh Foods',accounts:['a','b']})).items.map(x=>x.id),['refund','mixed'])
 })
 
 test('cashpoints discount is not a funding source, mixed funding and full checkout remain exact',async()=>{

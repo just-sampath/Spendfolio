@@ -10,7 +10,7 @@ import { Ledger, digest, type Store } from '../src/data/repository'
 import { createVault, unlockVault, restoreVault, database, request, transaction } from '../src/data/vault'
 import { makeKeys, unseal, seal, b64, un64 } from '../src/data/crypto'
 import { demoBook } from '../src/data/demo'
-import { narrowest, queryEvents } from '../src/data/queries'
+import { monthReports, narrowest, queryEvents } from '../src/data/queries'
 import { term } from '../src/data/references'
 const phrase='synthetic archive tests only'
 const m=(id:string,label=id)=>({id,day:'2026-03-10',label})
@@ -161,6 +161,10 @@ test('opaque indexed filters choose the smallest range and invalidate cross-revi
   const filters={account:'bank',category:'food',merchant:'RARE café'}
   assert.equal(await narrowest(l,'2026-03',filters),term('merchant','RARE café'))
   assert.equal((await queryEvents(l,filters)).items.length,2)
+  // A refund has no index entry under the merchant it borrows, and a corrected entry keeps its own.
+  await l.command({...m('sent-back'),type:'refund',account:'bank',purchase:'seed-a:1',amount:1});await l.command({...m('retyped'),type:'correct',entry:'seed-a:0',replacement:{...writes[0],id:'retyped:corrected',funding:[{account:'bank',amount:9}]}})
+  assert.deepEqual((await queryEvents(l,filters)).items.map(e=>e.id).sort(),['retyped:corrected','seed-a:0','seed-a:1','sent-back'])
+  const rare=(await monthReports(l,{...filters,from:'2026-03-01',through:'2026-03-31',report:true}))[0];assert.deepEqual([rare.spend,rare.cashOut,rare.cashIn,rare.entries],[10,11,1,3])
   const first=await queryEvents(l,{account:'bank'});assert.equal(first.items.length,50)
   await l.command({...m('more'),type:'income',account:'bank',amount:3})
   await assert.rejects(queryEvents(l,{account:'bank'},first.next),/Restart/)

@@ -9,7 +9,7 @@ import type { Budget, Deletion, Entry, Holding, Plan, Project, Reserve, Reversed
 import { addMonths, dateName, monthEnd, monthName, today } from '../domain/math'
 import { restorableUntil } from '../domain/journal-operations'
 import type { Filters } from '../data/queries'
-import {queryEvents} from '../data/queries'
+import {monthRolls,queryEvents} from '../data/queries'
 import { Ledger } from '../data/repository'
 import { BackupCheckError, createVault, restoreVault, unlockVault, unlockVaultQuick, quickUnlockStatus, VaultAdapter, vaultExists } from '../data/vault'
 import { DEMO_DATE, DEMO_MONTH, demoBook } from '../data/demo'
@@ -155,7 +155,7 @@ async function loadWorkspace(ledger:Ledger,month:string,day:string):Promise<Work
     ledger.list<Project>('project'),ledger.list<Holding>('holding'),ledger.list<Subscription>('subscription'),ledger.list<Reserve>('reserve'),
     ledger.list<Budget>('budget'),ledger.list<Template>('template'),ledger.list<Reversed>('reversed'),ledger.list<Deletion>('deletion'),
   ])
-  const months=(await Promise.all(Array.from({length:6},(_,i)=>ledger.month(addMonths(month+'-01',i-5).slice(0,7))))).filter(r=>r!==undefined)
+  const months=await monthRolls(ledger,Array.from({length:6},(_,i)=>addMonths(month+'-01',i-5).slice(0,7)))
   return arrange({accounts,catalog,recent:recent.items.slice(0,10),statements,rewards,rewardPrograms,plans,projects,holdings,subscriptions,reserves,budgets,templates,months,
     voided:new Map(reversed.map(r=>[r.id.slice('reversed:'.length),r.by.endsWith(':reversal')?'corrected':'reversed'])),
     deletions:deletions.filter(d=>!d.restored&&restorableUntil(d.day)>=day).sort((a,b)=>b.day.localeCompare(a.day)||a.entry.localeCompare(b.entry))})

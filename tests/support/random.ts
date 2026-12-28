@@ -30,7 +30,8 @@ export function nextAction(b:Book,r:()=>number,step:number):Loose|undefined {
   const sub=pick(of<Subscription>('subscription')),cover=pick(of<Holding>('holding')),program=of<RewardProgram>('reward-program')[0],rate=program?.checkout
   const credit=statement&&r()<.6?{statementCredit:{id:statement.id,amount:amount(40),...(r()<.3?{minimum:amount(5)}:{})}}:{}
   const shares=()=>r()<.5?[]:r()<.5?[{person:'ann',amount:300_00}]:[{person:'ann',amount:200_00},{person:'raj',amount:133_33}]
-  const buy=(extra:Loose={}):Loose=>({type:'purchase',day:on,funding:r()<.3?[{account:card,amount:amount()+400_00},{account:'bank',amount:amount()}]:[{account:pick([card,'bank','cash']),amount:amount()+400_00}],category:pick(['food','travel']),shares:shares(),...(r()<.4?{project:'trip'}:{}),...extra})
+  const names=()=>({merchant:pick([undefined,'Corner shop',' CORNER SHOP','Café']),tags:pick([[],['work'],['Work','gift']]),note:pick([undefined,'gift note'])})
+  const buy=(extra:Loose={}):Loose=>({type:'purchase',...names(),day:on,funding:r()<.3?[{account:card,amount:amount()+400_00},{account:'bank',amount:amount()}]:[{account:pick([card,'bank','cash']),amount:amount()+400_00}],category:pick(['food','travel']),shares:shares(),...(r()<.4?{project:'trip'}:{}),...extra})
   return pick<()=>Loose|undefined>([
     ()=>buy(r()<.3?{nextCycle:[card]}:{}),()=>buy(),
     ()=>({type:'purchase',day:on,funding:[{account:card,amount:5000_00}],category:'food',shares:[{person:'ann',amount:500_00}]}),
@@ -42,7 +43,7 @@ export function nextAction(b:Book,r:()=>number,step:number):Loose|undefined {
     ()=>({type:'card-payment',day:on,card,funding:[{account:pick(['bank','cash']),amount:amount()}],...(r()<.4&&statement?{statement:statement.id}:{})}),
     ()=>({type:'card-payment',day:statement?.close??on,card:statement?.card??card,funding:[{account:'bank',amount:amount()}]}),
     ()=>share&&{type:'card-payment',day:on,card,purchase:purchase.id,funding:[{account:share.person,amount:Math.min(openShare(share),amount(100))},...(r()<.5?[{account:'bank',amount:amount()}]:[])]},
-    ()=>purchase&&{type:'refund',day:on,account:pick([card,'bank']),purchase:purchase.id,amount:amount(200),...(r()<.2?{category:'other'}:{})},
+    ()=>purchase&&{type:'refund',day:on,...(r()<.3?names():{}),account:pick([card,'bank']),purchase:purchase.id,amount:amount(200),...(r()<.2?{category:'other'}:{})},
     ()=>purchase&&{type:'refund',day:on,account:pick([card,'bank']),purchase:purchase.id,amount:100_00,allocation:{own:r()<.5?100_00:0,shares:[{person:'ann',amount:100_00}]}},
     ()=>({type:'cashback',day:on,account:card,amount:amount(60),...credit,...(purchase&&r()<.4?{purchase:purchase.id}:{})}),
     ()=>({type:'cashback',day:statement?.close??on,account:statement?.card??card,amount:amount(60)+40_00,...credit}),
@@ -53,7 +54,7 @@ export function nextAction(b:Book,r:()=>number,step:number):Loose|undefined {
     ()=>owed&&{type:'settle-out',day:on>owed.day?on:LAST,person:owed.person,account:'bank',amount:Math.min(-owed.remaining,amount(150))},
     ()=>debt&&{type:debt.remaining>0?'settle-in':'settle-out',day:LAST,person:debt.person,account:'bank',amount:Math.min(Math.abs(debt.remaining),amount(200)),obligation:debt.id},
     ()=>({type:'loan-draw',day:on,loan:'loan',account:'bank',amount:amount()}),
-    ()=>({type:'transfer',day:on,from:'bank',to:pick(['fund','cash']),amount:amount()}),()=>({type:'income',day:on,account:'bank',amount:amount()}),
+    ()=>({type:'transfer',day:on,...names(),from:'bank',to:pick(['fund','cash']),amount:amount()}),()=>({type:'income',day:on,...names(),account:'bank',amount:amount()}),
     ()=>({type:'adjustment',day:on,account:pick(['bank','card','ann','raj']),amount:amount(50)*pick([1,-1])}),()=>({type:'valuation',day:on,account:'fund',amount:amount(50)}),
     ()=>({type:'reconcile',day:LAST,account:pick(['bank','card','ann']),reported:amount()*pick([1,-1])}),
     ()=>({type:'statement',day:LAST,statement:{id:pick(['s1','s2','s3']),name:'Bill',card,start:day(pick([0,0,25])),close:r()<.4&&active.length?pick(active).day:day(Math.floor(r()*50)),due:LAST,total:amount()*pick([1,4]),minimum:pick([0,10_00]),rounding:r()<.2}}),
@@ -65,12 +66,12 @@ export function nextAction(b:Book,r:()=>number,step:number):Loose|undefined {
     ()=>purchase&&emi('plan'+step,purchase.id,5000_00,2,day(5)),
     ()=>plan&&{type:pick(['emi-convert','emi-convert','plan-cancel']),day:on,plan:plan.id},
     ()=>plan&&row&&{type:'emi-bill',day:on,plan:plan.id,installment:row.id,actual:posting(on,row.principal)},
-    ()=>entry?{type:'amend',day:LAST,entry,label:'Renamed',note:pick([undefined,' spaced ']),tags:['later']}:undefined,
+    ()=>entry?{type:'amend',day:LAST,entry,label:'Renamed',...names(),...(r()<.3?{note:' spaced ',tags:['later']}:{})}:undefined,
     ()=>({type:'reward-program',program:{...program,checkout:{points:4,value:pick([100,200])}}}),
     ()=>({type:'catalog',categories:(docs.find(d=>d.id==='catalog') as Extract<Document,{type:'catalog'}>).categories.map(c=>c.id==='travel'?{...c,archived:!c.archived}:c)}),
-    ()=>entry===undefined?undefined:{type:'correct',id:'fix'+step,day:LAST,entry,...pick([{},{reason:'  '},{reason:' Wrong amount '},{reason:'Wrong amount'}]),...(r()<.7?{replacement:{...buy(),id:'fix'+step+':corrected',label:'Corrected'}}:{})},
+    ()=>entry===undefined?undefined:{type:'correct',id:'fix'+step,day:LAST,entry,...pick([{},{reason:'  '},{reason:' Wrong amount '},{reason:'Wrong amount'}]),...(r()<.8?{replacement:{...pick<()=>Loose>([buy,buy,()=>({type:'transfer',day:on,...names(),from:'bank',to:'fund',amount:amount()}),()=>({type:'income',day:on,...names(),account:'bank',amount:amount()})])(),id:'fix'+step+':corrected',label:'Corrected'}}:{})},
     ()=>({type:'batch',id:'batch'+step,day:LAST,postings:[{...buy(),id:'batch'+step+':0',label:'One'},{type:'income',id:'batch'+step+':1',label:'Two',day:on,account:'bank',amount:amount()}]}),
-    ()=>entry?{type:'reversal',day:on,entry}:undefined,
+    ()=>entry?{type:'reversal',day:r()<.5?active.find(e=>e.id===entry)!.day:on,entry}:undefined,
     ()=>entry?{type:'delete',day:LAST,entry}:undefined,()=>entry?{type:'delete',day:LAST,entry}:undefined,
     ()=>deleted.length?{type:'restore',day:LAST,entry:pick(deleted).entry}:undefined,()=>deleted.length?{type:'restore',day:LAST,entry:pick(deleted).entry}:undefined,
   ])()

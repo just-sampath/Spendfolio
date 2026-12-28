@@ -1,4 +1,4 @@
-import type { Account, Entry, EventKind, Rollup, Slice } from '../domain/model'
+import type { Account, Entry, EventKind, Reversed, Rollup, Slice } from '../domain/model'
 import { holdingKinds, liquidKinds } from '../domain/model'
 import { addRollup, canonical, monthEnd, must, sum, validDay } from '../domain/math'
 import { applyRollup } from '../domain/ledger'
@@ -32,6 +32,50 @@ function matcher(f:Filters) {
     return !search||normal([e.label,e.note,e.merchant,...(e.tags??[])].filter(Boolean).join(' ')).includes(search)
   }
 }
+/** Postings that no longer count: an entry corrected, deleted or taken back on its
+ * own date, and the one that cancels it. A reversal dated later is money that moved
+ * back, so it stays. Markers also cover entries saved before they carried a flag. */
+async function cancelledPostings(book:Ledger):Promise<ReadonlySet<string>> {
+  const pairs=await Promise.all((await book.list<Reversed>('reversed')).map(async({id,by})=>{
+    const original=id.slice('reversed:'.length)
+    // Corrections and deletions always cancel an entry on that entry's date.
+    return by.endsWith(':reversal')||(await book.entry(by))?.day===(await book.entry(original))?.day?[original,by]:[]
+  }))
+  return new Set(pairs.flat())
+}
+/** A refund is found under its purchase's merchant and tags as they are now. A
+ * merchant entered on the refund itself wins, and its own tags are added. */
+function refundNames(book:Ledger,f:Filters) {
+  const purchases=new Map<string,Pick<Entry,'merchant'|'tags'>>()
+  return async(e:Entry):Promise<Entry>=>{
+    if(e.kind!=='refund'||!e.linked||!f.merchant&&!f.tag&&!f.search)return e
+    let from=purchases.get(e.linked)
+    if(!from){const purchase=await book.entry(e.linked);from={merchant:purchase?.merchant,tags:purchase?.tags};purchases.set(e.linked,from)}
+    return {...e,merchant:e.merchant||from.merchant,tags:[...e.tags??[],...from.tags??[]]}
+  }
+}
+/** The merchant and tag indexes list a refund only under names of its own, so the
+ * month's refunds are read beside them. */
+const refundsApart=(f:Filters,reference:string|undefined)=>(!f.kind||f.kind==='refund')&&Boolean(reference)&&[f.merchant&&term('merchant',f.merchant),f.tag&&term('tag',f.tag)].includes(reference)
+async function* postings(book:Ledger,month:string,reference?:string):AsyncGenerator<Entry> {
+  let marker:string|undefined
+  do{const p=await book.page(month,96,marker,reference);marker=p.next;yield* p.items}while(marker)
+}
+const REVERSALS=term('kind','reversal'),REFUNDS=term('kind','refund')
+/** A month's stored summary, without the postings that cancel each other out. */
+async function monthTotals(book:Ledger,month:string,cancelled:ReadonlySet<string>):Promise<Rollup|undefined> {
+  const roll=await book.month(month);if(!roll||!cancelled.size)return roll
+  const taken:Entry[]=[];for await(const e of postings(book,month,REVERSALS))if(cancelled.has(e.id)&&!e.hidden)taken.push(e)
+  if(taken.every(e=>e.cashIn<=0&&e.cashOut<=0))return {...roll,entries:roll.entries-2*taken.length}
+  // An earlier version counted the cancelled amount as money in and money out.
+  const rebuilt=addRollup(month);for await(const e of postings(book,month))if(!e.hidden&&!cancelled.has(e.id))applyRollup(rebuilt,e)
+  return rebuilt
+}
+/** Summaries of the months that have entries, in the order asked for. */
+export async function monthRolls(book:Ledger,months:readonly string[]):Promise<Rollup[]> {
+  const cancelled=await cancelledPostings(book)
+  return (await Promise.all(months.map(month=>monthTotals(book,month,cancelled)))).filter(roll=>roll!==undefined)
+}
 function monthSet(months:string[],f:Filters) {
   if(f.from)validDay(f.from);if(f.through)validDay(f.through)
   must(!f.from||!f.through||f.from<=f.through,'The report end must be on or after the start.')
@@ -53,7 +97,7 @@ export async function queryEvents(book:Ledger,f:Filters,cursor?:QueryCursor):Pro
   const check=async()=>must(revision===await book.adapter.revision(),'The ledger changed; rerun this report.')
   const months=monthSet((await book.book()).months,f),old=f.order==='old',amount=f.order==='amount'
   if(old)months.reverse()
-  const match=matcher(f);const hits:Entry[]=[]
+  const match=matcher(f),named=refundNames(book,f);const hits:Entry[]=[]
   // Local time is encrypted, never included in the storage/index order key. Unknown
   // historical times sort before known times ascending and after them descending.
   const chronological=(a:EntryKey,b:EntryKey)=>lex(a.day,b.day)||lex(a.time??'',b.time??'')||lex(a.id,b.id)
@@ -73,7 +117,9 @@ export async function queryEvents(book:Ledger,f:Filters,cursor?:QueryCursor):Pro
   const boundary=(day:string)=>day.slice(-2)+(old?':':':\uffff')
   for(let i=amount?0:cursor?.month??0;i<months.length;i++){
     const month=months[i]
-    const reference=await narrowest(book,month,f)
+    const reference=await narrowest(book,month,f),apart=refundsApart(f,reference)
+    const keep=async(e:Entry)=>{if(match(await named(e))&&(!cursor||(!amount&&i>cursor.month)||compare(e,cursor.last)>0))hits.push(e)}
+    if(apart)for await(const e of postings(book,month,REFUNDS))await keep(e)
     let row:string|undefined
     if(!amount&&cursor&&i===cursor.month)row=boundary(cursor.last.day)
     else if(!amount){
@@ -82,7 +128,7 @@ export async function queryEvents(book:Ledger,f:Filters,cursor?:QueryCursor):Pro
     }
     do{
       const p=await book.page(month,96,row,reference,old?'next':'prev');row=p.next
-      for(const e of p.items)if(match(e)&&(!cursor||(!amount&&i>cursor.month)||compare(e,cursor.last)>0))hits.push(e)
+      for(const e of p.items)if(!apart||e.kind!=='refund')await keep(e)
       trim()
       await check()
       // Stop only once the physical scan has passed the day's boundary of the
@@ -104,16 +150,15 @@ export async function monthReports(book:Ledger,f:Filters) {
   const months=monthSet((await book.book()).months,f).reverse(),result:ReportRollup[]=[]
   const projection=f.report?await makeReportProjection(book,f):undefined
   const scoped=Boolean(f.report||f.accounts?.length||f.category&&f.category!=='all'||f.account||f.project||f.person||f.kind||f.search||f.merchant||f.tag||f.linked)
-  const match=matcher(f)
+  const match=matcher(f),named=refundNames(book,f),cancelled=await cancelledPostings(book)
   for(const month of months) {
     const whole=!scoped&&(!f.from||f.from<=month+'-01')&&(!f.through||f.through>=monthEnd(month))
-    if(whole){const roll=await book.month(month);if(roll)result.push(roll);continue}
-    const roll=addRollup(month),reference=await narrowest(book,month,f);let marker:string|undefined
-    do{
-      const p=await book.page(month,96,marker,reference);marker=p.next
-      for(const entry of p.items)if(match(entry)){if(projection)await projection(roll,entry);else applyRollup(roll,entry)}
-      must(revision===await book.adapter.revision(),'The ledger changed; rerun this report.')
-    }while(marker)
+    if(whole){const roll=await monthTotals(book,month,cancelled);if(roll)result.push(roll);continue}
+    const roll=addRollup(month),reference=await narrowest(book,month,f),apart=refundsApart(f,reference)
+    const count=async(e:Entry)=>{if(!cancelled.has(e.id)&&match(await named(e))){if(projection)await projection(roll,e);else applyRollup(roll,e)}}
+    for await(const e of postings(book,month,reference))if(!apart||e.kind!=='refund')await count(e)
+    if(apart)for await(const e of postings(book,month,REFUNDS))await count(e)
+    must(revision===await book.adapter.revision(),'The ledger changed; rerun this report.')
     result.push(roll)
   }
   must(revision===await book.adapter.revision(),'The ledger changed; rerun this report.');return result

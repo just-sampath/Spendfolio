@@ -3,9 +3,11 @@ import { readFile } from 'node:fs/promises'
 import { beforeEach, test } from 'node:test'
 import { IDBFactory } from 'fake-indexeddb'
 import 'fake-indexeddb/auto'
-import type { Account, Entry, Statement } from '../src/domain/model'
+import type { Account, Entry, Statement, Rollup } from '../src/domain/model'
 import { remainingBill } from '../src/domain/math'
-import { queryEvents, monthReports } from '../src/data/queries'
+import { queryEvents, monthReports, monthRolls } from '../src/data/queries'
+import type { Filters } from '../src/data/queries'
+import { effective, shows, totals } from './support/effective'
 import { Ledger, stores } from '../src/data/repository'
 import { BackupCheckError, createVault, database, LINE_LIMIT, restoreVault, unlockVault } from '../src/data/vault'
 
@@ -58,12 +60,22 @@ async function everything(ledger:Ledger){
   return entries
 }
 const same=(a:Entry[],b:EarlierBook['entries'])=>assert.deepEqual(a.map(e=>[e.id,e.day,e.label,e.amount]).sort(),b)
+/** That version put no mark on a corrected or same-day reversed entry, and counted
+ * its amount as money in and out again. Every figure has to leave both halves out. */
+async function countsOnce(ledger:Ledger){
+  const all=await everything(ledger),match=shows(all),left=effective(all);assert.ok(left.length<all.length-2&&all.every(e=>!e.voided))
+  const count=(rolls:Rollup[])=>totals(rolls,rolls.reduce((n,x)=>n+x.entries,0))
+  for(const f of [{},{kind:'purchase'},{kind:'transfer'},{search:'rent'},{category:'home'},{kind:'purchase',accounts:['bank']},{from:'2026-12-01',through:'2026-12-31'}] as Filters[])for(const report of [true,false]){
+    const mine=left.filter(e=>match(e,f)),got=count(await monthReports(ledger,{...f,report}));if(!f.accounts)assert.deepEqual(got,totals(mine,mine.length),JSON.stringify(f));else assert.equal(got.entries,mine.length)
+  }
+  const month=left.filter(e=>e.day.startsWith('2026-12'));assert.deepEqual(count(await monthRolls(ledger,['2026-12'])),totals(month,month.length))
+}
 const balances=async(l:Ledger)=>Object.fromEntries((await l.accounts()).map(a=>[a.id,a.balance]))
 
 test('a vault made by the earlier version opens with every entry, and its bill and money totals can be put right',async()=>{
   await install(earlier.book.vault);const adapter=await unlockVault(earlier.phrase),ledger=new Ledger(adapter)
   same(await everything(ledger),earlier.book.entries);assert.deepEqual(await balances(ledger),earlier.book.balances)
-  assert.equal((await ledger.receipt('slip'))!.name,'Slip.pdf')
+  assert.equal((await ledger.receipt('slip'))!.name,'Slip.pdf');await countsOnce(ledger)
   // Its own backup was refused by the version that wrote it; now it exports and restores.
   const restored=await restoreVault(await adapter.backup(),earlier.phrase,true),after=new Ledger(restored)
   same(await everything(after),earlier.book.entries);assert.deepEqual(await balances(after),earlier.book.balances)
@@ -74,9 +86,9 @@ test('a backup made by the earlier version restores with every entry, and the ne
   const adapter=await restoreVault(new Blob([earlier.book.backup]),earlier.phrase,false),ledger=new Ledger(adapter),run=recorder(ledger,'new')
   same(await everything(ledger),earlier.book.entries);assert.deepEqual(await balances(ledger),earlier.book.balances)
   assert.equal(remainingBill((await ledger.document<Statement>('bill'))!),80_00)
-  // The rent counts once, at its corrected 150. Money moved out and back keeps both sides, as it was saved.
+  // The rent counts once, at its corrected 150, and the entry reversed on its own date not at all.
   const month=(await monthReports(ledger,{report:true,through:'2026-12-31'})).at(-1)!
-  assert.deepEqual([month.cashIn,month.cashOut],[120_00+100_00+70_00,150_00+100_00+70_00+300_00+20_00+100_00])
+  assert.deepEqual([month.cashIn,month.cashOut],[120_00+70_00,150_00+70_00+300_00+20_00+100_00]);await countsOnce(ledger)
   await run({type:'delete',entry:'wrong-payment'});assert.equal(remainingBill((await ledger.document<Statement>('bill'))!),180_00)
   await run({type:'delete',entry:'renewal'});await run({type:'delete',entry:'back'});await run({type:'delete',entry:'lent'})
   await run({type:'restore',entry:'renewal'});assert.ok(!(await queryEvents(ledger,{})).items.some(e=>['wrong-payment','renewal','back','lent'].includes(e.id)))

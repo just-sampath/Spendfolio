@@ -3,7 +3,7 @@ import {
   ArrowDownLeft, ArrowDownToLine, ArrowUpRight, CalendarDays, ChevronRight, CreditCard,
   FileText, Globe2, ListFilter, MapPin, Plus, Search, SlidersHorizontal, Wallet,
 } from 'lucide-react'
-import { balances, projectSlice } from '../data/queries'
+import { balances, monthRolls, projectSlice } from '../data/queries'
 import { afterClose, cardMovementSelection, onNextBill, type MovementCycle } from '../data/card-activity'
 import type { Filters, QueryCursor } from '../data/queries'
 import { allMeasures } from '../data/report-scope'
@@ -56,7 +56,7 @@ function QueryPage({p,filters,empty='No matching entries',totals=false,movementA
     return()=>{alive=false;clearTimeout(timer);cancel?.()}
   },[key,p.ledger,p.rev,cursor])
   return <>
-    {totals&&<div className="matched-summary" role="status"><strong>{sum(aggregate.map(r=>r.entries))} matched entries</strong><span>Own spending {fmt(sum(aggregate.map(r=>r.spend)))} · Income {fmt(sum(aggregate.map(r=>r.income)))} · Cash in {fmt(sum(aggregate.map(r=>r.cashIn)))} · Cash out {fmt(sum(aggregate.map(r=>r.cashOut)))}<small>All matches, not just the displayed page. Refunds reduce personal spending.</small></span></div>}
+    {totals&&<div className="matched-summary" role="status"><strong>{sum(aggregate.map(r=>r.entries))} matched entries</strong><span>Own spending {fmt(sum(aggregate.map(r=>r.spend)))} · Income {fmt(sum(aggregate.map(r=>r.income)))} · Cash in {fmt(sum(aggregate.map(r=>r.cashIn)))} · Cash out {fmt(sum(aggregate.map(r=>r.cashOut)))}<small>All matches, not just the displayed page. Refunds reduce personal spending. Entries you corrected or took back on their own date stay listed, but are not counted.</small></span></div>}
     {failure&&<p className="notice error" role="alert">{failure}</p>}
     {rows.length>0&&movementAccount&&<ul className="simple-list card-movements" aria-label={movementCycle?'Card statement movements':'Card account movements'}>{rows.map(e=>{const delta=sum(e.legs.filter(l=>l.account===movementAccount).map(l=>l.delta)),gone=voidedAs(e,p.data.voided);return <li key={e.id}><button className={'cycle-movement '+(gone?'voided':'')} onClick={()=>p.inspect(e)}><span><strong>{e.label}</strong><small>{dateName(e.day,true)}{e.time?' · '+e.time:''} · {entryNames[e.kind]}{afterClose(e,movementCycle?.after)?' · After statement close':onNextBill(e,movementAccount)?' · On the next bill':''}{gone?' · '+voidedNames[gone]:''}</small></span><Money value={delta} className={delta>0?'positive':''}/><ChevronRight size={15}/></button></li>})}</ul>}
     {rows.length>0&&!movementAccount&&<EntryList items={rows} accounts={p.data.accounts} categories={p.data.catalog.categories} inspect={p.inspect} voided={p.data.voided}/>}
@@ -442,7 +442,7 @@ export function Budgets(p:ScreenProps) {
   const monthTargets=overall?.amount??sum(budgets.filter(b=>b.category!=='all').map(b=>b.amount))
   const [history,setHistory]=useState(false),[historyRolls,setHistoryRolls]=useState<Rollup[]>([]),[historyLimit,setHistoryLimit]=useState(24)
   const historicMonths=[...new Set(p.data.budgets.map(b=>b.month))].sort().reverse(),displayMonths=historicMonths.slice(0,historyLimit)
-  useEffect(()=>{if(history){let alive=true;Promise.all(displayMonths.map(m=>p.ledger.month(m))).then(rows=>{if(alive)setHistoryRolls(rows.filter((x):x is Rollup=>Boolean(x))) }).catch(()=>{});return()=>{alive=false}}},[history,p.rev,p.ledger,displayMonths.join(',')])
+  useEffect(()=>{if(history){let alive=true;monthRolls(p.ledger,displayMonths).then(rows=>{if(alive)setHistoryRolls(rows)}).catch(()=>{});return()=>{alive=false}}},[history,p.rev,p.ledger,displayMonths.join(',')])
   return <>
     <Section eyebrow="GUARDRAILS" title="Budgets & reserves." description="A budget guides spending. A reserve marks cash set aside without moving it." action={<Add label="New budget" click={()=>p.open({kind:'budget'})}/>}/>
     <div className="number-band halved"><div><small>Budgeted for {monthName(p.month,false)}</small><Money value={monthTargets}/></div><div><small>Total reserved</small><Money value={setAside}/></div></div>
