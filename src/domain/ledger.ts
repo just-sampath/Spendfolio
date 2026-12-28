@@ -3,10 +3,12 @@ import {
 } from './model'
 import type {
   Account, Catalog, Claim, Command, Document, Entry, EventKind, Funding, Id, Patch,
-  Project, Reader, Rollup, Statement, Subscription, Plan, Reversed, Editable, Reserve,
+  Project, Reader, Rollup, Statement, Subscription, Plan, Reversed, Editable, Reserve, Obligation, Holding,
 } from './model'
-import { billTotal, financeCost, validateTerms } from './card-emi'
-import { addMonths, addRollup, allocate, installmentDue, integer, key, label, LIMIT, money, must, sum, validDay, validMonth } from './math'
+import { billTotal, financeCost, reconcileForecast, validateTerms } from './card-emi'
+import { addMonths, addRollup, allocate, installmentDue, integer, key, label, LIMIT, money, must, sum, today, validDay, validMonth } from './math'
+
+import { exposureChange, makeShare, openShare, shareId } from './obligations'
 
 const EQUITY = '@equity'
 const SPEND = '@spend'
@@ -23,16 +25,25 @@ export function applyRollup(roll: Rollup, e: Entry): void {
   if (e.category && e.spend) deltaAt(roll.categories, e.category, e.spend)
   if (e.spend) deltaAt(roll.days, e.day, e.spend)
   for (const l of e.legs) if (!l.account.startsWith('@')) deltaAt((roll.accounts[l.account] ??= {}), e.day, l.delta)
+  if (e.kind==='card-payment'||e.kind==='emi-payment') {
+    const debt=e.cardPaymentTo??e.legs.find(l=>!l.account.startsWith('@')&&l.delta>0)?.account
+    if(debt)deltaAt(((roll.cardPayments??={})[debt]??={}),e.day,e.amount)
+  }
   if (e.project) {
     const p = roll.projects[e.project] ??= { gross:0, own:0, recovered:0, refunded:0, expected:0 }
+    if (e.kind==='reversal'&&e.reversalKind==='purchase') {p.gross=sum([p.gross,-e.amount]);p.expected=sum([p.expected,-(e.amount-e.own)])}
     if (e.kind === 'purchase') { p.gross = sum([p.gross,e.amount]); p.expected = sum([p.expected,e.amount-e.own]) }
     if (e.kind === 'emi-payment' || e.kind === 'emi-bill' || e.kind === 'emi-close' || e.kind === 'card-payment') {
       const friends = sum((e.shares ?? []).map(x => x.amount))
-      p.gross = sum([p.gross,e.spend]); p.recovered = sum([p.recovered,friends]);
+      p.gross = sum([p.gross,e.spend]); if(!e.projectSettlements?.length)p.recovered = sum([p.recovered,friends]);
     }
     if (e.kind === 'refund') { p.refunded = sum([p.refunded,e.amount]); p.expected = sum([p.expected,-(e.amount-e.own)]) }
-    if (e.kind === 'settle-in' || e.kind === 'settle-out') p.recovered = sum([p.recovered, e.kind === 'settle-in' ? e.amount : -e.amount])
+    if (!e.projectSettlements?.length && (e.kind === 'settle-in' || e.kind === 'settle-out')) p.recovered = sum([p.recovered, e.kind === 'settle-in' ? e.amount : -e.amount])
     p.own = sum([p.own,e.spend])
+  }
+  for(const allocation of e.projectSettlements??[]){
+    const p=roll.projects[allocation.project]??={gross:0,own:0,recovered:0,refunded:0,expected:0}
+    p.recovered=sum([p.recovered,allocation.amount])
   }
 }
 
@@ -43,6 +54,7 @@ export async function balanceAt(r: Reader, months: string[], account: Id, close:
 
 export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
   key(cmd.id); validDay(cmd.day); label(cmd.label)
+  must(cmd.day<=today(),'Future actual postings are not allowed. Record future commitments in a schedule or subscription instead.')
   if (cmd.note) label(cmd.note, 2000)
   if (cmd.merchant) label(cmd.merchant)
   if (cmd.receipt) key(cmd.receipt)
@@ -77,11 +89,59 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
     return money(sum(list.map(f => money(f.amount))))
   }
   const pay = (e: Entry, list: Funding[]) => { e.split = list; for (const f of list) add(e, f.account, -f.amount) }
-  const allocateBill = async (card: Id, id: Id | undefined, amount: number, day: string) => {
-    if (!id) return
-    const s = await requireDoc<Statement>(id,'statement')
-    must(s.card === card && day >= s.close, 'Choose a statement for this card which has already closed.')
-    s.paid = Math.min(s.total, sum([s.paid, amount])); put(s)
+  const related=async<T extends Document>(kind:T['type'],field:string,value:Id)=>{
+    const rows=r.related?await r.related<T>(kind,field,value):(await r.list<T>(kind)).filter(x=>(x as unknown as Record<string,unknown>)[field]===value)
+    return [...new Map([...rows,...[...docs.values()].filter(d=>d.type===kind&&(d as unknown as Record<string,unknown>)[field]===value) as T[]].map(d=>[d.id,d])).values()]
+  }
+  const addObligation=async(o:Obligation)=>{
+    const old=await reading<Obligation>(o.id)
+    const a=await account(o.person,['person'])
+    exposureChange(a,old?.remaining??0,o.remaining);put(a);put(o)
+  }
+  const refreshShare=async(q:Claim,s:Claim['shares'][number])=>{
+    const id=shareId(q.id,s.person)
+    const old=await reading<Obligation>(id)
+    must(old,'This purchase share must be entered in the obligations index before settlement.')
+    await addObligation({...old,remaining:q.reversed?0:openShare(s)})
+  }
+  const settle=async(person:Id,amount:number,incoming:boolean,reference?:Id,purchase?:Id,entry?:Entry)=>{
+    let candidates:Obligation[]
+    if(purchase) candidates=[await requireDoc<Obligation>(shareId(purchase,person),'obligation')]
+    else if(reference)candidates=[await requireDoc<Obligation>(reference,'obligation')]
+    else candidates=await related<Obligation>('obligation','person',person)
+    candidates=candidates.filter(o=>o.day<=cmd.day&&o.person===person&&(incoming?o.remaining>0:o.remaining<0)).sort((a,b)=>a.day.localeCompare(b.day)||a.id.localeCompare(b.id))
+    must(sum(candidates.map(o=>Math.abs(o.remaining)))>=amount,'This settlement exceeds the outstanding balance or share in that direction.')
+    let left=amount
+    for(const o of candidates){
+      if(!left)break
+      const applied=Math.min(left,Math.abs(o.remaining));left-=applied
+      if(o.purchase){
+        const q=await requireDoc<Claim>(o.purchase,'claim')
+        const s=q.shares.find(s=>s.person===person);must(s&&!q.reversed,'This purchase share is unavailable.')
+        s.settled=sum([s.settled,incoming?applied:-applied]);put(q)
+        if(entry&&q.project){
+          const rows=entry.projectSettlements??=[]
+          const existing=rows.find(x=>x.project===q.project)
+          if(existing)existing.amount=sum([existing.amount,incoming?applied:-applied])
+          else rows.push({project:q.project,amount:incoming?applied:-applied})
+        }
+        if(entry&&candidates.length===1&&entry.kind!=='emi-payment'){entry.project=q.project;entry.linked=q.id}
+      }
+      await addObligation({...o,remaining:o.remaining+(incoming?-applied:applied)})
+      if(entry)(entry.allocations??=[]).push({obligation:o.id,amount:incoming?applied:-applied})
+    }
+  }
+  const allocateBill = async (card: Id, id: Id | undefined, amount: number, day: string, e:Entry) => {
+    if(id){const s=await requireDoc<Statement>(id,'statement');must(s.card===card&&day>=s.close,'Choose a statement for this card which has already closed.')}
+    const eligible=(await related<Statement>('statement','card',card)).filter(s=>s.close<=day).sort((a,b)=>b.close.localeCompare(a.close))
+    e.statement=id??eligible[0]?.id
+    for(const s of eligible){
+      const applied=Math.min(s.total-s.paid,amount)
+      if(s.close===day)s.sameDayPayment=sum([s.sameDayPayment??0,amount])
+      if(applied>0||s.close===day){
+        s.paid=sum([s.paid,applied]);put(s);(e.statementAllocations??=[]).push({id:s.id,amount:applied})
+      }
+    }
   }
   let e: Entry | undefined
 
@@ -98,8 +158,18 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
       must(!prev || (prev.type === 'account' && a.kind === prev.kind), 'Account type cannot be changed.')
       must(!prev || cmd.opening === 0, 'Use a balance adjustment for an existing account.')
       a.balance = prev?.balance ?? 0
-      must(!a.archived || a.balance === 0, 'Only zero-balance accounts can be archived.')
+      if(a.kind==='person'){a.receivable=prev?.receivable??Math.max(0,a.balance);a.payable=prev?.payable??Math.max(0,-a.balance)}
+      if(a.archived&&a.kind==='person')must(!a.receivable&&!a.payable,'Settle both directions of this person’s obligations before archiving.')
+      if(a.archived&&a.kind==='card'){const open=(await related<Statement>('statement','card',a.id)).sort((a,b)=>b.close.localeCompare(a.close))[0];must(!open||open.paid>=open.total,'Reconcile the latest bill before archiving.')}
+      if(a.archived){
+        must(a.balance===0&&cmd.opening===0,'Only zero-balance accounts can be archived.')
+        must(!(await related<Reserve>('reserve','account',a.id)).some(x=>x.amount>0),'Release reserved money before archiving this account.')
+        must(!(await related<Subscription>('subscription','account',a.id)).some(x=>x.status==='active'),'Pause, cancel or change the payment account of active subscriptions first.')
+        must(!(await related<Plan>('plan','debt',a.id)).some(x=>x.installments.some(i=>!i.actual&&installmentDue(i)>0)&&!x.closed),'Resolve active repayment plans before archiving this account.')
+        must(!(await related<Holding>('holding','account',a.id)).some(x=>x.next),'Resolve or remove future holding schedules before archiving this account.')
+      }
       put(a); integer(cmd.opening, LIMIT)
+      if(cmd.opening&&a.kind==='person')await addObligation({type:'obligation',id:'opening:'+cmd.id,person:a.id,source:cmd.id,day:cmd.day,label:cmd.label,kind:'opening',original:cmd.opening,remaining:cmd.opening})
       if (cmd.opening) { e = recorded('opening',Math.abs(cmd.opening)); add(e, a.id,cmd.opening); add(e,EQUITY,-cmd.opening) }
       break
     }
@@ -127,7 +197,7 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
           must(record.people.length <= 30, 'A project can have up to 30 people.'); unique(record.people,'Project people must be unique.')
           await Promise.all(record.people.map(p => account(p,['person'])))
           if (record.goal !== undefined) money(record.goal, true); if (record.notes) label(record.notes,2000); break
-        case 'budget': validMonth(record.month); await category(record.category); money(record.amount); break
+        case 'budget': validMonth(record.month); if(record.category!=='all')await category(record.category); money(record.amount);break
         case 'reserve': {
           const a = await account(record.account,liquidKinds); money(record.amount,true)
           const existing=await r.list<Reserve>('reserve')
@@ -147,6 +217,7 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
           record.anchorDay = prev?.type === 'subscription' && prev.next === record.next ? prev.anchorDay : Number(record.next.slice(-2)); break
         case 'holding':
           await account(record.account,holdingKinds); money(record.invested,true)
+          record.lastPaid=prev?.type==='holding'?prev.lastPaid:undefined
           if (record.next) validDay(record.next); if (record.expected !== undefined) money(record.expected,true)
           if (record.cadence) must(['once','monthly','yearly'].includes(record.cadence), 'Choose a valid holding schedule.')
           if (record.note) label(record.note,2000); if (record.entry) must(await r.entry(key(record.entry)), 'The linked posting was not found.'); break
@@ -169,10 +240,17 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
         s.next = addMonths(s.next, {monthly:1,quarterly:3,yearly:12}[s.cadence], s.anchorDay)
         put(s)
       }
-      e = recorded('purchase',gross,gross-friends); e.spend=e.own; e.category=cmd.category; e.project=cmd.project; e.linked=cmd.subscription; e.shares=cmd.shares
+      if(cmd.holding){
+        const h=await requireDoc<Holding>(cmd.holding,'holding')
+        await account(h.account,['insurance'])
+        must(h.next&&h.next===cmd.holdingDue,'This insurance premium occurrence is no longer pending.')
+        h.lastPaid=cmd.day;h.next=h.cadence&&h.cadence!=='once'?addMonths(h.next,h.cadence==='monthly'?1:12):undefined;put(h)
+      }
+      e = recorded('purchase',gross,gross-friends); e.spend=e.own; e.category=cmd.category; e.project=cmd.project; e.linked=cmd.subscription??cmd.holding; e.shares=cmd.shares
       pay(e,cmd.funding); add(e,SPEND,e.own)
       for (const s of cmd.shares) add(e,s.person,s.amount)
-      put({type:'claim',id:cmd.id,total:gross,own:e.own,ownRefunded:0,refunded:0,cashback:0,project:cmd.project,category:cmd.category,shares:cmd.shares.map(s=>({...s,refunded:0,settled:0})),funding:cmd.funding,plans:[]})
+      const q:Claim={type:'claim',id:cmd.id,total:gross,own:e.own,ownRefunded:0,refunded:0,cashback:0,project:cmd.project,category:cmd.category,shares:cmd.shares.map(s=>({...s,refunded:0,settled:0})),funding:cmd.funding,plans:[]}
+      put(q);for(const s of q.shares)await addObligation(makeShare(q,s,cmd.day,cmd.label))
       break
     }
     case 'income': {
@@ -186,16 +264,25 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
       e=recorded(cmd.type,n); e.linked=q?.id
       add(e,cmd.account,n)
       if (cmd.type === 'refund') {
-        must(q,'A refund must link to the original purchase.')
+        must(q&&!q.reversed,'A refund must link to an active original purchase.')
+        const original=await r.entry(q.id);must(original&&cmd.day>=original.day,'A refund cannot precede the original purchase.')
         must(n <= q.total-q.refunded,'This refund exceeds the unrefunded purchase amount.')
         const weights = [{id:'@own',weight:q.own-q.ownRefunded},...q.shares.map(s=>({id:s.person,weight:s.amount-s.refunded}))]
-        const splits = allocate(n,weights)
+        let splits=allocate(n,weights)
+        if(cmd.allocation){
+          const parts=cmd.allocation.shares
+          unique(parts.map(s=>s.person),'Choose each refund owner only once.')
+          splits=new Map([['@own',money(cmd.allocation.own,true)],...parts.map(s=>[s.person,money(s.amount,true)] as [Id,number])])
+          must(sum(splits.values())===n,'Refund ownership amounts must add up to the actual credit.')
+          for(const [person,part] of splits)must(weights.some(w=>w.id===person&&part<=w.weight),'A refund exceeds this owner’s remaining allocation.')
+        }
         e.own=splits.get('@own') ?? 0; q.ownRefunded=sum([q.ownRefunded,e.own]); q.refunded=sum([q.refunded,n])
-        e.project=q.project; e.category=q.category; e.spend=-e.own; e.refund=n; add(e,SPEND,-e.own)
-        for (const s of q.shares) { const part=splits.get(s.person) ?? 0; s.refunded=sum([s.refunded,part]); add(e,s.person,-part) }
+        if(cmd.category&&cmd.category!==q.category)await category(cmd.category)
+        e.project=q.project; e.category=cmd.category??q.category; e.spend=-e.own; e.refund=n; add(e,SPEND,-e.own)
+        for (const s of q.shares) { const part=splits.get(s.person) ?? 0; if(part){s.refunded=sum([s.refunded,part]); add(e,s.person,-part);(e.shares??=[]).push({person:s.person,amount:part});await refreshShare(q,s)} }
         put(q)
       } else {
-        if (q) { must(n <= q.total-q.cashback,'Linked cashback exceeds the purchase amount.'); q.cashback=sum([q.cashback,n]); put(q) }
+        if (q) { must(!q.reversed&&n <= q.total-q.cashback,'Linked cashback exceeds the purchase amount.'); q.cashback=sum([q.cashback,n]); put(q) }
         e.cashback=n; add(e,CASHBACK,-n)
       }
       break
@@ -206,35 +293,54 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
       must(cmd.from !== cmd.to,'Choose different source and destination accounts.')
       const n=money(cmd.amount); e=recorded('transfer',n); add(e,cmd.from,-n); add(e,cmd.to,n); break
     }
+    case 'reconcile':
     case 'adjustment':
     case 'valuation': {
-      await account(cmd.account,cmd.type === 'valuation' ? holdingKinds : undefined)
-      integer(cmd.amount,LIMIT); must(cmd.amount !== 0,'Enter the signed change from the recorded balance.')
-      e=recorded(cmd.type,Math.abs(cmd.amount)); add(e,cmd.account,cmd.amount); add(e,EQUITY,-cmd.amount); break
+      const a=await account(cmd.account,cmd.type==='valuation'?holdingKinds:undefined)
+      must(!(await related<Plan>('plan','emiAccount',a.id)).some(p=>!p.closed),'This unbilled EMI principal can only change through issuer postings.')
+      const before=await balanceAt(r,(await catalog()).months,a.id,cmd.day)
+      const target=cmd.type==='reconcile'?cmd.reported:cmd.amount
+      integer(target,LIMIT)
+      const absolute=cmd.type==='reconcile'||cmd.absolute
+      if(absolute)must(a.balance===before,'Use an effective date at or after the account’s latest movement before entering an absolute balance.')
+      const change=absolute?sum([target,-before]):target
+      if(cmd.type==='reconcile'||cmd.type==='valuation'&&absolute)put({type:'reconciliation',mode:cmd.type==='valuation'?'valuation':'reconciliation',id:cmd.id,account:a.id,day:cmd.day,reported:target,before,change,entry:change?cmd.id:undefined,note:cmd.note??cmd.label})
+      if(!change){must(cmd.type==='reconcile'||absolute,'Enter the signed change from the recorded balance.');break}
+      integer(change,LIMIT)
+      if(a.kind==='person')await addObligation({type:'obligation',id:'adjustment:'+cmd.id,person:a.id,source:cmd.id,day:cmd.day,label:cmd.label,kind:'adjustment',original:change,remaining:change})
+      e=recorded(cmd.type==='valuation'?'valuation':'adjustment',Math.abs(change));add(e,a.id,change);add(e,EQUITY,-change);break
     }
     case 'statement': {
-      const s=clone(cmd.statement); key(s.id); label(s.name); await account(s.card,['card'])
-      must(validDay(s.start) <= validDay(s.close) && s.close <= validDay(s.due),'Check the statement period and due date.')
-      money(s.total,true); money(s.minimum,true); must(s.minimum <= s.total,'Minimum due cannot exceed total due.')
-      must(typeof s.rounding === 'boolean','Choose whether issuer rounding is explicitly confirmed.')
-      const old = await reading<Statement>(s.id)
-      must(!old || (old.type === 'statement' && old.card === s.card && old.close === s.close && old.paid <= s.total),'The statement has linked payments or is not editable this way.')
-      const ledger = await balanceAt(r,(await catalog()).months,s.card,s.close)
-      put({...s,type:'statement',ledger,paid:old?.paid ?? 0}); break
+      const s=clone(cmd.statement);key(s.id);label(s.name);await account(s.card,['card'])
+      must(validDay(s.start)<=validDay(s.close)&&s.close<=validDay(s.due)&&s.close<=today(),'Check the actual statement period and due date.')
+      money(s.total,true);money(s.minimum,true);must(s.minimum<=s.total,'Minimum due cannot exceed total due.')
+      must(typeof s.rounding==='boolean','Choose whether issuer rounding is explicitly confirmed.')
+      const old=await reading<Statement>(s.id)
+      must(!old||(old.type==='statement'&&old.card===s.card&&old.close===s.close&&old.paid<=s.total),'The statement has linked payments or is not editable this way.')
+      must(!(await related<Statement>('statement','card',s.card)).some(x=>x.id!==s.id&&s.start<=x.close&&x.start<=s.close),'This card statement overlaps an existing billing cycle or closing date.')
+      const months=(await catalog()).months,ledger=sum([await balanceAt(r,months,s.card,s.close),-(old?.sameDayPayment??0)])
+      const paidAfter=sum((await Promise.all(months.filter(m=>m>=s.close.slice(0,7)).map(m=>r.month(m)))).flatMap(r=>Object.entries(r?.cardPayments?.[s.card]??{}).filter(([day])=>day>s.close).map(([,n])=>n)))
+      const snapshot:Statement={...s,type:'statement',ledger,paid:Math.min(s.total,Math.max(old?.paid??0,paidAfter)),roundingEntry:old?.roundingEntry,roundingDelta:old?.roundingDelta,sameDayPayment:old?.sameDayPayment}
+      const diff=s.total-Math.max(0,-ledger)
+      if(s.rounding&&diff!==0&&Math.abs(diff)<=100&&ledger<=0&&s.total>=0){
+        e=recorded('statement-rounding',Math.abs(diff));e.day=s.close;e.linked=s.id
+        add(e,s.card,-diff);add(e,EQUITY,diff)
+        snapshot.ledger=ledger-diff;snapshot.roundingEntry=e.id;snapshot.roundingDelta=sum([old?.roundingDelta??0,diff])
+      }
+      put(snapshot);break
     }
     case 'card-payment': {
       const n=await funding(cmd.funding,[...liquidKinds,'person']); await account(cmd.card,['card'])
-      e=recorded('card-payment',n); add(e,cmd.card,n); pay(e,cmd.funding); e.statement=cmd.statement
+      e=recorded('card-payment',n);e.cardPaymentTo=cmd.card; add(e,cmd.card,n); pay(e,cmd.funding); e.statement=cmd.statement
       const q=cmd.purchase ? await requireDoc<Claim>(cmd.purchase,'claim') : undefined
       for(const f of cmd.funding){
         const a=await account(f.account)
         if(a.kind!=='person')continue
         const s=q?.shares.find(s=>s.person===a.id)
         must(q&&s&&q.funding.some(x=>x.account===cmd.card),'A friend-funded card payment must link their original card purchase.')
-        must(f.amount<=a.balance&&f.amount<=s.amount-s.refunded-s.settled,'The friend payout exceeds their outstanding share.')
-        s.settled=sum([s.settled,f.amount]);(e.shares??=[]).push({person:a.id,amount:f.amount});e.linked=q.id;e.project=q.project;put(q)
+        await settle(a.id,f.amount,true,undefined,q.id,e);(e.shares??=[]).push({person:a.id,amount:f.amount});e.linked=q.id;e.project=q.project
       }
-      await allocateBill(cmd.card,cmd.statement,n,cmd.day); break
+      await allocateBill(cmd.card,cmd.statement,n,cmd.day,e); break
     }
     case 'reward':
       await account(cmd.card,['card']); integer(cmd.points,10_000_000); must(cmd.points !== 0,'Enter a positive or negative points change.')
@@ -246,17 +352,8 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
       const p=await account(cmd.person,['person']); await account(cmd.account,liquidKinds)
       const n=money(cmd.amount); const incoming=cmd.type === 'settle-in' || cmd.type === 'borrow'
       e=recorded(cmd.type,n); e.person=p.id
-      if (cmd.type.startsWith('settle')) {
-        must(n <= (incoming ? p.balance : -p.balance),'This settlement exceeds the outstanding balance with that person.')
-        if (cmd.purchase) {
-          const q=await requireDoc<Claim>(cmd.purchase,'claim')
-          const share=q.shares.find(x=>x.person===p.id)
-          must(share,'This purchase does not have a share for that person.')
-          const open=share.amount-share.refunded-share.settled
-          must(n <= (incoming ? open : -open),'This settlement exceeds that purchase share.')
-          share.settled=sum([share.settled,incoming ? n : -n]); e.linked=q.id; e.project=q.project; put(q)
-        }
-      }
+      if(cmd.type==='settle-in'||cmd.type==='settle-out')await settle(p.id,n,incoming,cmd.obligation,cmd.purchase,e)
+      else await addObligation({type:'obligation',id:'obligation:'+cmd.id,person:p.id,source:cmd.id,day:cmd.day,label:cmd.label,kind:cmd.type,original:incoming?-n:n,remaining:incoming?-n:n})
       add(e,cmd.account,incoming?n:-n); add(e,p.id,incoming?-n:n); break
     }
     case 'loan-draw': {
@@ -311,28 +408,23 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
     }
     case 'emi-payment': {
       const p=await requireDoc<Plan>(cmd.plan,'plan')
+      must(!p.cardTerms,'Use actual issuer statement postings and a separate card payment for this plan.')
       const a=await account(p.debt,['loan','card'])
       const row=p.installments.find(x=>x.id===cmd.installment); must(row,'That installment is not part of this plan.')
       const n=await funding(cmd.funding,[...liquidKinds,'person'])
       const friends: {person:Id;amount:number}[]=[]
-      for (const f of cmd.funding) { const a=await account(f.account); if (a.kind==='person') { must(f.amount<=a.balance,'A friend cannot settle more than their open balance.'); friends.push({person:a.id,amount:f.amount}) } }
+      for (const f of cmd.funding) { const a=await account(f.account); if (a.kind==='person') { friends.push({person:a.id,amount:f.amount}) } }
       must(n <= installmentDue(row),'The payment exceeds this installment’s remaining amount.')
       const fee=Math.min(row.fee-row.paidFee,n)
       const interest=Math.min(row.interest-row.paidInterest,n-fee)
       const principal=n-fee-interest
       must(principal <= Math.max(0,-a.balance),'Principal exceeds the current recorded debt. Check for a payment already recorded.')
       row.paidFee=sum([row.paidFee,fee]); row.paidInterest=sum([row.paidInterest,interest]); row.paidPrincipal=sum([row.paidPrincipal,principal]); put(p)
-      if (p.purchase && friends.length) {
-        const q=await requireDoc<Claim>(p.purchase,'claim')
-        for (const f of friends) {
-          const share=q.shares.find(s=>s.person===f.person); must(share && f.amount<=share.amount-share.refunded-share.settled,'A friend payment exceeds their open share on the linked purchase.')
-          share.settled=sum([share.settled,f.amount])
-        }
-        put(q)
-      }
-      e=recorded('emi-payment',n,n-sum(friends.map(f=>f.amount))); e.linked=p.id; e.project=p.project; e.shares=friends; e.statement=cmd.statement
+      e=recorded('emi-payment',n,n-sum(friends.map(f=>f.amount)));e.linked=p.id;e.installment=row.id;e.cardPaymentTo=a.id;e.project=p.project;e.shares=friends;e.statement=cmd.statement
+      for(const f of friends)await settle(f.person,f.amount,true,undefined,p.purchase,e)
+      e.linked=p.id
       e.spend=fee+interest; e.category='fees'; pay(e,cmd.funding); add(e,p.debt,principal); add(e,SPEND,fee+interest)
-      if (cmd.statement) { must(a.kind==='card','Only card EMIs can link to a card statement.'); await allocateBill(a.id,cmd.statement,n,cmd.day) }
+      if(a.kind==='card')await allocateBill(a.id,cmd.statement,n,cmd.day,e);else must(!cmd.statement,'Only card EMIs can link to a card statement.')
       break
     }
     case 'emi-convert': {
@@ -368,11 +460,11 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
       }else{
         const row=p.installments.find(i=>i.id===cmd.installment)
         must(row && !row.actual,'That installment is already posted or does not exist.')
-        row.actual=actual
+        row.actual=actual;reconcileForecast(p,cmd.day,cmd.id)
       }
       const cost=financeCost(actual)
       must(billTotal(actual)>0,'Enter an actual non-zero billing or closure.')
-      put(p);e=recorded(cmd.type,billTotal(actual));e.linked=p.id;e.project=p.project;e.statement=actual.statement;e.spend=cost;e.category='fees'
+      put(p);e=recorded(cmd.type,billTotal(actual));e.linked=p.id;e.installment=cmd.type==='emi-bill'?cmd.installment:undefined;e.project=p.project;e.statement=actual.statement;e.spend=cost;e.category='fees'
       add(e,p.emiAccount,actual.principal);add(e,p.debt,-billTotal(actual));add(e,SPEND,cost);break
     }
     case 'emi-offset': {
@@ -400,12 +492,47 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
       return {docs:[...docs.values()],entry:updated}
     }
     case 'reversal': {
-      const original=await r.entry(key(cmd.entry)); must(original && ['transfer','income','adjustment','valuation'].includes(original.kind),'Only a simple income, transfer, valuation or adjustment can be reversed here.')
-      const marker='reversed:'+cmd.entry; must(!(await reading<Reversed>(marker)),'This entry has already been reversed.')
+      const original=await r.entry(key(cmd.entry))
+      must(original&&['purchase','transfer','income','adjustment','valuation'].includes(original.kind),'Record a linked issuer or repayment correction instead of reversing this dependent posting.')
+      const marker='reversed:'+cmd.entry;must(!(await reading<Reversed>(marker)),'This entry has already been reversed.')
       must(cmd.day>=original.day,'The reversal cannot precede the original.')
-      e=recorded('reversal',original.amount); e.linked=original.id
-      for (const l of original.legs) add(e,l.account,-l.delta)
-      e.income=-original.income; put({type:'reversed',id:marker,by:cmd.id}); break
+      if(original.kind==='purchase'){
+        const q=await requireDoc<Claim>(original.id,'claim')
+        must(!original.linked&&!q.reversed&&!q.refunded&&!q.cashback&&!q.plans.length&&q.shares.every(s=>!s.settled),'Resolve the linked schedule, refund, cashback, EMI or reimbursement first; its audited movements cannot be silently rewritten.')
+        q.reversed=true;put(q);for(const s of q.shares)await refreshShare(q,s)
+      }
+      for(const leg of original.legs){
+        if(leg.account.startsWith('@'))continue
+        const a=await account(leg.account)
+        if(a.kind==='card')must(!(await related<Statement>('statement','card',a.id)).some(s=>s.close>=original.day),'This movement belongs to an issuer statement. Record the actual linked credit or reconcile a separate adjustment instead.')
+        if(a.kind==='person'&&original.kind==='adjustment'){
+          const o=await requireDoc<Obligation>('adjustment:'+original.id,'obligation')
+          must(o.original===o.remaining,'Settle or correct the linked person obligation first.')
+          await addObligation({...o,remaining:0})
+        }
+      }
+      e=recorded('reversal',original.amount,original.own);e.linked=original.id;e.reversalKind=original.kind
+      e.category=original.category;e.project=original.project;e.shares=original.shares
+      for(const l of original.legs)add(e,l.account,-l.delta)
+      e.income=-original.income;e.spend=-original.spend
+      put({type:'reversed',id:marker,by:cmd.id});break
+    }
+    case 'requote': {
+      const p=await requireDoc<Plan>(cmd.plan,'plan')
+      must(p.cardTerms&&!p.closed,'Choose an active card EMI schedule.')
+      must(cmd.installments.length>0&&cmd.installments.length<=360,'Enter updated lender rows.')
+      const actual=p.installments.filter(i=>i.actual)
+      let previous=actual.map(i=>i.actual!.day).sort().at(-1)??p.cardTerms.booking
+      unique([...actual,...cmd.installments].map(i=>key(i.id)),'Schedule row IDs must be unique.')
+      for(const i of cmd.installments){
+        must(validDay(i.due)>=previous,'Updated rows must follow previous actual postings.');previous=i.due
+        for(const n of [i.principal,i.interest,i.fee,i.interestGst??0,i.feeGst??0])money(n,true)
+        must(!i.actual&&!i.paidPrincipal&&!i.paidFee&&!i.paidInterest,'Do not edit posted amounts from a forecast.')
+      }
+      const remaining=p.cardTerms.booked-sum(actual.map(i=>i.actual!.principal))
+      must(sum(cmd.installments.map(i=>i.principal))===remaining,'Updated unposted principal must equal the full remaining principal.')
+      put({type:'schedule-revision',id:cmd.id,plan:p.id,day:cmd.day,previous:clone(p.installments)})
+      p.installments=[...actual,...clone(cmd.installments)];p.certainty=cmd.certainty;p.staleQuote=false;put(p);break
     }
     default: throw new Error('Unknown posting type.')
   }
@@ -418,10 +545,10 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
   let cash=0
   for (const l of e.legs) if (!l.account.startsWith('@')) {
     const a=await account(l.account)
-    a.balance=sum([a.balance,l.delta]); put(a)
+    a.balance=sum([a.balance,l.delta]);if(a.kind==='person')must(sum([a.receivable??0,-(a.payable??0)])===a.balance,'The person’s open obligations no longer match the ledger.');put(a)
     if (liquidKinds.includes(a.kind)) cash=sum([cash,l.delta])
   }
-  if (!['opening','valuation','adjustment'].includes(e.kind)) { e.cashIn=Math.max(0,cash); e.cashOut=Math.max(0,-cash) }
+  if (!['opening','valuation','adjustment','statement-rounding'].includes(e.kind)&&!(e.kind==='reversal'&&['opening','valuation','adjustment'].includes(e.reversalKind??''))) { e.cashIn=Math.max(0,cash); e.cashOut=Math.max(0,-cash) }
   const c=await catalog()
   const m=e.day.slice(0,7)
   const month=clone(await r.month(m)) ?? addRollup(m)

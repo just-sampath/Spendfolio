@@ -33,6 +33,15 @@ const shots=[
   }},
   {key:'compact-phone-activity',width:360,height:800,nav:'Activity',ready:'ATM cash withdrawal'},
   {key:'laptop-reports',width:1440,height:900,nav:'Reports',ready:'6 months with activity'},
+  {key:'phone-shared-claims',width:390,height:844,nav:'Shared money',action:async p=>{await p.getByRole('button',{name:/Asha.*to receive/}).click()},ready:'Borrowed from Asha'},
+  {key:'desktop-reconciliation',width:1440,height:900,nav:'Accounts',action:async p=>{
+    await p.locator('.record-list li').filter({has:p.getByText('Cash on hand',{exact:true})}).getByRole('button',{name:'Reconcile',exact:true}).click()
+    const d=p.getByRole('dialog',{name:'Reconcile account'});await d.getByLabel('Confirmed balance (₹)').fill('1788.15');await d.getByLabel('Why or source of reconciliation').fill('Counted cash on hand — synthetic example')
+  }},
+  {key:'laptop-report-drilldown',width:1440,height:900,nav:'Reports',action:async p=>{await p.getByRole('button',{name:/View journal for Food/}).click();await p.locator('.matched-summary').waitFor();await p.locator('.entry-row').first().waitFor()}},
+  {key:'phone-emi-timeline',width:390,height:844,nav:'Plans & EMIs',action:async p=>{await p.getByRole('button',{name:/Studio display/}).click();await p.getByRole('table',{name:'Installment schedule'}).scrollIntoViewIfNeeded()},ready:'Exact · entered manually',keepScroll:true},
+  {key:'tablet-holdings',width:800,height:1280,nav:'Holdings',ready:'Annual life premium'},
+
 ]
 try{
   const targets=(process.env.SPENDFOLIO_SHOTS??'').split(',').filter(Boolean)
@@ -46,7 +55,7 @@ try{
     if(shot.action) await shot.action(page)
     if(shot.ready) await page.getByText(shot.ready,{exact:true}).first().waitFor()
     await page.evaluate(()=>document.fonts.ready)
-    await page.locator('body').evaluate(()=>window.scrollTo(0,0))
+    if(!shot.keepScroll)await page.locator('body').evaluate(()=>window.scrollTo(0,0))
     await page.screenshot({path:dir+'/'+shot.key+'.jpg',type:'jpeg',quality:83,animations:'disabled'})
     console.log(shot.key,shot.width,shot.height)
     await ctx.close()

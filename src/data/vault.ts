@@ -1,30 +1,48 @@
 import type { Adapter, Page, Store, Write } from './repository'
 import type { Keys } from './crypto'
 import { b64, blind, decrypt, encrypt, makeKeys, seal, un64, unseal } from './crypto'
-import { stores } from './repository'
+import { stores, digest } from './repository'
+import { receiptRecord, validateIntegrity, type RecordSource } from './integrity'
+import type { Entry } from '../domain/model'
+import type { Operation } from './repository'
+import { referenceTerms } from './references'
 import { must, newId, RuleError } from '../domain/math'
 
 export const FORMAT=1
 export const DATABASE='spendfolio-money-book'
 interface Header { version: 1; salt:string; check:string }
-interface State { generation:string; revision:number; header:Header }
+interface State { generation:string; revision:number; header:Header; indexed?:2; legacy?:boolean;lastBackup?:ArrayBuffer }
 export interface WorkerAccess { generation:string; keys:Keys }
-interface Row { pk:string; g:string; id:string; b:string; o:string; data:ArrayBuffer }
+interface Row { pk:string; g:string; id:string; b:string; o:string; data:ArrayBuffer; x?:string[] }
 interface PackedRow { id:string; b:string; o:string; data:string }
+interface ArchiveFrame {end?:boolean;count?:number;store?:Store;rows?:PackedRow[];manifest?:{chain:string;counts:Record<Store,number>;frames:number;revision:number;prepared:string}}
 const active='active'
 const rowKey=(g:string,id:string)=>g+'|'+id
 const scope=(store:Store,id:string,b:string,o:string)=>'spendfolio/v1|'+store+'|'+id+'|'+b+'|'+o
 const changes='spendfolio-changes-v1'
+const encoder=new TextEncoder()
+const chainNext=async(prev:string,bytes:ArrayBuffer)=>{
+  const pre=encoder.encode(prev),data=new Uint8Array(pre.length+bytes.byteLength)
+  data.set(pre);data.set(new Uint8Array(bytes),pre.length);return digest(data)
+}
+const countStores=()=>Object.fromEntries(stores.map(store=>[store,0])) as Record<Store,number>
+const stageMarker=(g:string)=>'stage:'+g
+interface Stage {generation:string;updated:number}
+export interface RestoreOptions {signal?:AbortSignal;onPhase?:(phase:'checking'|'rebuilding'|'activating')=>void|Promise<void>}
+const abortCheck=(signal?:AbortSignal)=>{if(signal?.aborted)throw new RuleError('Restore cancelled. The original vault remains intact.')}
 const validHash=(s:unknown)=>typeof s==='string' && /^[a-f0-9]{64}$/.test(s)
 export const database=():Promise<IDBDatabase>=>new Promise((resolve,reject)=>{
-  const request=indexedDB.open(DATABASE,1)
-  request.onupgradeneeded=()=>{
-    const db=request.result
-    db.createObjectStore('meta')
-    for(const key of stores) {
-      const s=db.createObjectStore(key,{keyPath:'pk'})
-      s.createIndex('namespace',['g','id'])
-      s.createIndex('bucket',['g','b','o'])
+  const request=indexedDB.open(DATABASE,2)
+  request.onupgradeneeded=event=>{
+    const db=request.result,tx=request.transaction!
+    if(event.oldVersion===0)db.createObjectStore('meta')
+    for(const name of stores){
+      const s=event.oldVersion===0?db.createObjectStore(name,{keyPath:'pk'}):tx.objectStore(name)
+      if(s.indexNames.contains('namespace'))s.deleteIndex('namespace')
+      if(name==='documents'||name==='entries'){
+        if(!s.indexNames.contains('bucket'))s.createIndex('bucket',['g','b','o'])
+        if(!s.indexNames.contains('lookup'))s.createIndex('lookup','x',{multiEntry:true})
+      }else if(s.indexNames.contains('bucket'))s.deleteIndex('bucket')
     }
   }
   request.onsuccess=()=>{
@@ -52,11 +70,14 @@ const getState = (db:IDBDatabase):Promise<State|undefined> => request(db.transac
 export async function vaultExists(){const db=await database();try{return Boolean(await getState(db))}finally{db.close()}}
 
 export class VaultAdapter implements Adapter {
+  identity(){return this.generation}
   #key:Keys|undefined
+  #blindCache=new Map<string,Promise<string>>()
   #bus:BroadcastChannel|undefined
   #listeners=new Set<(locked:boolean)=>void>()
   constructor(readonly db:IDBDatabase,readonly generation:string,keys:Keys,listen=true) {
     this.#key=keys
+    this.db.onversionchange=()=>this.lock(false)
     if (listen && typeof BroadcastChannel!=='undefined') {
       this.#bus=new BroadcastChannel(changes)
       this.#bus.onmessage=({data})=>{
@@ -65,19 +86,24 @@ export class VaultAdapter implements Adapter {
       }
     }
   }
-  #notify(lock:boolean){ for (const callback of this.#listeners) callback(lock) }
+  #notify(lock:boolean){for(const callback of this.#listeners){try{callback(lock)}catch{ /* A UI notification cannot undo a committed transaction. */ }}}
   subscribe(listener:(locked:boolean)=>void){this.#listeners.add(listener);return ()=>{this.#listeners.delete(listener)}}
   access():WorkerAccess { return {generation:this.generation,keys:this.#keys()} }
   #keys(){must(this.#key,'Unlock the vault to continue.');return this.#key}
   lock(broadcast=true) {
     if (!this.#key) return
     if (broadcast) this.#bus?.postMessage({action:'lock',generation:this.generation})
-    this.#key=undefined;this.db.close();this.#bus?.close();this.#notify(true);this.#listeners.clear()
+    this.#key=undefined;this.#blindCache.clear();this.db.close();this.#bus?.close();this.#notify(true);this.#listeners.clear()
   }
   async revision(){
     this.#keys()
-    const s=await getState(this.db); must(s?.generation===this.generation,'The vault was replaced in another tab. Unlock it again.')
+    const s=await getState(this.db);this.#keys();must(s?.generation===this.generation,'The vault was replaced in another tab. Unlock it again.')
     return s.revision
+  }
+  #lookup(text:string){
+    const k=this.#keys();const existing=this.#blindCache.get(text);if(existing)return existing
+    if(this.#blindCache.size>=4096)this.#blindCache.clear()
+    const value=blind(k,text);this.#blindCache.set(text,value);return value
   }
   async #decode<T>(store:Store,row:Row,keys:Keys):Promise<T> {
     const ad=scope(store,row.id,row.b,row.o)
@@ -89,29 +115,42 @@ export class VaultAdapter implements Adapter {
     const hash=await blind(keys,store+'/id/'+id)
     this.#keys()
     const row:Row|undefined=await request(this.db.transaction(store).objectStore(store).get(rowKey(this.generation,hash)))
-    return row ? this.#decode<T>(store,row,keys) : undefined
+    this.#keys();return row ? this.#decode<T>(store,row,keys) : undefined
   }
-  async page<T>(store:Store,bucket:string,limit:number,after?:string):Promise<Page<T>> {
-    const keys=this.#keys()
-    const b=await blind(keys,store+'/bucket/'+bucket); this.#keys()
-    const range=IDBKeyRange.bound([this.generation,b,''],[this.generation,b,after ?? '\uffff'],false,Boolean(after))
+  async #range(store:Store,bucket:string,after?:string,reference?:string,direction:'next'|'prev'='prev'){
+    const token=await this.#lookup(store+'/'+(reference?'ref/'+bucket+'/'+reference:'bucket/'+bucket))
+    this.#keys()
+    if(reference){
+      const prefix=this.generation+'|'+token+'|'
+      return {index:'lookup',range:IDBKeyRange.bound(prefix+(direction==='next'?(after??''):''),prefix+(direction==='prev'?(after??'\uffff'):'\uffff'),direction==='next'&&Boolean(after),direction==='prev'&&Boolean(after))}
+    }
+    return {index:'bucket',range:IDBKeyRange.bound([this.generation,token,direction==='next'?(after??''):''],[this.generation,token,direction==='prev'?(after??'\uffff'):'\uffff'],direction==='next'&&Boolean(after),direction==='prev'&&Boolean(after))}
+  }
+  async page<T>(store:Store,bucket:string,limit:number,after?:string,reference?:string,direction:'next'|'prev'='prev'):Promise<Page<T>>{
+    const keys=this.#keys(),{index,range}=await this.#range(store,bucket,after,reference,direction)
     const rows=await new Promise<Row[]>((resolve,reject)=>{
-      const req=this.db.transaction(store).objectStore(store).index('bucket').openCursor(range,'prev')
+      const req=this.db.transaction(store).objectStore(store).index(index).openCursor(range,direction)
       const output:Row[]=[]
-      req.onsuccess=()=>{ const cursor=req.result; if(!cursor || output.length===limit+1) resolve(output); else { output.push(cursor.value as Row); cursor.continue() } }
+      req.onsuccess=()=>{const cursor=req.result;if(!cursor||output.length===limit+1)resolve(output);else{output.push(cursor.value as Row);cursor.continue()}}
       req.onerror=()=>reject(req.error)
     })
     const batch=rows.slice(0,limit)
-    return {items:await Promise.all(batch.map(r=>this.#decode<T>(store,r,keys))),next:rows.length>limit ? batch.at(-1)?.o : undefined}
+    return {items:await Promise.all(batch.map(r=>this.#decode<T>(store,r,keys))),next:rows.length>limit?batch.at(-1)?.o:undefined}
+  }
+  async count(store:Store,bucket:string,reference?:string){
+    const {index,range}=await this.#range(store,bucket,undefined,reference)
+    const value=await request(this.db.transaction(store).objectStore(store).index(index).count(range));this.#keys();return value
   }
   async compareAndWrite(revision:number,writes:Write[]):Promise<boolean> {
     const keys=this.#keys()
     const rows=await Promise.all(writes.map(async w=>{
-      const [id,b]=await Promise.all([blind(keys,w.store+'/id/'+w.id),w.bucket?blind(keys,w.store+'/bucket/'+w.bucket):''])
-      const o=w.order ?? ''
+      const [id,b]=await Promise.all([blind(keys,w.store+'/id/'+w.id),w.bucket?this.#lookup(w.store+'/bucket/'+w.bucket):''])
+      const o=w.store==='documents'?id:w.order ?? ''
       const ad=scope(w.store,id,b,o)
-      const data=w.store==='receipts' ? await encrypt(keys.data,w.value as Uint8Array,ad) : await seal(keys.data,w.value,ad)
-      return {store:w.store,row:{pk:rowKey(this.generation,id),g:this.generation,id,b,o,data}}
+      const terms=w.bucket&&!w.remove?referenceTerms(w.store,w.value):[]
+      const x=await Promise.all(terms.map(ref=>this.#lookup(w.store+'/ref/'+w.bucket+'/'+ref).then(k=>this.generation+'|'+k+'|'+o)))
+      const data=w.remove?new ArrayBuffer(0):w.store==='receipts' ? await encrypt(keys.data,w.value as Uint8Array,ad) : await seal(keys.data,w.value,ad)
+      return {store:w.store,remove:w.remove,row:{pk:rowKey(this.generation,id),g:this.generation,id,b,o,data,x}}
     }))
     this.#keys()
     const tx=writeTx(this.db,['meta',...new Set(writes.map(w=>w.store))])
@@ -124,19 +163,23 @@ export class VaultAdapter implements Adapter {
         const now=get.result as State|undefined
         must(now?.generation===this.generation,'This vault was replaced. Unlock it again.')
         if(now.revision!==revision) return
-        for(const {store,row} of rows) tx.objectStore(store).put(row)
+        for(const {store,row,remove} of rows){if(remove)tx.objectStore(store).delete(row.pk);else tx.objectStore(store).put(row)}
         meta.put({...now,revision:revision+1},active); changed=true
       } catch(e){ failure=e; tx.abort() }
     }
     try { await done } catch(e) { throw failure ?? e }
-    if (changed) { this.#bus?.postMessage({action:'update',generation:this.generation}); this.#notify(false) }
+    if(changed&&this.#key){try{this.#bus?.postMessage({action:'update',generation:this.generation})}catch{}this.#notify(false)}
     return changed
+  }
+  async lastBackup(){
+    const k=this.#keys(),current=await getState(this.db);this.#keys()
+    return current?.generation===this.generation&&current.lastBackup?(await unseal<{prepared:string}>(k.data,current.lastBackup,'backup-date')).prepared:undefined
   }
   async backup(onProgress?:(count:number)=>void):Promise<Blob> {
     const keys=this.#keys(); const s=await getState(this.db)
     must(s?.generation===this.generation, 'Unlock the current vault to export.')
-    const header=JSON.stringify({format:'Spendfolio sealed backup',...s.header})
-    const parts:string[]=[header+'\n']; let index=0, count=0
+    const header=JSON.stringify({format:'Spendfolio sealed backup',...s.header,archive:2,legacyRecords:Boolean(s.legacy)})
+    const parts:BlobPart[]=[header+'\n'];let index=0,count=0,chain='';const counts=countStores()
     for (const store of stores) {
       let last=''
       for(;;) {
@@ -146,15 +189,21 @@ export class VaultAdapter implements Adapter {
           this.#keys()
           const packed=rows.slice(start,start+256).map(({id,b,o,data})=>({id,b,o,data:b64(data)}))
           const sealed=await seal(keys.data,{store,rows:packed},header+'|'+index)
-          parts.push(b64(sealed)+'\n');index++;count+=packed.length;onProgress?.(count)
+          chain=await chainNext(chain,sealed);parts.push(new Blob([b64(sealed)+'\n']));index++;count+=packed.length;counts[store]+=packed.length;onProgress?.(count)
         }
         last=rows.at(-1)!.id
       }
     }
     must(await this.revision()===s.revision,'The vault changed during export. Retry for a consistent backup.')
-    parts.push(b64(await seal(keys.data,{end:true,count},header+'|'+index))+'\n')
+    const prepared=new Date().toISOString()
+    parts.push(b64(await seal(keys.data,{end:true,count,manifest:{chain,counts,frames:index,revision:s.revision,prepared}},header+'|'+index))+'\n')
     this.#keys()
-    return new Blob(parts,{type:'application/x-spendfolio'})
+    const stamp=await seal(keys.data,{prepared},'backup-date')
+    this.#keys()
+    const tx=writeTx(this.db,['meta']);const written=transaction(tx);const meta=tx.objectStore('meta'),get=meta.get(active)
+    get.onsuccess=()=>{const current=get.result as State|undefined;if(current?.generation===this.generation&&current.revision===s.revision)meta.put({...current,lastBackup:stamp},active)}
+    await written
+    this.#keys();return new Blob(parts,{type:'application/x-spendfolio'})
   }
 }
 
@@ -164,9 +213,10 @@ export async function createVault(passphrase:string):Promise<VaultAdapter> {
   const header:Header={version:FORMAT,salt:b64(salt),check:b64(await seal(keys.data,{verify:'spendfolio/v1'},'vault-check'))}
   const generation=newId(); const db=await database()
   try {
+    await maintenance(exclusive=>cleanupStages(db,exclusive))
     const tx=writeTx(db,['meta']); const done=transaction(tx)
     const store=tx.objectStore('meta'); let already=false
-    const rq=store.get(active); rq.onsuccess=()=>{ if(rq.result) already=true;else store.put({generation,revision:0,header} satisfies State,active) }
+    const rq=store.get(active); rq.onsuccess=()=>{ if(rq.result) already=true;else store.put({generation,revision:0,header,indexed:2} satisfies State,active) }
     await done; must(!already,'A vault already exists. Unlock it instead.')
     return new VaultAdapter(db,generation,keys)
   } catch(error){db.close();throw error}
@@ -180,25 +230,159 @@ async function verify(passphrase:string,h:Header) {
   } catch { throw new RuleError('That passphrase is incorrect, or this vault is damaged.') }
   return keys
 }
-export async function unlockVault(passphrase:string) {
-  const db=await database()
-  try {
-    const current=await getState(db); must(current,'There is no vault on this browser yet.')
-    const keys=await verify(passphrase,current.header)
-    must((await getState(db))?.generation===current.generation,'The vault was replaced. Try unlocking it again.')
-    return new VaultAdapter(db,current.generation,keys)
-  } catch(e) {db.close();throw e}
+export async function unlockVault(passphrase:string):Promise<VaultAdapter>{
+  return maintenance(async exclusive=>{
+    const db=await database()
+    try{
+      await cleanupStages(db,exclusive)
+      let current=await getState(db);must(current,'There is no vault on this browser yet.')
+      const keys=await verify(passphrase,current.header)
+      must((await getState(db))?.generation===current.generation,'The vault was replaced. Try unlocking it again.')
+      if(current.indexed!==2)current=await migrateStage(db,current,keys)
+      return new VaultAdapter(db,current.generation,keys)
+    }catch(e){db.close();throw e}
+  })
 }
 const rawPage=(db:IDBDatabase,store:Store,generation:string,after='',limit=256):Promise<Row[]>=>{
-  const range=IDBKeyRange.bound([generation,after],[generation,'\uffff'],true)
-  return request(db.transaction(store).objectStore(store).index('namespace').getAll(range,limit))
+  const range=IDBKeyRange.bound(rowKey(generation,after),rowKey(generation,'\uffff'),true)
+  return request(db.transaction(store).objectStore(store).getAll(range,limit))
 }
-async function removeGeneration(db:IDBDatabase,generation:string) {
-  for(const store of stores) {
-    const tx=writeTx(db,[store]); const done=transaction(tx)
-    tx.objectStore(store).delete(IDBKeyRange.bound(rowKey(generation,''),rowKey(generation,'\uffff')))
+async function stageTouch(db:IDBDatabase,g:string,begin=false){
+  const tx=writeTx(db,['meta']);const done=transaction(tx);const meta=tx.objectStore('meta')
+  if(begin)meta.put({generation:g,updated:Date.now()} satisfies Stage,stageMarker(g))
+  else{
+    const read=meta.get(stageMarker(g))
+    read.onsuccess=()=>{if(read.result)meta.put({generation:g,updated:Date.now()} satisfies Stage,stageMarker(g));else tx.abort()}
+  }
+  await done
+}
+async function removeGeneration(db:IDBDatabase,generation:string){
+  // Never delete the active generation. Removing the staging lease first also
+  // prevents a stale, resumed restore from ever activating deleted data.
+  const tx=writeTx(db,['meta',...stores]);const done=transaction(tx);const meta=tx.objectStore('meta'),read=meta.get(active)
+  read.onsuccess=()=>{
+    const s=read.result as State|undefined;if(s?.generation===generation)return
+    meta.delete(stageMarker(generation))
+    for(const store of stores)tx.objectStore(store).delete(IDBKeyRange.bound(rowKey(generation,''),rowKey(generation,'\uffff')))
+  }
+  await done
+}
+async function cleanupStages(db:IDBDatabase,exclusive:boolean){
+  const tx=db.transaction('meta'),meta=tx.objectStore('meta')
+  const keys=await request(meta.getAllKeys()),current=await getState(db)
+  for(const k of keys){
+    if(typeof k!=='string'||!k.startsWith('stage:'))continue
+    const stage=await request(db.transaction('meta').objectStore('meta').get(k)) as Stage|undefined
+    if(stage&&stage.generation!==current?.generation&&(exclusive||Date.now()-stage.updated>24*60*60*1000))await removeGeneration(db,stage.generation)
+  }
+}
+async function maintenance<T>(fn:(exclusive:boolean)=>Promise<T>){
+  if(typeof navigator!=='undefined'&&navigator.locks)return navigator.locks.request('spendfolio-vault-maintenance',{mode:'exclusive'},()=>fn(true))
+  return fn(false)
+}
+async function activateState(db:IDBDatabase,before:State|undefined,next:State,signal?:AbortSignal){
+  abortCheck(signal)
+  const tx=writeTx(db,['meta']),done=transaction(tx),meta=tx.objectStore('meta')
+  let activated=false
+  const activeRead=meta.get(active),stageRead=meta.get(stageMarker(next.generation))
+  const commit=()=>{
+    if(activeRead.readyState!=='done'||stageRead.readyState!=='done')return
+    const actual=activeRead.result as State|undefined
+    if(signal?.aborted||!stageRead.result||actual?.generation!==before?.generation||actual?.revision!==before?.revision)return
+    meta.put(next,active);meta.delete(stageMarker(next.generation));if(before)meta.put({generation:before.generation,updated:Date.now()} satisfies Stage,stageMarker(before.generation));activated=true
+  }
+  activeRead.onsuccess=commit;stageRead.onsuccess=commit
+  await done;must(activated,'The current vault changed, or recovery was cancelled; nothing was replaced.')
+  if(typeof BroadcastChannel!=='undefined'){try{const bus=new BroadcastChannel(changes);bus.postMessage({action:'replace'});bus.close()}catch{}}
+}
+async function validateStage(db:IDBDatabase,g:string,keys:Keys,legacy:boolean,revision:number,check:()=>void){
+  const cache=new Map<string,Promise<string>>()
+  const lookup=(s:string)=>{const prior=cache.get(s);if(prior)return prior;if(cache.size>=4096)cache.clear();const next=blind(keys,s);cache.set(s,next);return next}
+  const indexRow=async(store:Store,row:Row,value:unknown)=>{
+    const v=value as {id:string;type?:string;day?:string;month?:string}
+    let id:string|undefined,bucket='',order=''
+    if(store==='receipts')id=receiptRecord(value as Uint8Array).id
+    else if(store==='operations')id=(value as Operation).id
+    else if(store==='months')id=v.month
+    else{id=v.id;bucket=store==='documents'?v.type!:v.day!.slice(0,7);order=store==='documents'?id:v.day!.slice(-2)+':'+id}
+    must(id||store==='operations'&&legacy,'Archive record is missing its canonical identity.')
+    const [expected,b]=await Promise.all([id?blind(keys,store+'/id/'+id):row.id,bucket?lookup(store+'/bucket/'+bucket):''])
+    if(store==='documents'){
+      const legacyOrder=order
+      order=expected
+      must(expected===row.id&&b===row.b&&(row.o===order||legacy&&row.o===legacyOrder),'Archive document identity or opaque index differs from its authenticated contents.')
+      if(row.o!==order){row.o=order;row.data=await seal(keys.data,value,scope(store,row.id,row.b,row.o))}
+    }else must(expected===row.id&&b===row.b&&order===row.o,'Archive record identity or index differs from its authenticated contents.')
+    if(bucket){
+      row.x=await Promise.all(referenceTerms(store,value).map(t=>lookup(store+'/ref/'+bucket+'/'+t).then(h=>g+'|'+h+'|'+order)))
+    }
+    return row
+  }
+  let lastTouch=Date.now()
+  const source:RecordSource={
+    async *scan<T>(store:Store){
+      let after=''
+      for(;;){
+        check()
+        const rows=await rawPage(db,store,g,after,store==='receipts'?1:512);if(!rows.length)break
+        const checked=await Promise.all(rows.map(async row=>{
+          const ad=scope(store,row.id,row.b,row.o)
+          const value=store==='receipts'?await decrypt(keys.data,row.data,ad):await unseal<T>(keys.data,row.data,ad)
+          await indexRow(store,row,value);return {hash:row.id,value:value as T}
+        }))
+        if(store==='documents'||store==='entries'){
+          const tx=writeTx(db,[store]),done=transaction(tx)
+          for(const row of rows)tx.objectStore(store).put(row)
+          await done
+        }
+        if(Date.now()-lastTouch>20_000){await stageTouch(db,g);lastTouch=Date.now()}
+        for(const row of checked)yield row
+        after=rows.at(-1)!.id
+      }
+    },
+    async entry(id:IdAlias){
+      const hash=await blind(keys,'entries/id/'+id)
+      const row=await request(db.transaction('entries').objectStore('entries').get(rowKey(g,hash))) as Row|undefined
+      return row?unseal<Entry>(keys.data,row.data,scope('entries',row.id,row.b,row.o)):undefined
+    },
+    operationHash:id=>blind(keys,'operations/id/'+id),
+  }
+  const rebuilt=await validateIntegrity(source,legacy,check)
+  must(legacy?rebuilt.maxRevision<=revision:rebuilt.maxRevision===revision,'Backup manifest revision differs from the canonical operation history.')
+  const writes=[...rebuilt.documents.map(d=>({store:'documents' as const,id:d.id,bucket:d.type,order:d.id,value:d})),...rebuilt.months.map(r=>({store:'months' as const,id:r.month,bucket:'',order:'',value:r}))]
+  for(let offset=0;offset<writes.length;offset+=256){
+    check()
+    const chunk=await Promise.all(writes.slice(offset,offset+256).map(async w=>{
+      const id=await blind(keys,w.store+'/id/'+w.id),b=w.bucket?await lookup(w.store+'/bucket/'+w.bucket):''
+      const order=w.store==='documents'?id:w.order
+      const data=await seal(keys.data,w.value,scope(w.store,id,b,order))
+      const row:Row={pk:rowKey(g,id),g,id,b,o:order,data}
+      await indexRow(w.store,row,w.value);return {store:w.store,row}
+    }))
+    const tx=writeTx(db,[...new Set(chunk.map(w=>w.store))]),done=transaction(tx)
+    for(const w of chunk)tx.objectStore(w.store).put(w.row)
     await done
   }
+}
+type IdAlias=string
+async function migrateStage(db:IDBDatabase,before:State,keys:Keys){
+  const g=newId();let installed=false
+  try{
+    await stageTouch(db,g,true)
+    for(const store of stores){
+      let after=''
+      for(;;){
+        const rows=await rawPage(db,store,before.generation,after,store==='receipts'?1:1024);if(!rows.length)break
+        const tx=writeTx(db,[store]),done=transaction(tx)
+        for(const row of rows)tx.objectStore(store).add({...row,g,pk:rowKey(g,row.id),x:undefined})
+        await done;await stageTouch(db,g);after=rows.at(-1)!.id
+      }
+    }
+    await validateStage(db,g,keys,true,before.revision,()=>{})
+    const next:State={...before,generation:g,indexed:2,legacy:true}
+    await activateState(db,before,next);installed=true
+    await removeGeneration(db,before.generation).catch(()=>{});return next
+  }catch(error){if(!installed)await removeGeneration(db,g).catch(()=>{});throw error}
 }
 async function* lines(file:Blob) {
   const reader=file.stream().pipeThrough(new TextDecoderStream('utf-8',{fatal:true})).getReader()
@@ -217,19 +401,29 @@ async function* lines(file:Blob) {
     must(!buffer,'The backup is truncated.')
   } finally { await reader.cancel().catch(()=>{}); reader.releaseLock() }
 }
-export async function restoreVault(file:Blob,passphrase:string,replace:boolean,onProgress?:(n:number)=>void) {
+export async function restoreVault(file:Blob,passphrase:string,replace:boolean,onProgress?:(n:number)=>void,options:RestoreOptions={}):Promise<VaultAdapter>{
+  return maintenance(exclusive=>restoreStaged(file,passphrase,replace,onProgress,options,exclusive))
+}
+async function restoreStaged(file:Blob,passphrase:string,replace:boolean,onProgress:((n:number)=>void)|undefined,options:RestoreOptions,exclusive:boolean):Promise<VaultAdapter>{
   must(file.size>0 && file.size<=2*1024*1024*1024,'Choose a Spendfolio backup under 2 GiB.')
   const stream=lines(file)
   const g=newId(); const db=await database(); let installed=false
   try {
-    const before=await getState(db); must(!before || replace,'An existing vault must be explicitly replaced.')
+    await cleanupStages(db,exclusive);abortCheck(options.signal)
+    if(typeof navigator!=='undefined'&&navigator.storage?.estimate){
+      const capacity=await navigator.storage.estimate()
+      if(capacity.quota&&capacity.usage!==undefined)must(capacity.quota-capacity.usage>=file.size*0.65,'Not enough estimated browser space for staged recovery. Keep the original vault and free local storage first.')
+    }
+    const before=await getState(db);must(!before || replace,'An existing vault must be explicitly replaced.')
     const head=await stream.next()
     must(typeof head.value==='string' && head.value.length<1024,'This file is not a Spendfolio backup.')
-    const h:Header & {format:string}=JSON.parse(head.value)
-    must(h.format==='Spendfolio sealed backup','Choose an encrypted Spendfolio backup.')
+    const h:Header & {format:string;archive?:number;legacyRecords?:boolean}=JSON.parse(head.value)
+    must(h.format==='Spendfolio sealed backup'&&(h.archive===undefined||h.archive===2),'Choose an encrypted Spendfolio backup from this implementation.')
     const {salt,version,check}=h; const header={salt,version,check}
     const keys=await verify(passphrase,header)
-    let index=0, count=0, final=false
+    await stageTouch(db,g,true);await options.onPhase?.('checking')
+    let index=0,count=0,final=false,chain='',prepared:string|undefined,sourceRevision=0
+    const counts=countStores(),legacy=h.archive===undefined||h.legacyRecords===true
     let stagedBytes=0,stagedRows=0
     const staging=new Map<Store,Row[]>()
     const flush=async()=>{
@@ -241,45 +435,44 @@ export async function restoreVault(file:Blob,passphrase:string,replace:boolean,o
         tx.abort();await written.catch(()=>{});throw error
       }
       await written
-      staging.clear();stagedBytes=0;stagedRows=0
+      staging.clear();stagedBytes=0;stagedRows=0;await stageTouch(db,g)
     }
     for await (const line of stream) {
-      must(!final && line,'Unexpected data after the backup seal.')
-      const frame=await unseal<{end?:boolean;count?:number;store?:Store;rows?:PackedRow[]}>(keys.data,un64(line).buffer,head.value+'|'+index)
+      abortCheck(options.signal);must(!final && line,'Unexpected data after the backup seal.')
+      const sealed=un64(line).buffer
+      const frame:ArchiveFrame=await unseal<ArchiveFrame>(keys.data,sealed,head.value+'|'+index)
+      if(frame.end){
+        must(frame.count===count,'Backup record count does not match.')
+        if(h.archive===2){const m=frame.manifest;must(m&&m.chain===chain&&m.frames===index&&stores.every(s=>m.counts[s]===counts[s])&&Number.isSafeInteger(m.revision)&&m.revision>=0&&typeof m.prepared==='string'&&Number.isFinite(Date.parse(m.prepared)),'Backup manifest counts or authentication differ.');prepared=m.prepared;sourceRevision=m.revision}
+        final=true;continue
+      }
+      if(h.archive===2)chain=await chainNext(chain,sealed)
       index++
-      if(frame.end) { must(frame.count===count,'Backup record count does not match.');final=true;continue }
       const store=frame.store
       must(store && stores.includes(store) && Array.isArray(frame.rows) && frame.rows.length>0 && frame.rows.length<=256,'This backup includes an unsupported collection.')
       // The outer AES-GCM frame authenticates every archived row's identity,
-      // order, blind index and exact ciphertext. Keep the inner record sealed;
-      // the normal record reader authenticates it again when it is used.
+      // order, blind index and exact ciphertext. Inner records are authenticated
+      // and checked independently before the staged generation is activated.
       let queue=staging.get(store)
       if(!queue){queue=[];staging.set(store,queue)}
       for(const row of frame.rows){
-        must(validHash(row.id) && (row.b===''||validHash(row.b)) && typeof row.o==='string' && row.o.length<=125 && typeof row.data==='string','A backup record is malformed.')
+        must(validHash(row.id) && (row.b===''||validHash(row.b)) && typeof row.o==='string' && row.o.length<=340 && typeof row.data==='string','A backup record is malformed.')
         const data=un64(row.data).buffer
         must(data.byteLength>=28,'A backed-up encrypted record is incomplete.')
         queue.push({pk:rowKey(g,row.id),g,id:row.id,b:row.b,o:row.o,data})
-        stagedBytes+=data.byteLength;stagedRows++;count++
+        stagedBytes+=data.byteLength;stagedRows++;count++;counts[store]++
       }
       if(stagedRows>=4096||stagedBytes>=10*1024*1024){await flush();onProgress?.(count)}
     }
     must(final,'The backup is missing its final seal.')
     await flush();onProgress?.(count)
-    const tx=writeTx(db,['meta']); const done=transaction(tx); const meta=tx.objectStore('meta'); const read=meta.get(active)
-    read.onsuccess=()=>{
-      const actual=read.result as State|undefined
-      if(actual?.generation!==before?.generation || actual?.revision!==before?.revision) return
-      meta.put({generation:g,revision:0,header} satisfies State,active); installed=true
-    }
-    await done; must(installed,'The current vault changed during restore; it was not replaced.')
-    if(typeof BroadcastChannel !== 'undefined') {
-      const bus=new BroadcastChannel(changes);bus.postMessage({action:'replace'});bus.close()
-    }
-    if(before) {
-      try { await removeGeneration(db,before.generation) }
-      catch { /* Old ciphertext is unreachable; a storage failure cannot undo the active pointer. */ }
-    }
+    await options.onPhase?.('rebuilding')
+    await validateStage(db,g,keys,legacy,sourceRevision,()=>abortCheck(options.signal))
+    abortCheck(options.signal);await options.onPhase?.('activating')
+    const next:State={generation:g,revision:sourceRevision,header,indexed:2,legacy}
+    if(prepared)next.lastBackup=await seal(keys.data,{prepared},'backup-date')
+    await activateState(db,before,next,options.signal);installed=true
+    if(before)await removeGeneration(db,before.generation).catch(()=>{})
     return new VaultAdapter(db,g,keys)
   } catch(error) {
     if(!installed) try { await removeGeneration(db,g) } catch { /* Nothing in staging is reachable from the active vault. */ }

@@ -1,5 +1,5 @@
 import type { CardComponents, CardTerms, Installment, Plan } from './model'
-import { addMonths, integer, money, must, newId, sum, validDay } from './math'
+import { addMonths, allocate, integer, money, must, newId, sum, validDay } from './math'
 
 const Q=100_000_000_000_000n
 const roundDiv=(a:bigint,b:bigint)=>(a+b/2n)/b
@@ -89,4 +89,34 @@ export function cardQuote(p:Plan){
   return {total,gross,billed,fees,credited,
     expected:gross-(t.offer==='cashback'?t.offset:0),realizedEstimate:gross-credited,
     expectedExtra:gross-(t.offer==='cashback'?t.offset:0)-t.payInFull}
+}
+
+/** Actual postings are immutable. Reallocate only unposted principal, retaining the
+ * first quoted values for history and flagging fees/interest needing confirmation. */
+export function reconcileForecast(p:Plan, day:string, token:string){
+  const t=p.cardTerms;if(!t||p.closed)return
+  const left=t.booked-sum(p.installments.flatMap(r=>r.actual?[r.actual.principal]:[]))
+  must(left>=0,'Actual principal exceeds the original booking.')
+  const pending=p.installments.filter(r=>!r.actual)
+  if(sum(pending.map(r=>r.principal))===left)return
+  p.staleQuote=true
+  if(!pending.length&&left){
+    const due=addMonths(day,1)
+    p.installments.push({id:'residual:'+token,due,principal:left,interest:0,fee:0,paidPrincipal:0,paidInterest:0,paidFee:0})
+    return
+  }
+  if(!pending.length)return
+  const weights=pending.map(r=>({id:r.id,weight:r.principal}))
+  if(!weights.some(r=>r.weight>0))for(const w of weights)w.weight=1
+  const parts=allocate(left,weights)
+  let outstanding=left
+  for(const r of pending){
+    r.prior??=expectedRow(r)
+    r.principal=parts.get(r.id)??0
+    if(p.certainty==='estimated'){
+      r.interest=Number(roundDiv(BigInt(outstanding)*BigInt(t.aprBps),120_000n))
+      r.interestGst=taxOn(r.interest,t.gstBps)
+    }
+    outstanding-=r.principal
+  }
 }

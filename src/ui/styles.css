@@ -514,3 +514,60 @@ dl,dd,dt {margin:0}
 .plan-quote .money {font-weight:750}
 .manual-row:has(input[name=inst-gst]) {grid-template-columns:repeat(4,minmax(58px,1fr))}
 @media(max-width:475px) {.manual-row:has(input[name=inst-gst]) {grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Existing book design: compact first-screen balances and reliable form actions. */
+.mobile-priority,.compact-account{display:none}
+.matched-summary{display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin:9px 0;padding:10px 12px;background:var(--lilac);border-radius:9px;font-size:.78rem}
+.matched-summary small{display:block;margin-top:3px}
+.filter-options{margin:6px 0 8px;border-bottom:1px solid var(--line);padding-bottom:5px;font-size:.8rem}
+.filter-options summary{cursor:pointer;min-height:36px;color:#5b4368;font-weight:700}
+.account-actions{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.schedule-editor,.batch-row{min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;border:1px solid var(--line);border-radius:10px;padding:9px}
+.schedule-editor legend,.batch-row legend{color:#624c68;font-size:.8rem;font-weight:750}
+.receipt-section{border-top:1px solid var(--line);padding:10px 0;margin:7px 0}
+.receipt-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:9px 0;border-top:1px solid var(--line)}
+.receipt-row>span{flex:1;font-size:.84rem;min-width:120px;overflow-wrap:anywhere}
+.receipt-row small,.audit-item small{display:block}
+.receipt-preview img{display:block;width:100%;height:auto;max-height:60vh;object-fit:contain;border-radius:8px}
+.audit-item{margin-top:7px;border-top:1px solid var(--line);padding-top:7px}
+.modal-foot{position:sticky;bottom:0;z-index:4;background:var(--panel);padding:10px 0 calc(8px + env(safe-area-inset-bottom));box-shadow:0 -4px 14px #ffffffaa}
+@media(max-width:1200px){.compact-account{display:inline}}
+@media(max-width:990px){
+  .record-list li{grid-template-columns:35px minmax(0,1fr) auto}
+  .record-list .account-actions{grid-column:2/-1;justify-content:flex-start}
+}
+@media(max-width:700px){
+  .section-head .head-action .toolbar{margin:0;gap:5px;justify-content:flex-end}
+  .mode-entry .field{min-height:45px}
+  .mobile-priority{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:2px 0 8px;border-top:1px solid #796883;padding-top:8px}
+  .mobile-priority small{display:block;color:#eadce8;font-size:.65rem}
+  .mobile-priority .money{font-weight:750;font-size:1rem}
+  .hero-foot{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .hero-caption{margin-bottom:6px}
+  .hero-label{margin-top:18px}
+}
+@media(max-width:530px){
+  .schedule-table .schedule-heading{display:none}
+  .schedule-table .schedule-cols{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 12px;min-height:0;padding:11px 0;font-size:.83rem}
+  .schedule-table .schedule-cols strong[role=cell]{grid-column:1;grid-row:1;font-size:.86rem}
+  .schedule-table .schedule-cols span[role=cell]:last-child{grid-column:2;grid-row:1;justify-self:end}
+  .schedule-table .schedule-cols span[role=cell]:nth-child(2)::before{content:"Principal"}
+  .schedule-table .schedule-cols span[role=cell]:nth-child(3)::before{content:"Interest"}
+  .schedule-table .schedule-cols span[role=cell]:nth-child(4)::before{content:"Fees"}
+  .schedule-table .schedule-cols span[role=cell]:nth-child(5)::before{content:"Outstanding"}
+  .card-schedule .schedule-cols span[role=cell]:nth-child(3)::before{content:"Interest + GST"}
+  .card-schedule .schedule-cols span[role=cell]:nth-child(4)::before{content:"Fees + GST"}
+  .card-schedule .schedule-cols span[role=cell]:nth-child(5)::before{content:"Card charge"}
+  .schedule-table .schedule-cols span[role=cell]:not(:last-child)::before{display:block;font-size:.69rem;color:var(--muted);font-weight:650}
+  .schedule-table .schedule-cols .button.small{min-height:42px;padding:7px 12px;font-size:.76rem}
+  .receipt-row .button,.receipt-row .text-button{min-height:42px}
+  .modal-foot{margin-inline:-13px;padding-inline:13px}
+  .modal-head{z-index:5}
+  .field input,.field select,.field textarea{min-height:44px;max-width:100%}
+  .head-action{max-width:none;flex-basis:auto}
+}
+
+.hero-foot .compact-balance{display:none}
+@media(max-width:700px){
+  .hero-foot .wide-balance{display:none}
+  .hero-foot .compact-balance{display:block}
+}

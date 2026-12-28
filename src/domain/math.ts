@@ -66,7 +66,7 @@ export function addRollup(month: string): Rollup {
 export const principalLeft = (p: Plan) => p.closed ? 0 : p.cardTerms ? Math.max(0,p.cardTerms.booked-sum(p.installments.flatMap(i=>i.actual?[i.actual.principal]:[]))) : sum(p.installments.map(r => r.principal - r.paidPrincipal))
 export const remainingBill = (s: Statement) => Math.max(0, s.total - s.paid)
 export const statementDifference = (s: Statement) => s.total - Math.max(0, -s.ledger)
-export const roundingAccepted = (s: Statement) => s.rounding && Math.abs(statementDifference(s)) <= 100
+export const roundingAccepted = (s: Statement) => s.rounding && Boolean(s.roundingEntry) && statementDifference(s) === 0
 export const installmentDue = (r: Installment) => sum([r.principal-r.paidPrincipal, r.interest-r.paidInterest, r.fee-r.paidFee])
 export function estimatedSchedule(days: number, start: Day, principal: Paise, interest: Paise, fee: Paise): Installment[] {
   must(Number.isInteger(days) && days >= 1 && days <= 360, 'Choose between 1 and 360 instalments.')
@@ -79,7 +79,7 @@ export function label(value: string, length = 100) {
   return value.trim()
 }
 export function key(id: Id) {
-  must(typeof id === 'string' && /^[a-zA-Z0-9_:-]{1,100}$/.test(id) && !['__proto__','constructor','prototype'].includes(id), 'Invalid record identifier.')
+  must(typeof id === 'string' && /^[a-zA-Z0-9_:-]{1,300}$/.test(id) && !['__proto__','constructor','prototype'].includes(id), 'Invalid record identifier.')
   return id
 }
 export function canonical(x: unknown): string {

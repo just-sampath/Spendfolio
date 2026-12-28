@@ -26,3 +26,8 @@ Reference examples: [Indian Credit Card EMI Calculator](https://just-sampath.git
 6. Enter separately confirmed card refunds and cashback clawbacks. A partial refund or overpayment does not foreclose an EMI. An issuer closure explicitly moves all remaining unbilled principal and any confirmed fees/interest into posted card payable.
 
 The card view shows posted payable, remaining linked bill, credit utilisation including linked unbilled principal, and unbilled plan principal separately. Credit issuers may use a different available-limit calculation. A forecast is never a financial posting or a suggestion that the issuer has processed anything.
+
+
+### Actual principal variance
+
+If an actual issuer row pays a different principal than forecast, the actual components are preserved and the entire remaining unbilled principal is deterministically redistributed over pending rows. Estimated interest/GST is recalculated; exact lender rows retain prior components and the quote is prominently marked as needing confirmation. A residual row remains when the final posted principal is short; users can enter a confirmed updated schedule without overwriting posted rows. Generic direct EMI payment cannot post against a statement-mode card plan. A card payment settles posted card payable, not its unbilled principal. Friend reimbursement and trip allocation are independent of the issuer debt.

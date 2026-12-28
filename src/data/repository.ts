@@ -1,15 +1,19 @@
 import type { Account, Attachment, Catalog, Command, Document, Entry, Reader, Rollup } from '../domain/model'
 import { defaultCatalog } from '../domain/model'
-import { planWrite } from '../domain/ledger'
+import { expandedCommands, planOperation } from '../domain/journal-operations'
+import { referenceTerms, term } from './references'
 import { canonical, must, RuleError, validMonth } from '../domain/math'
 
 export type Store = 'documents' | 'entries' | 'months' | 'receipts' | 'operations'
 export const stores: Store[] = ['documents','entries','months','receipts','operations']
-export interface Write { store: Store; id: string; value: unknown; bucket?: string; order?: string }
+export interface Write { store: Store; id: string; value: unknown; bucket?: string; order?: string; remove?:boolean }
+export interface Operation {id?:string;fingerprint:string;command?:Command;attachmentHash?:string;parent?:string;revision?:number}
 export interface Page<T> { items: T[]; next?: string }
 export interface Adapter {
   get<T>(store: Store,id:string): Promise<T|undefined>
-  page<T>(store: Store,bucket:string, limit:number, after?:string): Promise<Page<T>>
+  page<T>(store:Store,bucket:string,limit:number,after?:string,reference?:string,direction?:'next'|'prev'):Promise<Page<T>>
+  count(store:Store,bucket:string,reference?:string):Promise<number>
+  identity():string
   revision(): Promise<number>
   compareAndWrite(revision:number, writes:Write[]): Promise<boolean>
 }
@@ -19,6 +23,7 @@ export function bytesHex(b: ArrayBuffer) { return [...new Uint8Array(b)].map(x=>
 export async function digest(bytes: Uint8Array) { return bytesHex(await crypto.subtle.digest('SHA-256',bytes)) }
 
 export class Ledger implements Reader {
+  #cached=new Map<string,unknown>();#cacheRev=-1
   constructor(readonly adapter: Adapter) {}
   document<T extends Document>(id: string) { return this.adapter.get<T>('documents',id) }
   entry(id: string) { return this.adapter.get<Entry>('entries',id) }
@@ -29,37 +34,78 @@ export class Ledger implements Reader {
     do { const p:Page<T>=await this.adapter.page('documents',kind,128,marker); items.push(...p.items); marker=p.next } while(marker)
     return items
   }
-  async accounts() { return this.list<Account>('account') }
-  page(month:string,limit=50,after?:string) { return this.adapter.page<Entry>('entries',validMonth(month),Math.max(1,Math.min(128,limit)),after) }
+  relatedPage<T extends Document>(kind:T['type'],field:string,value:string,limit=50,after?:string){
+    return this.adapter.page<T>('documents',kind,Math.min(128,Math.max(1,limit)),after,term(field,value))
+  }
+  async related<T extends Document>(kind:T['type'],field:string,value:string):Promise<T[]> {
+    const items:T[]=[];let marker:string|undefined
+    do{const p:Page<T>=await this.adapter.page('documents',kind,128,marker,term(field,value));items.push(...p.items);marker=p.next}while(marker)
+    return items
+  }
+  async accounts(){return this.list<Account>('account')}
+  page(month:string,limit=50,after?:string,reference?:string,direction:'next'|'prev'='prev'){
+    return this.adapter.page<Entry>('entries',validMonth(month),Math.max(1,Math.min(128,limit)),after,reference,direction)
+  }
+  count(month:string,reference?:string){return this.adapter.count('entries',validMonth(month),reference)}
+  async snapshot<T>(name:string,build:()=>Promise<T>):Promise<T>{
+    for(let attempt=0;attempt<5;attempt++){
+      const before=await this.adapter.revision()
+      if(before!==this.#cacheRev){this.#cached.clear();this.#cacheRev=before}
+      if(this.#cached.has(name)){const result=structuredClone(this.#cached.get(name)) as T;if(before===await this.adapter.revision())return result;continue}
+      const result=await build()
+      if(before!==await this.adapter.revision())continue
+      // Cache only complete, revision-pinned projections, not journal/receipt bodies.
+      if(this.#cached.size>=8)this.#cached.clear()
+      this.#cached.set(name,structuredClone(result))
+      return result
+    }
+    throw new RuleError('The vault changed repeatedly during this read. Retry the view.')
+  }
+  clearProjections(){this.#cached.clear();this.#cacheRev=-1}
+
 
   async command(cmd:Command, attachment?:Attachment):Promise<string> {
     must((!attachment && !cmd.receipt) || (attachment && attachment.id===cmd.receipt), 'Pair the attachment with its posting.')
     const body=attachment ? attachmentBytes(attachment) : undefined
-    const fingerprint=await digest(encoder.encode(canonical({cmd,attachment:body ? await digest(body) : undefined})))
+    const attachmentHash=body?await digest(body):undefined
+    const fingerprint=await digest(encoder.encode(canonical({cmd,attachment:attachmentHash})))
     for (let attempt=0; attempt<12; attempt++) {
       const revision=await this.adapter.revision()
-      const prev=await this.adapter.get<{fingerprint:string}>('operations',cmd.id)
+      const prev=await this.adapter.get<Operation>('operations',cmd.id)
       if(prev) {
+        if(revision!==await this.adapter.revision())continue
         must(prev.fingerprint===fingerprint,'This retry identifier belongs to a different operation. Refresh the entry form.')
         return cmd.id
       }
-      let patch
-      try { patch=await planWrite(this,cmd) } catch(error) {
+      let patch,expanded:Command[]=[]
+      try{
+        expanded=await expandedCommands(this,cmd)
+        for(const step of expanded)must(!(await this.adapter.get<Operation>('operations',step.id)),'A nested posting already exists. Do not replay it inside another batch or correction.')
+        patch=await planOperation(this,cmd,expanded)
+      } catch(error) {
         if (revision !== await this.adapter.revision()) continue
         throw error
       }
       const writes:Write[] = patch.docs.map(d=>({store:'documents',id:d.id,value:d,bucket:d.type,order:d.id}))
-      if(patch.entry) {
-        const event=patch.entry
+      for(const event of patch.entries??(patch.entry?[patch.entry]:[])) {
         writes.push({store:'entries',id:event.id,value:event,bucket:event.day.slice(0,7),order:event.day.slice(-2)+':'+event.id})
       }
-      if(patch.rollup) writes.push({store:'months',id:patch.rollup.month,value:patch.rollup})
-      if (body && attachment) {
+      for(const roll of patch.rollups??(patch.rollup?[patch.rollup]:[])) writes.push({store:'months',id:roll.month,value:roll})
+      if(body&&attachment){
+        const posting=(patch.entries??(patch.entry?[patch.entry]:[])).find(e=>e.receipt===attachment.id||e.receipts?.includes(attachment.id))
+        must(posting,'Receipt attachment requires an actual posting owner.')
+        const linkId='receipt-link:'+attachment.id
+        const link={type:'receipt-link',id:linkId,entry:posting.id,receipt:attachment.id,added:cmd.day,name:attachment.name,mime:attachment.mime,size:attachment.bytes.length}
+        const previous=writes.findIndex(w=>w.store==='documents'&&w.id===linkId)
+        if(previous!==-1)writes.splice(previous,1)
+        writes.push({store:'documents',id:linkId,value:link,bucket:'receipt-link',order:linkId})
         must(!(await this.adapter.get('receipts',attachment.id)),'That attachment identity is already in use.')
         writes.push({store:'receipts',id:attachment.id,value:body})
       }
-      writes.push({store:'operations',id:cmd.id,value:{fingerprint}})
-      if(await this.adapter.compareAndWrite(revision,writes)) return cmd.id
+      for(const id of patch.removeReceipts??[])writes.push({store:'receipts',id,value:null,remove:true})
+      for(const step of expanded)writes.push({store:'operations',id:step.id,value:{id:step.id,parent:cmd.id,revision:revision+1,command:step,fingerprint:await digest(encoder.encode(canonical({cmd:step})))} satisfies Operation})
+      writes.push({store:'operations',id:cmd.id,value:{id:cmd.id,command:cmd,revision:revision+1,attachmentHash,fingerprint} satisfies Operation})
+      if(await this.adapter.compareAndWrite(revision,writes)){this.clearProjections();return cmd.id}
       await new Promise<void>(resolve=>setTimeout(resolve,attempt*4))
     }
     throw new RuleError('Another tab is busy writing. Retry this same save in a moment.')
@@ -87,17 +133,21 @@ export function attachmentBytes(att:Attachment) {
 
 export class MemoryAdapter implements Adapter {
   #rev=0
+  #id=crypto.randomUUID()
+  identity(){return this.#id}
   #data=new Map<Store, Map<string,Write>>(stores.map(store=>[store,new Map()]))
   async get<T>(store:Store,id:string) { return structuredClone(this.#data.get(store)?.get(id)?.value) as T|undefined }
-  async page<T>(store:Store,bucket:string,limit:number,after?:string):Promise<Page<T>> {
-    const hits=[...this.#data.get(store)!.values()].filter(r=>r.bucket===bucket && (!after || r.order!<after)).sort((a,b)=>a.order!<b.order!?1:a.order===b.order?0:-1).slice(0,limit+1)
+  async page<T>(store:Store,bucket:string,limit:number,after?:string,reference?:string,direction:'next'|'prev'='prev'):Promise<Page<T>>{
+    const hits=[...this.#data.get(store)!.values()].filter(r=>r.bucket===bucket&&(!reference||referenceTerms(store,r.value).includes(reference))&&(!after||(direction==='next'?r.order!>after:r.order!<after)))
+      .sort((a,b)=>(a.order===b.order?0:a.order!<b.order!?-1:1)*(direction==='next'?1:-1)).slice(0,limit+1)
     const batch=hits.slice(0,limit)
     return {items:batch.map(x=>structuredClone(x.value) as T),next:hits.length>limit?batch.at(-1)?.order:undefined}
   }
-  async revision() { return this.#rev }
+  async count(store:Store,bucket:string,reference?:string){return [...this.#data.get(store)!.values()].filter(r=>r.bucket===bucket&&(!reference||referenceTerms(store,r.value).includes(reference))).length}
+  async revision(){return this.#rev}
   async compareAndWrite(rev:number,writes:Write[]) {
     if (rev!==this.#rev) return false
-    const ready=writes.map(v=>structuredClone(v)); for (const w of ready) this.#data.get(w.store)!.set(w.id,w)
+    const ready=writes.map(v=>structuredClone(v)); for(const w of ready){if(w.remove)this.#data.get(w.store)!.delete(w.id);else this.#data.get(w.store)!.set(w.id,w)}
     this.#rev++; return true
   }
 }

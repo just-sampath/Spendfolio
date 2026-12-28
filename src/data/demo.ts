@@ -1,13 +1,14 @@
 import { estimateCardEmi, expectedRow, billTotal } from '../domain/card-emi'
 import { addMonths, estimatedSchedule, installmentDue } from '../domain/math'
 import type { Account, Command, Funding, Kind, Plan, Subscription } from '../domain/model'
+import type { Adapter } from './repository'
 import { Ledger, MemoryAdapter } from './repository'
 
 export const DEMO_MONTH='2026-12'
 export const DEMO_DATE='2026-12-22'
 const INR=(n:number)=>Math.round(n*100)
-export async function demoBook() {
-  const l=new Ledger(new MemoryAdapter()); let serial=0
+export async function demoBook(adapter:Adapter=new MemoryAdapter()) {
+  const l=new Ledger(adapter); let serial=0
   const meta=(day:string,label:string,id?:string)=>({id:id??('demo-'+String(++serial).padStart(4,'0')),day,label})
   const command=(cmd:Command)=>l.command(cmd)
   const accounts:[string,string,Kind,number,Partial<Account>?][]=[

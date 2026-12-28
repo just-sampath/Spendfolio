@@ -64,11 +64,11 @@ test('card statement closes on its date, explicitly accepts price rounding, and 
   await l.command(purchase(42_00,{day:'2026-03-12',funding:[{account:'cc',amount:42_00}]}))
   await l.command({...m(),type:'statement',statement:{id:'bill',card:'cc',name:'March',start:'2026-02-11',close:'2026-03-10',due:'2026-03-29',total:18_000_35,minimum:900_00,rounding:true}})
   let s=(await l.document<Statement>('bill'))!
-  assert.equal(statementDifference(s),26);assert.ok(roundingAccepted(s));assert.ok(!roundingAccepted({...s,rounding:false}))
-  assert.equal(await get(l,'cc'),-18_042_09)
+  assert.equal(statementDifference(s),0);assert.ok(roundingAccepted(s));assert.ok(!roundingAccepted({...s,rounding:false}))
+  assert.equal(await get(l,'cc'),-18_042_35)
   await l.command({...m('Card pay','2026-03-13'),type:'card-payment',card:'cc',statement:'bill',funding:[{account:'bank',amount:9_000_00}]})
   s=(await l.document<Statement>('bill'))!
-  assert.equal(remainingBill(s),9000_35);assert.equal(await get(l,'cc'),-9042_09)
+  assert.equal(remainingBill(s),9000_35);assert.equal(await get(l,'cc'),-9042_35)
   assert.equal((await l.month('2026-03'))?.spend,18_042_09)
 })
 test('partial EMI friend funding reduces debt and receivables; only interest/fees add cost',async()=>{

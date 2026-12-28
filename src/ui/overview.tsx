@@ -42,8 +42,10 @@ export function Bars({rolls,month,large=false}:{rolls:Rollup[];month:string;larg
   </div>
 }
 export function upcoming(p:ScreenProps) {
+  const latest=new Map<string,ScreenProps['data']['statements'][number]>()
+  for(const s of p.data.statements.filter(x=>x.close<=p.day)){const old=latest.get(s.card);if(!old||old.close<s.close)latest.set(s.card,s)}
   return [
-    ...p.data.statements.filter(s=>remainingBill(s)>0).map(s=>({id:s.id,label:p.data.accounts.find(a=>a.id===s.card)?.name??'Card statement',type:'Card balance due',day:s.due,amount:remainingBill(s),route:'cards' as const})),
+    ...[...latest.values()].filter(s=>remainingBill(s)>0).map(s=>({id:s.id,label:p.data.accounts.find(a=>a.id===s.card)?.name??'Card statement',type:'Card balance due',day:s.due,amount:remainingBill(s),route:'cards' as const})),
     ...p.data.subscriptions.filter(s=>s.status==='active').map(s=>({id:s.id,label:s.name,type:'Renews',day:s.next,amount:s.amount,route:'subscriptions' as const})),
     ...p.data.plans.flatMap(p=>{const row=p.closed?undefined:p.installments.find(i=>p.cardTerms?!i.actual:installmentDue(i)>0);return row?[{id:p.id,label:p.name,type:p.cardTerms?'Upcoming card EMI':'Installment due',day:row.due,amount:p.cardTerms?billTotal(expectedRow(row)):installmentDue(row),route:'plans' as const}]:[]}),
     ...p.data.holdings.flatMap(h=>h.next?[{id:h.id,label:h.name,type:'Holding schedule',day:h.next,amount:h.expected??0,route:'holdings' as const}]:[]),
@@ -65,11 +67,14 @@ export function Overview(p:ScreenProps) {
         <p className="hero-label">Your net worth</p>
         <Money value={b.net} className="net" precise/>
         <p className="hero-caption">Everything you own, less everything you owe.</p>
-        <div className="hero-divider"/>
+        <div className="mobile-priority"><div><small>Available after reserves</small><Money value={b.cash-held}/></div><div><small>Personal spend this month</small><Money value={roll?.spend??0}/></div></div><div className="hero-divider"/>
         <dl className="hero-foot"><div><dt><Wallet size={14}/> Liquid money</dt><dd><Money value={b.cash}/></dd></div>
           <div><dt><PiggyBank size={14}/> Set aside</dt><dd><Money value={held}/></dd></div>
-          <div><dt><CreditCard size={14}/> Cards &amp; loans</dt><dd><Money value={Math.max(0,-b.cards-b.loans)}/></dd></div>
-          <div><dt><Users size={14}/> Friends owe you</dt><dd><Money value={b.receivable}/></dd></div></dl>
+          <div className="wide-balance"><dt><CreditCard size={14}/> Cards &amp; loans</dt><dd><Money value={Math.max(0,-b.cards-b.loans)}/></dd></div>
+          <div className="compact-balance"><dt><CreditCard size={14}/> Card payable</dt><dd><Money value={sum(data.accounts.filter(a=>a.kind==='card').map(a=>Math.max(0,-a.balance)))}/></dd></div>
+          <div className="compact-balance"><dt><CreditCard size={14}/> Loan principal</dt><dd><Money value={sum(data.accounts.filter(a=>a.kind==='loan').map(a=>Math.max(0,-a.balance)))}/></dd></div>
+          <div><dt><Users size={14}/> Friends owe you</dt><dd><Money value={b.receivable}/></dd></div>
+          <div className="compact-balance"><dt><Users size={14}/> You owe friends</dt><dd><Money value={b.payable}/></dd></div></dl>
       </section>
       <Panel className="chart-panel" title="Cash flow" eyebrow="MONEY IN MOTION" action={<button className="icon-button plain" aria-label="Open reports" onClick={()=>navigate('reports')}><ArrowUpRight size={20}/></button>}>
         <div className="flow-totals"><div><small><ArrowDownLeft size={14}/> In</small><strong><Money value={roll?.cashIn??0}/></strong></div><div><small><ArrowUpRight size={14}/> Out</small><strong><Money value={roll?.cashOut??0}/></strong></div></div>

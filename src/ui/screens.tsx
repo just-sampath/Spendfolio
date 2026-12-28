@@ -6,7 +6,7 @@ import {
 import { balances, projectSlice } from '../data/queries'
 import type { Filters, QueryCursor } from '../data/queries'
 import { work } from '../data/work'
-import type { Account, Entry, Rollup } from '../domain/model'
+import type { Account, Entry, Rollup, Obligation, Reconciliation, ScheduleRevision } from '../domain/model'
 import { holdingKinds, liquidKinds } from '../domain/model'
 import { addMonths, dateName, fmt, installmentDue, monthEnd, monthName, principalLeft, remainingBill, roundingAccepted, statementDifference, sum } from '../domain/math'
 import { billTotal, cardQuote, expectedRow, offerNames } from '../domain/card-emi'
@@ -18,13 +18,20 @@ import { Bars, Orbit } from './overview'
 function Add({label,click}:{label:string;click:()=>void}) {
   return <button className="button primary" onClick={click}><Plus size={18}/>{label}</button>
 }
-function QueryRows({p,filters,empty='No matching entries'}:{p:ScreenProps;filters:Filters;empty?:string}) {
+function QueryRows(props:{p:ScreenProps;filters:Filters;empty?:string;totals?:boolean}){return <QueryPage key={JSON.stringify(props.filters)+':'+props.p.rev} {...props}/>}
+function QueryPage({p,filters,empty='No matching entries',totals=false}:{p:ScreenProps;filters:Filters;empty?:string;totals?:boolean}) {
   const key=JSON.stringify(filters)
   const [rows,setRows]=useState<Entry[]>([])
   const [next,setNext]=useState<QueryCursor>()
   const [cursor,setCursor]=useState<QueryCursor>()
   const [loading,setLoading]=useState(true)
-  const [failure,setFailure]=useState('')
+  const [failure,setFailure]=useState(''),[aggregate,setAggregate]=useState<Rollup[]>([])
+  useEffect(()=>{
+    if(!totals)return
+    let alive=true;const job=work(p.ledger,'rollups',filters)
+    job.promise.then(r=>{if(alive)setAggregate(r)}).catch(e=>{if(alive)setFailure(errorText(e))})
+    return()=>{alive=false;job.cancel()}
+  },[p.ledger,key,p.rev,totals])
   useEffect(()=>{setRows([]);setNext(undefined);setCursor(undefined);setFailure('')},[key,p.rev])
   useEffect(()=>{
     setLoading(true);setFailure('')
@@ -41,6 +48,7 @@ function QueryRows({p,filters,empty='No matching entries'}:{p:ScreenProps;filter
     return()=>{alive=false;clearTimeout(timer);cancel?.()}
   },[key,p.ledger,p.rev,cursor])
   return <>
+    {totals&&<div className="matched-summary" role="status"><strong>{sum(aggregate.map(r=>r.entries))} matched entries</strong><span>Own spending {fmt(sum(aggregate.map(r=>r.spend)),true)} · Income {fmt(sum(aggregate.map(r=>r.income)),true)} · Cash in {fmt(sum(aggregate.map(r=>r.cashIn)),true)} · Cash out {fmt(sum(aggregate.map(r=>r.cashOut)),true)}<small>All matches, not just the displayed page. Refunds reduce personal spending.</small></span></div>}
     {failure&&<p className="notice error" role="alert">{failure}</p>}
     {rows.length>0&&<EntryList items={rows} accounts={p.data.accounts} categories={p.data.catalog.categories} inspect={p.inspect}/>}
     {!rows.length&&!loading&&!failure&&<Empty title={empty} description="Entries that match this view will appear here."/>}
@@ -49,10 +57,16 @@ function QueryRows({p,filters,empty='No matching entries'}:{p:ScreenProps;filter
   </>
 }
 export function Activity(p:ScreenProps) {
-  const [q,setQ]=useState(''),[kind,setKind]=useState(''),[acc,setAcc]=useState(''),[category,setCategory]=useState('')
-  const [sort,setSort]=useState<Filters['order']>('new');const [all,setAll]=useState(false)
+  const init=p.initialFilters??{}
+  const [q,setQ]=useState(init.search??''),[kind,setKind]=useState<string>(init.kind??''),[acc,setAcc]=useState(init.account??''),[category,setCategory]=useState(init.category??'')
+  const [merchant,setMerchant]=useState(init.merchant??''),[tag,setTag]=useState(init.tag??''),[linked,setLinked]=useState(init.linked??'')
+  const [sort,setSort]=useState<Filters['order']>(init.order??'new')
+  const [all,setAll]=useState(Boolean(p.initialFilters&&!init.from&&!init.through))
+  const [range,setRange]=useState({from:init.from??p.month+'-01',through:init.through??monthEnd(p.month)})
+  const [totals,setTotals]=useState(Boolean(p.initialFilters))
+  useEffect(()=>{if(!p.initialFilters){setRange({from:p.month+'-01',through:monthEnd(p.month)})}},[p.month,p.initialFilters])
   return <>
-    <Section eyebrow="JOURNAL" title="Activity." description="Every movement, in one dependable ledger." action={<Add label="New entry" click={()=>p.open({kind:'entry'})}/>}/>
+    <Section eyebrow="JOURNAL" title="Activity." description="Every movement, in one dependable ledger." action={<div className="toolbar inline"><button className="button secondary" onClick={()=>p.open({kind:'batch'})}>Batch entry</button><Add label="New entry" click={()=>p.open({kind:'entry'})}/></div>}/>
     <Panel className="flush filter-panel">
       <div className="activity-filters">
         <label className="searchbox"><Search size={18}/><input aria-label="Search entries" placeholder="Search name, note or tag" value={q} onChange={e=>setQ(e.target.value)}/></label>
@@ -60,9 +74,15 @@ export function Activity(p:ScreenProps) {
         <label className="compact-select"><Wallet size={16}/><select aria-label="Filter account" value={acc} onChange={e=>setAcc(e.target.value)}><option value="">All accounts</option>{p.data.accounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
         <label className="compact-select"><SlidersHorizontal size={16}/><select aria-label="Filter category" value={category} onChange={e=>setCategory(e.target.value)}><option value="">All categories</option>{p.data.catalog.categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
       </div>
+      <details className="filter-options"><summary>Exact merchant, tag, dates and report scope</summary><div className="toolbar report-controls">
+        <Field label="Exact merchant"><input value={merchant} onChange={e=>setMerchant(e.target.value)}/></Field><Field label="Exact tag"><input value={tag} onChange={e=>setTag(e.target.value)}/></Field>
+        {!all&&<><Field label="From"><input type="date" value={range.from} onChange={e=>setRange({...range,from:e.target.value})}/></Field><Field label="Through"><input type="date" value={range.through} onChange={e=>setRange({...range,through:e.target.value})}/></Field></>}
+        {linked&&<button className="button secondary" onClick={()=>setLinked('')}>Clear linked-history filter</button>}
+      </div></details>
       <div className="activity-control"><label className="check"><input type="checkbox" checked={all} onChange={e=>setAll(e.target.checked)}/> All months</label>
+        <label className="check"><input type="checkbox" checked={totals} onChange={e=>setTotals(e.target.checked)}/> Full matching totals</label>
         <select aria-label="Sort entries" value={sort} onChange={e=>setSort(e.target.value as Filters['order'])}><option value="new">Newest first</option><option value="old">Oldest first</option><option value="amount">Largest amount</option></select></div>
-      <QueryRows p={p} filters={{search:q,kind:kind as Entry['kind']||undefined,account:acc||undefined,category:category||undefined,order:sort,...(!all?{from:p.month+'-01',through:monthEnd(p.month)}:{})}}/>
+      <QueryRows p={p} totals={totals} filters={{search:q,kind:kind as Entry['kind']||undefined,account:acc||undefined,category:category||undefined,merchant:merchant||undefined,tag:tag||undefined,linked:linked||undefined,order:sort,...(!all?range:{})}}/>
     </Panel>
   </>
 }
@@ -72,19 +92,24 @@ function AccountRows({p,accounts,actions=true}:{p:ScreenProps;accounts:Account[]
     <span className="squared"><AccountIcon account={a.kind}/></span>
     <div><strong>{a.name}</strong><small>{a.institution??accountLabels[a.kind]}{a.lastFour?' · •• '+a.lastFour:''}</small></div>
     <Money value={a.balance} precise className={a.balance<0?'negative':''}/>
-    {actions&&<button className="button small secondary" onClick={()=>p.open({kind:'account',id:a.id})} aria-label={'Edit '+a.name}>Edit</button>}
+    {actions&&<div className="account-actions"><button className="text-button" onClick={()=>p.navigate('activity',{account:a.id})}>History</button>{!a.archived&&!a.institution?.startsWith('Card EMI')&&<button className="button small secondary" onClick={()=>p.open({kind:'reconcile',account:a.id})}>Reconcile</button>}<button className="button small secondary" onClick={()=>p.open({kind:'account',id:a.id})} aria-label={'Edit '+a.name}>Edit</button></div>}
   </li>)}</ul>
 }
 export function Accounts(p:ScreenProps) {
   const active=p.data.accounts.filter(a=>!a.archived)
+  const [auditAccount,setAuditAccount]=useState(''),[audit,setAudit]=useState<Reconciliation[]>([])
+  useEffect(()=>{if(!auditAccount){setAudit([]);return}let alive=true;p.ledger.related<Reconciliation>('reconciliation','account',auditAccount).then(r=>{if(alive)setAudit(r.sort((a,b)=>b.day.localeCompare(a.day)))}).catch(()=>{});return()=>{alive=false}},[auditAccount,p.ledger,p.rev])
   const b=balances(active)
-  const groups=[{title:'Everyday balances',items:active.filter(a=>liquidKinds.includes(a.kind))},{title:'Borrowed money',items:active.filter(a=>['card','loan'].includes(a.kind))},{title:'Longer-term accounts',items:active.filter(a=>holdingKinds.includes(a.kind))}]
+  const groups=[{title:'Everyday balances',items:active.filter(a=>liquidKinds.includes(a.kind))},{title:'Borrowed money',items:active.filter(a=>['card','loan'].includes(a.kind))},{title:'Longer-term accounts',items:active.filter(a=>holdingKinds.includes(a.kind))},{title:'Archived accounts',items:p.data.accounts.filter(a=>a.archived&&a.kind!=='person')}]
   return <>
     <Section eyebrow="YOUR BALANCE SHEET" title="Accounts." description="Bank accounts, wallets, cash and everything else you keep a balance in." action={<Add label="New account" click={()=>p.open({kind:'account'})}/>}/>
     <div className="number-band"><div><small>Liquid</small><Money value={b.cash}/></div><div><small>Holdings</small><Money value={b.holdings}/></div><div><small>Debt balances</small><Money value={b.cards+b.loans}/></div><div><small>People, net</small><Money value={b.receivable-b.payable}/></div></div>
     <div className="collection">{groups.map(g=><Panel key={g.title} title={g.title} action={g.items.length?<Badge>{g.items.length} accounts</Badge>:undefined}>
       {g.items.length?<AccountRows p={p} accounts={g.items}/>:<Empty title={'No '+g.title.toLowerCase()+' yet'} description="Add the accounts you want to include in your money book."/>}
     </Panel>)}</div>
+    <Panel className="separate" title="Reconciliation history" action={<Field label="Account"><select value={auditAccount} onChange={e=>setAuditAccount(e.target.value)}><option value="">Choose account…</option>{p.data.accounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></Field>}>
+      {audit.length?<ul className="simple-list">{audit.map(a=><li key={a.id}><div><strong>{dateName(a.day,true)} · Confirmed {fmt(a.reported,true)}</strong><small>{a.note}</small></div><Money value={a.change} precise/>{a.entry&&<button className="text-button" onClick={()=>p.ledger.entry(a.entry!).then(e=>{if(e)p.inspect(e)})}>Adjustment</button>}</li>)}</ul>:<p className="muted">Select an account to see recorded checks, including checks with no difference.</p>}
+    </Panel>
   </>
 }
 
@@ -98,7 +123,7 @@ export function Cards(p:ScreenProps) {
   const liveBills=useMemo(()=>bills.slice(0,8),[p.data.statements,card?.id]) // bounded live recalculation; historical snapshots remain preserved
   useEffect(()=>{
     let alive=true
-    if(card) Promise.all(liveBills.map(async s=>[s.id,await balanceAt(p.ledger,p.data.catalog.months,card.id,s.close)] as const)).then(r=>{if(alive)setSnap(Object.fromEntries(r))}).catch(()=>{})
+    if(card) Promise.all(liveBills.map(async s=>[s.id,sum([await balanceAt(p.ledger,p.data.catalog.months,card.id,s.close),-(s.sameDayPayment??0)])] as const)).then(r=>{if(alive)setSnap(Object.fromEntries(r))}).catch(()=>{})
     return()=>{alive=false}
   },[p.ledger,p.data.catalog.months,card?.id,liveBills,p.rev])
   const now=Math.max(0,-(card?.balance??0)),limit=card?.limit??0
@@ -132,7 +157,7 @@ export function Cards(p:ScreenProps) {
           const checked={...s,ledger:snap[s.id]??s.ledger};const diff=statementDifference(checked)
           return <li key={s.id}><div><strong>{s.name}</strong><small>{dateName(s.start)} to {dateName(s.close)} · Due {dateName(s.due)}</small>
             <small>Recorded on close: {fmt(Math.max(0,-checked.ledger),true)} · Paid {fmt(s.paid,true)}</small></div>
-            <Badge tone={diff===0||roundingAccepted(checked)?'green':'amber'}>{diff===0?'Reconciled':roundingAccepted(checked)?'Issuer rounding':fmt(Math.abs(diff),true)+' difference'}</Badge>
+            <Badge tone={diff===0||roundingAccepted(checked)?'green':'amber'}>{roundingAccepted(checked)?'Issuer rounding':diff===0?'Reconciled':s.rounding&&Math.abs(diff)<=100?'Rounding needs posting':fmt(Math.abs(diff),true)+' difference'}</Badge>
             <div className="right"><Money value={s.total} precise/><small>{fmt(remainingBill(s),true)} left</small></div>
             <button className="button small secondary" onClick={()=>p.open({kind:'statement',id:s.id,account:card.id})}>Review</button>
           </li>
@@ -147,15 +172,21 @@ export function People(p:ScreenProps) {
   const people=p.data.accounts.filter(a=>a.kind==='person'&&!a.archived)
   const [id,setId]=useState('');const person=people.find(x=>x.id===id)??people[0]
   const b=balances(people)
+  const [obligations,setObligations]=useState<Obligation[]>([]),[marker,setMarker]=useState<string>()
+  useEffect(()=>{let alive=true;if(person)p.ledger.relatedPage<Obligation>('obligation','openPerson',person.id,40).then(page=>{if(alive){setObligations(page.items);setMarker(page.next)}}).catch(()=>{});return()=>{alive=false}},[person?.id,p.ledger,p.rev])
+  const more=async()=>{if(person&&marker){const page=await p.ledger.relatedPage<Obligation>('obligation','openPerson',person.id,40,marker);setObligations(x=>[...x,...page.items]);setMarker(page.next)}}
   return <>
     <Section eyebrow="MONEY BETWEEN PEOPLE" title="Shared money." description="Reimbursements, lending and borrowing, separate from your real cash." action={<Add label="Add a person" click={()=>p.open({kind:'account',entryKind:'person'})}/>}/>
     <div className="number-band halved"><div><small>Friends owe you</small><Money value={b.receivable}/></div><div><small>You owe friends</small><Money value={b.payable}/></div></div>
     {!person?<Panel><Empty title="No people yet" description="Add people before splitting an expense, lending money or recording a reimbursement."/></Panel>:<div className="detail-grid">
       <Panel title="People" className="side-panel"><ul className="switch-list">{people.map(a=><li key={a.id}><button aria-pressed={a.id===person.id} onClick={()=>setId(a.id)}>
-        <span className="avatar">{a.name.slice(0,1)}</span><span><strong>{a.name}</strong><small>{a.balance>0?'Owes you':a.balance<0?'You owe':'Settled'}</small></span><Money value={Math.abs(a.balance)}/></button></li>)}</ul></Panel>
+        <span className="avatar">{a.name.slice(0,1)}</span><span><strong>{a.name}</strong><small>{fmt(a.receivable??Math.max(0,a.balance))} to receive · {fmt(a.payable??Math.max(0,-a.balance))} to repay</small></span><Money value={Math.abs(a.balance)}/></button></li>)}</ul></Panel>
       <div><Panel title={person.name} eyebrow="PERSON LEDGER" action={<button className="text-button" onClick={()=>p.open({kind:'account',id:person.id})}>Edit person</button>}>
-        <div className="toolbar inline"><button className="button primary" onClick={()=>p.open({kind:'entry',entryKind:person.balance>=0?'settle-in':'settle-out',person:person.id})}>Settle balance</button>
+        <div className="toolbar inline"><button className="button primary" disabled={!person.receivable&&!Math.max(0,person.balance)} onClick={()=>p.open({kind:'entry',entryKind:'settle-in',person:person.id})}>Receive payment</button><button className="button secondary" disabled={!person.payable&&!Math.max(0,-person.balance)} onClick={()=>p.open({kind:'entry',entryKind:'settle-out',person:person.id})}>Repay person</button>
           <button className="button secondary" onClick={()=>p.open({kind:'entry',entryKind:'lend',person:person.id})}>Lend money</button><button className="button secondary" onClick={()=>p.open({kind:'entry',entryKind:'borrow',person:person.id})}>Borrow</button></div>
+        <p className="caption">Incoming and outgoing obligations stay separate; the net balance does not prevent a valid repayment.</p>
+        <ul className="simple-list obligation-list">{obligations.map(o=><li key={o.id}><div><strong>{o.label}</strong><small>{o.remaining>0?'Owed to you':'You owe'} · {o.kind} · {dateName(o.day,true)}</small></div><Money value={Math.abs(o.remaining)} precise/><button className="button small secondary" onClick={()=>p.open({kind:'entry',entryKind:o.remaining>0?'settle-in':'settle-out',person:person.id,obligation:o.id,purchase:o.purchase})}>Settle this</button></li>)}</ul>
+        {marker&&<button className="button secondary" onClick={more}>More obligations</button>}
         <QueryRows p={p} filters={{person:person.id}}/>
       </Panel></div>
     </div>}
@@ -201,17 +232,22 @@ function CardPlan({ p, plan }: {p:ScreenProps;plan:ScreenProps['data']['plans'][
   const terms=p.data.statements.filter(s=>s.card===card?.id).toSorted((a,b)=>b.close.localeCompare(a.close))
   const last=terms[0]
   const unbilled=plan.emiAccount?principalLeft(plan):0
+  const [history,setHistory]=useState<ScheduleRevision[]>([])
+  useEffect(()=>{let alive=true;p.ledger.related<ScheduleRevision>('schedule-revision','plan',plan.id).then(r=>{if(alive)setHistory(r)}).catch(()=>{});return()=>{alive=false}},[p.ledger,plan.id,p.rev])
   const show=(mode:string,schedule?:string)=>p.open({kind:'card-emi-post',id:plan.id,entryKind:mode,schedule})
   return <>
-    <Panel title={plan.name} eyebrow="INDIAN CREDIT CARD EMI" action={<Badge tone={plan.certainty==='exact'?'green':'amber'}>{plan.certainty==='exact'?'Exact · entered manually':'Estimated offer'}</Badge>}>
+    <Panel title={plan.name} eyebrow="INDIAN CREDIT CARD EMI" action={<Badge tone={plan.staleQuote||plan.certainty!=='exact'?'amber':'green'}>{plan.staleQuote?'Needs updated lender rows':plan.certainty==='exact'?'Exact · entered manually':'Estimated offer'}</Badge>}>
       <div className="plan-kind"><Badge>{offerNames[t.offer]}</Badge><span>{(t.aprBps/100).toFixed(2)}% APR · {(t.gstBps/100).toFixed(2)}% GST setting</span></div>
       <div className="plan-totals"><div><small>Unbilled plan principal</small><Money value={unbilled} precise/></div><div><small>Latest card statement due</small><Money value={last?remainingBill(last):0} precise/></div></div>
-      <div className="plan-quote"><div><small>All-in projected</small><Money value={quote.expected} precise/></div><div><small>Extra vs paying in full</small><Money value={quote.expectedExtra} precise/></div><div><small>Finance costs incl. GST</small><Money value={quote.fees} precise/></div></div>
+      <div className="plan-quote"><div><small>{plan.staleQuote?'Revised estimate':'All-in projected'}</small><Money value={quote.expected} precise/></div><div><small>Extra vs paying in full</small><Money value={quote.expectedExtra} precise/></div><div><small>Finance costs incl. GST</small><Money value={quote.fees} precise/></div></div>
       <p className="caption">{fmt(t.checkout,true)} eligible checkout · {fmt(t.down,true)} down · {fmt(t.booked,true)} booked
         {t.offer==='upfront'?' · '+fmt(t.offset,true)+' offset built into checkout':t.offer==='cashback'?' · '+fmt(t.offset,true)+' promised cashback, '+fmt(quote.credited,true)+' posted':''}.
         {t.offerDate?' Offer date '+dateName(t.offerDate,true)+'.':''}
         {t.offer==='cashback'?' Projected cost without unposted cashback: '+fmt(quote.realizedEstimate,true)+'.':''}</p>
+      {plan.staleQuote&&<p className="notice">Actual principal differed from the quote. Remaining principal has been reconciled exactly. Future interest and fees are a revised estimate; enter the lender’s updated rows to confirm them.</p>}
+      <p className="caption">Billed to the card so far: {fmt(quote.billed,true)}. Card repayments settle that posted amount, never unbilled principal.</p>
       <div className="toolbar inline">
+        {!plan.closed&&unbilled>0&&plan.installments.some(i=>!i.actual)&&<button className="button secondary" onClick={()=>p.open({kind:'requote',id:plan.id})}>Update remaining schedule</button>}
         {!plan.emiAccount&&!plan.closed&&<button className="button primary" onClick={()=>show('convert')}>Confirm issuer conversion</button>}
         {t.offer==='cashback'&&<button className="button secondary" onClick={()=>show('offset')}>Post cashback or clawback</button>}
         {plan.emiAccount&&!plan.closed&&unbilled>0&&<button className="button secondary" onClick={()=>show('close')}>Post issuer closure</button>}
@@ -226,7 +262,7 @@ function CardPlan({ p, plan }: {p:ScreenProps;plan:ScreenProps['data']['plans'][
           const linked=terms.find(s=>s.id===actual?.statement)
           return <div className="schedule-cols" role="row" key={i.id}>
             <strong role="cell">{dateName(i.due,true)}<small>{actual?'Posted '+dateName(actual.day):plan.closed?'Closed before posting':i.roundingDelta?'Final rounding '+fmt(i.roundingDelta,true):'Scheduled'}</small></strong>
-            <span role="cell"><Money value={row.principal} precise/></span>
+            <span role="cell"><Money value={row.principal} precise/>{i.prior&&i.prior.principal!==row.principal&&<small>Previously {fmt(i.prior.principal,true)}</small>}</span>
             <span role="cell"><Money value={row.interest} precise/><small>+{fmt(row.interestGst,true)}</small></span>
             <span role="cell"><Money value={row.fee} precise/><small>+{fmt(row.feeGst,true)}</small></span>
             <span role="cell"><Money value={billTotal(row)} precise/>{row.adjustment!==0&&<small>{fmt(row.adjustment,true)} rounding</small>}</span>
@@ -234,6 +270,7 @@ function CardPlan({ p, plan }: {p:ScreenProps;plan:ScreenProps['data']['plans'][
           </div>
         })}
       </div>
+      {history.length>0&&<details className="form-details schedule-history"><summary>Previous lender schedules ({history.length})</summary>{history.toSorted((a,b)=>b.day.localeCompare(a.day)).map(h=><details key={h.id} className="schedule-history-item"><summary>{dateName(h.day,true)} · {h.previous.length} prior rows</summary><ul className="simple-list">{h.previous.map(i=><li key={i.id}><span>{dateName(i.due,true)} · {i.actual?'Posted':'Forecast at revision'}</span><span>Principal {fmt((i.actual??expectedRow(i)).principal,true)} · Total {fmt(billTotal(i.actual??expectedRow(i)),true)}</span></li>)}</ul></details>)}</details>}
       <p className="caption">Statements and actual lender amounts supersede any forecast. A separate bank-to-card payment clears the card balance, not this plan’s unbilled principal.</p>
     </Panel>
   </>
@@ -244,7 +281,7 @@ export function Plans(p:ScreenProps) {
     <Section eyebrow="REPAYMENTS" title="Plans & EMIs." description="Separate the amount you bought from the amount you’re still repaying." action={<Add label="New repayment plan" click={()=>p.open({kind:'plan'})}/>}/>
     {!plan?<Panel><Empty title="No repayment schedules" description="Record a card purchase or draw a loan first, then add its lender schedule."/></Panel>:<div className="detail-grid">
       <Panel title="Your plans" className="side-panel"><ul className="switch-list">{p.data.plans.map(a=><li key={a.id}><button aria-pressed={a.id===plan.id} onClick={()=>setId(a.id)}>
-        <span className="squared"><CalendarDays size={18}/></span><span><strong>{a.name}</strong><small>{a.certainty==='exact'?'Lender schedule':'Estimate'}</small></span><Money value={principalLeft(a)}/></button></li>)}</ul></Panel>
+        <span className="squared"><CalendarDays size={18}/></span><span><strong>{a.name}</strong><small>{a.staleQuote?'Needs updated schedule':a.certainty==='exact'?'Lender schedule':'Estimate'}</small></span><Money value={principalLeft(a)}/></button></li>)}</ul></Panel>
       <div className="plan-main">{plan.cardTerms?<CardPlan p={p} plan={plan}/>:<>
         <Panel title={plan.name} eyebrow="REPAYMENT SCHEDULE" action={<Badge tone={plan.certainty==='exact'?'green':'amber'}>{plan.certainty==='exact'?'Exact · entered manually':'Estimated'}</Badge>}>
           <div className="plan-totals"><div><small>Principal left</small><Money value={principalLeft(plan)} precise/></div><div><small>Interest &amp; fees left</small><Money value={sum(plan.installments.map(i=>i.interest+i.fee-i.paidInterest-i.paidFee))} precise/></div></div>
@@ -287,34 +324,47 @@ export function Subscriptions(p:ScreenProps) {
 
 export function Holdings(p:ScreenProps) {
   const holdings=p.data.accounts.filter(a=>holdingKinds.includes(a.kind)&&!a.archived)
+  const [valuationAccount,setValuationAccount]=useState(''),[valuations,setValuations]=useState<Reconciliation[]>([])
+  useEffect(()=>{if(!valuationAccount){setValuations([]);return}let alive=true;p.ledger.related<Reconciliation>('reconciliation','account',valuationAccount).then(rows=>{if(alive)setValuations(rows.filter(r=>r.mode==='valuation').sort((a,b)=>b.day.localeCompare(a.day)||a.id.localeCompare(b.id)))}).catch(()=>{});return()=>{alive=false}},[valuationAccount,p.ledger,p.rev])
   return <>
     <Section eyebrow="LONG-TERM MONEY" title="Holdings." description="Manual valuations and schedules for investments, fixed deposits and insurance." action={<Add label="New holding account" click={()=>p.open({kind:'account',entryKind:'investment'})}/>}/>
     <div className="number-band halved"><div><small>Combined holding value</small><Money value={sum(holdings.map(h=>h.balance))}/></div><div><small>Scheduled items</small><strong>{p.data.holdings.filter(h=>h.next).length}</strong></div></div>
     <Panel title="Holdings accounts" action={<button className="text-button" onClick={()=>p.open({kind:'holding'})}><Plus size={17}/> Add schedule</button>}>
       {!holdings.length?<Empty title="No holdings" description="Add an investment, deposit or insurance account to start tracking it."/>:<ul className="record-list">{holdings.map(a=><li key={a.id}><span className="squared"><AccountIcon account={a.kind}/></span><div><strong>{a.name}</strong><small>{accountLabels[a.kind]}</small></div>
-        <Money value={a.balance} precise/><button className="button small secondary" onClick={()=>p.open({kind:'entry',entryKind:'valuation',account:a.id})}>Valuation</button></li>)}</ul>}
+        <Money value={a.balance} precise/><div className="account-actions"><button className="text-button" onClick={()=>setValuationAccount(a.id)}>Valuation records</button><button className="text-button" onClick={()=>p.navigate('activity',{account:a.id,kind:'valuation'})}>History</button><button className="button small secondary" onClick={()=>p.open({kind:'entry',entryKind:'valuation',account:a.id})}>Valuation</button></div></li>)}</ul>}
     </Panel>
+    {valuationAccount&&<Panel className="separate" title={'Valuation records · '+holdings.find(a=>a.id===valuationAccount)?.name} action={<button className="text-button" onClick={()=>setValuationAccount('')}>Hide records</button>}>
+      {valuations.length?<ul className="simple-list">{valuations.map(v=><li key={v.id}><div><strong>{dateName(v.day,true)} · {fmt(v.reported,true)}</strong><small>Previous recorded value {fmt(v.before,true)} · {v.note}</small></div><Money value={v.change} precise/>{v.entry&&<button className="text-button" onClick={()=>p.ledger.entry(v.entry!).then(e=>{if(e)p.inspect(e)})}>Open posting</button>}</li>)}</ul>:<p className="muted">No absolute valuations recorded for this account.</p>}
+    </Panel>}
     <Panel className="separate" title="Maturities & premium dates">
       {!p.data.holdings.length?<Empty title="No schedule recorded" description="Add statements, maturity dates, expected amounts and manual premium dates."/>:<ul className="statement-list">{p.data.holdings.map(h=><li key={h.id}>
-        <div><strong>{h.name}</strong><small>{h.note??p.data.accounts.find(a=>a.id===h.account)?.name}</small></div>
-        <Badge>{h.next?dateName(h.next,true):'No date'}</Badge><div className="right"><Money value={h.expected??0}/><small>{h.cadence??'Manual'}</small></div><button className="button small secondary" onClick={()=>p.open({kind:'holding',id:h.id})}>Edit</button></li>)}</ul>}
+        <div><strong>{h.name}</strong><small>{h.note??p.data.accounts.find(a=>a.id===h.account)?.name}</small>{h.lastPaid&&<small>Last premium paid {dateName(h.lastPaid,true)}</small>}</div>
+        <Badge>{h.next?dateName(h.next,true):'No date'}</Badge><div className="right"><Money value={h.expected??0}/><small>{h.cadence??'Manual'}</small></div><div className="inline-actions">{p.data.accounts.find(a=>a.id===h.account)?.kind==='insurance'&&<><button className="text-button" onClick={()=>p.navigate('activity',{linked:h.id})}>Premium history</button>{h.next&&<button className="button small primary" onClick={()=>p.open({kind:'entry',entryKind:'purchase',holding:h.id})}>Record premium</button>}</>}<button className="button small secondary" onClick={()=>p.open({kind:'holding',id:h.id})}>Edit</button></div></li>)}</ul>}
     </Panel>
   </>
 }
 export function Budgets(p:ScreenProps) {
   const budgets=p.data.budgets.filter(b=>b.month===p.month), roll=p.data.months.find(r=>r.month===p.month)
   const setAside=sum(p.data.reserves.map(r=>r.amount))
+  const overall=budgets.find(b=>b.category==='all')
+  const monthTargets=overall?.amount??sum(budgets.filter(b=>b.category!=='all').map(b=>b.amount))
+  const [history,setHistory]=useState(false),[historyRolls,setHistoryRolls]=useState<Rollup[]>([]),[historyLimit,setHistoryLimit]=useState(24)
+  const historicMonths=[...new Set(p.data.budgets.map(b=>b.month))].sort().reverse(),displayMonths=historicMonths.slice(0,historyLimit)
+  useEffect(()=>{if(history){let alive=true;Promise.all(displayMonths.map(m=>p.ledger.month(m))).then(rows=>{if(alive)setHistoryRolls(rows.filter((x):x is Rollup=>Boolean(x))) }).catch(()=>{});return()=>{alive=false}}},[history,p.rev,p.ledger,displayMonths.join(',')])
   return <>
     <Section eyebrow="GUARDRAILS" title="Budgets & reserves." description="A budget guides spending. A reserve marks cash set aside without moving it." action={<Add label="New budget" click={()=>p.open({kind:'budget'})}/>}/>
-    <div className="number-band halved"><div><small>Budgeted for {monthName(p.month,false)}</small><Money value={sum(budgets.map(b=>b.amount))}/></div><div><small>Total reserved</small><Money value={setAside}/></div></div>
+    <div className="number-band halved"><div><small>Budgeted for {monthName(p.month,false)}</small><Money value={monthTargets}/></div><div><small>Total reserved</small><Money value={setAside}/></div></div>
     <div className="overview-grid"><Panel title="Monthly budgets">{budgets.length?<ul className="budget-list">{budgets.map(b=>{
-      const c=p.data.catalog.categories.find(c=>c.id===b.category), spent=roll?.categories[b.category]??0
+      const c=p.data.catalog.categories.find(c=>c.id===b.category), spent=b.category==='all'?roll?.spend??0:roll?.categories[b.category]??0
       const progress=Math.max(0,Math.min(100,spent/b.amount*100))
-      return <li key={b.id}><button onClick={()=>p.open({kind:'budget',id:b.id})}><span className="entry-icon" style={{background:c?.tint}}><CategoryIcon name={c?.icon}/></span><span><strong>{c?.name??'Category'}</strong><small>{fmt(spent)} of {fmt(b.amount)}</small></span><ChevronRight size={16}/></button><div className={'progress '+(spent>b.amount?'over':'')} role="progressbar" aria-label={c?.name??'Budget'} aria-valuenow={Math.round(progress)}><span style={{width:progress+'%'}}/></div></li>
+      return <li key={b.id}><button onClick={()=>p.open({kind:'budget',id:b.id})}><span className="entry-icon" style={{background:c?.tint}}><CategoryIcon name={c?.icon}/></span><span><strong>{b.category==='all'?'Overall spending':c?.name??'Category'}</strong><small>{fmt(spent)} of {fmt(b.amount)}</small></span><ChevronRight size={16}/></button><div className={'progress '+(spent>b.amount?'over':'')} role="progressbar" aria-label={c?.name??'Budget'} aria-valuenow={Math.round(progress)}><span style={{width:progress+'%'}}/></div></li>
     })}</ul>:<Empty title="No budgets this month" description="Pick a category and enter its spending target."/>}</Panel>
       <Panel title="Reserves" action={<button className="text-button" onClick={()=>p.open({kind:'reserve'})}><Plus size={17}/> New reserve</button>}>
         {p.data.reserves.length?<ul className="simple-list">{p.data.reserves.map(r=><li key={r.id}><div><strong>{r.name}</strong><small>{p.data.accounts.find(a=>a.id===r.account)?.name}{r.goal?' · Goal '+fmt(r.goal):''}</small></div><Money value={r.amount}/><button className="button small plain" onClick={()=>p.open({kind:'reserve',id:r.id})}>Edit</button></li>)}</ul>:<Empty title="Nothing reserved" description="Earmark some of an account balance for a future purpose."/>}</Panel>
     </div>
+    <Panel className="separate" title="Budget history" action={<button className="button secondary" onClick={()=>setHistory(!history)}>{history?'Hide history':'Show history'}</button>}>
+      {history?<><ul className="simple-list">{displayMonths.map(m=>{const rows=p.data.budgets.filter(b=>b.month===m),target=rows.find(b=>b.category==='all')?.amount??sum(rows.map(b=>b.amount));return <li key={m}><strong>{monthName(m)}</strong><span>Spent {fmt(historyRolls.find(r=>r.month===m)?.spend??0)} · Target {fmt(target)}</span><button className="text-button" onClick={()=>p.navigate('activity',{from:m+'-01',through:monthEnd(m)})}>Journal</button></li>})}</ul>{historicMonths.length>historyLimit&&<button className="button secondary" onClick={()=>setHistoryLimit(x=>x+24)}>Load older budget months</button>}</>:<p className="muted">Review your budgeted months and their complete recorded spending, 24 at a time.</p>}
+    </Panel>
   </>
 }
 export function Reports(p:ScreenProps) {
@@ -341,8 +391,9 @@ export function Reports(p:ScreenProps) {
     <div className="number-band"><div><small>Income in period</small><Money value={sum(rolls.map(r=>r.income))}/></div><div><small>Personal spending</small><Money value={sum(rolls.map(r=>r.spend))}/></div><div><small>Cashback</small><Money value={sum(rolls.map(r=>r.cashback))}/></div><div><small>Refunds</small><Money value={sum(rolls.map(r=>r.refund))}/></div></div>
     <div className="overview-grid"><Panel title="Cash flow" eyebrow="LAST SIX MONTHS IN RANGE" className="chart-panel"><Bars rolls={rolls} month={range.through.slice(0,7)||p.month} large/><p className="caption"><ArrowDownLeft size={15}/> Green: cash in <ArrowUpRight size={15}/> Violet: cash out</p></Panel>
       <Panel title="Where you spent" eyebrow="PERSONAL SHARE, NET OF REFUNDS">
-        {totals.length?<ul className="budget-list report-cats">{totals.map(c=><li key={c.id}><div><span className="entry-icon" style={{background:c.tint}}><CategoryIcon name={c.icon}/></span><strong>{c.name}</strong><Money value={c.amount}/></div><div className="progress"><span style={{width:Math.abs(c.amount)/maximum*100+'%',background:c.tint}}/></div></li>)}</ul>:<Empty title="No category spending here" description="Try a range with expense entries."/>}
+        {totals.length?<ul className="budget-list report-cats">{totals.map(c=><li key={c.id}><button onClick={()=>p.navigate('activity',{...range,category:c.id})} aria-label={'View journal for '+c.name}><span className="entry-icon" style={{background:c.tint}}><CategoryIcon name={c.icon}/></span><strong>{c.name}</strong><Money value={c.amount}/></button><div className="progress"><span style={{width:Math.abs(c.amount)/maximum*100+'%',background:c.tint}}/></div></li>)}</ul>:<Empty title="No category spending here" description="Try a range with expense entries."/>}
       </Panel></div>
+    <Panel className="separate" title="Report by month"><ul className="simple-list">{rolls.map(r=><li key={r.month}><strong>{monthName(r.month)}</strong><Money value={r.spend}/><button className="text-button" onClick={()=>p.navigate('activity',{from:r.month+'-01'>range.from?r.month+'-01':range.from,through:monthEnd(r.month)<range.through?monthEnd(r.month):range.through})}>Journal</button></li>)}</ul></Panel>
     <Panel className="separate" title="Balance breakdown" eyebrow="CURRENT, NOT PERIOD-END" action={<Globe2 className="subtle-icon" size={22}/>}>
       <ul className="simple-list">{[['Liquid accounts',b.cash],['Holdings',b.holdings],['Credit card balances',b.cards],['Loan balances',b.loans],['People owe you',b.receivable],['You owe people',-b.payable],['Net worth',b.net]].map(([name,v])=><li key={name}><strong>{name}</strong><Money value={Number(v)} precise/></li>)}</ul>
     </Panel>

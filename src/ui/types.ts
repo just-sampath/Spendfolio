@@ -1,11 +1,12 @@
 import type { Account, Budget, Catalog, Entry, Holding, Plan, Project, Reserve, Rewards, Rollup, Statement, Subscription, Template } from '../domain/model'
+import type { Filters } from '../data/queries'
 import type { Ledger } from '../data/repository'
 
 export type Route='overview'|'activity'|'accounts'|'cards'|'people'|'projects'|'plans'|'subscriptions'|'holdings'|'budgets'|'reports'|'settings'
-export type FormMode='entry'|'account'|'project'|'plan'|'installment'|'statement'|'rewards'|'subscription'|'holding'|'budget'|'reserve'|'catalog'|'template'|'card-emi-post'
+export type FormMode='entry'|'account'|'project'|'plan'|'installment'|'statement'|'rewards'|'subscription'|'holding'|'budget'|'reserve'|'catalog'|'template'|'card-emi-post'|'reconcile'|'batch'|'receipt-add'|'requote'
 export interface FormRequest {
   kind:FormMode; id?:string; entryKind?:string; account?:string; person?:string; project?:string
-  purchase?:string; schedule?:string; statement?:string; template?:string; subscription?:string
+  purchase?:string; schedule?:string; statement?:string; template?:string; subscription?:string; holding?:string; obligation?:string; source?:Entry; action?:'duplicate'|'correct'
 }
 export interface Workspace {
   accounts:Account[]; catalog:Catalog; recent:Entry[]; statements:Statement[]; rewards:Rewards[]
@@ -14,5 +15,5 @@ export interface Workspace {
 }
 export interface ScreenProps {
   data:Workspace; ledger:Ledger; month:string; day:string; demo:boolean; rev:number
-  navigate:(r:Route)=>void; open:(request:FormRequest)=>void; inspect:(e:Entry)=>void
+  initialFilters?:Filters; navigate:(r:Route,filters?:Filters)=>void; open:(request:FormRequest)=>void; inspect:(e:Entry)=>void
 }

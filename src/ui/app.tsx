@@ -7,6 +7,7 @@ import {
 } from 'lucide-react'
 import type { Budget, Entry, Holding, Plan, Project, Reserve, Rewards, Statement, Subscription, Template } from '../domain/model'
 import { addMonths, dateName, monthName, today } from '../domain/math'
+import type { Filters } from '../data/queries'
 import { Ledger } from '../data/repository'
 import { createVault, restoreVault, unlockVault, VaultAdapter, vaultExists } from '../data/vault'
 import { DEMO_DATE, DEMO_MONTH, demoBook } from '../data/demo'
@@ -46,7 +47,7 @@ export function App(){
 
 function Gate({exists,initialProblem,activate,sample}:{exists:boolean;initialProblem:string;activate:(adapter:VaultAdapter)=>void;sample:()=>Promise<void>}){
   const [mode,setMode]=useState<'vault'|'restore'>('vault'),[problem,setProblem]=useState(initialProblem),[busy,setBusy]=useState(false)
-  const [progress,setProgress]=useState(0);const pending=useRef(false)
+  const [progress,setProgress]=useState(0),[phase,setPhase]=useState('checking');const pending=useRef(false),restoreCancel=useRef<AbortController|undefined>(undefined)
   async function submit(e:FormEvent<HTMLFormElement>){
     e.preventDefault();if(pending.current)return
     const f=new FormData(e.currentTarget);const pass=String(f.get('passphrase')??'')
@@ -56,7 +57,7 @@ function Gate({exists,initialProblem,activate,sample}:{exists:boolean;initialPro
       if(mode==='restore'){
         const file=f.get('backup')
         if(!(file instanceof File)||!file.size)throw new Error('Choose a Spendfolio backup file.')
-        activate(await restoreVault(file,pass,f.has('replace'),setProgress))
+        restoreCancel.current=new AbortController();activate(await restoreVault(file,pass,f.has('replace'),setProgress,{signal:restoreCancel.current.signal,onPhase:setPhase}))
       }else if(exists)activate(await unlockVault(pass))
       else{
         if(pass!==f.get('confirmation'))throw new Error('The passphrases do not match.')
@@ -80,7 +81,8 @@ function Gate({exists,initialProblem,activate,sample}:{exists:boolean;initialPro
           {mode==='vault'&&!exists&&<Field label="Confirm passphrase" wide><input type="password" name="confirmation" minLength={12} required autoComplete="new-password"/></Field>}
           {mode==='restore'&&exists&&<label className="check wide"><input type="checkbox" name="replace" required/> Replace this browser’s existing vault with the backup</label>}
           {problem&&<p className="notice error wide" role="alert">{problem}</p>}
-          <button className="button primary wide" type="submit" disabled={busy}>{busy?(progress?'Restoring '+progress+' records…':'One moment…'):(mode==='restore'?'Restore securely':exists?'Unlock vault':'Create private vault')}<ArrowRight size={17}/></button>
+          <button className="button primary wide" type="submit" disabled={busy}>{busy?(mode==='restore'?(phase==='rebuilding'?'Checking journal and indexes…':phase==='activating'?'Activating verified vault…':progress?'Checking '+progress+' records…':'Opening archive…'):'One moment…'):(mode==='restore'?'Restore securely':exists?'Unlock vault':'Create private vault')}<ArrowRight size={17}/></button>
+          {busy&&mode==='restore'&&phase!=='activating'&&<button type="button" className="button secondary wide" onClick={()=>restoreCancel.current?.abort()}>Cancel recovery</button>}
         </form>
         <small className="security-explain"><Shield size={15}/> No passphrase recovery. Keep an encrypted backup: clearing browser data or switching browsers won’t carry your vault over.</small>
         <div className="gate-actions">
@@ -92,7 +94,7 @@ function Gate({exists,initialProblem,activate,sample}:{exists:boolean;initialPro
   </main>
 }
 
-async function loadWorkspace(ledger:Ledger,month:string):Promise<Workspace>{
+async function loadWorkspace(ledger:Ledger,month:string):Promise<Workspace>{return ledger.snapshot('workspace:'+month,async()=>{
   const [accounts,catalog,recent,statements,rewards,plans,projects,holdings,subscriptions,reserves,budgets,templates]=await Promise.all([
     ledger.accounts(),ledger.book(),ledger.page(month,10),ledger.list<Statement>('statement'),ledger.list<Rewards>('reward'),ledger.list<Plan>('plan'),
     ledger.list<Project>('project'),ledger.list<Holding>('holding'),ledger.list<Subscription>('subscription'),ledger.list<Reserve>('reserve'),
@@ -100,19 +102,19 @@ async function loadWorkspace(ledger:Ledger,month:string):Promise<Workspace>{
   ])
   const months=(await Promise.all(Array.from({length:6},(_,i)=>ledger.month(addMonths(month+'-01',i-5).slice(0,7))))).filter(r=>r!==undefined)
   return {accounts,catalog,recent:recent.items,statements,rewards,plans,projects,holdings,subscriptions,reserves,budgets,templates,months}
-}
+})}
 const screens={overview:Overview,activity:Activity,accounts:Accounts,cards:Cards,people:People,projects:Projects,plans:Plans,subscriptions:Subscriptions,holdings:Holdings,budgets:Budgets,reports:Reports}
 function MoneyBook({session,leave,activate}:{session:Session;leave:()=>void;activate:(a:VaultAdapter)=>void}){
   const {ledger,demo}=session
   const day=demo?DEMO_DATE:today()
-  const [route,setRoute]=useState<Route>('overview'),[month,setMonth]=useState(demo?DEMO_MONTH:day.slice(0,7))
+  const [route,setRoute]=useState<Route>('overview'),[initialFilters,setInitialFilters]=useState<Filters>(),[month,setMonth]=useState(demo?DEMO_MONTH:day.slice(0,7))
   const [rev,setRev]=useState(0),[data,setData]=useState<Workspace>(),[problem,setProblem]=useState(''),[notice,setNotice]=useState('')
   const [form,setForm]=useState<{id:number;request:FormRequest}>(),[selected,setSelected]=useState<Entry>(),[more,setMore]=useState(false)
   const formIndex=useRef(0),notified=useRef(new Set<string>())
   useEffect(()=>{
     if(!(ledger.adapter instanceof VaultAdapter))return
     const adapter=ledger.adapter
-    const unsubscribe=adapter.subscribe(locked=>{if(locked)leave();else setRev(v=>v+1)})
+    const unsubscribe=adapter.subscribe(locked=>{ledger.clearProjections();if(locked)leave();else setRev(v=>v+1)})
     let last=Date.now()
     const touch=()=>{last=Date.now()}
     const timeout=setInterval(()=>{if(Date.now()-last>=10*60_000)adapter.lock()},15_000)
@@ -139,11 +141,11 @@ function MoneyBook({session,leave,activate}:{session:Session;leave:()=>void;acti
       }
     }
   },[data,day,demo])
-  const navigate=(r:Route)=>{setRoute(r);setMore(false);window.scrollTo(0,0)}
+  const navigate=(r:Route,filters?:Filters)=>{setInitialFilters(r==='activity'?filters:undefined);setRoute(r);setMore(false);window.scrollTo(0,0)}
   const open=(request:FormRequest)=>{setSelected(undefined);setMore(false);setForm({id:++formIndex.current,request})}
   const lock=()=>ledger.adapter instanceof VaultAdapter?ledger.adapter.lock():leave()
   const after=(text:string)=>{setForm(undefined);setNotice(text);if(demo)setRev(n=>n+1)}
-  const props=data?{data,ledger,month,day,demo,rev,navigate,open,inspect:setSelected}:undefined
+  const props=data?{data,ledger,month,day,demo,rev,initialFilters,navigate,open,inspect:setSelected}:undefined
   const current=nav.find(i=>i.id===route)!
   const Current=route!=='settings'?screens[route]:null
   const MonthControl=()=> <div className="month-control">
@@ -167,7 +169,7 @@ function MoneyBook({session,leave,activate}:{session:Session;leave:()=>void;acti
       <main id="book-content" className="content" tabIndex={-1}>
         {problem&&<p className="notice error" role="alert">{problem}</p>}
         {!props&&!problem&&<Message>Reading your ledger…</Message>}
-        {props&&Current&&<Current key={route} {...props}/>}
+        {props&&Current&&<Current key={route+JSON.stringify(initialFilters??{})} {...props}/>}
         {props&&route==='settings'&&<Settings p={props} lock={lock} activate={activate}/>}
         <footer className="book-footer"><span><Mark/> Spendfolio</span><span>{demo?'Sample figures only.':'Private by design. Stored on this device.'}</span></footer>
       </main>
@@ -183,7 +185,7 @@ function MoneyBook({session,leave,activate}:{session:Session;leave:()=>void;acti
       <button className="button secondary" onClick={lock}><LockKeyhole size={17}/>{demo?'Exit sample':'Lock vault'}</button></div></Modal>}
     {props&&<Suspense fallback={null}>
       {form&&<Forms key={form.id} req={form.request} p={props} close={()=>setForm(undefined)} after={after}/>}
-      {selected&&!form&&<Detail p={props} entry={selected} close={()=>setSelected(undefined)}/>}
+      {selected&&!form&&<Detail key={selected.id} p={props} entry={selected} close={()=>setSelected(undefined)}/>}
     </Suspense>}
     {notice&&<div className="toast" role="status"><ShieldCheck size={18}/>{notice}</div>}
   </div>
@@ -192,25 +194,29 @@ function MoneyBook({session,leave,activate}:{session:Session;leave:()=>void;acti
 function Settings({p,lock,activate}:{p:ScreenProps;lock:()=>void;activate:(a:VaultAdapter)=>void}){
   const [operation,setOperation]=useState(''),[error,setError]=useState(''),[status,setStatus]=useState(''),[restore,setRestore]=useState(false)
   const adapter=p.ledger.adapter instanceof VaultAdapter?p.ledger.adapter:undefined
+  const [lastBackup,setLastBackup]=useState<string>(),[capacity,setCapacity]=useState<StorageEstimate>()
+  const [restorePhase,setRestorePhase]=useState('checking'),cancellation=useRef<AbortController|undefined>(undefined)
+  const refresh=()=>{if(adapter){adapter.lastBackup().then(setLastBackup).catch(()=>{});navigator.storage?.estimate().then(setCapacity).catch(()=>{})}}
+  useEffect(refresh,[adapter])
   async function backup(){
     if(!adapter||operation)return
     setOperation('Preparing encrypted backup…');setError('');setStatus('')
-    try{download(await adapter.backup(n=>setOperation('Sealing '+n+' records…')),'spendfolio-'+today()+'.spendfolio');setStatus('Encrypted backup prepared. Keep it somewhere separate from this browser.')}
+    try{download(await adapter.backup(n=>setOperation('Sealing '+n+' records…')),'spendfolio-'+today()+'.spendfolio');refresh();setStatus('Encrypted backup prepared. Keep it somewhere separate from this browser.')}
     catch(e){setError(errorText(e))}finally{setOperation('')}
   }
   async function restoreFrom(e:FormEvent<HTMLFormElement>){
     e.preventDefault();if(operation)return
     const f=new FormData(e.currentTarget);const file=f.get('backup')
     if(!(file instanceof File)||!file.size)return
-    setError('');setOperation('Starting restore…')
-    try{activate(await restoreVault(file,String(f.get('passphrase')??''),f.has('replace'),n=>setOperation('Checked '+n+' records…')))}
+    setError('');setOperation('Starting restore…');setRestorePhase('checking');cancellation.current=new AbortController()
+    try{activate(await restoreVault(file,String(f.get('passphrase')??''),f.has('replace'),n=>setOperation('Checked '+n+' records…'),{signal:cancellation.current.signal,onPhase:phase=>{setRestorePhase(phase);setOperation(phase==='rebuilding'?'Checking the full journal and rebuilding indexes…':phase==='activating'?'Activating verified generation…':'Checking archive…')}}))}
     catch(e){setError(errorText(e));setOperation('')}
   }
   async function storage(){
     setError('')
     try {
       const info=await navigator.storage.estimate()
-      const saved=await navigator.storage.persist()
+      setCapacity(info);const saved=await navigator.storage.persist()
       const size=typeof info.usage==='number'?(info.usage/1024/1024).toFixed(1)+' MiB used by this origin. ':''
       setStatus(size+(saved?'This browser granted persistent storage. Keep a backup anyway.':'Persistent storage was not granted. Keep an up-to-date encrypted backup.'))
     }catch(e){setError(errorText(e))}
@@ -235,11 +241,13 @@ function Settings({p,lock,activate}:{p:ScreenProps;lock:()=>void;activate:(a:Vau
           <button className="button secondary" onClick={lock}><LockKeyhole size={17}/> {adapter?'Lock vault':'Exit sample'}</button>
         </div>
         <p className="caption" role="status">{operation||'Backups use your vault passphrase. Nobody can recover a lost passphrase.'}</p>
+        <p className="caption">{lastBackup?'Last backup prepared '+new Intl.DateTimeFormat('en-IN',{dateStyle:'medium',timeStyle:'short'}).format(new Date(lastBackup)):'No backup prepared in this vault yet.'} Keep an external copy and verify you can restore it.</p>
       </Panel>
       <Panel title="Device options" eyebrow="BROWSER CONTROLS">
         <p className="muted">Use your browser’s Install app or Add to Home Screen menu. Once the app shell has cached, the vault works offline on the same origin.</p>
         <div className="toolbar inline"><button disabled={p.demo} className="button secondary" onClick={storage}><Database size={16}/> Keep storage</button>
           <button className="button secondary" disabled={p.demo} onClick={reminders}><Bell size={16}/> Allow reminders</button></div>
+        {capacity?.quota&&capacity.usage!==undefined&&<p className="caption">Browser estimate: {(capacity.usage/1024/1024).toFixed(1)} MiB used · {((capacity.quota-capacity.usage)/1024/1024).toFixed(0)} MiB available for this origin. Actual recovery needs room for the existing and staged vault.</p>}
         <p className="caption">With permission, Spendfolio can remind you about chosen subscriptions while open. It never records a payment automatically.</p>
       </Panel>
     </div>
@@ -251,12 +259,12 @@ function Settings({p,lock,activate}:{p:ScreenProps;lock:()=>void;activate:(a:Vau
       {p.data.templates.length?<ul className="simple-list">{p.data.templates.map(t=><li key={t.id}><div><strong>{t.name}</strong><small>{p.data.accounts.find(a=>a.id===t.account)?.name}</small></div><button className="button small secondary" onClick={()=>p.open({kind:'template',id:t.id})}>Edit</button><button className="text-button" onClick={()=>p.open({kind:'entry',template:t.id})}>Use <ArrowRight size={14}/></button></li>)}</ul>:<Empty title="No quick templates" description="Create a reusable entry for purchases you often repeat."/>}
     </Panel>
     {restore&&<Modal title="Restore encrypted backup" close={()=>{if(!operation)setRestore(false)}}>
-      <form className="entry-form" onSubmit={restoreFrom}><p className="notice">A restore replaces the current vault only after the entire backup authenticates. Export the current vault first if you want to keep it.</p>
+      <form className="entry-form" onSubmit={restoreFrom}><p className="notice">A restore checks all encrypted records, reconstructs the journal and its indexes, and only then replaces the active vault. Export the current vault first if you want to keep it.</p>
         <div className="form-grid"><Field label="Backup file" wide><input type="file" name="backup" accept=".spendfolio" required/></Field>
           <Field label="Backup passphrase" wide><input type="password" name="passphrase" required minLength={12}/></Field>
           <label className="check wide"><input type="checkbox" name="replace" required/> Replace the current vault after verification</label></div>
         {error&&<p className="notice error" role="alert">{error}</p>}
-        <div className="modal-foot"><p role="status">{operation||'Validated before changes'}</p><button className="button primary" disabled={!!operation}>Verify &amp; restore</button></div>
+        <div className="modal-foot"><p role="status">{operation||'Validated before changes'}</p>{operation&&restorePhase!=='activating'&&<button type="button" className="button secondary" onClick={()=>cancellation.current?.abort()}>Cancel recovery</button>}<button className="button primary" disabled={!!operation}>Verify &amp; restore</button></div>
       </form>
     </Modal>}
     <p className="caption bottom-cap">Local edition 1.0 · INR paise · {dateName(p.day,true)}</p>

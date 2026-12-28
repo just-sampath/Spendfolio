@@ -54,7 +54,7 @@ export function CategoryIcon({name,size=18}:{name?:string;size?:number}) {
 export const entryNames:Record<Entry['kind'],string>={
   purchase:'Expense',income:'Income',transfer:'Transfer',opening:'Opening balance',adjustment:'Adjustment',
   refund:'Refund',cashback:'Cashback','card-payment':'Card payment',lend:'Lent',borrow:'Borrowed',
-  'settle-in':'Reimbursement','settle-out':'Repaid','loan-draw':'Loan draw','emi-payment':'EMI payment',valuation:'Valuation',reversal:'Reversal','emi-convert':'EMI conversion','emi-bill':'EMI statement charge','emi-offset':'EMI cashback adjustment','emi-close':'EMI closure',
+  'settle-in':'Reimbursement','settle-out':'Repaid','loan-draw':'Loan draw','emi-payment':'EMI payment',valuation:'Valuation',reversal:'Reversal','emi-convert':'EMI conversion','emi-bill':'EMI statement charge','emi-offset':'EMI cashback adjustment','emi-close':'EMI closure','statement-rounding':'Issuer rounding adjustment',
 }
 export function EntryList({items,accounts,categories,inspect,dates=true}:{items:Entry[];accounts:Account[];categories:{id:string;name:string;icon:string;tint:string}[];inspect:(e:Entry)=>void;dates?:boolean}) {
   return <ul className="entry-list">
@@ -67,7 +67,7 @@ export function EntryList({items,accounts,categories,inspect,dates=true}:{items:
         <span className="entry-icon" style={{background:category?.tint??'var(--lilac)'}}>
           {e.kind==='income'?<ArrowDownLeft size={19}/>:e.kind==='transfer'?<ArrowLeftRight size={17}/>:e.kind==='refund'||e.kind==='cashback'?<ArrowUpRight size={18}/>:<CategoryIcon name={category?.icon}/>}
         </span>
-        <span className="row-title"><strong>{e.label}</strong><small>{category?.name??entryNames[e.kind]}{e.shares?.length?' · Shared':''}</small></span>
+        <span className="row-title"><strong>{e.label}</strong><small>{category?.name??entryNames[e.kind]}{e.shares?.length?' · Shared':''}<span className="compact-account"> · {account?.name??'Ledger'}</span></small></span>
         {dates&&<span className="row-date">{dateName(e.day)}</span>}
         <span className="row-account">{account?.name??'—'}</span>
         <span className="row-amount"><Money value={direct===0?e.amount:direct} className={direct>0?'positive':''}/><small>{e.shares?.length && e.kind==='purchase' ? 'Your share' : entryNames[e.kind]}</small></span>

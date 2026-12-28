@@ -28,12 +28,12 @@ try{
   const normal=await p.evaluate(async(pass)=>{
     const {Ledger}=await import('/src/data/repository.ts'),{createVault}=await import('/src/data/vault.ts')
     const db=await createVault(pass),l=new Ledger(db)
-    await l.command({id:'setup',label:'Everyday',day:'2026-12-01',type:'account',account:{id:'bench-bank',type:'account',name:'Everyday',kind:'bank',balance:0},opening:300_000_00})
-    await l.command({id:'setup-card',label:'Rewards credit card',day:'2026-12-01',type:'account',account:{id:'bench-card',type:'account',name:'Rewards credit card',kind:'card',balance:0,limit:100_000_00},opening:0})
+    await l.command({id:'setup',label:'Everyday',day:'2023-12-01',type:'account',account:{id:'bench-bank',type:'account',name:'Everyday',kind:'bank',balance:0},opening:300_000_00})
+    await l.command({id:'setup-card',label:'Rewards credit card',day:'2023-12-01',type:'account',account:{id:'bench-card',type:'account',name:'Rewards credit card',kind:'card',balance:0,limit:100_000_00},opening:0})
     const populated=performance.now()
     const stats=[]
     for(let i=0;i<360;i++){
-      const day='2026-12-'+String(1+(i%28)).padStart(2,'0')
+      const day='2023-12-'+String(1+(i%28)).padStart(2,'0')
       const common={id:'small-'+i,label:i%9===0?'Deposit':'Synthetic everyday item',day}
       const t=performance.now()
       if(i%9===0)await l.command({...common,type:'income',account:'bench-bank',amount:25_067})
@@ -71,19 +71,28 @@ try{
       let last=0,t=performance.now()
       const db=await restoreVault(file,pass,false,n=>{
         if(n-last>=32_000){last=n;void window.benchMark('authenticated and staged '+n+' records')}
-      })
+      },{onPhase:phase=>window.benchMark(phase)})
       const restoreMs=performance.now()-t, l=new Ledger(db);await window.benchMark('restore committed')
       await (await navigator.storage.getDirectory()).removeEntry('synthetic.spendfolio')
       t=performance.now()
-      const first=await l.page('2026-12',50);const page1=performance.now()-t
-      t=performance.now();await l.page('2026-12',50,first.next);const page2=performance.now()-t
-      t=performance.now();const reports=await monthReports(l,{from:(2027-years)+'-01-01',through:'2026-12-31'});const reportTime=performance.now()-t
-      t=performance.now();const term=await queryEvents(l,{search:'recurring coffee',from:'2026-01-01',through:'2026-12-31'});const search=performance.now()-t
+      const first=await l.page('2023-12',50);const page1=performance.now()-t
+      t=performance.now();await l.page('2023-12',50,first.next);const page2=performance.now()-t
+      t=performance.now();const reports=await monthReports(l,{from:(2024-years)+'-01-01',through:'2023-12-31'});const reportTime=performance.now()-t
+      t=performance.now();const term=await queryEvents(l,{search:'recurring coffee',from:'2023-01-01',through:'2023-12-31'});const search=performance.now()-t
+      t=performance.now();const indexed=await queryEvents(l,{account:'bank',category:'food',from:'2023-01-01',through:'2023-12-31'});const indexedTime=performance.now()-t
       t=performance.now();const backup=await db.backup();const backupTime=performance.now()-t
-      const verified=first.items.length===50&&reports.length===years*12&&term.items.length>=50&&Boolean(await l.receipt('receipt-1'))
-      db.lock(false)
-      return {first_page_ms:page1,next_page_ms:page2,years_report_ms:reportTime,report_months:reports.length,one_year_search_first_50_ms:search,search_hits_on_page:term.items.length,backup_ms:backupTime,backup_bytes:backup.size,restore_ms:restoreMs,restored_data_verified:verified}
+      const revision=await db.revision(),existing=await db.get('operations','bench-0000054')
+      await l.command(existing.command)
+      const retryVerified=await db.revision()===revision
+      const before=(await l.accounts()).map(a=>[a.id,a.balance]).sort()
+      t=performance.now()
+      const restored=await restoreVault(backup,pass,true,undefined,{onPhase:p=>window.benchMark('current export roundtrip '+p)})
+      const roundtripMs=performance.now()-t,nextLedger=new Ledger(restored)
+      const after=(await nextLedger.accounts()).map(a=>[a.id,a.balance]).sort()
+      const verified=first.items.length===50&&reports.length===years*12&&term.items.length>=50&&Boolean(await nextLedger.receipt('receipt-1'))&&retryVerified&&JSON.stringify(before)===JSON.stringify(after)
+      restored.lock(false);db.lock(false)
+      return {first_page_ms:page1,next_page_ms:page2,years_report_ms:reportTime,report_months:reports.length,one_year_search_first_50_ms:search,search_hits_on_page:term.items.length,selective_account_category_first_50_ms:indexedTime,selective_hits_on_page:indexed.items.length,backup_ms:backupTime,backup_bytes:backup.size,restore_ms:restoreMs,current_export_roundtrip_restore_ms:roundtripMs,stable_retry_verified:retryVerified,restored_data_verified:verified}
     },{pass:phrase,years:counts.years})
-    console.log('LARGE ENCRYPTED BOOK',JSON.stringify({...counts,...measures}))
+    console.log('LARGE ENCRYPTED BOOK',JSON.stringify({...counts,...measures}));if(!measures.restored_data_verified)throw new Error('Restored data failed scale verification.')
   }finally{await large.close();await rm(temp,{recursive:true,force:true})}
 }finally{await browser.close();await vite.close()}
