@@ -91,7 +91,7 @@ async function openBook(b:Ledger){
 const pass='entirely fictional statement-review audit test'
 function resetDatabase(){Object.defineProperty(globalThis,'indexedDB',{value:new IDBFactory(),configurable:true,writable:true})}
 
-for(const description of ['PAYMENT REVERSAL','PAYMENT RETURNED','AUTO-DEBIT RETURN','DIRECT DEBIT PAYMENT RETURNED','CASHBACK REVERSAL','REWARD REDEMPTION REVERSAL'])
+for(const description of ['PAYMENT REVERSAL','PAYMENT RETURNED','AUTO-DEBIT RETURN','DIRECT DEBIT PAYMENT RETURNED','NACH RETURN','AUTO-DEBIT RETURN FEE','CASHBACK REVERSAL','REWARD REDEMPTION REVERSAL'])
   test('authenticated restore keeps the old '+description+' audit without treating it as current reconciled spending',async()=>{
     resetDatabase()
     const vault=await createVault(pass),b=new Ledger(vault)
@@ -113,6 +113,7 @@ for(const description of ['PAYMENT REVERSAL','PAYMENT RETURNED','AUTO-DEBIT RETU
         assert.ok(projected.report.flags.includes('unresolved-rows'))
         assert.notEqual(projected.report.status,'reconciled')
         assert.equal(projected.report.bill?.status,'attached')
+        assert.equal(projected.report.ledger?.closingDifference,0)
         assert.equal((await v.document<Account>('bank'))?.balance,3000_00)
         assert.equal((await v.document<Account>('card'))?.balance,-100_00)
         assert.deepEqual((await v.entry(entry.id))?.legs,entry.legs)

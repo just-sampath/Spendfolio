@@ -1,5 +1,5 @@
 import { parseMoney, validDay } from '../../domain/math'
-import { MAX_IMPORT_ISSUES, MAX_IMPORT_ROWS, unsupportedStatementType, validateParsedStatement } from '../../domain/statement-import'
+import { MAX_IMPORT_ISSUES, MAX_IMPORT_ROWS, specialStatementRow, validateParsedStatement } from '../../domain/statement-import'
 import type { ImportIssueCode, ParsedStatement, StatementBucket, StatementField, StatementIssuer, StatementRowKind } from '../../domain/statement-import'
 
 export interface Word { t:string; x0:number; x1:number; y:number; h:number }
@@ -9,6 +9,8 @@ export interface StatementPage {
   /** Labels have been verified for these template-specific, isolated boxes. */
   summary?: ParsedStatement['printed']
   period?: Pick<ParsedStatement['period'],'statementDate'|'due'>
+  /** Readings from isolated OCR passes, compared with the full page text. */
+  periodCandidates?: {due?:string[];cycles?:[string,string][]}
 }
 export const MAX_PAGE_WORDS=12_000
 export function pageLines(p:StatementPage):Line[]{
@@ -55,6 +57,7 @@ export function leadingDate(raw:string):{day:string;time?:string;rest:string}|un
 }
 const dateOnly=(s:string)=>leadingDate(s)?.day
 const shortDate=/^(\d{1,2})\s+([A-Z]{3})(?![A-Z])/i
+const exactShortDate=/^\d{1,2}\s+[A-Z]{3}$/i
 const dayMillis=86_400_000
 const distance=(a:string,b:string)=>(Date.parse(b)-Date.parse(a))/dayMillis
 export function readAmount(raw:string,ocr=false):{amount:number;mark:''|'plus'|'minus'|'cr'|'dr'}|undefined{
@@ -135,12 +138,59 @@ function printed(c:Context,labels:Partial<Record<StatementField,RegExp>>,lines:L
     if(found)c.put(field as StatementField,signedSummary(found[1],field as StatementField,ocr),page)
   }
 }
+type HeaderBox=readonly [number,number,number,number]
+export const hdfcDuePanel:HeaderBox=[.84,.30,.993,.368]
+export const scapiaCyclePanel:HeaderBox=[.65,.025,.993,.14]
+const inPanel=(p:StatementPage,[left,top,right,bottom]:HeaderBox,x:number,y:number)=>
+  x>=left*p.width&&x<right*p.width&&y>=top*p.height&&y<=bottom*p.height
+const exactDate=(text:string)=>{
+  const d=leadingDate(text)
+  return d&&!d.rest&&!d.time?d.day:undefined
+}
+const exactRange=(text:string):[string,string]|undefined=>{
+  const m=/^(.+?)\s+(?:to|through|[-–—])\s+(.+)$/i.exec(text)
+  const start=m&&exactDate(m[1]),close=m&&exactDate(m[2])
+  if(start&&close)return [start,close]
+}
+/** Only isolated, explicitly labeled fields count. Read the complete value
+ * on the label line or immediately below in the bounded issuer cell. Keep
+ * every distinct credible reading so a second one cannot silently win. */
+function panelValues<T>(p:StatementPage,words:Word[],box:HeaderBox,label:RegExp,parse:(s:string)=>T|undefined){
+  const lines=pageLines({...p,words:words.filter(w=>inPanel(p,box,w.x0,w.y))})
+  const values:T[]=[]
+  for(const [i,l] of lines.entries()){
+    const m=label.exec(l.text)
+    if(!m)continue
+    if(m[1]){
+      const value=parse(m[1])
+      if(value!==undefined)values.push(value)
+      continue
+    }
+    for(let j=i+1;j<lines.length&&lines[j].y-l.y<=p.height*.04;j++){
+      const value=parse(lines[j].text)
+      if(value===undefined)break
+      values.push(value)
+    }
+  }
+  return values
+}
+const hdfcDueLabel=/^(?:payment\s+)?due\s+date(?:\s*[:|]\s*|\s+|$)(.*)$/i
+export const hdfcDueDates=(p:StatementPage,words=p.words)=>panelValues(p,words,hdfcDuePanel,hdfcDueLabel,exactDate)
+export const scapiaCycleDates=(p:StatementPage,words=p.words)=>panelValues(p,words,scapiaCyclePanel,
+  /^billing\s+cycle(?:\s*[:|]\s*|\s+|$)(.*)$/i,exactRange)
 function period(c:Context){
   const ls=c.lines[0]??[]
   type DateField='start'|'close'|'statementDate'|'due'
   const dates=new Map<DateField,Set<string>>([['start',new Set()],['close',new Set()],['statementDate',new Set()],['due',new Set()]])
-  const add=(k:DateField,v:string|undefined)=>{if(v)dates.get(k)!.add(v)}
-  add('statementDate',c.p[0].period?.statementDate);add('due',c.p[0].period?.due)
+  const add=(k:DateField,v:string|undefined,page=1)=>{
+    const set=dates.get(k)!
+    if(!v||set.has(v))return
+    if(set.size)c.issue('period-conflict',page)
+    set.add(v)
+  }
+  const firstPage=c.p[0],isHdfc=c.data.issuer==='hdfc'
+  add('statementDate',firstPage.period?.statementDate);add('due',firstPage.period?.due)
+  if(isHdfc)for(const date of [...hdfcDueDates(firstPage),...(firstPage.periodCandidates?.due??[])])add('due',date)
   const dateReg=/(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\s*[-/.]\s*\d{1,2}\s*[-/.]\s*(?:\d{4}|\d{2})\b|\d{1,2}(?:st|nd|rd|th)?[\s./-]*[A-Za-z]{3,9}[\s,./'’–-]*(?:\d{4}|\d{2})\b)/g
   const statementDateLabel=/(?:statement\s*(?:date|generated on)|billing\s*date)\s*[:|]?\s*/i
   const closeLabel=/(?:billing\s*cycle end|period end|closing date)\s*[:|]?\s*/i
@@ -150,23 +200,23 @@ function period(c:Context){
   const readField=(line:Line,at:number,re:RegExp,k:DateField)=>{
     const m=re.exec(line.text)
     if(!m)return
-    const tail=line.text.slice(m.index+m[0].length),same=dateOnly(tail)
+    // Match the coordinates of this label, not a neighboring field. The
+    // recognized HDFC cell uses the stricter isolated-value reader above.
+    let offset=0,x:number|undefined
+    for(const word of line.words){
+      if(m.index<offset+word.t.length){x=word.x0;break}
+      offset+=word.t.length+1
+    }
+    const isolated=k==='due'&&isHdfc&&x!==undefined&&inPanel(firstPage,hdfcDuePanel,x,line.y)&&hdfcDueLabel.test(line.text.slice(m.index))
+    const partial=isolated?exactShortDate:shortDate
+    const tail=line.text.slice(m.index+m[0].length).trim(),same=isolated?undefined:dateOnly(tail)
     add(k,same)
-    if(k==='due'&&!same&&shortDate.test(tail))dueShort=tail
-    if(!same){
-      // Match the coordinates of this label, not the first word of a row
-      // that may also contain another date label or an unrelated amount.
-      let offset=0,x:number|undefined
-      for(const word of line.words){
-        if(m.index<offset+word.t.length){x=word.x0;break}
-        offset+=word.t.length+1
-      }
-      const r=x===undefined?[]:ls.slice(at+1,at+4).filter(l=>l.y-line.y<=line.h*3)
-      for(const below of r){
-        const v=within(below.words,x!-6,x!+c.p[0].width*.19),date=dateOnly(v)
-        if(date){add(k,date);break}
-        if(k==='due'&&shortDate.test(v))dueShort=v
-      }
+    if(k==='due'&&!same&&partial.test(tail))dueShort=tail
+    if(same||x===undefined||isolated&&tail)return
+    for(const below of ls.slice(at+1,at+4).filter(l=>l.y-line.y<=line.h*3)){
+      const v=within(below.words,x-6,x+firstPage.width*.19).trim(),date=isolated?undefined:dateOnly(v)
+      if(date){add(k,date);break}
+      if(k==='due'&&partial.test(v))dueShort=v
     }
   }
   for(const [i,l] of ls.entries()){
@@ -186,9 +236,14 @@ function period(c:Context){
       if(range)shortRange=[range[1],range[2]]
     }
   }
+  if(c.data.issuer==='scapia')for(const [i,page] of c.p.entries()){
+    if(i===0||page.method==='unreadable')continue
+    for(const [start,close] of [...scapiaCycleDates(page),...(page.periodCandidates?.cycles??[])]){
+      add('start',start,i+1);add('close',close,i+1)
+    }
+  }
   const unique=(k:DateField)=>{
     const opts=dates.get(k)!
-    if(opts.size>1)c.issue('period-conflict',1)
     return opts.size===1?[...opts][0]:undefined
   }
   let start=unique('start'),close=unique('close'),due=unique('due')
@@ -259,8 +314,8 @@ function creditKind(description:string,indicator=''):StatementRowKind{
   if(Number(refund)+Number(payment)+Number(cashback)!==1)return 'other-credit'
   return refund?'refund':payment?'payment':'cashback'
 }
-const unresolvedKind=(description:string,credit:boolean):StatementRowKind|undefined=>
-  unsupportedStatementType({description})?credit?'other-credit':'other-charge':undefined
+const specialKind=(description:string,credit:boolean)=>
+  specialStatementRow({description,direction:credit?'credit':'charge'})?.kind
 const scapiaFields:Partial<Record<StatementField,RegExp>>={
   previousBalance:/^previous balance\s*(.+)$/i,totalCredits:/^payments and refunds\s+(.+)$/i,
   totalDebits:/^transactions\s+(.+)$/i,cashWithdrawal:/^cash withdrawal\s+(.+)$/i,
@@ -311,11 +366,13 @@ function scapia(c:Context){
       const indicator=ls.filter(a=>Math.abs(a.y-l.y)<=Math.max(3.5,l.h*.8)).map(a=>within(a.words,w*.60,w*.69)).join(' ')
       const m=readAmount(within(l.words,w*.69,w*.82),p.method==='ocr')
       if(!desc||!m){c.issue('unreadable-row',i+1);continue}
-      const refund=/refund/i.test(indicator),pay=/payment/i.test(indicator)||/bill payment/i.test(desc)
       const credit=m.mark==='plus'||m.mark==='cr'
-      const unresolved=unresolvedKind(desc,credit)
-      if(!unresolved&&((refund||pay)&&!credit||m.mark==='minus'||credit&&group==='emi')){c.issue('ambiguous-direction',i+1);continue}
-      const kind=unresolved??(group==='emi'?'emi':credit?creditKind(desc,indicator):chargeKind(desc))
+      const special=specialKind(desc,credit)
+      const creditLabel=/refund|payment/i.test(indicator)||!special&&/bill payment/i.test(desc)
+      // Keep the prior conservative sign checks for any actionable fee. Only
+      // unresolved counter-movements can bypass them as source evidence.
+      if((!special||special==='fees')&&(creditLabel&&!credit||m.mark==='minus'||credit&&group==='emi')){c.issue('ambiguous-direction',i+1);continue}
+      const kind=special??(group==='emi'?'emi':credit?creditKind(desc,indicator):chargeKind(desc))
       c.row(d,desc,m.amount,kind,group,i+1)
     }
   }
@@ -357,9 +414,12 @@ function hdfc(c:Context){
         const m=readAmount(within(l.words,xAmount-p.width*.075,xPI-p.width*.003),p.method==='ocr')
         if(!m||!desc){c.issue('unreadable-row',i+1);continue}
         const credit=m.mark==='plus'||m.mark==='cr'
-        const unresolved=unresolvedKind(desc,credit)
-        if(!unresolved&&(m.mark==='minus'||!credit&&/\b(?:PAYMENT RECEIVED|BILL PAYMENT|PYMT|REFUND(?:ED)?)\b/i.test(desc))){c.issue('ambiguous-direction',i+1);continue}
-        c.row(d,desc,m.amount,unresolved??(credit?creditKind(desc):chargeKind(desc)),'transactions',i+1)
+        const special=specialKind(desc,credit)
+        if((!special||special==='fees')&&m.mark==='minus'||
+          !special&&!credit&&/\b(?:PAYMENT RECEIVED|BILL PAYMENT|PYMT|REFUND(?:ED)?)\b/i.test(desc)){
+          c.issue('ambiguous-direction',i+1);continue
+        }
+        c.row(d,desc,m.amount,special??(credit?creditKind(desc):chargeKind(desc)),'transactions',i+1)
       }
     }
   }
@@ -412,7 +472,7 @@ function generic(c:Context,declaredInr:boolean){
         credit=v.mark==='plus'||v.mark==='cr'
       }
       if(!v||!desc){c.issue('unreadable-row',i+1);continue}
-      c.row(d,desc,v.amount,unresolvedKind(desc,credit)??(credit?creditKind(desc):chargeKind(desc)),'transactions',i+1)
+      c.row(d,desc,v.amount,specialKind(desc,credit)??(credit?creditKind(desc):chargeKind(desc)),'transactions',i+1)
     }
   }
 }

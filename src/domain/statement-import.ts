@@ -28,32 +28,43 @@ export interface StatementImportRow {
   direction:'charge'|'credit'; kind:StatementRowKind; bucket:StatementBucket
   page:number
 }
-// Issuers vary both the event label and its word order. Match an action and
-// its object, not a free-standing "payment", "refund", "EMI" or "cashback".
-// Repayment methods also label rejected debits by the mandate or collection
-// method rather than by the word payment. Keep the method tied to an explicit
-// return/reversal action. Refund alone still describes a possible merchant
-// credit; a method name alone is not proof of a returned payment.
+// Require the combination of a repayment or collection method and an
+// explicit return action; an ordinary purchase refund is not a returned
+// card payment. Narration alone never changes the sign read from the PDF.
 const repaymentWord='(?:payments?|repayments?|pymt|pmt)'
-const repaymentMethod='(?:auto(?:matic)? ?(?:pay(?:ment)?s?|debits?)|direct ?debits?|(?:standing instructions?|e ?mandates?|n?ach|ecs) (?:debits?|payments?|repayments?))'
+const railMovement='(?:debits?|payments?|repayments?)'
+const repaymentMethod='(?:auto(?:matic)? ?(?:pay(?:ment)?s?|debits?)|direct ?debits?|(?:e ?nach|n?ach)(?: '+railMovement+')?|(?:standing instructions?|e ?mandates?|ecs) '+railMovement+')'
 const repayment='(?:(?:credit card |card |bill )?'+repaymentWord+'|'+repaymentMethod+'(?: (?:card |bill )?'+repaymentWord+')?)'
 const benefit='(?:cash ?back(?: credit)?|rewards?(?: points| redemption| credit)?|points? (?:redemption|redeemed))'
 const reverse='(?:revers(?:al|ed|e)|return(?:ed)?|bounc(?:e|ed)|dishonou?red|fail(?:ed|ure))'
 const recover='(?:revers(?:al|ed|e)|claw ?back|recover(?:y|ed)|revok(?:e|ed)|cancell?ed|cancellation|return(?:ed)?)'
 const qualified='(?:(?:received|credited|credit|debit|transaction|cheque|check|via upi|via neft) )?'
-const paired=(object:string,event:string)=>new RegExp('\\b(?:'+object+' '+qualified+event+'|'+event+' (?:of |for )?'+object+')\\b','i')
-const paymentReturn=paired(repayment,reverse),benefitReversal=paired(benefit,recover)
-/**
- * Keep the exact signed evidence for issuer counter-movements, but do not
- * infer a fresh purchase, installment, or matching bank leg from the label.
- */
-export function unsupportedStatementType(row:Pick<StatementImportRow,'description'>){
+const pair=(object:string,event:string)=>'(?:'+object+' '+qualified+event+'|'+event+' (?:of |for )?'+object+')'
+const returnedPayment=pair(repayment,reverse)
+const paymentReturn=new RegExp('\\b'+returnedPayment+'\\b','i')
+const benefitReversal=new RegExp('\\b'+pair(benefit,recover)+'\\b','i')
+// Exempt only a narration that names the separate fee as the whole item,
+// never a return that also mentions a fee, principal or a second amount.
+const feeLabel='(?:fees?|charges)'
+const returnFee=new RegExp('^(?:'+returnedPayment+' '+feeLabel+'|'+feeLabel+' for '+returnedPayment+')$','i')
+type RowNarration=Pick<StatementImportRow,'description'|'direction'>
+type Unreviewable='payment-return'|'benefit-reversal'|'return-fee-credit'
+/** Shared by PDF layout readers, saved evidence and live reconciliation.
+ * Older stored descriptions and parser kind suggestions remain immutable. */
+export function specialStatementRow(row:RowNarration):
+  {type:'standalone-return-fee';kind:'fees'}|{type:Unreviewable;kind:'other-charge'|'other-credit'}|undefined{
   const words=row.description.normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu,' ').trim()
-  if(paymentReturn.test(words))return 'payment-return'
-  if(benefitReversal.test(words))return 'benefit-reversal'
+  const credit=row.direction==='credit',kind=credit?'other-credit':'other-charge'
+  if(returnFee.test(words))return credit?{type:'return-fee-credit',kind}:{type:'standalone-return-fee',kind:'fees'}
+  if(paymentReturn.test(words))return {type:'payment-return',kind}
+  if(benefitReversal.test(words))return {type:'benefit-reversal',kind}
+}
+export function unsupportedStatementType(row:RowNarration){
+  const classified=specialStatementRow(row)
+  return classified?.type==='standalone-return-fee'?undefined:classified?.type
 }
 export const displayedStatementKind=(row:Pick<StatementImportRow,'direction'|'description'|'kind'>):StatementRowKind=>
-  unsupportedStatementType(row)?row.direction==='credit'?'other-credit':'other-charge':row.kind
+  specialStatementRow(row)?.kind??row.kind
 export interface ParsedStatement {
   version:1; issuer:StatementIssuer; currency:'INR'; pages:('text'|'ocr'|'unreadable')[]
   /** Labels found on the source, not inferred from the days of its purchases. */
@@ -120,8 +131,12 @@ export function validateParsedStatement(d:ParsedStatement) {
     const allowedBuckets:Record<StatementIssuer,readonly StatementBucket[]>={hdfc:['transactions'],scapia:['transactions','emi'],slice:['spends','combinedCredits','cashback','emi','interest','surcharge'],'generic-inr':['transactions']}
     must(has(allowedBuckets[d.issuer],r.bucket),'Invalid statement row section.')
     if(d.issuer==='slice')must(r.kind===({spends:'purchase',combinedCredits:'other-credit',cashback:'cashback',emi:'emi',interest:'fees',surcharge:'fees'} as Partial<Record<StatementBucket,StatementRowKind>>)[r.bucket],'Invalid Slice movement.')
-    if(d.issuer==='scapia'&&r.bucket==='emi')must(r.kind==='emi'||
-      (r.kind==='other-charge'||r.kind==='other-credit')&&unsupportedStatementType(r),'Invalid Scapia EMI movement.')
+    if(d.issuer==='scapia'&&r.bucket==='emi'){
+      const special=specialStatementRow(r)
+      // The previous parser stored some explicit collection fees as unconfirmed
+      // movements. Keep those stored observations readable without changing them.
+      must(r.kind==='emi'||special&&(r.kind===special.kind||r.kind==='other-charge'&&special.kind==='fees'),'Invalid Scapia EMI movement.')
+    }
   }
   must(Array.isArray(d.issues)&&d.issues.length<=MAX_IMPORT_ISSUES,'Invalid statement warning list.')
   for(const issue of d.issues){exactFields(issue,['code','page']);must(has(importIssues,issue.code)&&Number.isInteger(issue.page)&&issue.page>=1&&issue.page<=d.pages.length,'Invalid statement warning.')}

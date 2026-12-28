@@ -1,7 +1,7 @@
 import { createWorker, OEM, PSM } from 'tesseract.js'
 import type { Page as OCRPage, Worker as OCRWorker } from 'tesseract.js'
 import { simd } from 'wasm-feature-detect'
-import { hdfcColumns, hdfcHeader, leadingDate, MAX_PAGE_WORDS, pageLines, readAmount, scapiaMinimumLabel, within } from './layout'
+import { hdfcColumns, hdfcDueDates, hdfcDuePanel, hdfcHeader, leadingDate, MAX_PAGE_WORDS, pageLines, readAmount, scapiaCycleDates, scapiaCyclePanel, scapiaMinimumLabel, within } from './layout'
 import type { StatementPage, Word } from './layout'
 import type { ParsedStatement, StatementField } from '../../domain/statement-import'
 
@@ -194,6 +194,14 @@ export async function readImagePage(source:HTMLCanvasElement,worker:OCRWorker,p:
         if(options.size===1)(p.period??={})[field]=[...options][0]
       }
     }
+    if(first){
+      check()
+      // The body-only transaction refinement below drops the page header.
+      // Save independent header readings before it replaces the coarse text.
+      const words=await region(source,worker,scale,[...scapiaCyclePanel])
+      const cycles=[...scapiaCycleDates(p),...scapiaCycleDates(p,words)]
+      if(cycles.length)(p.periodCandidates??={}).cycles=cycles
+    }
     if(has(/your (?:emi )?transactions/i)){
       check()
       const words=await region(source,worker,scale,[.04,.14,.96,.80])
@@ -201,7 +209,13 @@ export async function readImagePage(source:HTMLCanvasElement,worker:OCRWorker,p:
     }
   }
   if(hdfc){
-    if(!first)p.summary=await summary(source,worker,'hdfc',check)
+    if(!first){
+      p.summary=await summary(source,worker,'hdfc',check)
+      check()
+      const words=await region(source,worker,scale,[...hdfcDuePanel],PSM.SINGLE_BLOCK,true)
+      const due=hdfcDueDates(p,words)
+      if(due.length)(p.periodCandidates??={}).due=due
+    }
     await refineHdfc(source,p,worker,scale,check)
   }
 }

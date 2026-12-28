@@ -1,7 +1,7 @@
 import type { ActualBill, CardComponents, Command, Day, Entry, EventKind, Funding, Id, Paise, Reader, Statement } from './model'
 import { billTotal } from './card-emi'
 import { integer, key, label, money, must, sum, validDay, validTime } from './math'
-import { assessStatementImport, issuerNames, unsupportedStatementType } from './statement-import'
+import { assessStatementImport, issuerNames, specialStatementRow, unsupportedStatementType } from './statement-import'
 import type { StatementImport, StatementImportRow } from './statement-import'
 import { cardDelta, paidCard } from './statements'
 
@@ -84,11 +84,19 @@ export function sourceRow(source:StatementImport,id:Id){
 export const isReviewLink=(d:ReviewDecision):d is ReviewLink=>d.mode==='link'||d.mode==='post'
 export const unsupportedRows=(source:StatementImport,refs:readonly ReviewRowRef[])=>
   refs.map(ref=>unsupportedStatementType(sourceRow(source,ref.row))).find(Boolean)
-export function requireSupportedRows(source:StatementImport,refs:readonly ReviewRowRef[]){
+export function allowsReviewKind(row:StatementImportRow,as:ReviewKind){
+  const special=specialStatementRow(row)
+  return !special||special.type==='standalone-return-fee'&&as==='fees'
+}
+const unreviewableMessage={
+  'payment-return':'A reversed card payment cannot be recorded or matched here. Check the original repayment in Activity.',
+  'benefit-reversal':'An issuer benefit reversal cannot be recorded or matched here. Check the original cashback or rewards in Activity.',
+  'return-fee-credit':'A credited return fee cannot be recorded or matched here. Check the original fee in Activity.',
+}
+export function requireSupportedRows(source:StatementImport,refs:readonly ReviewRowRef[],as:ReviewKind){
   const type=unsupportedRows(source,refs)
-  must(!type,type==='payment-return'?
-    'A reversed card payment cannot be recorded or matched here. Check the original repayment in Activity.':
-    'An issuer benefit reversal cannot be recorded or matched here. Check the original cashback or rewards in Activity.')
+  if(type)must(false,unreviewableMessage[type])
+  must(refs.every(ref=>allowsReviewKind(sourceRow(source,ref.row),as)),'A separate payment return fee must match a standalone Interest & fees expense.')
 }
 export function validateReviewCycle(source:StatementImport,cycle:ReviewCycle,confirmed:Day){
   exact(cycle,cycleKeys)
@@ -111,8 +119,11 @@ const isSpecialCharge=(text:string)=>/\b(?:cash\s+(?:advance|withdrawal)|card\s+
 export const isRewardCreditText=(text:string)=>/\b(?:reward\s+(?:points|redemption)|points\s+(?:redemption|redeemed)|redeemed\s+(?:reward\s+)?points)\b/i.test(text)
 // The original shape checks remain frozen for authenticated operation replay.
 const recordedEmiRow=(row:StatementImportRow)=>row.direction==='charge'&&(row.kind==='emi'||row.kind==='fees'||row.kind==='other-charge'||isEmiText(row.description))
-export const possibleEmiRow=(row:StatementImportRow)=>!unsupportedStatementType(row)&&recordedEmiRow(row)
-export const inlineKinds=(row:StatementImportRow):ReviewPosting['kind'][]=>unsupportedStatementType(row)?[]:recordedInlineKinds(row)
+export const possibleEmiRow=(row:StatementImportRow)=>!specialStatementRow(row)&&recordedEmiRow(row)
+export function inlineKinds(row:StatementImportRow):ReviewPosting['kind'][]{
+  const special=specialStatementRow(row)
+  return !special?recordedInlineKinds(row):special.type==='standalone-return-fee'?['fees']:[]
+}
 function recordedInlineKinds(row:StatementImportRow):ReviewPosting['kind'][]{
   if(row.direction==='charge'){
     if(isSpecialCharge(row.description))return []
@@ -212,7 +223,7 @@ export const targetEntry=(cmd:StatementReviewCommand)=>cmd.action.type==='link'?
 export const targetBill=(cmd:StatementReviewCommand)=>cmd.action.type==='attach-bill'?cmd.action.bill:cmd.action.type==='record-bill'?cmd.id+':bill':undefined
 /** A new review must not turn an issuer counter-movement into an expense. */
 export function reviewChild(source:StatementImport,previous:StatementReconciliation|undefined,cmd:StatementReviewCommand):Command|undefined{
-  if(cmd.action.type==='post')requireSupportedRows(source,cmd.action.rows)
+  if(cmd.action.type==='post')requireSupportedRows(source,cmd.action.rows,cmd.action.posting.kind)
   return deriveReviewChild(source,previous,cmd)
 }
 /** Reproduce an already recorded child exactly. This is only for authenticated
@@ -235,7 +246,9 @@ function deriveReviewChild(source:StatementImport,previous:StatementReconciliati
   const m={id:targetEntry(cmd)!,day:p.day,time:p.time,manual:true,label:p.label.trim()}
   if(p.kind==='emi'){
     must(rows.some(r=>recordedInlineKinds(r).includes('emi'))&&rows.every(r=>recordedEmiRow(r)&&!isSpecialCharge(r.description)),'Use an actual EMI component or enter the unsupported posting manually.')
-  }else must(rows.length===1&&recordedInlineKinds(rows[0]).includes(p.kind),'This source line does not support creating that entry here. Check the issuer context and use manual entry.')
+  }else must(rows.length===1&&(recordedInlineKinds(rows[0]).includes(p.kind)||
+    p.kind==='fees'&&specialStatementRow(rows[0])?.type==='standalone-return-fee'),
+  'This source line does not support creating that entry here. Check the issuer context and use manual entry.')
   switch(p.kind){
     case 'purchase':
       exact(p,[...base,'category','project','shares']);key(p.category);if(p.project!==undefined)key(p.project);if(p.shares!==undefined)allocations(p.shares)

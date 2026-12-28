@@ -43,6 +43,53 @@ def build(out, password=None, scanned=False):
     sheet.showPage()
     sheet.save()
 
+def build_date_fixtures():
+    # Entirely invented image. The right-most date is separated vertically
+    # from its label and horizontally from the minimum payment amount.
+    scale = 3
+    image = Image.new('RGB', (595 * scale, 842 * scale), 'white')
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((410 * scale, 250 * scale, 594 * scale, 312 * scale), fill='#22304c')
+
+    def scan_text(x, y, text, points=11, fill='black'):
+        font = ImageFont.truetype('DejaVuSans.ttf', points * scale)
+        draw.text((x * scale, y * scale), text, font=font, fill=fill)
+
+    scan_text(32, 37, 'HDFC Bank - fictional test statement', 14)
+    scan_text(32, 70, 'Statement date: 30 Nov 2026')
+    for x, y, text in [(425, 263, 'MINIMUM DUE'), (513, 263, 'DUE DATE'),
+                       (425, 288, '42.00'), (513, 288, '14 Dec, 2026')]:
+        scan_text(x, y, text, 8, 'white')
+    scan_text(30, 353, 'Domestic Transactions')
+    for x, text in [(30, 'DATE & TIME'), (170, 'TRANSACTION DESCRIPTION'),
+                    (385, 'REWARDS'), (467, 'AMOUNT'), (567, 'PI')]:
+        scan_text(x, 379, text)
+    for x, text in [(30, '05/11/2026'), (171, 'FICTIONAL SHOP'), (393, '0'), (459, 'INR 125.00')]:
+        scan_text(x, 409, text)
+    buffer = BytesIO()
+    image.save(buffer, format='PNG')
+    scan = canvas.Canvas(str(root/'hdfc-stacked-due-scan.pdf'), pagesize=(595, 842), invariant=True)
+    scan.setTitle('Fictional stacked due date')
+    scan.drawImage(ImageReader(buffer), 0, 0, 595, 842)
+    scan.save()
+
+    scapia = canvas.Canvas(str(root/'scapia-split-cycle.pdf'), pagesize=(595, 842), invariant=True)
+    scapia.setTitle('Fictional cycle in a continuation header')
+
+    def page(lines):
+        scapia.setFont('Helvetica', 11)
+        for x, y, text in lines:
+            scapia.drawString(x, 842-y, text)
+        scapia.showPage()
+
+    page([(25, 45, 'Scapia Federal Bank - fictional'), (310, 76, 'Account summary'),
+          (30, 100, 'Statement date: 01 Dec 2026'), (30, 130, 'Due date: 14 Dec 2026')])
+    page([(30, 162, 'Your Transactions'), (70, 192, '19-11-2026'), (180, 192, 'FICTIONAL SHOP'), (435, 192, 'INR 100.00')])
+    page([(509, 70, 'Billing Cycle'), (425, 86, '01 Nov 2026 - 30 Nov 2026'),
+          (30, 162, 'Your EMI transactions'), (70, 192, '01-12-2026'), (180, 192, 'FICTIONAL PLAN'), (435, 192, 'INR 25.00')])
+    scapia.save()
+
+
 if __name__=='__main__':
     build(root/'native.pdf')
     build(root/'protected.pdf',password='test PDF passphrase')
@@ -73,3 +120,4 @@ if __name__=='__main__':
         for x,text in [(28,on),(154,desc),(395,'0'),(452,amount)]:
             review.drawString(x,y,text)
     review.save()
+    build_date_fixtures()

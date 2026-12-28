@@ -1,12 +1,12 @@
 import type { Account, ActualBill, Catalog, Command, Correction, Day, Deletion, Entry, Id, Paise, Plan, Reader, Reversed, Statement } from './model'
 import { balanceAt } from './ledger'
 import { canonical, must, remainingBill, remainingMinimum, sum, today } from './math'
-import { assessStatementImport, sameImportPeriod } from './statement-import'
+import { assessStatementImport, displayedStatementKind, sameImportPeriod } from './statement-import'
 import type { StatementImport, StatementImportRow, StatementRowKind } from './statement-import'
 import { billTotals, cardDelta, isPayment, live, paidCard } from './statements'
 import { explicitChargeBill, issuerClosingLedger, movedIssuerCharges, netIssuerRounding } from './statement-attribution'
 import {
-  activeStatementReviews, billAgrees, compatibleDays, dayDistance, emiParts, isReviewLink, matchDays, movementEvidence, movementKind, overlaps, possibleEmiRow, requireSupportedRows, reviewId, reviewPrinted, rowBindings, sameCycle, signedRow,
+  activeStatementReviews, allowsReviewKind, billAgrees, compatibleDays, dayDistance, emiParts, isReviewLink, matchDays, movementEvidence, movementKind, overlaps, possibleEmiRow, requireSupportedRows, reviewId, reviewPrinted, rowBindings, sameCycle, signedRow,
   sourceRow, targetBill, targetEntry, unsupportedRows, validateMovement, validateReviewCommand,
 } from './statement-reconciliation'
 import type { ReviewCycle, ReviewDecision, ReviewKind, ReviewMovement, ReviewRowRef, StatementReconciliation, StatementReviewCommand } from './statement-reconciliation'
@@ -123,7 +123,7 @@ const hints=(r:StatementImportRow,e:Entry,kind:ReviewKind)=>{
   const date=r.day===e.day,posted=r.postedDay===e.day,days=Math.min(dayDistance(r.day,e.day),r.postedDay?dayDistance(r.postedDay,e.day):Infinity)
   const exactTime=Boolean(date&&r.time&&e.time===r.time)
   const timeConflict=Boolean(date&&r.time&&e.time&&r.time!==e.time)
-  const rightKind=expected[r.kind]===kind
+  const rightKind=expected[displayedStatementKind(r)]===kind
   const target=tokens([e.label,e.merchant].filter(Boolean).join(' ')),wordHits=[...tokens(r.description)].filter(x=>target.has(x)).length
   // Exact dates first, then explicit type, local time and text. Stable entry IDs
   // only break presentation ties, never turn a tie into financial confidence.
@@ -160,7 +160,7 @@ async function ranked(r:Reader,c:Context,source:StatementImport,refs:ReviewRowRe
   for(const e of await movementGuard(r,c,rows)){
     if(cardDelta(e,c.card)!==delta)continue
     const kind=movementKind(e,source.card)
-    if(!kind||as&&kind!==as||await r.document<Reversed>('reversed:'+e.id))continue
+    if(!kind||as&&kind!==as||!rows.every(row=>allowsReviewKind(row,kind))||await r.document<Reversed>('reversed:'+e.id))continue
     const facts=rows.map(row=>hints(row,e,kind)),score=facts[0].score.map((_,p)=>sum(facts.map(x=>x.score[p])))
     const belongs=countsInReviewCycle(e,c)
     const actual=group&&belongs?await reviewEmiActual(r,e,c.card):undefined
@@ -231,7 +231,7 @@ async function projection(r:Reader,source:StatementImport,review?:StatementRecon
         if(!e||e.voided||e.hidden||ctx.cancels.has(e.id)||await r.document<Reversed>('reversed:'+e.id)){
           const lineage=e?await reviewLineage(r,e.id,e):undefined
           changed=lineage?.current?'replaced':'cancelled'
-        }else if(unsupportedRows(source,d.rows))changed='unsupported-type'
+        }else if(!d.rows.every(ref=>allowsReviewKind(sourceRow(source,ref.row),d.as)))changed='unsupported-type'
         else if(!countsInReviewCycle(e,ctx))changed='cycle'
         else {
           try{validateMovement(source,d.rows,d.as,e,await reviewEmiActual(r,e,source.card))
@@ -344,7 +344,8 @@ export async function reviewInputs(r:Reader,cmd:StatementReviewCommand){
   must(source?.type==='statement-import'&&!source.discarded,'Open an active staged source before confirming its review.')
   const previous=await r.document<StatementReconciliation>(reviewId(source.id))
   validateReviewCommand(cmd,source,previous)
-  if(cmd.action.type==='link'||cmd.action.type==='post')requireSupportedRows(source,cmd.action.rows)
+  if(cmd.action.type==='link'||cmd.action.type==='post')
+    requireSupportedRows(source,cmd.action.rows,cmd.action.type==='link'?cmd.action.as:cmd.action.posting.kind)
   must(cmd.day<=today(),'Actual review confirmations cannot be future dated.')
   return {source,previous}
 }

@@ -50,6 +50,41 @@ test('HDFC excludes rewards, preserves charge/credit directions and uses printed
   assert.equal(assessStatementImport(d).charges,210_00)
 })
 
+test('HDFC stacked due panel reads only a single explicit date in its own cell, never the minimum or statement date',()=>{
+  const panel=(cells:[string,number,number][],periodCandidates?:StatementPage['periodCandidates']):StatementPage=>{
+    const p=page([
+      [['HDFC Bank fictional',20]],[['Statement date: 30 Nov 2026',20]],
+      [['Domestic Transactions',155]],hdfcHeader,
+      [['05/11/2026',155],['FICTIONAL SHOP',247],['INR 25.00 DR',520]],
+    ],{width:595,height:842,method:'ocr',periodCandidates})
+    for(const w of p.words)if(w.y>=52)w.y+=324
+    p.words.push(...cells.flatMap(([s,x,y])=>[...s.matchAll(/\S+/g)].map(m=>
+      ({t:m[0],x0:x+m.index*4,x1:x+(m.index+m[0].length)*4,y,h:6}))))
+    return p
+  }
+  const labels:[string,number,number][]=[['MINIMUM DUE',425,272],['DUE DATE',513,272]]
+  const date:[string,number,number]=['14 Dec, 2026',513,297]
+  const d=parseStatementPages([panel([...labels,['42.00',425,297],date])])
+  assert.deepEqual(d.period,{statementDate:'2026-11-30',due:'2026-12-14'})
+  assert.deepEqual(d.issues,[])
+  const unreadable:[string,number,number][][]=[
+    [...labels.slice(0,1),date],
+    [...labels,['14 Dec, 2026',425,297]],
+    [...labels,['14 Dec, 2026',513,327]],
+    [...labels,['14 Dec, 2026 / 15 Dec, 2026',513,297]],
+    [['DUE DATE POLICY',513,272],date],
+  ]
+  for(const cells of unreadable)assert.deepEqual(parseStatementPages([panel(cells)]).period,{statementDate:'2026-11-30'})
+  const alternate=parseStatementPages([panel([['Due on: 14 Dec 2026',513,272]])])
+  assert.equal(alternate.period.due,'2026-12-14','the older due-on label remains valid')
+  const partial=parseStatementPages([panel([['Billing period: 01/11/2026 - 30/11/2026',20,232],['DUE DATE 14 Dec',513,272]])])
+  assert.equal(partial.period.due,'2026-12-14')
+  assert.deepEqual(partial.period.yearDerived,['due'],'a short inline date still uses the known closing year explicitly')
+  const conflict=parseStatementPages([panel([...labels,date],{due:['2026-12-15']})])
+  assert.equal(conflict.period.due,undefined)
+  assert.deepEqual(conflict.issues,[{code:'period-conflict',page:1}])
+})
+
 test('Slice keeps combined credits unconfirmed and derives year only from a consistent cycle',()=>{
   const d=parseStatementPages([page([
     [['Credit card statement',18]],[['25 NOV - 24 DEC',18]],[['Due on 3 Jan',18]],[['Statement summary',18]],
@@ -87,6 +122,35 @@ test('Scapia uses account-summary totals and amount column independently of rewa
   assert.equal(a.status,'needs-review')
   assert.equal(a.checks.find(c=>c.field==='totalDue')!.difference,1)
   assert.equal(a.roundingCandidate,undefined,'a row-total mismatch is not issuer rounding')
+})
+
+test('Scapia explicitly labeled later-page bounds accept repeat evidence, leave conflicts open and do not widen for an EMI row',()=>{
+  const p1=page([[['Scapia Federal Bank',20]],[['Statement date: 01 Dec 2026',20]],[['Due date: 14 Dec 2026',20]],[['Account summary',300]]])
+  const p2=page([[['Your Transactions',30]],[['19-11-2026',80],['FICTIONAL SHOP',180],['INR 100.00',440]]])
+  const bounds='01 Nov 2026 - 30 Nov 2026'
+  const header=(value=bounds,label='Billing Cycle',valueX=425)=>page([
+    [['Fictional continuation',25]],[['Fictional heading',25]],[['Fictional card',25]],
+    [[label,509]],[[value,valueX]],
+    [['Your EMI transactions',20]],[['01-12-2026',80],['FICTIONAL PLAN',180],['INR 25.00',440]],
+  ])
+  const clean=parseStatementPages([p1,p2,header()])
+  assert.deepEqual(clean.period,{start:'2026-11-01',close:'2026-11-30',statementDate:'2026-12-01',due:'2026-12-14'})
+  assert.deepEqual(clean.issues,[{code:'row-outside-period',page:3}])
+  assert.equal(assessStatementImport(clean).status,'needs-review')
+  const same=parseStatementPages([p1,p2,header(),header(bounds.replace(' - ',' — '))])
+  assert.deepEqual(same.period,clean.period)
+  assert.ok(!same.issues.some(x=>x.code==='period-conflict'))
+  const conflict=parseStatementPages([p1,p2,header(),header('02 Nov 2026 - 01 Dec 2026')])
+  assert.deepEqual(conflict.period,{statementDate:'2026-12-01',due:'2026-12-14'})
+  assert.ok(conflict.issues.some(x=>x.code==='period-conflict'&&x.page===4))
+  const inline=page([[['Scapia Federal Bank',20]],[['Account summary',310]],[['Billing cycle: '+bounds,30]]])
+  assert.deepEqual(parseStatementPages([inline,p2,header()]).period,{start:'2026-11-01',close:'2026-11-30'})
+  for(const bad of [header(bounds,'Fictional Label'),header(bounds,'Billing Cycle',30),header('01 Nov - 30 Nov'),header(bounds+' / 05 Dec 2026')])
+    assert.deepEqual(parseStatementPages([p1,p2,bad]).period,{statementDate:'2026-12-01',due:'2026-12-14'})
+  // This also represents a header read independently of the OCR transaction crop.
+  const cropped=header(bounds,'Fictional Label')
+  cropped.periodCandidates={cycles:[['2026-11-01','2026-11-30']]}
+  assert.deepEqual(parseStatementPages([p1,p2,cropped]).period,clean.period)
 })
 
 test('unknown layout, foreign section and missing amounts do not turn into a successful match',()=>{

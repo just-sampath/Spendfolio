@@ -219,8 +219,10 @@ function RowEditor({p,view,row,state,disabled,save,stale,manual}:{p:ScreenProps;
   return <>
     <h4 className="review-edit-title" tabIndex={-1}>Source row {number(row.id)}</h4>
     <p className="review-source-meta">{day(row.day)}{row.time?' at '+row.time:' · time not printed'}{row.postedDay&&' · Posted '+day(row.postedDay)} · Page {row.page}</p>
-    {unsupported&&<div className="notice"><strong>{unsupported==='payment-return'?'Possible reversed card payment':'Possible cashback or rewards reversal'}</strong>
-      <p>{unsupported==='payment-return'?'Check the original card payment and bank account in Activity.':'Check the original benefit in Activity or in the related EMI plan.'} This line stays unresolved and will not record a purchase, installment or bank movement.</p>
+    {unsupported&&<div className="notice"><strong>{unsupported==='payment-return'?'Possible reversed card payment':unsupported==='return-fee-credit'?'Possible return fee credit':'Possible cashback or rewards reversal'}</strong>
+      <p>{unsupported==='payment-return'?'Check the original card payment and bank account in Activity.':
+        unsupported==='return-fee-credit'?'Check the original fee in Activity.':
+        'Check the original benefit in Activity or in the related EMI plan.'} This line stays unresolved and will not record a purchase, installment or bank movement.</p>
       <button type="button" className="button small secondary" disabled={disabled} onClick={()=>manual('')}>Open Activity</button></div>}
     {linked?<div className="review-linked">
       {state.changed==='unsupported-type'?<p className="notice">The old posting stays in Activity until you correct it. This line no longer counts as matched.</p>:
