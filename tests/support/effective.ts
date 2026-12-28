@@ -13,8 +13,10 @@ const text=(s:string|undefined)=>(s??'').trim().toLowerCase()
 export function shows(entries:readonly Entry[]){
   const at=new Map(entries.map(e=>[e.id,e]))
   return (e:Entry,f:Filters)=>{
-    const purchase=e.kind==='refund'?at.get(e.linked!):undefined,merchant=e.merchant||purchase?.merchant,tags=[...e.tags??[],...purchase?.tags??[]].map(text)
-    return (!f.from||e.day>=f.from)&&(!f.through||e.day<=f.through)&&(!f.kind||e.kind===f.kind)&&(!f.merchant||text(merchant)===text(f.merchant))&&(!f.tag||tags.includes(text(f.tag)))
+    let merchant=e.merchant;const tags=[...e.tags??[]]
+    // Money that came back goes under the names of what it gives back.
+    for(let x=e;x.kind==='refund'||x.kind==='reversal';){x=at.get(x.linked!)!;merchant||=x.merchant;tags.push(...x.tags??[])}
+    return (!f.from||e.day>=f.from)&&(!f.through||e.day<=f.through)&&(!f.kind||e.kind===f.kind)&&(!f.merchant||text(merchant)===text(f.merchant))&&(!f.tag||tags.some(t=>text(t)===text(f.tag)))
       &&(!f.search||[e.label,e.note,merchant,...tags].some(x=>text(x).includes(text(f.search))))&&(!f.category||e.category===f.category)
       &&(!f.project||e.project===f.project||Boolean(e.projectSettlements?.some(x=>x.project===f.project)))&&(!f.person||e.legs.some(l=>l.account===f.person))
       &&(!f.accounts?.length||e.legs.some(l=>f.accounts!.includes(l.account)))

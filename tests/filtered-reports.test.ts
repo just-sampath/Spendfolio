@@ -35,7 +35,7 @@ test('a corrected entry counts once, as its replacement, under every filter',asy
       assert.deepEqual(await shown(b,{...f,...december}),expected,JSON.stringify(f));assert.deepEqual(await shown(b,{...f,from:'2026-12-01',through:'2026-12-01'}),expected)
     }
     // The history still shows what was entered first.
-    assert.deepEqual((await list(b.ledger,{merchant:'Corner shop'})).map(e=>e.id).sort(),['first','fix:corrected']);assert.equal((await list(b.ledger,december)).length,3)
+    assert.deepEqual((await list(b.ledger,{merchant:'Corner shop'})).map(e=>e.id).sort(),['first','fix:corrected','fix:reversal']);assert.equal((await list(b.ledger,december)).length,3)
   }
 })
 test('an entry corrected away, taken back the same day or deleted counts as nothing, and a moved one only where it is now',async()=>{
@@ -51,6 +51,15 @@ test('an entry corrected away, taken back the same day or deleted counts as noth
 test('money that came back on a later day stays a movement of its own',async()=>{
   const b=await plain();await b.run({id:'first',...buy(100_00)});await b.run({type:'reversal',day:'2026-12-05',entry:'first'})
   assert.deepEqual(await shown(b,december),[0,0,100_00,100_00,2]);assert.deepEqual(await shown(b,{...december,through:'2026-12-04'}),[100_00,0,0,100_00,1])
+  // It gives back what it reverses, so it goes under the same merchant and tags.
+  for(const f of [{merchant:'corner shop'},{tag:'WORK'},{search:'work'},{search:'corner'}] as Filters[]){assert.deepEqual(await shown(b,{...december,...f}),[0,0,100_00,100_00,2],JSON.stringify(f));assert.equal((await list(b.ledger,{...december,...f})).length,2)}
+  assert.deepEqual(await shown(b,{merchant:'Corner shop',from:'2026-12-02'}),[-100_00,0,100_00,0,1]);assert.deepEqual(await shown(b,{merchant:'Corner shop',kind:'purchase'}),[100_00,0,0,100_00,1]);assert.deepEqual(await shown(b,{merchant:'Corner shop',kind:'reversal'}),[-100_00,0,100_00,0,1])
+  await b.run({type:'amend',day:'2026-12-06',entry:'first',label:'Lamp',merchant:'New name',tags:['home']})
+  assert.deepEqual(await shown(b,{merchant:'New name'}),[0,0,100_00,100_00,2]);assert.deepEqual(await shown(b,{tag:'home'}),[0,0,100_00,100_00,2]);assert.deepEqual(await shown(b,{merchant:'Corner shop'}),[0,0,0,0,0])
+  // Income and transfers taken back later do the same.
+  for(const entry of [{type:'income',account:'bank',amount:70_00},{type:'transfer',from:'bank',to:'fund',amount:70_00}]){
+    const c=await plain();await c.run({id:'first',...entry,...shop});await c.run({type:'reversal',day:'2026-12-05',entry:'first'});assert.deepEqual(await shown(c,{merchant:'Corner shop'}),[0,0,70_00,70_00,2],entry.type)
+  }
 })
 test('a refund counts under the merchant and tags of its purchase, as they are now',async()=>{
   const b=await plain();await b.run({id:'lamp',...buy(120_00)});await b.run({id:'back',type:'refund',day:'2026-12-05',account:'bank',purchase:'lamp',amount:30_00})
