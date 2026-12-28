@@ -11,7 +11,7 @@ import { attachmentBytes, digest } from './repository'
 import type { Operation, Store } from './repository'
 
 export interface RecordSource { scan<T>(store:Store):AsyncIterable<{hash:string;value:T}>; entry(id:Id):Promise<Entry|undefined>; operationHash(id:Id):Promise<string> }
-interface Derived { documents:Document[];months:Rollup[];maxRevision:number }
+interface Derived { documents:Document[];entries:Entry[];months:Rollup[];maxRevision:number }
 const fail=(message:string)=>'Book integrity: '+message+' Nothing was replaced.'
 const need=(ok:unknown,message:string):void=>must(ok,fail(message))
 const hashLike=(x:unknown)=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)
@@ -51,7 +51,7 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
   const obligationsByPerson=new Map<Id,Obligation[]>(),rolls=new Map<string,Rollup>(),totals=new Map<Id,number>()
   const loanReserves=new Map<string,number>(),loanReserveDates=new Map<string,string>()
   const loanReserveMove=(id:string,amount:number,day:string)=>{plus(loanReserves,id,amount);if(day>(loanReserveDates.get(id)??''))loanReserveDates.set(id,day)}
-  const planEvents=new Map<Id,Entry[]>(),sameDayPayments=new Map<Id,number>(),reversals:Entry[]=[],reversedOriginal=new Set<Id>(),migration:Document[]=[]
+  const planEvents=new Map<Id,Entry[]>(),sameDayPayments=new Map<Id,number>(),reversals:Entry[]=[],reversedOriginal=new Set<Id>(),migration:Document[]=[],upgraded:Entry[]=[]
   const rewardRows=new Map<Id,Rewards>(),checkedRewards=new Set<Id>(),creditAmounts=new Map<Id,number>(),creditMinimums=new Map<Id,number>(),sameDayCredits=new Map<Id,number>()
   const linkAudits=new Map<Id,{purchase:Id;id:Id;day:string}>(),linkedCreditOps=new Set<Id>(),timeHistory=new Map<Id,{revision:number;time?:string;previous?:string}[]>(),originalTimes=new Map<Id,string|undefined>()
   const programHistory=new Map<Id,{revision:number;record:RewardProgram}[]>(),redemptionHistory:{id:Id;revision:number;use:RewardUse;kind:'checkout'|'statement-credit'}[]=[]
@@ -272,7 +272,11 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
       const s=bills.get(a.id);need(isPayment(e)&&Boolean(s)&&live(s!)&&s!.card===paidCard(e)&&s!.close<=e.day&&a.amount>=0&&a.amount<=e.amount,'Invalid linked bill payment.')
       if(s!.close===e.day)plus(sameDayPayments,a.id,direction(e)*e.amount)
     }
-    if(legacy&&!e.statementAllocations&&e.statement&&bills.get(e.statement)?.close===e.day&&['card-payment','emi-payment'].includes(e.kind))plus(sameDayPayments,e.statement,e.amount)
+    if(legacy&&!e.statementAllocations&&e.statement&&bills.get(e.statement)?.close===e.day&&['card-payment','emi-payment'].includes(e.kind)){
+      // The first archives kept a closing-day payment's bill in one field. Write down
+      // that it counts, so that deleting it takes it off the bill again.
+      plus(sameDayPayments,e.statement,e.amount);if(!e.voided)upgraded.push({...e,statementAllocations:[{id:e.statement,amount:Math.min(e.amount,bills.get(e.statement)!.total)}]})
+    }
     const month=e.day.slice(0,7),roll=rolls.get(month)??addRollup(month);applyRollup(roll,e);rolls.set(month,roll);if(oldCorrection(e))plus(oldCash,month,e.cashIn+e.cashOut)
     need(!entryHashes.has(e.id),'Duplicate journal identity.');entryHashes.set(e.id,hash);sourceMeta.set(e.id,{kind:e.kind,day:e.day,amount:e.amount,category:e.category,linked:e.linked,person:e.person,allocations:e.allocations?.map(a=>a.obligation),card:e.cardPaymentTo,installment:e.installment,statement:e.statement,time:e.time,rewardUse:e.rewardUse,statementCredit:e.statementCredit,creditAccount:pos.length===1?pos[0].account:undefined})
   }
@@ -528,5 +532,5 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
       need(d?.type==='correction'&&d.original===p.entry&&d.reason===correctionReason(p)&&d.reversal===expected[0]&&d.replacement===expected[1],'Correction audit record differs from its parent command.')
     }
   }
-  return {documents:migration,months:[...rolls.values()],maxRevision}
+  return {documents:migration,entries:upgraded,months:[...rolls.values()],maxRevision}
 }

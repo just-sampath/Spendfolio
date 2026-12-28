@@ -501,7 +501,7 @@ async function validateStage(db:IDBDatabase,g:string,keys:Keys,legacy:boolean,re
   const {source,lookup,indexRow}=recordSource(db,g,keys,legacy,check,true)
   const rebuilt=await validateIntegrity(source,legacy,check)
   must(legacy?rebuilt.maxRevision<=revision:rebuilt.maxRevision===revision,'Backup manifest revision differs from the canonical operation history.')
-  const writes=[...rebuilt.documents.map(d=>({store:'documents' as const,id:d.id,bucket:d.type,order:d.id,value:d})),...rebuilt.months.map(r=>({store:'months' as const,id:r.month,bucket:'',order:'',value:r}))]
+  const writes=[...rebuilt.documents.map(d=>({store:'documents' as const,id:d.id,bucket:d.type,order:d.id,value:d})),...rebuilt.entries.map(e=>({store:'entries' as const,id:e.id,bucket:e.day.slice(0,7),order:e.day.slice(-2)+':'+e.id,value:e})),...rebuilt.months.map(r=>({store:'months' as const,id:r.month,bucket:'',order:'',value:r}))]
   for(let offset=0;offset<writes.length;offset+=256){
     check()
     const chunk=await Promise.all(writes.slice(offset,offset+256).map(async w=>{

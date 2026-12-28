@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import { canonical } from '../src/domain/math'
 import { IDBFactory } from 'fake-indexeddb'
 import 'fake-indexeddb/auto'
-import type { Account, ReceiptLink } from '../src/domain/model'
+import type { Account, ReceiptLink, Statement } from '../src/domain/model'
 import { Ledger, digest, type Store } from '../src/data/repository'
 import { createVault, unlockVault, restoreVault, database, request, transaction } from '../src/data/vault'
 import { makeKeys, unseal, seal, b64, un64 } from '../src/data/crypto'
@@ -64,6 +64,24 @@ test('prior PR2 v1 backup upgrades into separate obligations and new manifest fo
   const b=await restoreVault(nextFile,phrase,true)
   assert.equal((await new Ledger(b).document<Account>('mira'))!.receivable,25000)
   b.lock(false);a.lock(false)
+})
+test('a closing-day payment from a v1 backup can be deleted and restored like any other',async()=>{
+  const phrase='synthetic legacy fixture, no real data',source=new Blob([new Uint8Array(await readFile(new URL('./fixtures/legacy-v1.spendfolio',import.meta.url)))])
+  const a=await restoreVault(source,phrase,false),old=new Ledger(a),meta=(id:string,day='2026-12-20')=>({id,day,label:'Synthetic'})
+  await old.command({...meta('new-bank','2026-01-01'),type:'account',account:{type:'account',id:'new-bank',name:'Bank',kind:'bank',balance:0},opening:100000})
+  await old.command({...meta('new-card','2026-01-01'),type:'account',account:{type:'account',id:'new-card',name:'Card',kind:'card',balance:0,limit:500000},opening:0})
+  await old.command({...meta('spent','2026-12-01'),type:'purchase',funding:[{account:'new-card',amount:20000}],category:'food',shares:[]})
+  await old.command({...meta('new-bill'),type:'statement',statement:{id:'new-bill',name:'December',card:'new-card',start:'2026-11-11',close:'2026-12-10',due:'2026-12-28',total:20000,minimum:0,rounding:false}})
+  await old.command({...meta('paid','2026-12-10'),type:'card-payment',card:'new-card',statement:'new-bill',funding:[{account:'new-bank',amount:5000}]})
+  // The way the first archive format recorded it.
+  const {statementAllocations:_allocations,...paid}=(await old.entry('paid'))!
+  await a.compareAndWrite(await a.revision(),[{store:'entries',id:'paid',value:paid,bucket:'2026-12',order:'10:paid'}])
+  const b=await restoreVault(await a.backup(),phrase,true),l=new Ledger(b),bill=async()=>(await l.document<Statement>('new-bill'))!.paid
+  assert.equal(await bill(),5000);assert.deepEqual((await l.entry('paid'))!.statementAllocations,[{id:'new-bill',amount:5000}])
+  await l.command({...meta('gone'),type:'delete',entry:'paid'});assert.equal(await bill(),0)
+  await l.command({...meta('back'),type:'restore',entry:'paid'});assert.equal(await bill(),5000)
+  const c=await restoreVault(await b.backup(),phrase,true);assert.equal((await new Ledger(c).document<Statement>('new-bill'))!.paid,5000)
+  c.lock(false);b.lock(false);a.lock(false)
 })
 test('an authenticated but semantically corrupt archive does not replace the active generation',async()=>{
   const {adapter,l}=await fixture(),backup=await adapter.backup()
