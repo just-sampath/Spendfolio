@@ -6,9 +6,10 @@ import type {
   Project, Reader, Rollup, Statement, Subscription, Plan, Reversed, Editable, Reserve, Obligation, Holding, RewardUse, RewardProgram, Rewards, StatementCredit,
 } from './model'
 import { billTotal, financeCost, reconcileForecast, validateTerms } from './card-emi'
-import { addMonths, addRollup, allocate, installmentDue, integer, key, label, LIMIT, money, must, sum, today, validDay, validMonth, validTime, remainingBill, remainingMinimum } from './math'
+import { addMonths, addRollup, allocate, installmentDue, integer, key, label, LIMIT, money, must, sum, today, validDay, validMonth, validTime, remainingBill, remainingMinimum, principalLeft } from './math'
 
 import { exposureChange, makeShare, openShare, shareId } from './obligations'
+import { loanReserveId, reviseLoan, remainingMonths } from './loans'
 import { checkRewardDebit, REWARD_LIMIT, rewardValue, validPoints, validRate, validateRewardProgram } from './rewards'
 
 const EQUITY = '@equity'
@@ -16,7 +17,7 @@ const SPEND = '@spend'
 const INCOME = '@income'
 const CASHBACK = '@cashback'
 const REWARD_CREDIT = '@reward-credit'
-const manualActual=new Set<Command['type']>(['purchase','income','refund','cashback','reward-credit','transfer','adjustment','valuation','card-payment','lend','borrow','settle-in','settle-out','loan-draw','emi-payment','emi-convert','emi-bill','emi-offset','emi-close','reversal','reconcile'])
+const manualActual=new Set<Command['type']>(['purchase','income','refund','cashback','reward-credit','transfer','adjustment','valuation','card-payment','lend','borrow','settle-in','settle-out','loan-draw','loan-contribution','emi-payment','emi-convert','emi-bill','emi-offset','emi-close','reversal','reconcile'])
 const allKinds = [...liquidKinds, ...holdingKinds, 'card', 'loan', 'person']
 const tinted = (s: string) => /^#[a-f0-9]{6}$/i.test(s)
 const clone = <T>(x: T) => structuredClone(x)
@@ -241,6 +242,7 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
           if (record.goal !== undefined) money(record.goal, true); if (record.notes) label(record.notes,2000); break
         case 'budget': validMonth(record.month); if(record.category!=='all')await category(record.category); money(record.amount);break
         case 'reserve': {
+          must(!record.loanPlan&&!(prev?.type==='reserve'&&prev.loanPlan)&&!record.id.startsWith('loan-reserve:'),'Loan contributions are released only through their linked payment.');
           const a = await account(record.account,liquidKinds); money(record.amount,true)
           const existing=await r.list<Reserve>('reserve')
           const reserved=sum(existing.filter(x=>x.id!==record.id&&x.account===a.id).map(x=>x.amount))
@@ -438,8 +440,32 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
       await account(cmd.loan,['loan']); await account(cmd.account,liquidKinds)
       const n=money(cmd.amount); e=recorded('loan-draw',n); add(e,cmd.loan,-n); add(e,cmd.account,n); break
     }
+    case 'loan-contribution': {
+      const p=await requireDoc<Plan>(cmd.plan,'plan'),debt=await account(p.debt,['loan'])
+      must(!p.cardTerms&&principalLeft(p)>0,'Choose a running non-card loan.')
+      const a=await account(cmd.account,liquidKinds),n=money(cmd.amount),id=loanReserveId(p.id,a.id)
+      const old=await reading<Reserve>(id)
+      const earmarked=sum((await related<Reserve>('reserve','account',a.id)).filter(x=>x.loanPlan).map(x=>x.amount));must(a.balance>=earmarked,'Reconcile the receiving account; incoming contributions must remain fully reserved.')
+      must(!old||old.type==='reserve'&&old.loanPlan===p.id&&old.account===a.id,'Invalid loan contribution reserve.')
+      const outstanding=await r.list<Reserve>('reserve');const assigned=sum(outstanding.filter(x=>x.loanPlan===p.id).map(x=>x.amount))
+      must(cmd.day>=(old?.lastLoanDay??'')&&cmd.day>=(p.loanTerms?.asOf??p.loanTerms?.effective??''),'Record contributions in actual chronological order, after the last loan update.')
+      must(sum([n,assigned])<=principalLeft(p),'Contributions cannot exceed the principal still available to repay.')
+      const debtPlans=new Set((await related<Plan>('plan','debt',debt.id)).map(x=>x.id))
+      must(sum([n,...outstanding.filter(x=>x.loanPlan&&debtPlans.has(x.loanPlan)).map(x=>x.amount)])<=Math.max(0,-debt.balance),'Contributions cannot exceed the recorded outstanding loan.')
+      put({type:'reserve',id,loanPlan:p.id,name:('Loan contributions · '+p.name).slice(0,100),account:a.id,amount:sum([old?.amount??0,n]),lastLoanDay:cmd.day})
+      e=recorded('loan-contribution',n,0);e.linked=p.id;e.loanReserve={id,amount:n};add(e,a.id,n);add(e,EQUITY,-n);break
+    }
+    case 'loan-revise': {
+      const p=await requireDoc<Plan>(cmd.plan,'plan'),debt=await account(p.debt,['loan'])
+      must(!p.cardTerms&&!p.noCost&&principalLeft(p)>0,'Choose an active regular loan.')
+      must(cmd.terms.effective===cmd.day&&(!cmd.terms.asOf||cmd.terms.asOf===cmd.day)&&(!p.loanTerms||cmd.day>=(p.loanTerms.asOf??p.loanTerms.effective)),'Rate changes must be recorded chronologically.')
+      must(principalLeft(p)<=Math.max(0,-debt.balance),'Reconcile the loan balance before revising the forecast.')
+      put({type:'schedule-revision',id:cmd.id,plan:p.id,day:cmd.day,previous:clone(p.installments),previousLoanTerms:p.loanTerms})
+      reviseLoan(p,{...cmd.terms,asOf:cmd.day},principalLeft(p),cmd.id);put(p);break
+    }
     case 'plan': {
       const p=clone(cmd.plan); const debt=await account(p.debt,['card','loan'])
+      must(!p.loanTerms,'Create the original plan before configuring a loan forecast.');
       must(p.type==='plan' && !(await reading(p.id)),'This repayment plan already exists.')
       key(p.id); label(p.name); await project(p.project)
       if (p.person) await account(p.person,['person'])
@@ -488,6 +514,32 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
       const p=await requireDoc<Plan>(cmd.plan,'plan')
       must(!p.cardTerms,'Use actual issuer statement postings and a separate card payment for this plan.')
       const a=await account(p.debt,['loan','card'])
+      if(cmd.loanActual){
+        const t=p.loanTerms,x=cmd.loanActual;must(t&&a.kind==='loan'&&!p.cardTerms&&!cmd.statement,'Configure the loan forecast before recording a lender payment.')
+        must(cmd.day>=(t.asOf??t.effective)&&cmd.installment===cmd.id+':actual','Record payments chronologically with a unique actual row.')
+        must(validDay(x.next)>cmd.day,'Choose the next forecast due date after this actual payment.')
+        const principal=money(x.principal,true),interest=money(x.interest,true),fee=money(x.fee,true),reserved=money(x.reserve,true)
+        const n=await funding(cmd.funding,liquidKinds);must(n===sum([principal,interest,fee]),'Funding must match actual principal, interest and fees.')
+        must(principal<=principalLeft(p)&&principal<=Math.max(0,-a.balance),'Principal exceeds remaining loan balance.')
+        must(reserved<=principal,'Contributions can fund only the recorded principal payment.')
+        let reserve:Reserve|undefined
+        if(reserved){
+          must(cmd.funding.length===1,'Choose the contribution’s bank account as a single funding source.')
+          reserve=await requireDoc<Reserve>(loanReserveId(p.id,cmd.funding[0].account),'reserve')
+          must(reserve.loanPlan===p.id&&reserve.amount>=reserved,'Not enough earmarked contributions in this account.')
+          must(cmd.day>=(reserve.lastLoanDay??''),'The actual payment cannot precede its contribution receipt.')
+          reserve.amount-=reserved;reserve.lastLoanDay=cmd.day;put(reserve)
+        }
+        put({type:'schedule-revision',id:'loan-revision:'+cmd.id,plan:p.id,day:cmd.day,previous:clone(p.installments),previousLoanTerms:t})
+        const remaining=principalLeft(p)-principal,months=remainingMonths(p,x.next)
+        const allReserved=await r.list<Reserve>('reserve');must(sum(allReserved.filter(x=>x.loanPlan===p.id).map(x=>x.amount))-reserved<=remaining,'Apply earmarked loan contributions before reducing the loan below their remaining balance.')
+        p.installments.push({id:cmd.installment,due:cmd.day,principal,interest,fee,paidPrincipal:principal,paidInterest:interest,paidFee:fee})
+        reviseLoan(p,{...t,asOf:cmd.day,first:x.next,months},remaining,cmd.id);put(p)
+        e=recorded('emi-payment',n,n-reserved);e.linked=p.id;e.installment=cmd.installment;e.project=p.project;e.cardPaymentTo=a.id
+        if(reserve)e.loanReserve={id:reserve.id,amount:reserved}
+        e.spend=sum([interest,fee]);e.category='fees';pay(e,cmd.funding);add(e,p.debt,principal);add(e,SPEND,e.spend);break
+      }
+      must(!p.loanTerms,'Record lender-confirmed amounts through the loan payment form.')
       const row=p.installments.find(x=>x.id===cmd.installment); must(row,'That installment is not part of this plan.')
       const n=await funding(cmd.funding,[...liquidKinds,'person'])
       const friends: {person:Id;amount:number}[]=[]
@@ -497,6 +549,7 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
       const interest=Math.min(row.interest-row.paidInterest,n-fee)
       const principal=n-fee-interest
       must(principal <= Math.max(0,-a.balance),'Principal exceeds the current recorded debt. Check for a payment already recorded.')
+      if(a.kind==='loan'){const reserved=sum((await r.list<Reserve>('reserve')).filter(x=>x.loanPlan===p.id).map(x=>x.amount));must(reserved<=principalLeft(p)-principal,'Configure the loan forecast and apply the earmarked contributions before reducing the principal below the reserved amount.')}
       row.paidFee=sum([row.paidFee,fee]); row.paidInterest=sum([row.paidInterest,interest]); row.paidPrincipal=sum([row.paidPrincipal,principal]); put(p)
       e=recorded('emi-payment',n,n-sum(friends.map(f=>f.amount)));e.linked=p.id;e.installment=row.id;e.cardPaymentTo=a.id;e.project=p.project;e.shares=friends;e.statement=cmd.statement
       for(const f of friends)await settle(f.person,f.amount,true,undefined,p.purchase,e)
@@ -626,7 +679,18 @@ export async function planWrite(r: Reader, cmd: Command): Promise<Patch> {
   let cash=0
   for (const l of e.legs) if (!l.account.startsWith('@')) {
     const a=await account(l.account)
-    a.balance=sum([a.balance,l.delta]);if(a.kind==='person')must(sum([a.receivable??0,-(a.payable??0)])===a.balance,'The person’s open obligations no longer match the ledger.');put(a)
+    a.balance=sum([a.balance,l.delta]);
+    if(liquidKinds.includes(a.kind)&&l.delta<0){const earmarked=sum((await related<Reserve>('reserve','account',a.id)).filter(x=>x.loanPlan).map(x=>x.amount));must(!earmarked||a.balance>=earmarked,'This movement would spend earmarked loan contributions. Record the linked loan payment instead.')}
+    if(a.kind==='loan'&&l.delta>0){
+      const ids=new Set((await related<Plan>('plan','debt',a.id)).map(p=>p.id))
+      if(ids.size){
+        const all=await r.list<Reserve>('reserve')
+        const current=[...new Map([...all,...[...docs.values()].filter((d):d is Reserve=>d.type==='reserve')].map(d=>[d.id,d])).values()]
+        const reserved=sum(current.filter(d=>d.loanPlan&&ids.has(d.loanPlan)).map(d=>d.amount))
+        must(!reserved||reserved<=Math.max(0,-a.balance),'This debt change would strand earmarked contributions. Apply them to an actual loan payment first.')
+      }
+    }
+    if(a.kind==='person')must(sum([a.receivable??0,-(a.payable??0)])===a.balance,'The person’s open obligations no longer match the ledger.');put(a)
     if (liquidKinds.includes(a.kind)) cash=sum([cash,l.delta])
   }
   if (!['opening','valuation','adjustment','statement-rounding'].includes(e.kind)&&!(e.kind==='reversal'&&['opening','valuation','adjustment'].includes(e.reversalKind??''))) { e.cashIn=Math.max(0,cash); e.cashOut=Math.max(0,-cash) }

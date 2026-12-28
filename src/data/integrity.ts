@@ -2,6 +2,7 @@ import type { Account, Claim, Document, Entry, EventKind, Obligation, Plan, Roll
 import { defaultCatalog, holdingKinds, liquidKinds } from '../domain/model'
 import { addRollup, canonical, integer, key, label, money, must, principalLeft, sum, today, validDay, validMonth } from '../domain/math'
 import { applyRollup } from '../domain/ledger'
+import { loanReserveId, loanForecast } from '../domain/loans'
 import { billTotal, financeCost, reconcileForecast, validateTerms } from '../domain/card-emi'
 import { makeShare, shareId } from '../domain/obligations'
 import { entryReceipts } from '../domain/journal-operations'
@@ -15,8 +16,8 @@ const need=(ok:unknown,message:string):void=>must(ok,fail(message))
 const hashLike=(x:unknown)=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)
 const encoding=new TextEncoder()
 const homeAccountKinds=[...liquidKinds,...holdingKinds,'card','loan','person']
-const eventKinds:EventKind[]=['purchase','income','transfer','opening','adjustment','refund','cashback','card-payment','lend','borrow','settle-in','settle-out','loan-draw','emi-payment','valuation','reversal','emi-convert','emi-bill','emi-offset','emi-close','statement-rounding','reward-credit']
-const metaKinds=['account','save','catalog','statement','reward','plan','requote','amend','receipt-add','receipt-remove','correct','batch','reconcile','reward-program','cashback-expectation','link-cashback']
+const eventKinds:EventKind[]=['purchase','income','transfer','opening','adjustment','refund','cashback','card-payment','lend','borrow','settle-in','settle-out','loan-draw','emi-payment','valuation','reversal','emi-convert','emi-bill','emi-offset','emi-close','statement-rounding','reward-credit','loan-contribution']
+const metaKinds=['account','save','catalog','statement','reward','plan','requote','amend','receipt-add','receipt-remove','correct','batch','reconcile','reward-program','cashback-expectation','link-cashback','loan-revise']
 const allDocTypes=['account','catalog','project','budget','reserve','statement','reward','subscription','template','plan','holding','claim','amendment','reversed','obligation','reconciliation','correction','receipt-link','schedule-revision','reward-program','cashback-expectation','cashback-link']
 const refMap=(parts:{account:Id;delta:number}[])=>Object.fromEntries(parts.map(p=>[p.account,p.delta]))
 const moneyMap=(parts:{account:Id;amount:number}[])=>Object.fromEntries(parts.map(p=>[p.account,p.amount]))
@@ -47,6 +48,8 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
   const obligations=new Map<Id,Obligation>(),expectedObligations=new Map<Id,Obligation>(),allocated=new Map<Id,number>(),loanReversals=new Set<Id>()
   const receipts=new Map<Id,Id>(),receiptLinks:ReceiptLink[]=[],docKeys=new Map<Id,string>(),entryHashes=new Map<Id,string>(),operations=new Set<string>()
   const obligationsByPerson=new Map<Id,Obligation[]>(),rolls=new Map<string,Rollup>(),totals=new Map<Id,number>()
+  const loanReserves=new Map<string,number>(),loanReserveDates=new Map<string,string>()
+  const loanReserveMove=(id:string,amount:number,day:string)=>{plus(loanReserves,id,amount);if(day>(loanReserveDates.get(id)??''))loanReserveDates.set(id,day)}
   const planEvents=new Map<Id,Entry[]>(),billPayments=new Map<Id,number>(),sameDayPayments=new Map<Id,number>(),reversals:Entry[]=[],reversedOriginal=new Set<Id>(),migration:Document[]=[]
   const rewardRows=new Map<Id,Rewards>(),checkedRewards=new Set<Id>(),creditAmounts=new Map<Id,number>(),creditMinimums=new Map<Id,number>(),sameDayCredits=new Map<Id,number>()
   const linkAudits=new Map<Id,{purchase:Id;id:Id;day:string}>(),linkedCreditOps=new Set<Id>(),timeHistory=new Map<Id,{revision:number;time?:string;previous?:string}[]>(),originalTimes=new Map<Id,string|undefined>()
@@ -95,17 +98,18 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
       case 'plan':
         acct(d.debt,['card','loan']);if(d.purchase){const q=claim(d.purchase).q;need(q.plans.includes(d.id)&&q.funding.some(f=>f.account===d.debt),'Plan purchase link is not reciprocal.')}
         if(d.project)doc(d.project,'project');if(d.person)acct(d.person,['person'])
-        need(d.installments.length>0&&d.installments.length<=361&&new Set(d.installments.map(i=>i.id)).size===d.installments.length,'Invalid repayment schedule.')
+        need(d.installments.length>0&&d.installments.length<=(d.loanTerms?1000:361)&&new Set(d.installments.map(i=>i.id)).size===d.installments.length,'Invalid repayment schedule.')
         for(const i of d.installments){
           validDay(i.due);key(i.id)
           for(const n of [i.principal,i.interest,i.fee,i.paidPrincipal,i.paidInterest,i.paidFee,i.interestGst??0,i.feeGst??0])money(n,true)
           need(i.paidPrincipal<=i.principal&&i.paidInterest<=i.interest&&i.paidFee<=i.fee,'An installment is overpaid.')
           if(i.actual){need(sortedDay(i.actual.day)&&Boolean(d.cardTerms)&&!i.paidPrincipal&&!i.paidInterest&&!i.paidFee,'Invalid actual statement row.');for(const n of [i.actual.principal,i.actual.interest,i.actual.interestGst,i.actual.fee,i.actual.feeGst])money(n,true);integer(i.actual.adjustment,100)}
         }
+        if(d.loanTerms){need(!d.cardTerms&&acct(d.debt).kind==='loan'&&sortedDay(d.loanTerms.effective)&&sortedDay(d.loanTerms.asOf??d.loanTerms.effective),'Invalid loan forecast account or date.');loanForecast(principalLeft(d),d.loanTerms,'check')}
         if(d.cardTerms){validateTerms(d.cardTerms);if(d.emiAccount)acct(d.emiAccount,['loan']);if(d.closed)need(Boolean(d.closeBill)&&sortedDay(d.closed),'Invalid issuer closure.')}
         break
       case 'project': validDay(d.start);if(d.end)need(validDay(d.end)>=d.start,'Invalid project dates.');for(const p of d.people)acct(p,['person']);if(d.goal!==undefined)money(d.goal,true);break
-      case 'reserve':acct(d.account,liquidKinds);money(d.amount,true);if(d.goal!==undefined)money(d.goal,true);break
+      case 'reserve':acct(d.account,liquidKinds);money(d.amount,true);if(d.loanPlan){doc(d.loanPlan,'plan');need(d.id===loanReserveId(d.loanPlan,d.account)&&d.lastLoanDay&&sortedDay(d.lastLoanDay),'Invalid loan contribution reserve identity.')};if(d.goal!==undefined)money(d.goal,true);break
       case 'budget':validMonth(d.month);money(d.amount);need(d.category==='all'||categoryKeys.has(d.category),'Budget category missing.');break
       case 'subscription':acct(d.account,[...liquidKinds,'card']);validDay(d.next);money(d.amount);need(categoryKeys.has(d.category)&&['active','paused','cancelled'].includes(d.status),'Subscription reference missing.');break
       case 'template':acct(d.account,[...liquidKinds,'card']);money(d.amount);need(categoryKeys.has(d.category),'Template category missing.');break
@@ -192,6 +196,9 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
       const person=real.find(l=>kindOf(l)==='person');need(person&&person.account===e.person&&real.some(l=>liquidKinds.includes(kindOf(l))),'Invalid person account link.')
       const incoming=e.kind==='borrow'||e.kind==='settle-in';need(person!.delta===(incoming?-e.amount:e.amount),'Person movement has the wrong direction.')
       if(e.kind==='borrow'||e.kind==='lend'){const id='obligation:'+e.id;expectedObligations.set(id,{type:'obligation',id,person:person!.account,source:e.id,day:e.day,label:e.label,kind:e.kind,original:person!.delta,remaining:person!.delta})}
+    }else if(e.kind==='loan-contribution'){
+      const p=plans.get(e.linked??'');need(p&&!p.cardTerms&&acct(p.debt).kind==='loan'&&real.length===1&&pos.length===1&&liquidKinds.includes(kindOf(pos[0]))&&pos[0].delta===e.amount&&e.own===0&&!e.income&&!e.spend&&!e.cashback&&virtual.length===1&&pseudo('@equity')===-e.amount,'Invalid loan contribution.')
+      const id=loanReserveId(e.linked!,pos[0].account);need(e.loanReserve?.id===id&&e.loanReserve.amount===e.amount,'Loan contribution is missing its reserve.');loanReserveMove(id,e.amount,e.day)
     }else if(e.kind==='card-payment'){
       need(!virtual.length&&pos.length===1&&kindOf(pos[0])==='card'&&pos[0].delta===e.amount&&neg.every(l=>[...liquidKinds,'person'].includes(kindOf(l))),'Invalid card repayment.')
     }else if(e.kind==='reversal'){
@@ -203,6 +210,10 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
       if(e.kind==='emi-payment'){
         need(!p.cardTerms&&e.spend>=0&&e.spend<=e.amount&&virtual.every(l=>l.account==='@spend'),'A statement-mode plan contains an invalid direct repayment.')
         need((pos.find(l=>l.account===p.debt)?.delta??0)===e.amount-e.spend&&pos.every(l=>l.account===p.debt)&&neg.every(l=>[...liquidKinds,'person'].includes(kindOf(l)))&&sum(neg.map(l=>-l.delta))===e.amount,'Direct EMI posting does not agree with actual funding.')
+        if(e.loanReserve){
+          const id=loanReserveId(p.id,neg[0].account);money(e.loanReserve.amount);need(neg.length===1&&e.loanReserve.id===id&&e.loanReserve.amount<=e.amount-e.spend&&e.own===e.amount-e.loanReserve.amount,'Loan payment contribution does not match the actual principal.');loanReserveMove(id,-e.loanReserve.amount,e.day)
+        }
+
       }else{
         need(Boolean(p.cardTerms&&p.emiAccount),'Missing issuer conversion liability.')
         if(e.kind==='emi-convert')need(!virtual.length&&real.length===2&&pos[0]?.account===p.debt&&pos[0]?.delta===p.cardTerms!.booked&&neg[0]?.account===p.emiAccount&&neg[0]?.delta===-p.cardTerms!.booked&&e.amount===p.cardTerms!.booked,'Issuer conversion movements are malformed.')
@@ -298,7 +309,18 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
       if(!p.closed&&sum(p.installments.filter(i=>!i.actual).map(i=>i.principal))!==principalLeft(p)){need(legacy,'Remaining schedule lost unbilled principal.');reconcileForecast(p,p.installments.find(i=>i.actual)?.actual?.day??p.cardTerms.booking,'migration:'+p.id);migration.push(p)}
     }else need(sum(p.installments.map(i=>i.paidPrincipal+i.paidInterest+i.paidFee))===sum(postings.filter(e=>e.kind==='emi-payment').map(e=>e.amount)),'Actual repayments differ from the schedule.')
   }
+  for(const [id,amount] of loanReserves){const d=docs.get(id);need(d?.type==='reserve'&&d.loanPlan&&d.amount===amount&&amount>=0&&d.lastLoanDay===loanReserveDates.get(id),'Loan contribution reserve differs from the ledger.')}
+  const restrictedCash=new Map<string,number>(),restrictedPrincipal=new Map<string,number>(),restrictedDebt=new Map<string,number>()
+  for(const d of docs.values())if(d.type==='reserve'&&d.loanPlan){
+    const plan=plans.get(d.loanPlan)
+    need(plan&&!plan.cardTerms&&acct(plan.debt).kind==='loan','Loan reserve points to an incompatible plan.')
+    plus(restrictedCash,d.account,d.amount);plus(restrictedPrincipal,d.loanPlan,d.amount);plus(restrictedDebt,plan!.debt,d.amount)
+  }
+  for(const [id,n] of restrictedCash)need(!n||n<=acct(id).balance,'Earmarked loan cash exceeds the receiving account balance.')
+  for(const [id,n] of restrictedPrincipal)need(n<=principalLeft(plans.get(id)!),'Earmarked contributions exceed remaining plan principal.')
+  for(const [id,n] of restrictedDebt)need(n<=Math.max(0,-acct(id).balance),'Earmarked contributions exceed the recorded outstanding loan.')
   for(const d of docs.values()){
+    if(d.type==='reserve'&&d.loanPlan)need(loanReserves.has(d.id),'Loan contribution reserve has no source.')
     if(d.type==='receipt-link')need(entryHashes.has(d.entry)&&((d.removed&&receipts.get(d.receipt)===undefined)||(!d.removed&&receipts.get(d.receipt)===d.entry)),'Receipt link history differs from the current posting.')
     if(d.type==='correction')need(entryHashes.has(d.original)&&entryHashes.has(d.reversal)&&(!d.replacement||entryHashes.has(d.replacement)),'Incomplete correction history.')
     if(d.type==='amendment'||d.type==='reconciliation')if(d.entry)need(entryHashes.has(d.entry),'Audit history references a missing posting.')
@@ -352,10 +374,13 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
         need(audit.previous.time===undefined||clock(audit.previous.time),'Invalid prior local time in amendment audit.');const history=timeHistory.get(c.entry)??[];history.push({revision:op.revision!,time:c.time,previous:audit.previous.time});timeHistory.set(c.entry,history)
       }
       if(c.type==='link-cashback'){const a=linkAudits.get(c.credit),event=sourceMeta.get(c.credit);need(a&&a.id===c.id&&a.purchase===c.purchase&&a.day===c.day&&event?.kind==='cashback'&&event.linked===c.purchase&&event.day<=c.day&&claims.get(c.purchase)?.purchase&&claims.get(c.purchase)!.purchase!.day<=event.day,'Cashback association differs from its audit command.');linkedCreditOps.add(c.credit)}
+      if(c.type==='loan-revise'){const audit=docs.get(c.id);need(audit?.type==='schedule-revision'&&audit.plan===c.plan&&audit.day===c.day&&c.terms.effective===c.day,'Loan forecast revision lacks its audit trail.');}
+      if(c.type==='loan-contribution')need(actual?.linked===c.plan&&actual.creditAccount===c.account&&actual.amount===c.amount,'Loan contribution differs from its command.')
+      if(c.type==='emi-payment'&&c.loanActual){const event=await source.entry(c.id),row=plans.get(c.plan)?.installments.find(i=>i.id===c.installment),x=c.loanActual,audit=docs.get('loan-revision:'+c.id);need(event&&row&&row.paidPrincipal===x.principal&&row.paidInterest===x.interest&&row.paidFee===x.fee&&event.spend===x.interest+x.fee&&event.amount===x.principal+x.interest+x.fee&&(event.loanReserve?.amount??0)===x.reserve&&audit?.type==='schedule-revision'&&audit.plan===c.plan&&audit.day===c.day,'Actual loan payment differs from the ledger or revision history.')}
       if(c.type==='reward-program'){const program=c.program,prev=latestPrograms.get(program.id),history=programHistory.get(program.card)??[];history.push({revision:op.revision!,record:program});programHistory.set(program.card,history);if(!prev||prev.revision<op.revision!)latestPrograms.set(program.id,{revision:op.revision!,record:program})}
       if(c.type==='cashback-expectation'){const id='cashback-expectation:'+c.purchase,prev=latestExpectations.get(id);if(!prev||prev.revision<op.revision!)latestExpectations.set(id,{revision:op.revision!,record:{type:'cashback-expectation',id,purchase:c.purchase,day:c.day,rateBps:c.rateBps,amount:c.amount}})}
       if(c.type==='reward'){const row=rewardRows.get(c.id);need(row&&row.card===c.card&&row.date===c.day&&row.points===c.points&&row.note===c.label.trim()&&row.kind===c.kind,'Manual rewards differ from the command history.');checkedRewards.add(c.id)}
-      if(['purchase','income','transfer','refund','cashback','lend','borrow','settle-in','settle-out','card-payment','loan-draw','emi-payment','emi-convert','emi-bill','emi-offset','emi-close','reversal','reward-credit'].includes(c.type))need(actual,'An actual posting command has no source journal entry.')
+      if(['purchase','income','transfer','refund','cashback','lend','borrow','settle-in','settle-out','card-payment','loan-draw','loan-contribution','emi-payment','emi-convert','emi-bill','emi-offset','emi-close','reversal','reward-credit'].includes(c.type))need(actual,'An actual posting command has no source journal entry.')
       if(c.type==='account'&&c.opening!==0)need(actual,'An opening balance command has no source journal entry.')
       const expectedKind=c.type==='account'?'opening':c.type==='reconcile'?'adjustment':c.type==='statement'?'statement-rounding':c.type
       if(actual){

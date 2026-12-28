@@ -54,7 +54,7 @@ export function CategoryIcon({name,size=18}:{name?:string;size?:number}) {
 export const entryNames:Record<Entry['kind'],string>={
   purchase:'Expense',income:'Income',transfer:'Transfer',opening:'Opening balance',adjustment:'Adjustment',
   refund:'Refund',cashback:'Cashback','reward-credit':'Reward statement credit','card-payment':'Card payment',lend:'Lent',borrow:'Borrowed',
-  'settle-in':'Reimbursement','settle-out':'Repaid','loan-draw':'Loan draw','emi-payment':'EMI payment',valuation:'Valuation',reversal:'Reversal','emi-convert':'EMI conversion','emi-bill':'EMI statement charge','emi-offset':'EMI cashback adjustment','emi-close':'EMI closure','statement-rounding':'Issuer rounding adjustment',
+  'settle-in':'Reimbursement','settle-out':'Repaid','loan-draw':'Loan draw','loan-contribution':'Loan contribution','emi-payment':'EMI payment',valuation:'Valuation',reversal:'Reversal','emi-convert':'EMI conversion','emi-bill':'EMI statement charge','emi-offset':'EMI cashback adjustment','emi-close':'EMI closure','statement-rounding':'Issuer rounding adjustment',
 }
 export function EntryList({items,accounts,categories,inspect,dates=true}:{items:Entry[];accounts:Account[];categories:{id:string;name:string;icon:string;tint:string}[];inspect:(e:Entry)=>void;dates?:boolean}) {
   return <ul className="entry-list">

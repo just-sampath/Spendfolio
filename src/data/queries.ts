@@ -4,9 +4,11 @@ import { addRollup, canonical, monthEnd, must, sum, validDay } from '../domain/m
 import { applyRollup } from '../domain/ledger'
 import type { Ledger } from './repository'
 import { normal, term } from './references'
+import { makeReportProjection,matchesAccounts,selectedAccounts } from './report-scope'
+import type { ReportMeasure,ReportRollup } from './report-scope'
 
 export interface Filters {
-  from?:string; through?:string; search?:string; account?:string; category?:string; project?:string
+  from?:string; through?:string; search?:string; account?:string; accounts?:string[]; report?:boolean; measures?:ReportMeasure[]; category?:string; project?:string
   person?:string; kind?:EventKind; order?:'new'|'old'|'amount'; merchant?:string; tag?:string; linked?:string
 }
 type EntryKey=Pick<Entry,'id'|'day'|'amount'|'time'>
@@ -17,7 +19,7 @@ function matcher(f:Filters) {
   const search=f.search?normal(f.search):undefined
   return (e:Entry)=>{
     if(f.from&&e.day<f.from||f.through&&e.day>f.through)return false
-    if(f.account&&!e.legs.some(l=>l.account===f.account)||f.person&&!e.legs.some(l=>l.account===f.person))return false
+    if(!matchesAccounts(e,f)||f.person&&!e.legs.some(l=>l.account===f.person))return false
     if(f.category&&f.category!=='all'&&e.category!==f.category||f.project&&e.project!==f.project&&!e.projectSettlements?.some(x=>x.project===f.project)||f.kind&&e.kind!==f.kind||f.linked&&e.linked!==f.linked)return false
     if(f.merchant&&normal(e.merchant??'')!==normal(f.merchant)||f.tag&&!(e.tags??[]).some(t=>normal(t)===normal(f.tag!)))return false
     return !search||normal([e.label,e.note,e.merchant,...(e.tags??[])].filter(Boolean).join(' ')).includes(search)
@@ -30,7 +32,7 @@ function monthSet(months:string[],f:Filters) {
 }
 export async function narrowest(book:Ledger,month:string,f:Filters){
   const choices:string[]=[]
-  for(const [field,value] of Object.entries({account:f.account,project:f.project,category:f.category==='all'?undefined:f.category,kind:f.kind,merchant:f.merchant,tag:f.tag,linked:f.linked}))if(value)choices.push(term(field,value))
+  for(const [field,value] of Object.entries({account:selectedAccounts(f).length===1?selectedAccounts(f)[0]:undefined,project:f.project,category:f.category==='all'?undefined:f.category,kind:f.kind,merchant:f.merchant,tag:f.tag,linked:f.linked}))if(value)choices.push(term(field,value))
   if(f.person)choices.push(term('account',f.person))
   const unique=[...new Set(choices)]
   if(!unique.length)return undefined
@@ -92,8 +94,9 @@ export async function queryEvents(book:Ledger,f:Filters,cursor?:QueryCursor):Pro
 }
 export async function monthReports(book:Ledger,f:Filters) {
   const revision=await book.adapter.revision()
-  const months=monthSet((await book.book()).months,f).reverse(),result:Rollup[]=[]
-  const scoped=Boolean(f.category&&f.category!=='all'||f.account||f.project||f.person||f.kind||f.search||f.merchant||f.tag||f.linked)
+  const months=monthSet((await book.book()).months,f).reverse(),result:ReportRollup[]=[]
+  const projection=f.report?await makeReportProjection(book,f):undefined
+  const scoped=Boolean(f.report||f.accounts?.length||f.category&&f.category!=='all'||f.account||f.project||f.person||f.kind||f.search||f.merchant||f.tag||f.linked)
   const match=matcher(f)
   for(const month of months) {
     const whole=!scoped&&(!f.from||f.from<=month+'-01')&&(!f.through||f.through>=monthEnd(month))
@@ -101,7 +104,7 @@ export async function monthReports(book:Ledger,f:Filters) {
     const roll=addRollup(month),reference=await narrowest(book,month,f);let marker:string|undefined
     do{
       const p=await book.page(month,96,marker,reference);marker=p.next
-      for(const entry of p.items)if(match(entry))applyRollup(roll,entry)
+      for(const entry of p.items)if(match(entry)){if(projection)await projection(roll,entry);else applyRollup(roll,entry)}
       must(revision===await book.adapter.revision(),'The ledger changed; rerun this report.')
     }while(marker)
     result.push(roll)

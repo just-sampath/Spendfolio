@@ -3,7 +3,7 @@ import type { Filters } from '../data/queries'
 import type { Ledger } from '../data/repository'
 
 export type Route='overview'|'activity'|'accounts'|'cards'|'people'|'projects'|'plans'|'subscriptions'|'holdings'|'budgets'|'reports'|'settings'
-export type FormMode='entry'|'account'|'project'|'plan'|'installment'|'statement'|'rewards'|'subscription'|'holding'|'budget'|'reserve'|'catalog'|'template'|'card-emi-post'|'reconcile'|'batch'|'receipt-add'|'requote'|'reward-program'|'reward-credit'|'cashback-expectation'|'link-cashback'
+export type FormMode='entry'|'account'|'project'|'plan'|'installment'|'statement'|'rewards'|'subscription'|'holding'|'budget'|'reserve'|'catalog'|'template'|'card-emi-post'|'reconcile'|'batch'|'receipt-add'|'requote'|'reward-program'|'reward-credit'|'cashback-expectation'|'link-cashback'|'loan-revise'|'loan-contribution'|'loan-payment'
 export interface FormRequest {
   kind:FormMode; id?:string; entryKind?:string; account?:string; person?:string; project?:string
   purchase?:string; schedule?:string; statement?:string; template?:string; subscription?:string; holding?:string; obligation?:string; source?:Entry; action?:'duplicate'|'correct'

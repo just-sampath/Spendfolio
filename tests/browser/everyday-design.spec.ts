@@ -35,7 +35,7 @@ test('Today prioritises actual balances, due dates and reviewing an editable tem
   await expect(d.getByLabel('Description')).toHaveValue('Filter coffee');await expect(d.getByLabel('Full amount (₹)')).toHaveValue('120.00')
   await expect(d.getByRole('button',{name:'Save ₹120',exact:true})).toBeVisible()
   await d.getByLabel('Full amount (₹)').fill('121.35');await expect(d.getByRole('button',{name:'Save ₹121.35',exact:true})).toBeVisible()
-  await d.getByLabel('Description').fill('Unsaved template edit');await d.getByRole('button',{name:'Cancel'}).click()
+  await d.getByLabel('Description').fill('Unsaved template edit');page.once('dialog',d=>d.accept());await d.getByRole('button',{name:'Cancel'}).click()
   await expect(page.getByText('Unsaved template edit',{exact:true})).toHaveCount(0)
 })
 
@@ -55,7 +55,7 @@ test('Fast entry validates split funding and exact purchase shares; collapsed in
   await d.getByLabel('Funding amount 2').fill('450.25');await expect(d.getByText('Fully allocated · ₹1,450.25')).toBeVisible()
   const disclosure=d.getByText('Share with friends or link a trip / project',{exact:true});await disclosure.click()
   await d.getByLabel('Trip or project').selectOption('coorg');await d.getByRole('button',{name:'Add a friend'}).click();await d.locator('select[name=share-person]').selectOption('mira')
-  await d.getByLabel('Friend share 1').fill('450.10');await expect(d.getByText(/Your share ₹1,000.15 · Friends’ shares ₹450.10/)).toBeVisible()
+  await d.getByLabel('Friend share 1').fill('450.10');await expect(d.getByText(/Your share ₹1,000.15 · Requested repayment ₹450.10/)).toBeVisible()
   await disclosure.click();await expect(d.getByLabel('Friend share 1')).not.toBeVisible();await save.click();await expect(d).toHaveCount(0)
   await nav(page,'Activity');await expect(page.locator('.entry-row').filter({hasText:'Verified partitioned expense'})).toContainText('₹1,000.15')
 })

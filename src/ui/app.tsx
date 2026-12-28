@@ -112,6 +112,22 @@ function MoneyBook({session,leave,activate}:{session:Session;leave:()=>void;acti
   const [rev,setRev]=useState(0),[data,setData]=useState<Workspace>(),[problem,setProblem]=useState(''),[notice,setNotice]=useState('')
   const [form,setForm]=useState<{id:number;request:FormRequest}>(),[selected,setSelected]=useState<Entry>(),[more,setMore]=useState(false)
   const formIndex=useRef(0),notified=useRef(new Set<string>())
+  const discardGuard=useRef<(()=>boolean)|undefined>(undefined), formActive=useRef(false), leavingFormHistory=useRef(false)
+  const canDiscard=()=>discardGuard.current?.()!==false
+  const dismissForm=()=>{
+    formActive.current=false;setForm(undefined)
+    if(history.state?.spendfolioForm){leavingFormHistory.current=true;history.back()}
+  }
+  useEffect(()=>{
+    const back=()=>{
+      if(leavingFormHistory.current){leavingFormHistory.current=false;if(formActive.current)history.pushState({...history.state,spendfolioForm:true},'');return}
+      if(!formActive.current||history.state?.spendfolioForm)return
+      if(discardGuard.current?.()===false){history.pushState({...history.state,spendfolioForm:true},'');return}
+      formActive.current=false;setForm(undefined)
+    }
+    window.addEventListener('popstate',back)
+    return()=>window.removeEventListener('popstate',back)
+  },[])
   useEffect(()=>{
     if(!(ledger.adapter instanceof VaultAdapter))return
     const adapter=ledger.adapter
@@ -142,10 +158,10 @@ function MoneyBook({session,leave,activate}:{session:Session;leave:()=>void;acti
       }
     }
   },[data,day,demo])
-  const navigate=(r:Route,filters?:Filters)=>{setInitialFilters(r==='activity'?filters:undefined);setRoute(r);setMore(false);window.scrollTo(0,0)}
-  const open=(request:FormRequest)=>{setSelected(undefined);setMore(false);setForm({id:++formIndex.current,request})}
-  const lock=()=>ledger.adapter instanceof VaultAdapter?ledger.adapter.lock():leave()
-  const after=(text:string)=>{setForm(undefined);setNotice(text);if(demo)setRev(n=>n+1)}
+  const navigate=(r:Route,filters?:Filters)=>{if(formActive.current){if(!canDiscard())return;dismissForm()}setInitialFilters(r==='activity'?filters:undefined);setRoute(r);setMore(false);window.scrollTo(0,0)}
+  const open=(request:FormRequest)=>{if(formActive.current&&!canDiscard())return;setSelected(undefined);setMore(false);if(!formActive.current&&!history.state?.spendfolioForm&&!leavingFormHistory.current)history.pushState({...history.state,spendfolioForm:true},'');formActive.current=true;setForm({id:++formIndex.current,request})}
+  const lock=()=>{if(formActive.current){if(!canDiscard())return;dismissForm()}return ledger.adapter instanceof VaultAdapter?ledger.adapter.lock():leave()}
+  const after=(text:string)=>{dismissForm();setNotice(text);if(demo)setRev(n=>n+1)}
   const props=data?{data,ledger,month,day,demo,rev,initialFilters,navigate,open,inspect:setSelected}:undefined
   const current=nav.find(i=>i.id===route)!
   const Current=route!=='settings'?screens[route]:null
@@ -185,7 +201,7 @@ function MoneyBook({session,leave,activate}:{session:Session;leave:()=>void;acti
     {more&&<Modal close={()=>setMore(false)} title="Your money book" className="more-modal"><div className="more-list">{nav.map(({id,name,Icon})=><button className="button secondary" key={id} onClick={()=>navigate(id)}><Icon size={17}/>{name}</button>)}
       <button className="button secondary" onClick={lock}><LockKeyhole size={17}/>{demo?'Exit sample':'Lock vault'}</button></div></Modal>}
     {props&&<Suspense fallback={null}>
-      {form&&<Forms key={form.id} req={form.request} p={props} close={()=>setForm(undefined)} after={after}/>}
+      {form&&<Forms key={form.id} req={form.request} p={props} close={()=>{if(canDiscard())dismissForm()}} after={after} discardGuard={discardGuard}/>}
       {selected&&!form&&<Detail key={selected.id} p={props} entry={selected} close={()=>setSelected(undefined)}/>}
     </Suspense>}
     {notice&&<div className="toast" role="status"><ShieldCheck size={18}/>{notice}</div>}

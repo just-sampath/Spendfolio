@@ -17,7 +17,7 @@ export interface Catalog {
 }
 export interface Project { type: 'project'; id: Id; name: string; kind: 'trip' | 'project'; start: Day; end?: Day; goal?: Paise; color: string; notes?: string; people: Id[]; status: 'open' | 'complete' }
 export interface Budget { type: 'budget'; id: Id; category: Id; amount: Paise; month: string }
-export interface Reserve { type: 'reserve'; id: Id; name: string; account: Id; amount: Paise; goal?: Paise }
+export interface Reserve { type: 'reserve'; id: Id; name: string; account: Id; amount: Paise; goal?: Paise; loanPlan?:Id; lastLoanDay?:Day }
 export interface Statement {
   type: 'statement'; id: Id; name: string; card: Id; start: Day; close: Day; due: Day
   total: Paise; minimum: Paise; ledger: Paise; rounding: boolean; paid: Paise; roundingEntry?:Id; roundingDelta?:Paise; sameDayPayment?:Paise
@@ -56,10 +56,11 @@ export interface Installment {
   paidPrincipal: Paise; paidInterest: Paise; paidFee: Paise
   interestGst?: Paise; feeGst?: Paise; roundingDelta?: Paise; actual?: ActualBill; prior?: CardComponents
 }
+export interface LoanTerms { aprBps:number; emi:Paise; months:number; first:Day; mode:'tenure'|'emi'; effective:Day; asOf?:Day }
 export interface Plan {
   type: 'plan'; id: Id; name: string; debt: Id; purchase?: Id; project?: Id; person?: Id
   certainty: 'exact' | 'estimated'; noCost: boolean; subsidy: Paise; installments: Installment[]
-  cardTerms?: CardTerms; emiAccount?: Id; offsetNet?: Paise; offsetPosted?: Day; closed?: Day; closeBill?: ActualBill; staleQuote?: boolean
+  loanTerms?: LoanTerms; cardTerms?: CardTerms; emiAccount?: Id; offsetNet?: Paise; offsetPosted?: Day; closed?: Day; closeBill?: ActualBill; staleQuote?: boolean
 }
 export interface Holding {
   type: 'holding'; id: Id; name: string; account: Id; invested: Paise; next?: Day
@@ -77,7 +78,7 @@ export interface Obligation {
 export interface Reconciliation { type:'reconciliation'; id:Id; account:Id; day:Day; reported:Paise; before:Paise; change:Paise; entry?:Id; note:string; mode?:'reconciliation'|'valuation' }
 export interface Correction { type:'correction'; id:Id; original:Id; reversal:Id; replacement?:Id; day:Day; reason:string }
 export interface ReceiptLink { type:'receipt-link'; id:Id; receipt:Id; entry:Id; added:Day; removed?:Day; name?:string; mime?:string; size?:number }
-export interface ScheduleRevision { type:'schedule-revision'; id:Id; plan:Id; day:Day; previous:Installment[] }
+export interface ScheduleRevision { type:'schedule-revision'; id:Id; plan:Id; day:Day; previous:Installment[]; previousLoanTerms?:LoanTerms }
 export interface Amendment { type: 'amendment'; id: Id; entry: Id; day: Day; previous: Pick<Entry,'label'|'note'|'merchant'|'tags'|'time'> }
 export interface Reversed { type: 'reversed'; id: Id; by: Id }
 export type Document = Obligation | Reconciliation | Correction | ReceiptLink | ScheduleRevision | Amendment | Reversed | Account | Catalog | Project | Budget | Reserve | Statement | Rewards | RewardProgram | CashbackExpectation | CashbackLink | Subscription | Template | Plan | Holding | Claim
@@ -85,12 +86,12 @@ export type Editable = Project | Budget | Reserve | Subscription | Template | Ho
 
 export interface Funding { account: Id; amount: Paise }
 export interface Leg { account: Id; delta: Paise }
-export type EventKind = 'purchase' | 'income' | 'transfer' | 'opening' | 'adjustment' | 'refund' | 'cashback' | 'card-payment' | 'lend' | 'borrow' | 'settle-in' | 'settle-out' | 'loan-draw' | 'emi-payment' | 'valuation' | 'reversal' | 'emi-convert' | 'emi-bill' | 'emi-offset' | 'emi-close' | 'statement-rounding' | 'reward-credit'
+export type EventKind = 'purchase' | 'income' | 'transfer' | 'opening' | 'adjustment' | 'refund' | 'cashback' | 'card-payment' | 'lend' | 'borrow' | 'settle-in' | 'settle-out' | 'loan-draw' | 'emi-payment' | 'valuation' | 'reversal' | 'emi-convert' | 'emi-bill' | 'emi-offset' | 'emi-close' | 'statement-rounding' | 'reward-credit' | 'loan-contribution'
 export interface Entry {
   id: Id; day: Day; time?:string; kind: EventKind; label: string; amount: Paise; own: Paise; legs: Leg[]
   category?: Id; project?: Id; person?: Id; linked?: Id; statement?: Id
   merchant?: string; tags?: string[]; note?: string; receipt?: Id; receipts?:Id[]; reversalKind?:EventKind; installment?:Id; cardPaymentTo?:Id; allocations?:{obligation:Id;amount:Paise}[]; statementAllocations?:{id:Id;amount:Paise}[]; projectSettlements?:{project:Id;amount:Paise}[]; shares?: { person: Id; amount: Paise }[]
-  split?: Funding[]; rewardUse?:RewardUse; statementCredit?:StatementCredit; income: Paise; spend: Paise; cashback: Paise; refund: Paise; cashIn: Paise; cashOut: Paise
+  split?: Funding[]; rewardUse?:RewardUse; statementCredit?:StatementCredit; loanReserve?:{id:Id;amount:Paise}; income: Paise; spend: Paise; cashback: Paise; refund: Paise; cashIn: Paise; cashOut: Paise
 }
 export interface Slice { gross: Paise; own: Paise; recovered: Paise; refunded: Paise; expected: Paise }
 export interface Rollup {
@@ -118,8 +119,10 @@ export type Command =
   | (Meta & { type:'link-cashback';purchase:Id;credit:Id })
   | (Meta & { type: 'lend' | 'borrow' | 'settle-in' | 'settle-out'; person: Id; account: Id; amount: Paise; purchase?: Id; obligation?:Id })
   | (Meta & { type: 'loan-draw'; loan: Id; account: Id; amount: Paise })
+  | (Meta & {type:'loan-revise';plan:Id;terms:LoanTerms})
+  | (Meta & {type:'loan-contribution';plan:Id;account:Id;amount:Paise})
   | (Meta & { type: 'plan'; plan: Plan })
-  | (Meta & { type: 'emi-payment'; plan: Id; installment: Id; funding: Funding[]; statement?: Id })
+  | (Meta & { type: 'emi-payment'; plan: Id; installment: Id; funding: Funding[]; statement?: Id; loanActual?:{principal:Paise;interest:Paise;fee:Paise;reserve:Paise;next:Day} })
   | (Meta & { type: 'emi-convert'; plan: Id })
   | (Meta & { type: 'emi-bill'; plan: Id; installment:Id; actual:ActualBill })
   | (Meta & { type: 'emi-offset'; plan: Id; account:Id; amount:Paise; clawback:boolean })
@@ -128,7 +131,7 @@ export type Command =
   | (Meta & { type:'reconcile'; account:Id; reported:Paise })
   | (Meta & { type:'requote'; plan:Id; installments:Installment[]; certainty:'exact'|'estimated' })
   | (Meta & { type:'receipt-add'|'receipt-remove'; entry:Id; attachment:Id })
-  | (Meta & { type:'correct'; entry:Id; replacement?:SimpleCommand; reason:string })
+  | (Meta & { type:'correct'; entry:Id; replacement?:SimpleCommand; reason?:string })
   | (Meta & { type:'batch'; postings:SimpleCommand[] })
 export type SimpleCommand = Extract<Command,{type:'purchase'|'transfer'}> | (Meta & {type:'income';account:Id;amount:Paise}) | (Meta & {type:'valuation'|'adjustment';account:Id;amount:Paise;absolute?:boolean})
 

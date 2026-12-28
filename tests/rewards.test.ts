@@ -54,8 +54,8 @@ test('fully covered checkout is a real zero-money purchase and can be compensate
 test('reward checkout correction returns old points and spends replacement points in one operation',async()=>{
   const l=await book()
   await l.command({...m('incorrect',3),time:'09:12',manual:true,type:'purchase',category:'food',funding:[{account:'bank',amount:500}],shares:[],checkout:3500,redemption:{card:'card',points:30}})
-  await l.command({...m('adjust-purchase',4),type:'correct',entry:'incorrect',reason:'Confirmed receipt value',replacement:{...m('adjust-purchase:corrected',3),manual:true,time:'09:13',type:'purchase',category:'food',funding:[{account:'bank',amount:700}],shares:[],checkout:2700,redemption:{card:'card',points:20}}})
-  assert.equal(await points(l),80);assert.equal(await balance(l,'bank'),99300);assert.equal((await l.month('2026-01'))!.rewardSavings,2000);assert.equal((await l.entry('adjust-purchase:reversal'))!.time,'09:12');assert.equal((await l.entry('adjust-purchase:corrected'))!.time,'09:13')
+  await l.command({...m('adjust-purchase',4),type:'correct',entry:'incorrect',replacement:{...m('adjust-purchase:corrected',3),manual:true,time:'09:13',type:'purchase',category:'food',funding:[{account:'bank',amount:700}],shares:[],checkout:2700,redemption:{card:'card',points:20}}})
+  assert.equal(await points(l),80);assert.equal(await balance(l,'bank'),99300);assert.equal((await l.document<import('../src/domain/model').Correction>('adjust-purchase'))!.reason,'User corrected posting');assert.equal((await l.month('2026-01'))!.rewardSavings,2000);assert.equal((await l.entry('adjust-purchase:reversal'))!.time,'09:12');assert.equal((await l.entry('adjust-purchase:corrected'))!.time,'09:13')
   const before=await l.adapter.revision();await assert.rejects(l.command({...m('bad-correction',5),type:'correct',entry:'adjust-purchase:corrected',reason:'Invalid redemptions must be atomic',replacement:{...m('bad-correction:corrected',3),type:'purchase',category:'food',checkout:20000,redemption:{card:'card',points:200},funding:[],shares:[]}}),/Not enough/);assert.equal(await l.adapter.revision(),before);assert.equal(await points(l),80)
 })
 
@@ -129,4 +129,16 @@ test('encrypted backup restores both reward mechanisms, actual credit links and 
     assert.equal((await next.entry('actual-reward-credit'))!.rewardUse!.value,3000);assert.equal((await due(next)).creditApplied,2600);assert.equal(remainingBill(await due(next)),7900)
     await next.command(partial);assert.equal(await points(next),30);assert.equal(await next.adapter.revision(),revision)
   }finally{restored?.lock(false);a.lock(false)}
+})
+
+
+test('three actual funding sources and cashpoints preserve exact independent collectible shares', async()=>{
+  const l=await book()
+  await l.command({...m('open-cash'),type:'account',account:{type:'account',id:'cash',kind:'cash',name:'Cash',balance:0},opening:10000})
+  await l.command({...m('open-friend2'),type:'account',account:{type:'account',id:'friend2',kind:'person',name:'Friend two',balance:0},opening:0})
+  await l.command({...m('mixed-shares',2),type:'purchase',category:'food',checkout:13000,redemption:{card:'card',points:30},funding:[{account:'card',amount:2000},{account:'bank',amount:5000},{account:'cash',amount:3000}],shares:[{person:'friend',amount:3000},{person:'friend2',amount:1234}],manual:true,time:'16:10'})
+  const e=(await l.entry('mixed-shares'))!,q=(await l.document<Claim>('mixed-shares'))!
+  assert.equal(e.amount,10000);assert.equal(e.own,5766);assert.equal(e.rewardUse?.value,3000);assert.equal(q.shares[0].amount,3000);assert.equal(q.shares[1].amount,1234)
+  assert.equal(await balance(l,'card'),-12000);assert.equal(await balance(l,'bank'),95000);assert.equal(await balance(l,'cash'),7000);assert.equal(await balance(l,'friend'),3000);assert.equal(await balance(l,'friend2'),1234);assert.equal(await points(l),70)
+  assert.equal((await l.month('2026-01'))!.spend,5766)
 })

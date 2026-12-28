@@ -46,7 +46,7 @@ export function upcoming(p:ScreenProps) {
   for(const s of p.data.statements.filter(x=>x.close<=p.day)){const old=latest.get(s.card);if(!old||old.close<s.close)latest.set(s.card,s)}
   return [
     ...[...latest.values()].filter(s=>remainingBill(s)>0).map(s=>({id:s.id,label:p.data.accounts.find(a=>a.id===s.card)?.name??'Card statement',type:'Card balance due',day:s.due,amount:remainingBill(s),route:'cards' as const})),
-    ...p.data.subscriptions.filter(s=>s.status==='active').map(s=>({id:s.id,label:s.name,type:'Renews',day:s.next,amount:s.amount,route:'subscriptions' as const})),
+    ...p.data.subscriptions.filter(s=>s.status==='active').map(s=>({id:s.id,label:s.name,type:'Subscription renewal',day:s.next,amount:s.amount,route:'subscriptions' as const})),
     ...p.data.plans.flatMap(p=>{const row=p.closed?undefined:p.installments.find(i=>p.cardTerms?!i.actual:installmentDue(i)>0);return row?[{id:p.id,label:p.name,type:p.cardTerms?'Upcoming card EMI':'Installment due',day:row.due,amount:p.cardTerms?billTotal(expectedRow(row)):installmentDue(row),route:'plans' as const}]:[]}),
     ...p.data.holdings.flatMap(h=>h.next?[{id:h.id,label:h.name,type:'Holding schedule',day:h.next,amount:h.expected??0,route:'holdings' as const}]:[]),
   ].sort((a,b)=>a.day.localeCompare(b.day)||a.label.localeCompare(b.label))

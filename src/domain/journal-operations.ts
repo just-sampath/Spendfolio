@@ -37,8 +37,8 @@ export async function expandedCommands(r:Reader,cmd:Command):Promise<Command[]>{
   }
   if(cmd.type==='correct'){
     const original=await r.entry(cmd.entry);must(original,'Choose an existing posting to correct.')
-    label(cmd.reason,2000)
-    const undo:Command={type:'reversal',id:cmd.id+':reversal',day:original.day,...(original.time===undefined?{}:{time:original.time}),label:'Correction of '+original.label.slice(0,82),entry:original.id,note:cmd.reason}
+    const reason=cmd.reason?.trim()||'User corrected posting';label(reason,2000)
+    const undo:Command={type:'reversal',id:cmd.id+':reversal',day:original.day,...(original.time===undefined?{}:{time:original.time}),label:'Correction of '+original.label.slice(0,82),entry:original.id,note:reason}
     if(cmd.replacement){
       must(cmd.replacement.id===cmd.id+':corrected'&&simple(cmd.replacement),'Enter a stable, independent replacement movement.')
       return [undo,cmd.replacement]
@@ -52,7 +52,7 @@ export async function planOperation(r:Reader,cmd:Command,expanded:Command[]):Pro
     validDay(cmd.day);must(cmd.day<=today(),'Actual correction or batch confirmations cannot be future dated.');key(cmd.id);label(cmd.label)
     const overlay=new Overlay(r)
     for(const step of expanded)overlay.apply(await planWrite(overlay,step))
-    if(cmd.type==='correct')overlay.docs.set(cmd.id,{type:'correction',id:cmd.id,original:cmd.entry,reversal:expanded[0].id,replacement:expanded[1]?.id,day:cmd.day,reason:cmd.reason})
+    if(cmd.type==='correct')overlay.docs.set(cmd.id,{type:'correction',id:cmd.id,original:cmd.entry,reversal:expanded[0].id,replacement:expanded[1]?.id,day:cmd.day,reason:cmd.reason?.trim()||'User corrected posting'})
     return overlay.result()
   }
   if(cmd.type==='receipt-add'||cmd.type==='receipt-remove'){
