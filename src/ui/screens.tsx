@@ -144,7 +144,8 @@ function CardCycle({p,card,bills,mode,setMode}:{p:ScreenProps;card:string;bills:
 export function Cards(p:ScreenProps) {
   const billsDue=(id:string)=>remainingBill(p.data.statements.filter(b=>b.card===id).toSorted((a,b)=>b.close.localeCompare(a.close))[0]??{total:0,paid:0} as (typeof p.data.statements)[number])
   const cards=p.data.accounts.filter(a=>a.kind==='card'&&!a.archived).sort((a,b)=>billsDue(b.id)-billsDue(a.id)||a.name.localeCompare(b.name))
-  const [selection,setSelection]=useState(''),[snap,setSnap]=useState<Record<string,number>>({})
+  // Paying or withdrawing a bill changes the order; the card on screen stays.
+  const [selection,setSelection]=useState(()=>cards[0]?.id??''),[snap,setSnap]=useState<Record<string,number>>({})
   const [mode,setMode]=useState<'bill'|'calendar'>('bill')
   const card=cards.find(a=>a.id===selection)??cards[0]
   const bills=p.data.statements.filter(s=>s.card===card?.id)
