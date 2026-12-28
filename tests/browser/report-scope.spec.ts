@@ -52,5 +52,5 @@ test('a corrected purchase counts once under its merchant, and its refund comes 
  await nav(page,'Activity');await page.getByText('Merchant, tag, dates and report scope',{exact:true}).click();await merchant.selectOption('Corner shop');await page.getByLabel('Full matching totals').check()
  // The first amount stays in the history, struck through, and out of the totals.
  await expect(page.locator('.matched-summary')).toContainText('2 matched entries');await expect(page.locator('.matched-summary')).toContainText('Own spending ₹120.00')
- await expect(page.locator('.entry-row')).toHaveCount(3);await expect(row('Desk lamp')).toContainText('Corrected');await expect(row('Lamp refund')).toBeVisible()
+ await expect(page.locator('.entry-row')).toHaveCount(4);await expect(row('Desk lamp')).toContainText('Corrected');await expect(row('Correction of Desk lamp')).toBeVisible();await expect(row('Lamp refund')).toBeVisible()
 })
