@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ArrowUpFromLine, FileCheck2, FileText, LockKeyhole } from 'lucide-react'
 import { dateName, fmt, newId, today } from '../domain/math'
@@ -130,25 +130,43 @@ function ImportDialog({p,card,cardName,close,stored}:{p:ScreenProps;card:string;
   const [password,setPassword]=useState(false),[progress,setProgress]=useState<ReadProgress>(),[saving,setSaving]=useState(false)
   const [preview,setPreview]=useState<{data:ParsedStatement;cardEnding?:string;sourceHash:string;previous?:StatementImport}>()
   const [reviewed,setReviewed]=useState(false),[rounding,setRounding]=useState(false),[otherNumber,setOtherNumber]=useState(false)
+  const [confirmDiscard,setConfirmDiscard]=useState(false),[passwordEntered,setPasswordEntered]=useState(false)
   const live=useRef<AbortController|undefined>(undefined),saveRequest=useRef(false)
-  const passwordInput=useRef<HTMLInputElement>(null)
+  const passwordInput=useRef<HTMLInputElement>(null),discardMessageId=useId()
+  const hasDraft=Boolean(preview||progress||passwordEntered)
   const effective=preview&&assessStatementImport(preview.data)
   const ending=preview?.cardEnding,chosen=p.data.accounts.find(a=>a.id===card)?.lastFour
   const mismatch=Boolean(ending&&chosen&&!chosen.endsWith(ending))
   const likely=mismatch?p.data.accounts.filter(a=>a.kind==='card'&&!a.archived&&a.id!==card&&a.lastFour?.endsWith(ending!)):[]
   useEffect(()=>()=>{live.current?.abort()},[])
   useEffect(()=>{if(password)passwordInput.current?.focus()},[password])
+  useEffect(()=>{
+    if(!hasDraft)return
+    const warnBeforeUnload=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue=''}
+    window.addEventListener('beforeunload',warnBeforeUnload)
+    return()=>window.removeEventListener('beforeunload',warnBeforeUnload)
+  },[hasDraft])
   function reset(){
     live.current?.abort();live.current=undefined
-    setPreview(undefined);setProgress(undefined);setProblem('');setPassword(false);setReviewState()
+    setPreview(undefined);setProgress(undefined);setProblem('');setPassword(false);setPasswordEntered(false);setReviewState()
     if(passwordInput.current)passwordInput.current.value=''
   }
   function cancelRead(){reset();setProblem(errors.cancelled)}
-  function dismiss(){if(saveRequest.current)return;live.current?.abort();close()}
+  function dismiss(){
+    if(saveRequest.current)return
+    if(hasDraft||live.current){setConfirmDiscard(true);return}
+    close()
+  }
+  function discardDraft(){
+    if(saveRequest.current)return
+    live.current?.abort()
+    close()
+  }
   async function read(e:FormEvent<HTMLFormElement>){
     e.preventDefault();if(!file||live.current||saveRequest.current)return
     const f=new FormData(e.currentTarget),phrase=String(f.get('pdf-password')??'')
     if(passwordInput.current)passwordInput.current.value=''
+    setPasswordEntered(false)
     const controller=new AbortController();live.current=controller
     const {signal}=controller
     setProblem('');setPassword(false);setProgress({phase:'opening'});setReviewState()
@@ -201,7 +219,7 @@ function ImportDialog({p,card,cardName,close,stored}:{p:ScreenProps;card:string;
     }catch(err){setProblem(errorText(err))}
     finally{setSaving(false);saveRequest.current=false}
   }
-  return <Modal title={preview?'Review statement PDF':'Import credit card PDF'} close={dismiss} className="statement-import-dialog">
+  return <><Modal title={preview?'Review statement PDF':'Import credit card PDF'} close={dismiss} className="statement-import-dialog">
     <div className="entry-form">
       <p className="notice"><LockKeyhole size={14}/> <span><strong>{cardName}</strong> · Read and save locally. The PDF and its password are not saved.</span></p>
       {!preview?<form className="form-grid" onSubmit={read} noValidate>
@@ -209,7 +227,7 @@ function ImportDialog({p,card,cardName,close,stored}:{p:ScreenProps;card:string;
           <input type="file" accept="application/pdf,.pdf" disabled={Boolean(progress)} onChange={e=>{reset();setFile(e.currentTarget.files?.[0])}}/>
         </Field>
         <p className="caption wide">HDFC, SBI Card, Scapia / Federal Bank, Slice and supported INR layouts. Up to {MAX_IMPORT_BYTES/(1024*1024)} MiB and 36 pages.</p>
-        {password&&<Field label="PDF password" wide><input ref={passwordInput} type="password" name="pdf-password" autoComplete="off" maxLength={1024} required placeholder="Enter the issuer PDF password"/></Field>}
+        {password&&<Field label="PDF password" wide><input ref={passwordInput} type="password" name="pdf-password" autoComplete="off" onChange={event=>setPasswordEntered(Boolean(event.currentTarget.value))} maxLength={1024} required placeholder="Enter the issuer PDF password"/></Field>}
         <label className="check wide"><input type="checkbox" checked={scan} disabled={Boolean(progress)} onChange={e=>setScan(e.target.checked)}/> Read pages as scans instead of using embedded text</label>
         {problem&&<p className="notice error wide" role="alert">{problem}</p>}
         {progress&&<p className="notice wide" role="status">{checksText(progress)}</p>}
@@ -230,4 +248,12 @@ function ImportDialog({p,card,cardName,close,stored}:{p:ScreenProps;card:string;
       </>}
     </div>
   </Modal>
+  {confirmDiscard&&<Modal title="Discard this draft?" role="alertdialog" describedBy={discardMessageId} className="discard-dialog" close={()=>setConfirmDiscard(false)}>
+    <div className="discard-body">
+      <p id={discardMessageId}>Your unsaved changes will be lost.</p>
+      <div className="discard-actions"><button type="button" className="button secondary" data-dialog-initial-focus onClick={()=>setConfirmDiscard(false)}>Keep editing</button>
+        <button type="button" className="button danger" onClick={discardDraft}>Discard</button></div>
+    </div>
+  </Modal>}
+  </>
 }
