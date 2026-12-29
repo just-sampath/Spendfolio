@@ -476,6 +476,8 @@ test('review keeps separate row drafts through views and successful saves',async
   await dialog.getByRole('button',{name:'Link selected movement'}).click()
   await expect(dialog.getByRole('progressbar')).toHaveAttribute('aria-valuenow','1')
   await expect(dialog.getByText('13–14 of 14',{exact:true})).toBeVisible()
+  await expect(reviewRow(dialog,14)).toHaveAttribute('aria-expanded','false')
+  await reviewRow(dialog,14).click()
   await expect(dialog.getByText('Linked without reposting',{exact:false})).toBeVisible()
   await dialog.getByRole('button',{name:'Previous rows',exact:true}).click()
   await reviewRow(dialog,1).click()

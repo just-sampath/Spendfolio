@@ -70,7 +70,7 @@ function StatementReview({p,item,cardName,close}:StatementReviewProps){
     setProblem('');setPending(true)
     try{
       const next=await p.ledger.statementReview(item.id)
-      if(alive.current){setView(next);setStale(false);actionId.current=undefined;if(refresh){setUndoOpen(false);setEditCycle(false)}}
+      if(alive.current){setView(next);setStale(false);actionId.current=undefined;if(refresh){setUndoOpen(false);setEditCycle(false);setPosition(previous=>({...previous,active:undefined}))}}
     }catch(err){if(alive.current)setProblem(errorText(err))}
     finally{if(alive.current)setPending(false)}
   }
@@ -100,7 +100,10 @@ function StatementReview({p,item,cardName,close}:StatementReviewProps){
       p.saved(notice)
       // The save already committed; report any refresh failure separately.
       try{const fresh=await p.ledger.statementReview(item.id)
-        if(alive.current){setView(fresh);setStale(false);setEditCycle(false);actionId.current=undefined}
+        if(alive.current){
+          setView(fresh);setStale(false);setEditCycle(false);actionId.current=undefined
+          setPosition(previous=>({...previous,active:undefined}))
+        }
       }catch{if(alive.current){setStale(true);setProblem('Saved. Refresh this view before confirming another action.')}}
       finally{if(alive.current)setPending(false)}
     }
