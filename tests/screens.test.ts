@@ -36,8 +36,8 @@ async function props():Promise<ScreenProps>{
   return {data,ledger,month:DEMO_MONTH,day:DEMO_DATE,demo:true,rev:0,remindersFailed:false,navigate:noop,open:noop,inspect:noop,saved:noop}
 }
 const p=await props(),entry=async(id:string)=>(await ledger.entry(id))!
-const form=(req:FormRequest)=>renderToStaticMarkup(createElement(Forms,{p,req,close:noop,after:noop}))
-const detail=(e:Entry)=>renderToStaticMarkup(createElement(Detail,{p,entry:e,close:noop}))
+const form=(req:FormRequest)=>renderToStaticMarkup(createElement(Forms,{p,req,close:noop,after:noop,beginSave:()=>noop}))
+const detail=(e:Entry)=>renderToStaticMarkup(createElement(Detail,{p,entry:e,close:noop,beginSave:()=>noop}))
 const find=(label:string)=>p.data.recent.find(e=>e.label===label)
 
 test('every screen and form draws with paise on each amount',()=>{
@@ -79,7 +79,7 @@ test('a copy of a purchase paid partly with points starts from the full price, a
   const rate={points:4,value:100},value=2_00,points=8
   await run({type:'reward-program',program:{type:'reward-program',id:'reward-program:card',card:'card',name:'Points',checkout:rate}});await run({type:'reward',card:'card',points:5000,kind:'earn'})
   await run({id:'points',type:'purchase',funding:[{account:'card',amount:900_00}],category:'food',shares:[],checkout:900_00+value,redemption:{card:'card',points}})
-  const source=await entry('points'),now=await props(),draw=(action:'duplicate'|'correct',at=now)=>renderToStaticMarkup(createElement(Forms,{p:at,req:{kind:'entry',entryKind:'purchase',source,action},close:noop,after:noop}))
+  const source=await entry('points'),now=await props(),draw=(action:'duplicate'|'correct',at=now)=>renderToStaticMarkup(createElement(Forms,{p:at,req:{kind:'entry',entryKind:'purchase',source,action},close:noop,after:noop,beginSave:()=>noop}))
   const copy=draw('duplicate'),correct=draw('correct'),full='value="902.00"'
   assert.ok(field(copy,'amount')!.includes(full));assert.ok(!copy.includes('Net to pay'));assert.ok(field(correct,'amount')!.includes(full));assert.match(correct,/Net to pay<\/small><strong>₹900\.00/);assert.ok(correct.includes('The points it used are filled in again'))
   // A rate that has changed since would change what was paid, so it is chosen again.

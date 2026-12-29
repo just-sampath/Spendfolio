@@ -81,6 +81,7 @@ const menuGroups=[
   {name:'Review & protect',items:nav.filter(n=>n.id==='reports'||n.id==='card-analytics'||n.id==='settings')},
 ]
 interface Session { ledger:Ledger; demo:boolean; key:number }
+interface EditorVisit { id:number; step:EditorStep; saving:boolean }
 const Message=({children}:{children:string})=><div className="wait-screen" role="status"><Mark/>{children}</div>
 const deviceErrorText=(e:unknown)=>e instanceof DOMException?'Device verification could not complete. Use your passphrase or try again.':errorText(e)
 
@@ -255,19 +256,31 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
   },[snapshot,lastWorkspace,day])
   // A failure after a posting cannot present the earlier revision as current.
   const priorRevisionUnavailable=(workspaceRead.loading||!!workspaceRead.error)&&lastVersion!==rev
-  const [form,setForm]=useState<{id:number;request:FormRequest}>(),[selected,setSelected]=useState<Entry>(),[more,setMore]=useState(false)
+  const [form,setForm]=useState<{id:number;request:FormRequest}>(),[selected,setSelected]=useState<{id:number;entry:Entry}>(),[more,setMore]=useState(false)
   const [failedFormId,setFailedFormId]=useState<number>()
   const shouldWarmEditor=route==='overview'&&Boolean(snapshot)&&!form&&!selected
   useEffect(()=>{
     if(shouldWarmEditor)return warmEditorAtIdle()
   },[shouldWarmEditor])
-  const formIndex=useRef(0),notified=useRef(new Set<string>()),[remindersFailed,setRemindersFailed]=useState(false)
-  const discardGuard=useRef<(()=>boolean)|undefined>(undefined), editor=useRef<EditorStep|undefined>(undefined)
+  const editorIndex=useRef(0),notified=useRef(new Set<string>()),[remindersFailed,setRemindersFailed]=useState(false)
+  const discardGuard=useRef<(()=>boolean)|undefined>(undefined), editor=useRef<EditorVisit|undefined>(undefined)
   const pendingEditorBack=useRef<(()=>void)|undefined>(undefined)
   const [discard,setDiscard]=useState<(()=>void)|null>(null)
+  // Claim synchronously, before React renders the busy button or a file read
+  // starts. All close paths consult the same editor visit, not the button.
+  const beginSave=(id:number)=>{
+    const visit=editor.current
+    if(visit?.id!==id||visit.saving)return
+    visit.saving=true
+    setDiscard(null)
+    return ()=>{visit.saving=false}
+  }
   const beforeExit=(next:()=>void)=>{
-    if(editor.current==='form'&&discardGuard.current?.())setDiscard(()=>next)
-    else next()
+    const visit=editor.current
+    if(visit?.saving)return
+    if(visit?.step==='form'&&discardGuard.current?.()){
+      setDiscard(()=>()=>{if(editor.current===visit&&!visit.saving)next()})
+    }else next()
   }
   const onScreen=(next:()=>void)=>{
     if(!screenHistory.current)return
@@ -298,7 +311,19 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
     }
     setView(next);setMore(false)
   }
-  useLayoutEffect(()=>screenHistory.start(),[screenHistory])
+  useLayoutEffect(()=>{
+    const stopHistory=screenHistory.start()
+    const keepPending=(event:BeforeUnloadEvent)=>{
+      if(editor.current?.saving){event.preventDefault();event.returnValue=''}
+    }
+    window.addEventListener('beforeunload',keepPending)
+    return()=>{
+      editor.current=undefined
+      pendingEditorBack.current=undefined
+      window.removeEventListener('beforeunload',keepPending)
+      stopHistory()
+    }
+  },[screenHistory])
   useLayoutEffect(()=>{
     const back=(event:PopStateEvent)=>{
       const destination=screenHistory.follow(event.state)
@@ -312,15 +337,19 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
       const activeEditor=editor.current
       const dialog=activeDialog()
       if(activeEditor){
+        if(activeEditor.saving){
+          screenHistory.rearm(view,activeEditor.step,destination)
+          return
+        }
         if(discard||dialog?.parentElement?.closest('dialog:modal')){
-          screenHistory.rearm(view,activeEditor,destination)
+          screenHistory.rearm(view,activeEditor.step,destination)
           if(discard)setDiscard(null)
           else if(dialog)requestDialogClose(dialog)
           return
         }
-        if(activeEditor==='form'&&discardGuard.current?.()){
+        if(activeEditor.step==='form'&&discardGuard.current?.()){
           screenHistory.rearm(view,'form',destination)
-          setDiscard(()=>()=>dismissEditor())
+          setDiscard(()=>()=>{if(editor.current===activeEditor&&!activeEditor.saving)dismissEditor()})
           return
         }
         clearEditor()
@@ -389,18 +418,28 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
     refreshCalendar()
     setSelected(undefined);setMore(false)
     screenHistory.openEditor(view,'form')
-    editor.current='form';setForm({id:++formIndex.current,request})
+    const id=++editorIndex.current
+    editor.current={id,step:'form',saving:false};setForm({id,request})
   }))
   const inspect=(entry:Entry)=>beforeExit(()=>onScreen(()=>{
     setForm(undefined);setMore(false)
     screenHistory.openEditor(view,'detail')
-    editor.current='detail';setSelected(entry)
+    const id=++editorIndex.current
+    editor.current={id,step:'detail',saving:false};setSelected({id,entry})
   }))
   const lock=()=>beforeExit(()=>dismissEditor(()=>{
     if(ledger.adapter instanceof VaultAdapter)ledger.adapter.lock();else leave()
   }))
-  const after=(text?:string)=>{dismissEditor();setNotice(text?{id:++noticeIndex.current,text}:undefined);if(demo)setRev(n=>n+1)}
-  const props:ScreenProps|undefined=data?{data,ledger,month,day,demo,rev,workspaceRead,initialFilters,remindersFailed,navigate,open,inspect,saved:after}:undefined
+  const reportSaved=(text?:string)=>{
+    if(!screenHistory.current)return
+    setNotice(text?{id:++noticeIndex.current,text}:undefined)
+    if(demo)setRev(n=>n+1)
+  }
+  const finishEditor=(id:number,text?:string)=>{
+    if(editor.current?.id===id)dismissEditor()
+    reportSaved(text)
+  }
+  const props:ScreenProps|undefined=data?{data,ledger,month,day,demo,rev,workspaceRead,initialFilters,remindersFailed,navigate,open,inspect,saved:reportSaved}:undefined
   const current=nav.find(i=>i.id===route)!
   const active=routeGroup(route)
   const mainRef=useRef<HTMLElement>(null)
@@ -442,8 +481,8 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
           onClose={closeEditor}
           onFailure={form?()=>setFailedFormId(form.id):undefined} onRetry={()=>setFailedFormId(undefined)}>
           {props?<Suspense fallback={editorLoading}>
-            {form&&<Forms req={form.request} p={props} close={closeEditor} after={after} discardGuard={discardGuard}/>}
-            {selected&&!form&&<Detail p={props} entry={selected} close={()=>dismissEditor()}/>}
+            {form&&<Forms req={form.request} p={props} close={closeEditor} after={text=>finishEditor(form.id,text)} beginSave={()=>beginSave(form.id)} discardGuard={discardGuard}/>}
+            {selected&&!form&&<Detail p={{...props,saved:text=>finishEditor(selected.id,text)}} entry={selected.entry} close={closeEditor} beginSave={()=>beginSave(selected.id)}/>}
           </Suspense>:editorLoading}
         </RecoveryBoundary>}
         {props&&<RecoveryBoundary scope="screen" key={view.id} onToday={route==='overview'?undefined:()=>navigate('overview')}>

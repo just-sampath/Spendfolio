@@ -9,21 +9,28 @@ import { restorableUntil } from '../domain/journal-operations'
 import { canCreditBill, canPostNextCycle, cardDelta, isPayment, paidCard } from '../domain/statements'
 import { onNextBill } from '../data/card-activity'
 import { Badge, errorText, Field, Modal, Money, ReadNotice, useRead, voidedAs, voidedNames } from './common'
-import type { ScreenProps } from './types'
+import type { BeginEditorSave, ScreenProps } from './types'
 
 /** Ask before an action, then keep the dialog open if the ledger refuses it. */
-export function Confirm({title,action,danger=false,close,run,children}:{title:string;action:string;danger?:boolean;close:()=>void;run:()=>Promise<void>;children:ReactNode}){
+export function Confirm({title,action,danger=false,close,run,children,beginSave}:{title:string;action:string;danger?:boolean;close:()=>void;run:()=>Promise<void>;children:ReactNode;beginSave?:BeginEditorSave}){
   const [busy,setBusy]=useState(false),[problem,setProblem]=useState('')
-  const confirm=async()=>{if(busy)return;setBusy(true);setProblem('');try{await run()}catch(e){setProblem(errorText(e));setBusy(false)}}
+  const confirm=async()=>{
+    if(busy)return
+    const release=beginSave?.()
+    if(beginSave&&!release)return
+    setBusy(true);setProblem('')
+    try{await run()}catch(e){setProblem(errorText(e));setBusy(false)}
+    finally{release?.()}
+  }
   return <Modal title={title} className="confirm-modal" close={()=>{if(!busy)close()}}>
     <div className="confirm-body">{children}</div>
     {problem&&<p className="notice error" role="alert">{problem}</p>}
     <div className="modal-foot"><button type="button" className="button secondary" disabled={busy} onClick={close}>Keep it</button><button type="button" className={'button '+(danger?'danger':'primary')} disabled={busy} onClick={confirm}>{busy?'Saving…':action}</button></div>
   </Modal>
 }
-export function DeleteEntry({p,entry,close}:{p:ScreenProps;entry:Entry;close:()=>void}){
+export function DeleteEntry({p,entry,close,beginSave}:{p:ScreenProps;entry:Entry;close:()=>void;beginSave:BeginEditorSave}){
   const [id]=useState(newId)
-  return <Confirm title="Delete this entry?" action="Delete entry" danger close={close} run={async()=>{await p.ledger.command({id,type:'delete',entry:entry.id,day:p.day,label:'Delete entry'});p.saved('Entry deleted. You can restore it from the end of Activity.')}}>
+  return <Confirm title="Delete this entry?" action="Delete entry" danger beginSave={beginSave} close={close} run={async()=>{await p.ledger.command({id,type:'delete',entry:entry.id,day:p.day,label:'Delete entry'});p.saved('Entry deleted. You can restore it from the end of Activity.')}}>
     <p>{entry.kind==='purchase'?fmt(entry.amount)+' goes back to the accounts that paid.':'Its '+fmt(entry.amount)+' is taken out of every balance, bill and total.'} You can restore the entry for 30 days, from the end of Activity.</p>
   </Confirm>
 }
@@ -52,12 +59,16 @@ export function RecentlyDeleted({p}:{p:ScreenProps}){
 const billName=(s:Statement)=>s.name+' · closed '+dateName(s.close,true)
 /** Where an entry sits between a card's bills, and the ways to put that right
  * once the bank's statement shows it. Nothing here moves money. */
-export function BillPosition({p,entry}:{p:ScreenProps;entry:Entry}){
+export function BillPosition({p,entry,beginSave}:{p:ScreenProps;entry:Entry;beginSave:BeginEditorSave}){
   const operation=useRef(newId()),[busy,setBusy]=useState(false),[problem,setProblem]=useState(''),[choice,setChoice]=useState('')
   const link=async(change:Omit<Extract<Command,{type:'bill-link'}>,'id'|'type'|'day'|'label'|'entry'>,done:string)=>{
-    if(busy)return;setBusy(true);setProblem('')
-    try{await p.ledger.command({id:operation.current,type:'bill-link',entry:entry.id,day:p.day,label:'Change bill',...change});p.saved(done)}
-    catch(e){setProblem(errorText(e));setBusy(false)}
+    const release=beginSave()
+    if(!release)return
+    setBusy(true);setProblem('')
+    try{await p.ledger.command({id:operation.current,type:'bill-link',entry:entry.id,day:p.day,label:'Change bill',...change})}
+    catch(e){setProblem(errorText(e));setBusy(false);return}
+    finally{release()}
+    p.saved(done)
   }
   const account=(id:string)=>p.data.accounts.find(a=>a.id===id),bills=(card:string)=>p.data.statements.filter(s=>s.card===card)
   const parts:ReactNode[]=[]

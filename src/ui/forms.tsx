@@ -19,10 +19,10 @@ import { MAX_RECEIPT, receiptTypes } from '../data/repository'
 import { ownAccounts } from './arrange'
 import { accountLabels, Badge, download, entryNames, errorText, Field, Modal, Money, ReadNotice, useRead, voidedAs } from './common'
 import { BillPosition, ClosingDateEffect, Confirm, DeleteEntry, ReleasedFromBill, VoidedNote } from './entry-parts'
-import type { FormRequest, ScreenProps } from './types'
+import type { BeginEditorSave, FormRequest, ScreenProps } from './types'
 import { EntryTypeMenu, EntryWhen, IconPicker, TintPicker } from './editor-controls'
 
-interface Props { p:ScreenProps; req:FormRequest; close:()=>void; after:(name:string)=>void; discardGuard?:MutableRefObject<(()=>boolean)|undefined> }
+interface Props { p:ScreenProps; req:FormRequest; close:()=>void; after:(name:string)=>void; beginSave:BeginEditorSave; discardGuard?:MutableRefObject<(()=>boolean)|undefined> }
 const types:Record<string,string>={
   purchase:'Expense',income:'Income',transfer:'Transfer',refund:'Refund',cashback:'Cashback','card-payment':'Card payment',
   adjustment:'Balance adjustment','lend':'Lend money','borrow':'Borrow money','settle-in':'Receive reimbursement','settle-out':'Repay someone',
@@ -181,18 +181,18 @@ function fillDraft(form:HTMLFormElement,draft:Draft,mode:string){
 const rowDraft=(form:HTMLFormElement,account:string,amount:string):RowDraft[]=>{
   const f=new FormData(form),amounts=f.getAll(amount).map(String);return f.getAll(account).map((a,i)=>({account:String(a),amount:amounts[i]??''}))
 }
-function WithdrawStatement({p,statement,after}:{p:ScreenProps;statement:Statement;after:Props['after']}){
+function WithdrawStatement({p,statement,after,beginSave}:{p:ScreenProps;statement:Statement;after:Props['after'];beginSave:BeginEditorSave}){
   const [asking,setAsking]=useState(false),[id]=useState(newId)
   return <div className="wide withdraw-statement"><button type="button" className="text-button" onClick={()=>setAsking(true)}><Trash2 size={15}/> Withdraw this statement</button>
-    {asking&&<Confirm title="Withdraw this statement?" action="Withdraw statement" danger close={()=>setAsking(false)} run={async()=>{await p.ledger.command({id,type:'statement-withdraw',statement:statement.id,day:p.day,label:'Withdraw statement'});after('Statement withdrawn')}}>
+    {asking&&<Confirm title="Withdraw this statement?" action="Withdraw statement" danger beginSave={beginSave} close={()=>setAsking(false)} run={async()=>{await p.ledger.command({id,type:'statement-withdraw',statement:statement.id,day:p.day,label:'Withdraw statement'});after('Statement withdrawn')}}>
       <p>{statement.name} leaves every total and its dates become free for the right statement. Your purchases and payments stay as they are, and any rounding it posted is taken back.{statement.creditApplied||statement.sameDayPayment?' Credits and closing-day payments that you counted towards it come off, so count them again from their own pages once the right statement is in.':''}</p></Confirm>}</div>
 }
-function RemoveBudget({p,budget,after}:{p:ScreenProps;budget:{id:string};after:Props['after']}){
+function RemoveBudget({p,budget,after,beginSave}:{p:ScreenProps;budget:{id:string};after:Props['after'];beginSave:BeginEditorSave}){
   const [asking,setAsking]=useState(false),[id]=useState(newId)
   return <div className="wide withdraw-statement"><button type="button" className="text-button" onClick={()=>setAsking(true)}><Trash2 size={15}/> Remove this budget</button>
-    {asking&&<Confirm title="Remove this budget?" action="Remove budget" danger close={()=>setAsking(false)} run={async()=>{await p.ledger.command({id,type:'remove-budget',budget:budget.id,day:p.day,label:'Remove budget'});after('Budget removed')}}><p>Only the target goes. The spending it tracked stays in your book.</p></Confirm>}</div>
+    {asking&&<Confirm title="Remove this budget?" action="Remove budget" danger beginSave={beginSave} close={()=>setAsking(false)} run={async()=>{await p.ledger.command({id,type:'remove-budget',budget:budget.id,day:p.day,label:'Remove budget'});after('Budget removed')}}><p>Only the target goes. The spending it tracked stays in your book.</p></Confirm>}</div>
 }
-function StandardForms({p,req,close,after}:Props) {
+function StandardForms({p,req,close,after,beginSave}:Props) {
   const {data}=p;const [operation]=useState(newId),[recordId]=useState(()=>req.id??newId())
   const [mode,setMode]=useState(req.entryKind??'purchase')
   const needsOriginal=req.kind==='entry'&&(mode==='amend'||mode==='reversal')
@@ -221,7 +221,7 @@ function StandardForms({p,req,close,after}:Props) {
   const [certainty,setCertainty]=useState<'estimated'|'exact'>('exact')
   const [selectedCard,setCard]=useState(req.account??'')
   const [problem,setProblem]=useState(''),[busy,setBusy]=useState(false)
-  const sending=useRef(false), [receiptName,setReceiptName]=useState('')
+  const [receiptName,setReceiptName]=useState('')
   const categories=data.catalog.categories.filter(c=>!c.archived).map(c=><option key={c.id} value={c.id}>{c.name}</option>)
   const a=data.accounts.find(a=>a.id===req.id),proj=data.projects.find(a=>a.id===req.id), renewed=req.action==='correct'?req.source?.linked:undefined,sub=data.subscriptions.find(x=>x.id===req.id||x.id===req.subscription||x.id===renewed)
   const plan=data.plans.find(x=>x.id===req.id), installment=plan?.installments.find(i=>i.id===req.schedule)
@@ -306,8 +306,10 @@ function StandardForms({p,req,close,after}:Props) {
     return {statement:choice}
   }
   async function submit(e:FormEvent<HTMLFormElement>) {
-    e.preventDefault();if(sending.current||sourceBlocked)return
-    sending.current=true;setBusy(true);setProblem('')
+    e.preventDefault();if(sourceBlocked)return
+    const release=beginSave()
+    if(!release)return
+    setBusy(true);setProblem('')
     try{
       const f=new FormData(e.currentTarget)
       const day=value(f,'day')||formDate
@@ -446,8 +448,9 @@ function StandardForms({p,req,close,after}:Props) {
         command={...meta,type:'correct',entry:dup.id,replacement,reason:'User corrected posting'}
       }
       await p.ledger.command(command,attachment)
-      after(req.kind==='entry'&&mode==='amend'?'Entry details saved':req.kind==='entry'?'Entry recorded':'Saved to your money book')
-    }catch(err){setProblem(errorText(err));sending.current=false;setBusy(false)}
+    }catch(err){setProblem(errorText(err));setBusy(false);return}
+    finally{release()}
+    after(req.kind==='entry'&&mode==='amend'?'Entry details saved':req.kind==='entry'?'Entry recorded':'Saved to your money book')
   }
   function name(initial?:string,caption='Name') { return <Field label={caption} wide><input name="title" autoComplete="off" list={req.kind==='entry'&&mode==='purchase'?'entry-description-suggestions':undefined} placeholder={req.kind==='entry'?'Merchant or description':'Give it a name'} maxLength={100} defaultValue={initial} required/></Field> }
   const showReference=(mandatory=false)=><>
@@ -543,7 +546,7 @@ function StandardForms({p,req,close,after}:Props) {
         <Amount label="Total due (₹)" name="amount" initial={statement?.total}/><Amount label="Minimum due (₹)" name="minimum" initial={statement?.minimum??0}/>
         <label className="check wide"><input type="checkbox" name="rounding" defaultChecked={statement?.rounding}/> Post issuer-confirmed rounding</label>
         <p className="notice wide">Explicit confirmation posts a separate signed paise adjustment up to ₹1 at the closing date. Larger differences remain unreconciled.</p>
-        {statement&&<><p className="caption wide">You can correct the dates too. Payments and credits are counted again from the corrected closing date.</p>{closing&&<ClosingDateEffect p={p} bill={statement} closing={closing}/>}<ReleasedFromBill p={p} bill={statement}/><WithdrawStatement p={p} statement={statement} after={after}/></>}</>;break
+        {statement&&<><p className="caption wide">You can correct the dates too. Payments and credits are counted again from the corrected closing date.</p>{closing&&<ClosingDateEffect p={p} bill={statement} closing={closing}/>}<ReleasedFromBill p={p} bill={statement}/><WithdrawStatement p={p} statement={statement} after={after} beginSave={beginSave}/></>}</>;break
     case 'rewards':
       body=<>{name('Points earned','Description')}<Field label="Card"><Picker name="card" initial={req.account} items={accOpts(cards)}/></Field>
         <Field label="Reward event"><select name="reward-kind"><option value="earn">Earned</option><option value="adjust">Manual adjustment</option><option value="expire">Expired</option></select></Field><Field label="Points change" hint="Earned/expired: positive quantity. Adjustment: signed change."><input type="number" name="points" step={1} required/></Field><Field label="Date"><input name="day" type="date" defaultValue={formDate} required/></Field></>;break
@@ -602,7 +605,7 @@ function StandardForms({p,req,close,after}:Props) {
         <Amount label="Maturity or premium amount (₹)" name="expected" initial={hold?.expected} required={false}/><Field label="Schedule"><select name="cadence" defaultValue={hold?.cadence??'once'}><option value="once">One-time</option><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select></Field>
         <Field label="Linked entry reference (optional)"><input name="purchase-id" defaultValue={hold?.entry}/></Field>{note(hold?.note)}</>;break
     case 'budget':
-      body=<><Field label="Budget scope"><Picker name="category" initial={budget?.category} items={<><option value="all">Overall spending</option>{categories}</>}/></Field><Field label="Month"><input name="month" type="month" required defaultValue={budget?.month??p.month}/></Field><Amount label="Spending target (₹)" name="amount" initial={budget?.amount}/>{budget&&<RemoveBudget p={p} budget={budget} after={after}/>}</>;break
+      body=<><Field label="Budget scope"><Picker name="category" initial={budget?.category} items={<><option value="all">Overall spending</option>{categories}</>}/></Field><Field label="Month"><input name="month" type="month" required defaultValue={budget?.month??p.month}/></Field><Amount label="Spending target (₹)" name="amount" initial={budget?.amount}/>{budget&&<RemoveBudget p={p} budget={budget} after={after} beginSave={beginSave}/>}</>;break
     case 'reserve':
       body=<>{name(reserve?.name)}<Field label="Bank, wallet or cash account"><Picker name="account" initial={reserve?.account} items={accOpts(liquid)}/></Field>
         <Amount label="Amount to set aside (₹)" name="amount" initial={reserve?.amount}/><Amount label="Optional target (₹)" name="goal" initial={reserve?.goal} required={false}/></>;break
@@ -614,7 +617,7 @@ function StandardForms({p,req,close,after}:Props) {
   }
   const showsSaveAmount=fundedAmount!==undefined&&(mode==='valuation'||(mode==='adjustment'?fundedAmount!==0:fundedAmount>0)||useReward&&fundedAmount===0&&!!visibleAmount)
   const hasKeypad=fast&&['purchase','income','transfer','refund','cashback','adjustment','lend','borrow','settle-in','settle-out','loan-draw','valuation'].includes(mode)
-  return <Modal title={title} className={fast?'fast-entry-modal':''} close={()=>{if(!sending.current)close()}}>
+  return <Modal title={title} className={fast?'fast-entry-modal':''} close={close}>
     <form autoComplete="off" ref={formRef} onSubmit={submit} onFocusCapture={e=>{
       const target=e.target as HTMLElement
       if(keypadOpen&&target!==amountInput.current&&(target instanceof HTMLInputElement||target instanceof HTMLSelectElement||target instanceof HTMLTextAreaElement))setKeypadOpen(false)
@@ -643,7 +646,7 @@ function StandardForms({p,req,close,after}:Props) {
   </Modal>
 }
 
-export function Detail({p,entry,close}:{p:ScreenProps;entry:Entry;close:()=>void}) {
+export function Detail({p,entry,close,beginSave}:{p:ScreenProps;entry:Entry;close:()=>void;beginSave:BeginEditorSave}) {
   const [problem,setProblem]=useState(''),[copied,setCopied]=useState(false),[busy,setBusy]=useState(false)
   const [removedReceipts,setRemovedReceipts]=useState<string[]>([])
   const cashbackRead=useRead(entry.kind==='purchase'?entry.id:undefined,p.rev,async()=>{
@@ -669,7 +672,6 @@ export function Detail({p,entry,close}:{p:ScreenProps;entry:Entry;close:()=>void
   const unrefreshedRemoval=removedReceipts.some(id=>!links.some(link=>link.receipt===id&&link.removed))
   const [preview,setPreview]=useState<{id:string;url:string}>(),[remove,setRemove]=useState<string>()
   const removalOperation=useRef<{id:string;attachment:string;day:string}|undefined>(undefined)
-  const removing=useRef(false)
   const [linkedEntry,setLinkedEntry]=useState<{id:string;error?:string}>()
   const linkRequest=useRef<AbortController|undefined>(undefined)
   useEffect(()=>()=>linkRequest.current?.abort(),[])
@@ -683,16 +685,18 @@ export function Detail({p,entry,close}:{p:ScreenProps;entry:Entry;close:()=>void
     }catch(error){setProblem(errorText(error))}
   }
   async function removeAttachment(){
-    if(!remove||removing.current)return
+    if(!remove)return
+    const release=beginSave()
+    if(!release)return
     const attachment=remove
-    removing.current=true;setBusy(true);setProblem('')
+    setBusy(true);setProblem('')
     if(removalOperation.current?.attachment!==attachment)removalOperation.current={id:newId(),attachment,day:p.day}
     const operation=removalOperation.current
     try{
       await p.ledger.command({id:operation.id,type:'receipt-remove',entry:current.id,attachment,day:operation.day,label:'Remove receipt'})
     }catch(error){
       setProblem(errorText(error));return
-    }finally{removing.current=false;setBusy(false)}
+    }finally{release();setBusy(false)}
     removalOperation.current=undefined
     setRemovedReceipts(ids=>[...ids,attachment]);setPreview(undefined);setRemove(undefined)
     // A local read failure cannot undo the successful removal or reuse its id.
@@ -726,7 +730,7 @@ export function Detail({p,entry,close}:{p:ScreenProps;entry:Entry;close:()=>void
     {(current.merchant||current.tags?.length)?<div className="inline-actions">{current.merchant&&<Badge>{current.merchant}</Badge>}{current.tags?.map(t=><Badge key={t}>#{t}</Badge>)}</div>:null}
     <ul className="simple-list"><li><strong>Account movements</strong></li>{current.legs.filter(l=>!l.account.startsWith('@')).map(l=><li key={l.account}><span>{p.data.accounts.find(a=>a.id===l.account)?.name??l.account}</span><Money value={l.delta}/></li>)}
       {current.kind==='purchase'&&<li><strong>Your expense</strong><Money value={current.own}/></li>}</ul>
-    {active&&<BillPosition p={p} entry={current}/>}
+    {active&&<BillPosition p={p} entry={current} beginSave={beginSave}/>}
     <section className="receipt-section"><div className="form-set-head"><strong>Encrypted receipts</strong><button className="text-button" onClick={()=>p.open({kind:'receipt-add',source:current})}><Plus size={16}/> Add receipt</button></div>
       <ReadNotice read={{...detailRead,error:detailRead.error&&unrefreshedRemoval?'The receipt was removed, but this page could not refresh.':detailRead.error}} loading="Reading entry details…" updating="Updating entry details…"/>
       {activeReceipts.map((id,i)=>{
@@ -762,6 +766,6 @@ export function Detail({p,entry,close}:{p:ScreenProps;entry:Entry;close:()=>void
     </div>}
     <small className="entry-reference">Ref. <code>{current.id}</code></small>
     {problem&&<p className="notice error" role="alert">{problem}</p>}</div>
-    {deleting&&<DeleteEntry p={p} entry={current} close={()=>setDeleting(false)}/>}
+    {deleting&&<DeleteEntry p={p} entry={current} close={()=>setDeleting(false)} beginSave={beginSave}/>}
   </Modal>
 }
