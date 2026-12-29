@@ -34,9 +34,28 @@ export function DeleteEntry({p,entry,close,beginSave}:{p:ScreenProps;entry:Entry
     <p>{entry.kind==='purchase'?fmt(entry.amount)+' goes back to the accounts that paid.':'Its '+fmt(entry.amount)+' is taken out of every balance, bill and total.'} You can restore the entry for 30 days, from the end of Activity.</p>
   </Confirm>
 }
-export function RestoreEntry({p,entry,small=false}:{p:ScreenProps;entry:Entry;small?:boolean}){
+export function RestoreEntry({p,entry,small=false,beginSave}:{p:ScreenProps;entry:Entry;small?:boolean;beginSave?:BeginEditorSave}){
   const [id]=useState(newId),[busy,setBusy]=useState(false),[problem,setProblem]=useState('')
-  const restore=async()=>{if(busy)return;setBusy(true);setProblem('');try{await p.ledger.command({id,type:'restore',entry:entry.id,day:p.demo?p.day:today(),label:'Restore entry'});const back=await p.ledger.entry(id+':restored');p.saved(entry.statementCredit&&!back?.statementCredit?'Entry restored, but that bill no longer has room for its credit':'Entry restored')}catch(e){setProblem(errorText(e));setBusy(false)}}
+  const restore=async()=>{
+    if(busy)return
+    const release=beginSave?.()
+    if(beginSave&&!release)return
+    setBusy(true);setProblem('')
+    try{
+      try{await p.ledger.command({id,type:'restore',entry:entry.id,day:p.demo?p.day:today(),label:'Restore entry'})}
+      catch(e){setProblem(errorText(e));setBusy(false);return}
+      let notice='Entry restored'
+      if(entry.statementCredit){
+        // The restore has committed. A later read failure cannot make it a failed write.
+        try{
+          const back=await p.ledger.entry(id+':restored')
+          if(!back)notice='Entry restored, but this view could not verify its bill credit.'
+          else if(!back.statementCredit)notice='Entry restored, but that bill no longer has room for its credit'
+        }catch{notice='Entry restored, but this view could not verify its bill credit.'}
+      }
+      p.saved(notice)
+    }finally{release?.()}
+  }
   return <><button className={'button secondary '+(small?'small':'')} disabled={busy} onClick={restore} aria-label={'Restore '+entry.label}><RotateCcw size={15}/> Restore</button>{problem&&<p className="notice error" role="alert">{problem}</p>}</>
 }
 /** The last row of Activity: what was deleted and can still come back. */
@@ -159,8 +178,8 @@ export function CheckRecord({p,record,title,detail,open}:{p:ScreenProps;record:R
   const gone=entry&&voidedAs(entry,p.data.voided)
   return <li className={gone?'voided':undefined}><div><strong>{title}</strong><small>{gone&&<Badge>{voidedNames[gone]}</Badge>} {detail}</small><ReadNotice read={read} loading="Reading the balance check…" updating="Updating the balance check…"/></div><Money value={record.change}/>{entry&&<button className="text-button" onClick={()=>p.inspect(entry)}>{open}</button>}</li>
 }
-export function VoidedNote({p,entry,how,openEntry}:{p:ScreenProps;entry:Entry;how:'corrected'|'reversed'|'deleted';openEntry:(id:string)=>void}){
+export function VoidedNote({p,entry,how,openEntry,beginSave}:{p:ScreenProps;entry:Entry;how:'corrected'|'reversed'|'deleted';openEntry:(id:string)=>void;beginSave:BeginEditorSave}){
   const deletion=p.data.deletions.find(d=>d.entry===entry.id)
-  if(how==='deleted')return <div className="notice"><p>{deletion?'Deleted on '+dateName(deletion.day,true)+'. You can restore it until '+dateName(restorableUntil(deletion.day),true)+'.':'Deleted. The 30 days to restore it have passed, or a restored copy has replaced it.'}</p>{deletion&&<RestoreEntry p={p} entry={entry}/>}</div>
+  if(how==='deleted')return <div className="notice"><p>{deletion?'Deleted on '+dateName(deletion.day,true)+'. You can restore it until '+dateName(restorableUntil(deletion.day),true)+'.':'Deleted. The 30 days to restore it have passed, or a restored copy has replaced it.'}</p>{deletion&&<RestoreEntry p={p} entry={entry} beginSave={beginSave}/>}</div>
   return <div className="notice"><p><Badge>{how==='corrected'?'Corrected':'Reversed'}</Badge> {how==='corrected'?'A corrected entry replaced this one.':'This entry was reversed.'} It no longer counts in your totals.</p>{entry.voided&&<button className="text-button" onClick={()=>openEntry(entry.voided!.by)}>Open the reversing entry</button>}</div>
 }

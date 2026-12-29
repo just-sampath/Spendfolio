@@ -4,7 +4,7 @@ import 'fake-indexeddb/auto'
 import { readFile } from 'node:fs/promises'
 import { Ledger } from '../../src/data/repository'
 import { createVault, restoreVault } from '../../src/data/vault'
-import type { Account, Claim, ReceiptLink } from '../../src/domain/model'
+import type { Account, Claim, ReceiptLink, Statement } from '../../src/domain/model'
 import { nav } from './navigation'
 
 const phrase='fictional entry read failures only'
@@ -43,17 +43,17 @@ test.beforeAll(async()=>{
 })
 
 type ReadTarget='documents'|'entries'|'links'
-type Gate={target?:ReadTarget;afterRemove?:boolean;hits:number;hold?:boolean;sticky?:boolean;receiptRange?:string;failure?:()=>void}
+type Gate={target?:ReadTarget;afterRemove?:boolean;hits:number;hold?:boolean;sticky?:boolean;receiptRange?:string;failure?:()=>void;afterEntryCommit?:boolean;committedEntryKey?:string}
 declare global { interface Window { entryReadFailureGate:Gate } }
 
 test.use({timezoneId:'Asia/Kolkata'})
 
-async function openVault(page:Page){
+async function openVault(page:Page,backup=archive){
   await page.clock.setFixedTime(new Date('2026-12-23T12:00:00+05:30'))
   await page.addInitScript(()=>{
     const gate:Gate={hits:0}
     window.entryReadFailureGate=gate
-    const get=IDBObjectStore.prototype.get,deleteRow=IDBObjectStore.prototype.delete,cursor=IDBIndex.prototype.openCursor
+    const get=IDBObjectStore.prototype.get,put=IDBObjectStore.prototype.put,deleteRow=IDBObjectStore.prototype.delete,cursor=IDBIndex.prototype.openCursor
     const requestFailure=()=>{
       const error=new DOMException('Fictional read failure.','UnknownError')
       const failed={error,onerror:undefined as (()=>void)|undefined}
@@ -64,7 +64,20 @@ async function openVault(page:Page){
       else setTimeout(fail,0)
       return failed
     }
+    IDBObjectStore.prototype.put=function(value,key){
+      const result=put.call(this,value,key)
+      if(gate.afterEntryCommit&&this.name==='entries'){
+        gate.afterEntryCommit=false
+        const entryKey=String((value as {pk:string}).pk)
+        this.transaction.addEventListener('complete',()=>{gate.committedEntryKey=entryKey},{once:true})
+      }
+      return result
+    }
     IDBObjectStore.prototype.get=function(key){
+      if(this.name==='entries'&&gate.committedEntryKey===key){
+        gate.committedEntryKey=undefined
+        return requestFailure() as unknown as IDBRequest
+      }
       if(!gate.afterRemove&&this.name===gate.target)return requestFailure() as unknown as IDBRequest
       return get.call(this,key)
     }
@@ -88,7 +101,7 @@ async function openVault(page:Page){
   })
   await page.goto('./')
   await page.getByRole('button',{name:'Restore a backup',exact:true}).click()
-  await page.getByLabel('Encrypted backup',{exact:true}).setInputFiles({name:'fictional-entries.spendfolio',mimeType:'application/x-spendfolio',buffer:archive})
+  await page.getByLabel('Encrypted backup',{exact:true}).setInputFiles({name:'fictional-entries.spendfolio',mimeType:'application/x-spendfolio',buffer:backup})
   await page.getByLabel('Backup passphrase',{exact:true}).fill(phrase)
   await page.getByRole('button',{name:'Restore securely',exact:true}).click()
   await expect(page.getByRole('heading',{name:'Today',exact:true})).toBeVisible()
@@ -208,4 +221,40 @@ test('cashback reads, a linked entry, and recently deleted entries show failure 
   await expect(deleted.getByRole('alert')).toHaveText('Fictional read failure.',{timeout:2000})
   await deleted.getByRole('button',{name:'Try again',exact:true}).click()
   await expect(deleted.getByText('Fictional removed tea',{exact:true})).toBeVisible()
+})
+
+
+test('restored credit survives a failed post-commit bill-credit read without reporting a failed restore',async({page})=>{
+  const adapter=await createVault(phrase),ledger=new Ledger(adapter)
+  let backup:Buffer
+  try{
+    await ledger.command({type:'account',id:'add-card',day:'2026-12-01',label:'Fictional card',
+      account:{type:'account',id:'card',name:'Fictional card',kind:'card',balance:0,limit:100000},opening:0})
+    await ledger.command({type:'purchase',id:'purchase',day:'2026-12-05',time:'09:30',label:'Fictional purchase',
+      funding:[{account:'card',amount:20000}],category:'food',shares:[]})
+    await ledger.command({type:'statement',id:'record-bill',day:'2026-12-11',label:'Fictional bill',
+      statement:{id:'bill',name:'Fictional bill',card:'card',start:'2026-11-11',close:'2026-12-10',due:'2026-12-28',total:20000,minimum:0,rounding:false}})
+    await ledger.command({type:'cashback',id:'credit',day:'2026-12-15',time:'09:30',label:'Fictional bill credit',
+      account:'card',amount:3000,statementCredit:{id:'bill',amount:3000}})
+    await ledger.command({type:'delete',id:'delete-credit',day:'2026-12-21',label:'Delete credit',entry:'credit'})
+    backup=Buffer.from(await (await adapter.backup()).arrayBuffer())
+  }finally{adapter.lock(false)}
+  await openVault(page,backup)
+  await nav(page,'Activity')
+  await page.getByRole('button',{name:/Recently deleted/}).click()
+  await page.locator('.deleted-entry').filter({hasText:'Fictional bill credit'}).click()
+  const dialog=page.getByRole('dialog',{name:'Fictional bill credit',exact:true})
+  await page.evaluate(()=>{window.entryReadFailureGate.afterEntryCommit=true})
+  await dialog.getByRole('button',{name:'Restore Fictional bill credit',exact:true}).click()
+  await expect(page.locator('.app-save-status')).toContainText('Entry restored, but this view could not verify its bill credit.')
+  await expect(dialog).toHaveCount(0)
+  await expect.poll(()=>page.evaluate(()=>window.entryReadFailureGate.hits)).toBe(1)
+  await throughArchive(page,async ledger=>{
+    const restored=(await ledger.page('2026-12')).items.filter(e=>e.id.endsWith(':restored'))
+    expect(restored).toHaveLength(1)
+    expect(restored[0].amount).toBe(3000)
+    expect(restored[0].statementCredit).toEqual({id:'bill',amount:3000})
+    expect((await ledger.document<Statement>('bill'))?.creditApplied).toBe(3000)
+    expect((await ledger.document<Account>('card'))?.balance).toBe(-17000)
+  })
 })

@@ -718,7 +718,7 @@ export function Detail({p,entry,close,beginSave,saving}:{p:ScreenProps;entry:Ent
   const how=voidedAs(current,p.data.voided),active=!how&&current.kind!=='reversal',[deleting,setDeleting]=useState(false)
   return <Modal title={current.label} close={close} className="detail-modal" saving={saving}>
     <fieldset className="entry-detail editor-detail-fields" disabled={saving}><div className="entry-amount"><div><Badge>{entryNames[current.kind]}</Badge><p>{dateName(current.day,true)} · {current.time??'Time not recorded'}</p></div><Money value={current.amount}/></div>
-    {how&&<VoidedNote p={p} entry={current} how={how} openEntry={openEntry}/>}
+    {how&&<VoidedNote p={p} entry={current} how={how} openEntry={openEntry} beginSave={beginSave}/>}
     {current.note&&<p>{current.note}</p>}
     {current.rewardUse&&<div className="notice">{current.kind==='purchase'?<><strong>Gross checkout {fmt(current.amount+current.rewardUse.value)}</strong><p>Points discount {fmt(current.rewardUse.value)} · {current.rewardUse.points} points</p><p>Net actual checkout {fmt(current.amount)}</p></>:<p>{current.rewardUse.points} points · {fmt(current.rewardUse.value)} converted value</p>}</div>}
     {current.kind==='loan-contribution'&&<p className="notice">Contribution received for {p.data.plans.find(x=>x.id===current.linked)?.name??'the linked loan'}: {fmt(current.amount)} reserved for principal, not personal income.</p>}

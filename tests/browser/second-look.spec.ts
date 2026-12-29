@@ -32,7 +32,7 @@ test('a changed closing date says what comes off the bill, and putting it back r
   await page.setViewportSize({width:390,height:844});await sample(page);await nav(page,'Credit cards')
   const bill=page.getByRole('article',{name:'Latest card bill'}),review=page.locator('.statement-list li').filter({hasText:'December statement'}).getByRole('button',{name:'Review'}),edit=page.getByRole('dialog',{name:'Edit card statement'})
   await expect(bill.getByText('₹13,990.35',{exact:true})).toBeVisible();await review.click();await edit.getByLabel('Closing date').fill('2026-12-17')
-  const effect=edit.getByRole('status');await expect(effect).toContainText('no longer counts towards the bill');await expect(effect).toContainText('Statement part payment · ₹10,000.00 · 16 Dec')
+  const effect=edit.getByRole('status').filter({hasText:'no longer counts towards the bill'});await expect(effect).toContainText('no longer counts towards the bill');await expect(effect).toContainText('Statement part payment · ₹10,000.00 · 16 Dec')
   await edit.getByRole('button',{name:'Save',exact:true}).click();await expect(edit).toHaveCount(0)
   await expect(bill).toContainText('This came off the bill when its dates changed.');await expect(bill.getByRole('button',{name:/Statement part payment/})).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true)
   await review.click();await edit.getByLabel('Closing date').fill('2026-12-12');await edit.getByRole('button',{name:'Save',exact:true}).click();await expect(edit).toHaveCount(0)
