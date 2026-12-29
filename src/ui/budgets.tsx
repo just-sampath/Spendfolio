@@ -1,10 +1,10 @@
-import { useState } from 'react'
 import { ChevronRight, Plus } from 'lucide-react'
 import { monthRolls } from '../data/queries'
 import { fmt, monthEnd, monthName, sum } from '../domain/math'
 import { Add, Badge, CategoryIcon, Empty, Money, Panel, ReadNotice, Section, useRead } from './common'
 import { iconStyle } from './tint'
 import type { ScreenProps } from './types'
+import { useScreenState } from './screen-history'
 
 export function Budgets(p:ScreenProps) {
   const budgets=p.data.budgets.filter(b=>b.month===p.month), roll=p.data.months.find(r=>r.month===p.month)
@@ -12,7 +12,7 @@ export function Budgets(p:ScreenProps) {
   const overall=budgets.find(b=>b.category==='all')
   const monthTargets=overall?.amount??sum(budgets.filter(b=>b.category!=='all').map(b=>b.amount))
   const monthUnavailable=p.workspaceRead?.loading||Boolean(p.workspaceRead?.error)
-  const [history,setHistory]=useState(false),[historyLimit,setHistoryLimit]=useState(24)
+  const [history,setHistory]=useScreenState('history-open',false),[historyLimit,setHistoryLimit]=useScreenState('history-limit',24)
   const historicMonths=[...new Set(p.data.budgets.map(budget=>budget.month))].sort().reverse(),displayMonths=historicMonths.slice(0,historyLimit)
   const historyRead=useRead(history&&displayMonths.length?displayMonths.join(','):undefined,p.rev,()=>monthRolls(p.ledger,displayMonths))
   return <>

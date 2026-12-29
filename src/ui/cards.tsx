@@ -1,6 +1,6 @@
 import { CardStatementImports } from './statement-import'
 import { CardClosingPreference } from './statement-settings'
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { ArrowUpRight, BarChart3, CreditCard, FileText } from 'lucide-react'
 import { cardMovementSelection } from '../data/card-activity'
 import { dateName, fmt, principalLeft, remainingBill, remainingMinimum, roundingAccepted, statementDifference, sum } from '../domain/math'
@@ -12,17 +12,20 @@ import { ClosingDayPayments, ReleasedFromBill } from './entry-parts'
 import type { ScreenProps } from './types'
 import { MonthInput } from './month-control'
 import { QueryRows } from './entry-list'
+import { useScreenState } from './screen-history'
 
 function CardCycle({p,card,bills,mode,setMode}:{p:ScreenProps;card:string;bills:ScreenProps['data']['statements'];mode:'bill'|'calendar';setMode:(mode:'bill'|'calendar')=>void}) {
   const latest=bills[0]
-  const [billChoice,setBillChoice]=useState(latest?.id??'all')
-  const choice=mode==='calendar'?'calendar':billChoice
-  const setChoice=(next:string)=>{if(next==='calendar')setMode('calendar');else{setBillChoice(next);setMode('bill')}}
-  const [calendar,setCalendar]=useState(p.month)
+  const [savedCycle,setCycle]=useScreenState('card-cycle',()=>({card,bill:latest?.id??'all',calendar:p.month}))
+  const cycle=savedCycle.card===card?savedCycle:{card,bill:latest?.id??'all',calendar:p.month}
+  if(cycle!==savedCycle)setCycle(cycle)
+  const {calendar}=cycle
+  const choice=mode==='calendar'?'calendar':cycle.bill
+  const setChoice=(next:string)=>{if(next==='calendar')setMode('calendar');else{setCycle({...cycle,bill:next});setMode('bill')}}
   const {filters,movementCycle}=cardMovementSelection(card,bills,choice,calendar,p.day)
   return <Panel title="Card activity by cycle" eyebrow="ACTUAL POSTED MOVEMENTS" className="card-activity-panel">
     <div className="cycle-control"><Field label="Statement or cycle"><select value={choice} onChange={e=>setChoice(e.target.value)}>{bills.map(b=><option key={b.id} value={b.id}>{b.name} · {dateName(b.close,true)}</option>)}{latest&&<option value="unbilled">Since latest close</option>}<option value="calendar">Calendar month</option><option value="all">All recorded card activity</option></select></Field>
-    {choice==='calendar'&&<div className="toolbar report-controls"><Field label="Card calendar month"><MonthInput month={calendar} onMonthChange={setCalendar}/></Field></div>}</div>
+    {choice==='calendar'&&<div className="toolbar report-controls"><Field label="Card calendar month"><MonthInput month={calendar} onMonthChange={calendar=>setCycle({...cycle,calendar})}/></Field></div>}</div>
     <p className="caption">{choice==='calendar'?'Calendar month groups movements by their actual local transaction date, independent of the statement close. It is not the amount due.':'Actual card-account movements only. Charges are negative; issuer credits and payments are positive. Compare these dated amounts to the issuer’s records; movements confirmed after the close belong to the following cycle and keep their actual date.'} Points used at checkout don't create an extra posting.</p>
     <QueryRows p={p} filters={filters} empty={choice==='calendar'?'No card movements in this calendar month':'No card movements in this cycle'} movementAccount={card} movementCycle={movementCycle}/>
   </Panel>
@@ -32,8 +35,8 @@ export function Cards(p:ScreenProps) {
   const billsDue=(id:string)=>remainingBill(p.data.statements.filter(b=>b.card===id).toSorted((a,b)=>b.close.localeCompare(a.close))[0]??{total:0,paid:0} as (typeof p.data.statements)[number])
   const cards=p.data.accounts.filter(a=>a.kind==='card'&&!a.archived).sort((a,b)=>billsDue(b.id)-billsDue(a.id)||a.name.localeCompare(b.name))
   // Paying or withdrawing a bill changes the order; the card on screen stays.
-  const [selection,setSelection]=useState(()=>p.initialFilters?.account??cards[0]?.id??'')
-  const [mode,setMode]=useState<'bill'|'calendar'>('bill')
+  const [selection,setSelection]=useScreenState('card',()=>p.initialFilters?.account??cards[0]?.id??'')
+  const [mode,setMode]=useScreenState<'bill'|'calendar'>('cycle-mode','bill')
   const card=cards.find(a=>a.id===selection)??cards[0]
   const bills=p.data.statements.filter(s=>s.card===card?.id)
   const main=bills[0];const points=sum(p.data.rewards.filter(r=>r.card===card?.id).map(r=>r.points))

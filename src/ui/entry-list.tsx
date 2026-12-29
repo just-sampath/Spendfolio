@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { afterClose, onNextBill, type MovementCycle } from '../data/card-activity'
 import type { Filters, QueryCursor } from '../data/queries'
@@ -9,6 +9,7 @@ import { dateName, fmt, sum } from '../domain/math'
 import { Empty, EntryList, entryNames, Money, ReadNotice, voidedAs, voidedNames } from './common'
 import type { ScreenProps } from './types'
 import { useRollupRead } from './rollup-read'
+import { ScreenMemory } from './screen-history'
 
 type QueryProps={p:ScreenProps;filters:Filters;empty?:string;totals?:boolean;movementAccount?:string;movementCycle?:MovementCycle}
 
@@ -51,21 +52,28 @@ type PageState={
   ledger:Ledger;scope:string;queryKey:string;revision:number
   rows:Entry[];resultKey?:string;next?:QueryCursor;request?:PageRequest;failure?:{request:PageRequest;message:string}
 }
-function restartPage(ledger:Ledger,scope:string,queryKey:string,revision:number,previous?:PageState):PageState{
+function restartPage(ledger:Ledger,scope:string,queryKey:string,revision:number,previous?:PageState,restoredLimit?:number):PageState{
   const sameScope=previous?.ledger===ledger&&previous.scope===scope
   const rows=sameScope?previous.rows:[]
   const resultKey=sameScope?previous.resultKey:undefined
-  const limit=resultKey===queryKey&&rows.length>50?rows.length:undefined
+  const limit=resultKey===queryKey&&rows.length>50?rows.length:restoredLimit
   return {ledger,scope,queryKey,revision,rows,resultKey,request:{limit}}
 }
 
 function QueryPage({p,scope,queryKey,waiting,empty='No matching entries',movementAccount,movementCycle}:QueryProps&{scope:string;queryKey:string;waiting:boolean}) {
   const {ledger,rev}=p
-  const [saved,setPage]=useState(()=>restartPage(ledger,scope,queryKey,rev))
+  const memory=useContext(ScreenMemory)
+  const [saved,setPage]=useState(()=>{
+    const visible=memory?.get('visible-entries') as {key:string;limit:number}|undefined
+    return restartPage(ledger,scope,queryKey,rev,undefined,visible?.key===queryKey?visible.limit:undefined)
+  })
   const page=saved.ledger===ledger&&saved.scope===scope&&saved.queryKey===queryKey&&saved.revision===rev
     ?saved:restartPage(ledger,scope,queryKey,rev,saved)
   if(page!==saved)setPage(page)
   const {request,failure,next}=page
+  useLayoutEffect(()=>{
+    if(page.resultKey===queryKey)memory?.set('visible-entries',{key:queryKey,limit:Math.max(50,page.rows.length)})
+  },[memory,page.resultKey,page.rows.length,queryKey])
   useLayoutEffect(()=>{
     if(waiting||!request)return
     let active=true

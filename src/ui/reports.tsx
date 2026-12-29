@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { ArrowDownLeft, ArrowDownToLine, ArrowUpRight, Globe2 } from 'lucide-react'
 import { balances } from '../data/queries'
 import type { Filters } from '../data/queries'
@@ -10,16 +10,17 @@ import { iconStyle } from './tint'
 import type { ScreenProps } from './types'
 import { Bars } from './overview'
 import { useRollupRead } from './rollup-read'
+import { useScreenState } from './screen-history'
 
 const reportDateLabel=(date:string,emptyLabel:string)=>date?(dayInRange(date)?dateName(date,true):'Date incomplete'):emptyLabel
 
 export function Reports(p:ScreenProps) {
-  const [view,setView]=useState<'spending'|'cash'|'report'>('report')
-  const [range,setRange]=useState(()=>({from:trailingSixMonths(p.month)[0]+'-01',through:monthEnd(p.month)}))
+  const [view,setView]=useScreenState<'spending'|'cash'|'report'>('view','report')
+  const [range,setRange]=useScreenState('report-range',()=>({from:trailingSixMonths(p.month)[0]+'-01',through:monthEnd(p.month)}))
   const throughValid=dayInRange(range.through)
   const incompleteDate=Boolean(range.from&&!dayInRange(range.from)||range.through&&!throughValid)
   const chartMonth=throughValid?range.through.slice(0,7):p.month
-  const [accountIds,setAccountIds]=useState<string[]>([]),[measures,setMeasures]=useState<ReportMeasure[]>(allMeasures),[merchant,setMerchant]=useState('')
+  const [accountIds,setAccountIds]=useScreenState<string[]>('report-accounts',[]),[measures,setMeasures]=useScreenState<ReportMeasure[]>('report-measures',allMeasures),[merchant,setMerchant]=useScreenState('report-merchant','')
   const filters=useMemo<Filters>(()=>({...range,accounts:accountIds,report:true,measures,merchant:merchant||undefined}),[range,accountIds,measures,merchant])
   const read=useRollupRead(p.ledger,incompleteDate?undefined:JSON.stringify(filters),p.rev,filters)
   const rolls=read.value

@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import type { Reconciliation } from '../domain/model'
 import { holdingKinds } from '../domain/model'
@@ -6,10 +5,11 @@ import { dateName, fmt, sum } from '../domain/math'
 import { Add, AccountIcon, accountLabels, Badge, Empty, Money, Panel, ReadNotice, Section, useRead } from './common'
 import { CheckRecord } from './entry-parts'
 import type { ScreenProps } from './types'
+import { useScreenState } from './screen-history'
 
 export function Holdings(p:ScreenProps) {
   const holdings=p.data.accounts.filter(a=>holdingKinds.includes(a.kind)&&!a.archived)
-  const [valuationAccount,setValuationAccount]=useState('')
+  const [valuationAccount,setValuationAccount]=useScreenState('valuation-account','')
   const selectedHolding=holdings.find(account=>account.id===valuationAccount)
   const valuationRead=useRead(selectedHolding?.id,p.rev,async()=>{
     const records=await p.ledger.related<Reconciliation>('reconciliation','account',valuationAccount)

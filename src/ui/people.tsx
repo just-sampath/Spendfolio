@@ -5,6 +5,7 @@ import type { Obligation } from '../domain/model'
 import { dateName, fmt } from '../domain/math'
 import { Add, Empty, Money, Panel, ReadNotice, Section, useRead } from './common'
 import type { ScreenProps } from './types'
+import { useScreenState } from './screen-history'
 import { QueryRows } from './entry-list'
 
 const oldestFirst=(a:Obligation,b:Obligation)=>a.day.localeCompare(b.day)||a.label.localeCompare(b.label)||a.id.localeCompare(b.id)
@@ -41,7 +42,7 @@ function OpenObligations({p,person}:{p:ScreenProps;person:string}) {
 
 export function People(p:ScreenProps) {
   const people=p.data.accounts.filter(a=>a.kind==='person'&&!a.archived)
-  const [id,setId]=useState('');const person=people.find(x=>x.id===id)??people[0]
+  const [id,setId]=useScreenState('person','');const person=people.find(x=>x.id===id)??people[0]
   const b=balances(people)
   return <>
     <Section eyebrow="MONEY BETWEEN PEOPLE" title="Shared money." description="Reimbursements, lending and borrowing, separate from your real cash." action={<Add label="Add a person" click={()=>p.open({kind:'account',entryKind:'person'})}/>}/>

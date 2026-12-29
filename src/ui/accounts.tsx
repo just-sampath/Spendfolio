@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { balances } from '../data/queries'
 import type { Account, Reconciliation } from '../domain/model'
@@ -7,6 +6,7 @@ import { dateName, fmt } from '../domain/math'
 import { Add, AccountIcon, accountLabels, Badge, Empty, Field, Money, Panel, ReadNotice, Section, useRead } from './common'
 import { CheckRecord } from './entry-parts'
 import type { ScreenProps } from './types'
+import { useScreenState } from './screen-history'
 
 function AccountRows({p,accounts,actions=true}:{p:ScreenProps;accounts:Account[];actions?:boolean}) {
   return <ul className="record-list">{accounts.map(a=><li key={a.id}>
@@ -18,7 +18,7 @@ function AccountRows({p,accounts,actions=true}:{p:ScreenProps;accounts:Account[]
 }
 export function Accounts(p:ScreenProps) {
   const active=p.data.accounts.filter(a=>!a.archived)
-  const [auditAccount,setAuditAccount]=useState('')
+  const [auditAccount,setAuditAccount]=useScreenState('audit-account','')
   const auditRead=useRead(auditAccount||undefined,p.rev,async()=>{
     const records=await p.ledger.related<Reconciliation>('reconciliation','account',auditAccount)
     return records.toSorted((first,second)=>second.day.localeCompare(first.day))

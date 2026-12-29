@@ -7,6 +7,7 @@ import { openShare } from '../domain/obligations'
 import { Add, Badge, Empty, LedgerSum, Money, Panel, ReadNotice, Section, useRead } from './common'
 import { Confirm } from './entry-parts'
 import type { ScreenProps } from './types'
+import { useScreenState } from './screen-history'
 
 function PlanParticipants({p,plan}:{p:ScreenProps;plan:ScreenProps['data']['plans'][number]}) {
   const [result,setResult]=useState<{purchase:string;rev:number;claim?:Claim;error?:boolean}>()
@@ -103,7 +104,7 @@ function CardPlan({ p, plan }: {p:ScreenProps;plan:ScreenProps['data']['plans'][
   </>
 }
 export function Plans(p:ScreenProps) {
-  const [id,setId]=useState('');const plan=p.data.plans.find(x=>x.id===id)??p.data.plans[0]
+  const [id,setId]=useScreenState('plan','');const plan=p.data.plans.find(x=>x.id===id)??p.data.plans[0]
   const loanHistoryRead=useRead(plan&&!plan.cardTerms?plan.id:undefined,p.rev,()=>plan?p.ledger.related<ScheduleRevision>('schedule-revision','plan',plan.id):Promise.resolve([]))
   const loanHistory=loanHistoryRead.value
   return <>

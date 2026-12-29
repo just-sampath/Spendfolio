@@ -11,6 +11,7 @@ import type { ActivityWindow, CardAnalyticsRequest, CardFilters, CardPeriodMode,
 import { dateName, monthName, sum } from '../domain/math'
 import { Badge, Empty, errorText, Field, Modal, Panel, Section } from './common'
 import type { ScreenProps } from './types'
+import { useScreenState } from './screen-history'
 import './card-analytics.css'
 
 const StatementReviewDialog=lazy(()=>import('./statement-reconciliation').then(m=>({default:m.StatementReviewDialog})))
@@ -317,8 +318,8 @@ function AnalyticsResult({data,p,filters,setFilters,openSource}:{data:CardAnalyt
 }
 
 export default function CardAnalytics(p:ScreenProps){
-  const [mode,setMode]=useState<CardPeriodMode>('calendar'),[card,setCard]=useState(p.initialFilters?.account??''),[bill,setBill]=useState('')
-  const [filters,setFilters]=useState<CardFilters>(plainFilters),[retry,setRetry]=useState(0)
+  const [mode,setMode]=useScreenState<CardPeriodMode>('period','calendar'),[card,setCard]=useScreenState('card',p.initialFilters?.account??''),[bill,setBill]=useScreenState('bill','')
+  const [filters,setFilters]=useScreenState<CardFilters>('card-filters',plainFilters),[retry,setRetry]=useState(0)
   const [result,setResult]=useState<{key:string;data?:CardAnalyticsData;error?:string}>()
   const [source,setSource]=useState<StatementImport>(),[sourceErr,setSourceErr]=useState('')
   const alive=useRef(true),sourceReq=useRef(0)

@@ -34,6 +34,8 @@ import { Plans } from './plans'
 import { Projects } from './projects'
 import { Reports } from './reports'
 import { loadView, RecoveryBoundary } from './recovery-boundary'
+import { activeDialog, requestDialogClose, restoreScreenScroll, ScreenHistory, ScreenMemory } from './screen-history'
+import type { EditorStep, ScreenFrame } from './screen-history'
 import { Subscriptions } from './subscriptions'
 import type { FormRequest, Route, ScreenProps, Workspace } from './types'
 
@@ -214,7 +216,9 @@ const screens={overview:Overview,activity:Activity,accounts:Accounts,cards:Cards
 function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()=>void;activate:(a:VaultAdapter)=>void;appearance:ReturnType<typeof useAppearance>}){
   const {ledger,demo}=session
   const {day,month,setMonth,refresh:refreshCalendar}=useBookCalendar(demo)
-  const [route,setRoute]=useState<Route>('overview'),[initialFilters,setInitialFilters]=useState<Filters>()
+  const [screenHistory]=useState(()=>new ScreenHistory())
+  const [view,setView]=useState(screenHistory.first)
+  const {route,filters:initialFilters}=view
   const [rev,setRev]=useState(0),[notice,setNotice]=useState('')
   const workspaceRead=useRead(month,rev,()=>loadWorkspace(ledger,month))
   const {value:snapshot,lastValue:lastWorkspace,lastVersion}=workspaceRead
@@ -231,30 +235,82 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
   const [form,setForm]=useState<{id:number;request:FormRequest}>(),[selected,setSelected]=useState<Entry>(),[more,setMore]=useState(false)
   const [failedFormId,setFailedFormId]=useState<number>()
   const formIndex=useRef(0),notified=useRef(new Set<string>()),[remindersFailed,setRemindersFailed]=useState(false)
-  const discardGuard=useRef<(()=>boolean)|undefined>(undefined), formActive=useRef(false), leavingFormHistory=useRef(false)
+  const discardGuard=useRef<(()=>boolean)|undefined>(undefined), editor=useRef<EditorStep|undefined>(undefined)
+  const pendingEditorBack=useRef<(()=>void)|undefined>(undefined)
   const [discard,setDiscard]=useState<(()=>void)|null>(null)
   const beforeExit=(next:()=>void)=>{
-    if(formActive.current&&discardGuard.current?.())setDiscard(()=>next)
+    if(editor.current==='form'&&discardGuard.current?.())setDiscard(()=>next)
     else next()
   }
-  const dismissForm=()=>{
-    formActive.current=false;setForm(undefined)
-    if(history.state?.spendfolioForm){leavingFormHistory.current=true;history.back()}
+  const onScreen=(next:()=>void)=>{
+    if(!screenHistory.current)return
+    if(pendingEditorBack.current)pendingEditorBack.current=next
+    else next()
   }
-  useEffect(()=>{
-    const back=()=>{
-      if(leavingFormHistory.current){leavingFormHistory.current=false;if(formActive.current)history.pushState({...history.state,spendfolioForm:true},'');return}
-      if(!formActive.current||history.state?.spendfolioForm)return
-      if(discardGuard.current?.()){
-        history.pushState({...history.state,spendfolioForm:true},'')
-        setDiscard(()=>dismissForm)
+  const clearEditor=()=>{
+    editor.current=undefined;setForm(undefined);setSelected(undefined);setDiscard(null)
+  }
+  const dismissEditor=(next?:()=>void)=>{
+    if(!editor.current){if(next)onScreen(next);return}
+    clearEditor()
+    if(screenHistory.current?.editor){
+      pendingEditorBack.current=()=>next?.()
+      history.back()
+    }else next?.()
+  }
+  const captureView=()=>{
+    view.scroll=window.scrollY
+    view.month={value:month,day}
+  }
+  const changeView=(next:ScreenFrame)=>{
+    if(next===view)return
+    captureView()
+    if(next.month){
+      const followedToday=next.month.value===next.month.day.slice(0,7)
+      setMonth(followedToday?day.slice(0,7):next.month.value)
+    }
+    setView(next);setMore(false)
+  }
+  useLayoutEffect(()=>screenHistory.start(),[screenHistory])
+  useLayoutEffect(()=>{
+    const back=(event:PopStateEvent)=>{
+      const destination=screenHistory.follow(event.state)
+      const completeClose=pendingEditorBack.current
+      if(completeClose){
+        pendingEditorBack.current=undefined
+        if(!destination)screenHistory.ignoreUnknown(view)
+        completeClose()
         return
       }
-      formActive.current=false;setForm(undefined)
+      const activeEditor=editor.current
+      const dialog=activeDialog()
+      if(activeEditor){
+        if(discard||dialog?.parentElement?.closest('dialog:modal')){
+          screenHistory.rearm(view,activeEditor,destination)
+          if(discard)setDiscard(null)
+          else if(dialog)requestDialogClose(dialog)
+          return
+        }
+        if(activeEditor==='form'&&discardGuard.current?.()){
+          screenHistory.rearm(view,'form',destination)
+          setDiscard(()=>()=>dismissEditor())
+          return
+        }
+        clearEditor()
+      }else if(dialog&&destination?.frame!==view){
+        // A screen-owned statement dialog can have an unsaved draft too.
+        // Let its existing close guard decide before leaving this screen.
+        screenHistory.rearm(view,undefined,destination)
+        requestDialogClose(dialog)
+        return
+      }
+      if(!destination){screenHistory.ignoreUnknown(view);return}
+      if(destination.editor)screenHistory.dropEditor(destination.frame)
+      changeView(destination.frame)
     }
     window.addEventListener('popstate',back)
     return()=>window.removeEventListener('popstate',back)
-  },[])
+  })
   useEffect(()=>{
     if(!(ledger.adapter instanceof VaultAdapter))return
     const adapter=ledger.adapter
@@ -289,32 +345,46 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
       }
     }
   },[data,day,demo])
-  const navigate=(r:Route,filters?:Filters)=>beforeExit(()=>{
-    if(formActive.current)dismissForm()
-    setInitialFilters(r==='activity'||r==='cards'||r==='card-analytics'?filters:undefined);setRoute(r);setMore(false);window.scrollTo(0,0)
-  })
-  const open=(request:FormRequest)=>beforeExit(()=>{
+  const navigate=(route:Route,filters?:Filters)=>beforeExit(()=>dismissEditor(()=>{
+    const scope=route==='activity'||route==='cards'||route==='card-analytics'?filters:undefined
+    if(route===view.route&&JSON.stringify(scope??{})===JSON.stringify(view.filters??{})){
+      setMore(false);window.scrollTo(0,0);return
+    }
+    const next=screenHistory.create(route,scope)
+    screenHistory.push(next)
+    changeView(next)
+  }))
+  const open=(request:FormRequest)=>beforeExit(()=>onScreen(()=>{
     refreshCalendar()
     setSelected(undefined);setMore(false)
-    if(!formActive.current&&!history.state?.spendfolioForm&&!leavingFormHistory.current)history.pushState({...history.state,spendfolioForm:true},'')
-    formActive.current=true;setForm({id:++formIndex.current,request})
-  })
-  const lock=()=>beforeExit(()=>{
-    if(formActive.current)dismissForm()
+    screenHistory.openEditor(view,'form')
+    editor.current='form';setForm({id:++formIndex.current,request})
+  }))
+  const inspect=(entry:Entry)=>beforeExit(()=>onScreen(()=>{
+    setForm(undefined);setMore(false)
+    screenHistory.openEditor(view,'detail')
+    editor.current='detail';setSelected(entry)
+  }))
+  const lock=()=>beforeExit(()=>dismissEditor(()=>{
     if(ledger.adapter instanceof VaultAdapter)ledger.adapter.lock();else leave()
-  })
-  const after=(text:string)=>{dismissForm();setSelected(undefined);setNotice(text);if(demo)setRev(n=>n+1)}
-  const props:ScreenProps|undefined=data?{data,ledger,month,day,demo,rev,workspaceRead,initialFilters,remindersFailed,navigate,open,inspect:setSelected,saved:after}:undefined
+  }))
+  const after=(text:string)=>{dismissEditor();setNotice(text);if(demo)setRev(n=>n+1)}
+  const props:ScreenProps|undefined=data?{data,ledger,month,day,demo,rev,workspaceRead,initialFilters,remindersFailed,navigate,open,inspect,saved:after}:undefined
   const current=nav.find(i=>i.id===route)!
   const active=routeGroup(route)
   const mainRef=useRef<HTMLElement>(null)
-  const previousRoute=useRef(route)
-  useLayoutEffect(()=>{if(previousRoute.current!==route){previousRoute.current=route;mainRef.current?.focus({preventScroll:true})}},[route])
+  const previousView=useRef(view)
+  useLayoutEffect(()=>{
+    const main=mainRef.current
+    if(!main||previousView.current===view)return
+    previousView.current=view
+    main.focus({preventScroll:true})
+    return restoreScreenScroll(main,view.scroll)
+  },[view])
   const Current=route!=='settings'?screens[route]:null
   const auxiliary=()=>setMore(true)
-  const viewKey=route+JSON.stringify(initialFilters??{})
   return <div className={'app-shell '+(form?.request.kind==='entry'&&form.id!==failedFormId?'has-entry-desk':'')}>
-    <a className="skip-link" href="#book-content">Skip to content</a>
+    <a className="skip-link" href="#book-content" onClick={event=>{event.preventDefault();mainRef.current?.focus()}}>Skip to content</a>
     <aside className="sidebar">
       <button className="app-brand" onClick={()=>navigate('overview')} aria-label="Spendfolio, Today"><Mark/><span>Spendfolio<small>MONEY BOOK</small></span></button>
       <nav aria-label="Main navigation" className="desk-nav">{primaryNav.map(({id,name,Icon})=><button key={id} onClick={()=>navigate(id)} aria-current={active===id?'page':undefined}><Icon size={18}/><span>{name}</span></button>)}
@@ -334,18 +404,18 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
       <main id="book-content" ref={mainRef} className={'content screen-'+route} tabIndex={-1}>
         {!props&&!workspaceRead.error?<Message>Reading your ledger…</Message>:<ReadNotice read={workspaceRead} loading="Working out totals…" updating="Updating ledger figures…"/>}
         {props&&(form||selected)&&<RecoveryBoundary scope="editor" key={form?'form:'+form.id:'detail:'+selected?.id}
-          onClose={()=>form?beforeExit(dismissForm):setSelected(undefined)}
+          onClose={()=>beforeExit(dismissEditor)}
           onFailure={form?()=>setFailedFormId(form.id):undefined} onRetry={()=>setFailedFormId(undefined)}>
           <Suspense fallback={null}>
-            {form&&<Forms req={form.request} p={props} close={()=>beforeExit(dismissForm)} after={after} discardGuard={discardGuard}/>}
-            {selected&&!form&&<Detail p={props} entry={selected} close={()=>setSelected(undefined)}/>}
+            {form&&<Forms req={form.request} p={props} close={()=>beforeExit(dismissEditor)} after={after} discardGuard={discardGuard}/>}
+            {selected&&!form&&<Detail p={props} entry={selected} close={()=>dismissEditor()}/>}
           </Suspense>
         </RecoveryBoundary>}
-        {props&&<RecoveryBoundary scope="screen" key={viewKey} onToday={route==='overview'?undefined:()=>navigate('overview')}>
-          <div className="workspace-view" data-read-unavailable={priorRevisionUnavailable||undefined}>
+        {props&&<RecoveryBoundary scope="screen" key={view.id} onToday={route==='overview'?undefined:()=>navigate('overview')}>
+          <ScreenMemory.Provider value={view.memory}><div className="workspace-view" data-read-unavailable={priorRevisionUnavailable||undefined}>
             {Current&&<Suspense fallback={<Message>Opening this view…</Message>}><Current {...props}/></Suspense>}
             {route==='settings'&&<Settings p={props} lock={lock} activate={activate} appearance={appearance}/>}
-          </div>
+          </div></ScreenMemory.Provider>
         </RecoveryBoundary>}
         <footer className="book-footer"><span><Mark/> Spendfolio</span><span>{demo?'Sample figures only.':'Private by design. Stored on this device.'}</span></footer>
       </main>

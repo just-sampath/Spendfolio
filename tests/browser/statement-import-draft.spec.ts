@@ -40,6 +40,12 @@ test('closing a finished PDF preview keeps the checked figures until explicitly 
   await page.keyboard.press('Escape')
   await expect(warning(page)).toHaveCount(0)
   await expect(checkedStatement(page)).toBeChecked()
+  // The screen's browser history must not bypass a statement-owned close guard.
+  await page.evaluate(()=>history.back())
+  await expect(warning(page)).toBeVisible()
+  expect(await page.evaluate(()=>history.state)).toEqual({spendfolioScreen:'cards'})
+  await keep(page)
+  await expect(checkedStatement(page)).toBeChecked()
   await preview(page).getByRole('button',{name:'Close dialog'}).click()
   await keep(page)
   await expect(checkedStatement(page)).toBeChecked()

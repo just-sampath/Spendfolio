@@ -1,15 +1,15 @@
-import { useState } from 'react'
 import { MapPin } from 'lucide-react'
 import { projectSlice } from '../data/queries'
 import { dateName, principalLeft, sum } from '../domain/math'
 import { Add, Empty, Money, Panel, ReadNotice, Section } from './common'
 import type { ScreenProps } from './types'
+import { useScreenState } from './screen-history'
 import { QueryRows } from './entry-list'
 import { useRollupRead } from './rollup-read'
 
 export function Projects(p:ScreenProps) {
   const projects=p.data.projects
-  const [projectId,setProjectId]=useState('')
+  const [projectId,setProjectId]=useScreenState('project','')
   const project=projects.find(item=>item.id===projectId)??projects[0]
   // Every month: advances and late refunds fall outside the trip's own dates.
   // One result covers all projects; select only the active project's slice.
