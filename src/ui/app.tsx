@@ -92,7 +92,7 @@ function Gate({exists,initialProblem,activate,sample}:{exists:boolean;initialPro
       activate(adapter)
     }catch(e){
       if(quickCancel.current===controller){
-        setProblem(controller.signal.aborted?'Device unlock canceled. Use your passphrase or try again.':deviceErrorText(e))
+        setProblem(controller.signal.aborted?'Device unlock cancelled. Use your passphrase or try again.':deviceErrorText(e))
         void quickUnlockStatus().then(setQuick).catch(()=>setQuick(undefined))
       }
     }finally{
@@ -352,7 +352,7 @@ function Settings({p,lock,activate,appearance}:{p:ScreenProps;lock:()=>void;acti
       const enrollment=adapter.enableQuickUnlock(passphrase,controller.signal);passphrase='';await enrollment
       if(deviceLive.current&&!controller.signal.aborted)setStatus('Device unlock enabled for this browser.')
     }catch(e){
-      if(deviceLive.current)setError(controller.signal.aborted?'Device unlock canceled. Use your passphrase or try again.':deviceErrorText(e))
+      if(deviceLive.current)setError(controller.signal.aborted?'Device unlock cancelled. Use your passphrase or try again.':deviceErrorText(e))
     }finally{
       if(deviceCancel.current===controller){deviceCancel.current=undefined;if(deviceLive.current){setOperation('');setDeviceBusy(false);refreshDevice()}}
     }
