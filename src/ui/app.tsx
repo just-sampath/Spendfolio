@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { FormEvent } from 'react'
 import {
   ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUpFromLine, BarChart3, Bell, BookOpen, CalendarDays,
@@ -152,7 +152,7 @@ function Gate({exists,initialProblem,activate,sample}:{exists:boolean;initialPro
   </main>
 }
 
-async function loadWorkspace(ledger:Ledger,month:string,day:string):Promise<Workspace>{return ledger.snapshot('workspace:'+month,async()=>{
+async function loadWorkspace(ledger:Ledger,month:string):Promise<Workspace>{return ledger.snapshot('workspace:'+month,async()=>{
   const [accounts,catalog,recent,statements,rewards,rewardPrograms,plans,projects,holdings,subscriptions,reserves,budgets,templates,reversed,deletions]=await Promise.all([
     ledger.accounts(),ledger.book(),queryEvents(ledger,{from:month+'-01',through:monthEnd(month)}),ledger.list<Statement>('statement'),ledger.list<Rewards>('reward'),ledger.list<RewardProgram>('reward-program'),ledger.list<Plan>('plan'),
     ledger.list<Project>('project'),ledger.list<Holding>('holding'),ledger.list<Subscription>('subscription'),ledger.list<Reserve>('reserve'),
@@ -161,14 +161,50 @@ async function loadWorkspace(ledger:Ledger,month:string,day:string):Promise<Work
   const months=await monthRolls(ledger,trailingSixMonths(month))
   return arrange({accounts,catalog,recent:recent.items.slice(0,10),statements,rewards,rewardPrograms,plans,projects,holdings,subscriptions,reserves,budgets,templates,months,
     voided:new Map(reversed.map(r=>[r.id.slice('reversed:'.length),r.by.endsWith(':reversal')?'corrected':'reversed'])),
-    deletions:deletions.filter(d=>!d.restored&&restorableUntil(d.day)>=day).sort((a,b)=>b.day.localeCompare(a.day)||a.entry.localeCompare(b.entry))})
+    deletions:deletions.filter(d=>!d.restored).sort((a,b)=>b.day.localeCompare(a.day)||a.entry.localeCompare(b.entry))})
 })}
+/** Watch the next local midnight, including short or long daylight-saving days.
+ * On wake or opening a form, sample the clock again rather than waiting for a timer. */
+function useBookCalendar(demo:boolean){
+  const [calendar,setCalendar]=useState(()=>{
+    const day=demo?DEMO_DATE:today()
+    return {day,month:demo?DEMO_MONTH:day.slice(0,7)}
+  })
+  const timer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined)
+  const refresh=useCallback(function refresh(){
+    if(demo)return
+    const now=new Date(),day=today(now)
+    setCalendar(previous=>previous.day===day?previous:{
+      day,month:previous.month===previous.day.slice(0,7)?day.slice(0,7):previous.month,
+    })
+    clearTimeout(timer.current)
+    const midnight=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1)
+    timer.current=setTimeout(refresh,midnight.getTime()-now.getTime())
+  },[demo])
+  useEffect(()=>{
+    if(demo)return
+    refresh()
+    window.addEventListener('focus',refresh)
+    window.addEventListener('pageshow',refresh)
+    document.addEventListener('visibilitychange',refresh)
+    return()=>{
+      clearTimeout(timer.current)
+      window.removeEventListener('focus',refresh)
+      window.removeEventListener('pageshow',refresh)
+      document.removeEventListener('visibilitychange',refresh)
+    }
+  },[demo,refresh])
+  const setMonth=(month:string)=>setCalendar(previous=>previous.month===month?previous:{...previous,month})
+  return {...calendar,setMonth,refresh}
+}
 const screens={overview:Overview,activity:Activity,accounts:Accounts,cards:Cards,'card-analytics':CardAnalytics,people:People,projects:Projects,planning:Planning,plans:Plans,subscriptions:Subscriptions,holdings:Holdings,budgets:Budgets,reports:Reports}
 function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()=>void;activate:(a:VaultAdapter)=>void;appearance:ReturnType<typeof useAppearance>}){
   const {ledger,demo}=session
-  const day=demo?DEMO_DATE:today()
-  const [route,setRoute]=useState<Route>('overview'),[initialFilters,setInitialFilters]=useState<Filters>(),[month,setMonth]=useState(demo?DEMO_MONTH:day.slice(0,7))
-  const [rev,setRev]=useState(0),[data,setData]=useState<Workspace>(),[problem,setProblem]=useState(''),[notice,setNotice]=useState('')
+  const {day,month,setMonth,refresh:refreshCalendar}=useBookCalendar(demo)
+  const [route,setRoute]=useState<Route>('overview'),[initialFilters,setInitialFilters]=useState<Filters>()
+  const [rev,setRev]=useState(0),[snapshot,setSnapshot]=useState<Workspace>(),[problem,setProblem]=useState(''),[notice,setNotice]=useState('')
+  // The cached ledger projection belongs to a month and revision, after which real time can still pass.
+  const data=useMemo(()=>snapshot?{...snapshot,deletions:snapshot.deletions.filter(deletion=>restorableUntil(deletion.day)>=day)}:undefined,[snapshot,day])
   const [form,setForm]=useState<{id:number;request:FormRequest}>(),[selected,setSelected]=useState<Entry>(),[more,setMore]=useState(false)
   const formIndex=useRef(0),notified=useRef(new Set<string>()),[remindersFailed,setRemindersFailed]=useState(false)
   const discardGuard=useRef<(()=>boolean)|undefined>(undefined), formActive=useRef(false), leavingFormHistory=useRef(false)
@@ -218,9 +254,9 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
   },[ledger])
   useEffect(()=>{
     let alive=true;setProblem('')
-    loadWorkspace(ledger,month,day).then(v=>{if(alive)setData(v)}).catch(e=>{if(alive)setProblem(errorText(e))})
+    loadWorkspace(ledger,month).then(workspace=>{if(alive)setSnapshot(workspace)}).catch(e=>{if(alive)setProblem(errorText(e))})
     return()=>{alive=false}
-  },[ledger,rev,month,day])
+  },[ledger,rev,month])
   useEffect(()=>{
     if(!notice)return;const timer=setTimeout(()=>setNotice(''),3600);return()=>clearTimeout(timer)
   },[notice])
@@ -239,6 +275,7 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
     setInitialFilters(r==='activity'||r==='cards'||r==='card-analytics'?filters:undefined);setRoute(r);setMore(false);window.scrollTo(0,0)
   })
   const open=(request:FormRequest)=>beforeExit(()=>{
+    refreshCalendar()
     setSelected(undefined);setMore(false)
     if(!formActive.current&&!history.state?.spendfolioForm&&!leavingFormHistory.current)history.pushState({...history.state,spendfolioForm:true},'')
     formActive.current=true;setForm({id:++formIndex.current,request})
