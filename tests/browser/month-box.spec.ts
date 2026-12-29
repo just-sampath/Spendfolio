@@ -26,7 +26,9 @@ test('editing a header year preserves the draft and keyboard focus',async({page}
   await expect(monthLabel(page)).toHaveText('December 2025')
   await expect(month).toBeFocused()
   await month.fill('0020-12')
-  await month.press('Tab')
+  // A native month control can tab through its own segments before leaving.
+  for(let segment=0;segment<4&&await month.evaluate(input=>input===document.activeElement);segment++)await page.keyboard.press('Tab')
+  await expect(month).not.toBeFocused()
   await expect(month).toHaveValue('2025-12')
 
   const previous=page.getByRole('button',{name:'Previous month'})
