@@ -8,7 +8,9 @@ export class StatementPdfError extends Error {
   constructor(readonly code:StatementPdfCode){super(code);this.name='StatementPdfError'}
 }
 export type ReadProgress={phase:'opening'|'recognizer'|'text'|'scan'|'checking'; page?:number; pages?:number}
-export type LayoutMessage={data:ParsedStatement}|{error:'unsupported'|'no-rows'|'too-many-rows'|'engine'}
+/** The card ending is only compared with the chosen card. It is never saved. */
+export interface ReadStatement{data:ParsedStatement;cardEnding?:string}
+export type LayoutMessage=ReadStatement|{error:'unsupported'|'no-rows'|'too-many-rows'|'engine'}
 export type PdfReadOptions={signal?:AbortSignal; forceScan?:boolean; progress?:(progress:ReadProgress)=>void}
 export const abort=()=>new StatementPdfError('cancelled')
 export async function readStatementFile(file:File,signal?:AbortSignal){
@@ -22,7 +24,7 @@ export async function readStatementFile(file:File,signal?:AbortSignal){
   if(signal?.aborted)throw abort()
   return {bytes,sourceHash}
 }
-export function normalizePdfPages(pages:StatementPage[],signal:AbortSignal):Promise<ParsedStatement>{
+export function normalizePdfPages(pages:StatementPage[],signal:AbortSignal):Promise<ReadStatement>{
   if(signal.aborted)return Promise.reject(abort())
   return new Promise((resolve,reject)=>{
     const worker=new Worker(new URL('./parse.worker.ts',import.meta.url),{type:'module',name:'statement-layout'})
@@ -31,7 +33,7 @@ export function normalizePdfPages(pages:StatementPage[],signal:AbortSignal):Prom
     signal.addEventListener('abort',cancel,{once:true})
     worker.onmessage=(event:MessageEvent<LayoutMessage>)=>{
       close()
-      if('data' in event.data)resolve(event.data.data)
+      if('data' in event.data)resolve(event.data)
       else reject(new StatementPdfError(event.data.error))
     }
     worker.onerror=worker.onmessageerror=()=>{close();reject(new StatementPdfError('engine'))}

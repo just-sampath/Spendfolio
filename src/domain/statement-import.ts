@@ -3,9 +3,9 @@ import { integer, key, LIMIT, must, sum, validDay, validTime } from './math'
 
 /** Source evidence only. In particular, a credit's likely purpose is never a
  * command, and the source bill amount is never the amount left to pay. */
-export const statementIssuers=['hdfc','scapia','slice','generic-inr'] as const
+export const statementIssuers=['hdfc','scapia','slice','sbi','generic-inr'] as const
 export type StatementIssuer=typeof statementIssuers[number]
-export const issuerNames: Record<StatementIssuer,string>={hdfc:'HDFC Bank',scapia:'Scapia / Federal Bank',slice:'Slice','generic-inr':'INR card statement'}
+export const issuerNames: Record<StatementIssuer,string>={hdfc:'HDFC Bank',scapia:'Scapia / Federal Bank',slice:'Slice',sbi:'SBI Card','generic-inr':'INR card statement'}
 export const statementKinds=['purchase','payment','refund','cashback','fees','emi','other-charge','other-credit'] as const
 export type StatementRowKind=typeof statementKinds[number]
 export const statementBuckets=['transactions','emi','spends','combinedCredits','cashback','interest','surcharge'] as const
@@ -128,7 +128,7 @@ export function validateParsedStatement(d:ParsedStatement) {
     validDay(r.day);if(r.time!==undefined)validTime(r.time);if(r.postedDay!==undefined)validDay(r.postedDay)
     must(integer(r.amount,LIMIT)>0,'Invalid statement row amount.')
     must(has(statementKinds,r.kind)&&has(statementBuckets,r.bucket)&&r.direction===(creditKinds.includes(r.kind)?'credit':'charge'),'Invalid statement row direction or classification.')
-    const allowedBuckets:Record<StatementIssuer,readonly StatementBucket[]>={hdfc:['transactions'],scapia:['transactions','emi'],slice:['spends','combinedCredits','cashback','emi','interest','surcharge'],'generic-inr':['transactions']}
+    const allowedBuckets:Record<StatementIssuer,readonly StatementBucket[]>={hdfc:['transactions'],scapia:['transactions','emi'],slice:['spends','combinedCredits','cashback','emi','interest','surcharge'],sbi:['transactions'],'generic-inr':['transactions']}
     must(has(allowedBuckets[d.issuer],r.bucket),'Invalid statement row section.')
     if(d.issuer==='slice')must(r.kind===({spends:'purchase',combinedCredits:'other-credit',cashback:'cashback',emi:'emi',interest:'fees',surcharge:'fees'} as Partial<Record<StatementBucket,StatementRowKind>>)[r.bucket],'Invalid Slice movement.')
     if(d.issuer==='scapia'&&r.bucket==='emi'){
@@ -164,6 +164,7 @@ export function assessStatementImport(d:ParsedStatement):ImportAssessment {
     const before=field('previousBalance')
     if(d.issuer==='hdfc'&&before!==undefined&&field('financeCharges')!==undefined)values.totalDue=sum([before,charges,-credits,field('financeCharges')!])
     if(d.issuer==='scapia'&&before!==undefined&&field('cashWithdrawal')!==undefined&&field('feesAndInterest')!==undefined)values.totalDue=sum([before,charges,-credits,field('cashWithdrawal')!,field('feesAndInterest')!])
+    if(d.issuer==='sbi'&&before!==undefined)values.totalDue=sum([before,charges,-credits])
     // Generic summary labels without exact issuer semantics are not treated
     // as checks for inaccurately guessed sub-types.
   }

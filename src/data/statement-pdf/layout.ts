@@ -31,6 +31,14 @@ export function pageLines(p:StatementPage):Line[]{
   for(const line of ls)line.text=line.words.sort((a,b)=>a.x0-b.x0).map(w=>w.t).join(' ').trim()
   return ls
 }
+/** The word that covers a character position of the line's text. */
+const wordAt=(line:Line,index:number)=>{
+  let offset=0
+  for(const word of line.words){
+    if(index<offset+word.t.length)return word
+    offset+=word.t.length+1
+  }
+}
 export const within=(words:Word[],x0:number,x1:number)=>words.filter(w=>w.x0>=x0&&w.x0<x1).map(w=>w.t).join(' ')
 const months=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec']
 function dateOf(y:number,m:number,d:number):string|undefined{
@@ -208,11 +216,7 @@ function period(c:Context){
     if(!m)return
     // Match the coordinates of this label, not a neighboring field. The
     // recognized HDFC cell uses the stricter isolated-value reader above.
-    let offset=0,x:number|undefined
-    for(const word of line.words){
-      if(m.index<offset+word.t.length){x=word.x0;break}
-      offset+=word.t.length+1
-    }
+    const x=wordAt(line,m.index)?.x0
     const isolated=k==='due'&&isHdfc&&x!==undefined&&inPanel(firstPage,hdfcDuePanel,x,line.y)&&hdfcDueLabel.test(line.text.slice(m.index))
     const partial=isolated?exactShortDate:shortDate
     const tail=line.text.slice(m.index+m[0].length).trim(),same=isolated?undefined:dateOnly(tail)
@@ -228,7 +232,12 @@ function period(c:Context){
   for(const [i,l] of ls.entries()){
     readField(l,i,closeLabel,'close');readField(l,i,statementDateLabel,'statementDate');readField(l,i,dueLabel,'due')
     const m=periodLabel.exec(l.text)
-    if(m){
+    if(m&&!l.text.slice(m.index+m[0].length).trim()){
+      // The range can also be printed in its own cell under the label.
+      const x=wordAt(l,m.index)?.x0
+      const value=x===undefined?undefined:ls.slice(i+1,i+3).filter(b=>b.y-l.y<=l.h*3).map(b=>exactRange(within(b.words,x-6,x+firstPage.width*.3))).find(Boolean)
+      if(value){add('start',value[0]);add('close',value[1])}
+    }else if(m){
       const tail=l.text.slice(m.index+m[0].length)
       const first=leadingDate(tail),then=first&&leadingDate(first.rest.replace(/^(?:to|through)\s+/i,''))
       if(first&&then){add('start',first.day);add('close',then.day)}
@@ -242,6 +251,7 @@ function period(c:Context){
       if(range)shortRange=[range[1],range[2]]
     }
   }
+  if(c.data.issuer==='sbi')for(const {start,close,page} of sbiPeriods(c)){add('start',start,page);add('close',close,page)}
   if(c.data.issuer==='scapia')for(const [i,page] of c.p.entries()){
     if(i===0||page.method==='unreadable')continue
     for(const [start,close] of [...scapiaCycleDates(page),...(page.periodCandidates?.cycles??[])]){
@@ -274,6 +284,11 @@ function period(c:Context){
   }
   c.data.period={...start&&{start},...close&&{close},...statementDate&&{statementDate},...due&&{due},...derived.length&&{yearDerived:derived}}
   if(start&&close&&start>close||close&&due&&close>due||statementDate&&due&&statementDate>due)c.issue('period-conflict',1)
+  // Scapia dates the billed installment on the day after the cycle it is part
+  // of. Keep the printed date and place the row on that cycle's last day.
+  if(c.data.issuer==='scapia'&&close)for(const r of c.data.rows)if(r.bucket==='emi'&&!r.postedDay&&r.day===statementDate&&distance(close,r.day)===1)r.postedDay=close
+  // HDFC bills the tax on last month's EMI here, dated on the previous close.
+  if(isHdfc&&start)for(const r of c.data.rows)if(!r.postedDay&&/\b[ICSU]?GST\b/i.test(r.description)&&r.direction==='charge'&&r.day<start&&distance(r.day,start)===1)r.postedDay=start
   for(const r of c.data.rows){const d=r.postedDay??r.day;if(start&&d<start||close&&d>close)c.issue('row-outside-period',r.page)}
 }
 const sliceFields:Partial<Record<StatementField,RegExp>>={
@@ -307,9 +322,13 @@ function slice(c:Context){
   }
   if(pending)c.issue('missing-date',pending.page)
 }
-const chargeKind=(description:string):StatementRowKind=>/\b(?:GST|IGST|CGST|SGST|(?:EM[IL][, ]*)?INT NBR|interest|fees?|surcharge)\b/i.test(description)?'fees':/\bEMI[, ]*PRIN\b/i.test(description)?'emi':'purchase'
+// A school or a club also charges fees. Only wording that a card issuer uses
+// for its own charges makes a line a cost of the card.
+const issuerFee=/\b(?:(?:annual|joining|renewal|membership|late(?: payment)?|over ?limit|processing|cash(?: advance| withdrawal)?|finance|foreclosure|pre-?closure|conversion|redemption|return|bounce|dishonou?r|markup|service|replacement|statement)\s+(?:fees?|charges?)|fees? (?:reversal|waiver)|(?:foreign|forgn|forex|fcy)(?: curr(?:ency)?)?(?: transaction)? (?:markup|fees?))\b/i
+const chargeKind=(description:string):StatementRowKind=>
+  /\b(?:GST|IGST|CGST|SGST|(?:EM[IL][, ]*)?INT NBR|interest|surcharge)\b/i.test(description)||issuerFee.test(description)?'fees':/\bEMI[, ]*PRIN\b/i.test(description)?'emi':'purchase'
 const refundLabel=/\b(?:refund(?:ed)?|reversal|reversed)\b/i
-const repaymentLabel=/\b(?:PYMT|PAYMENT (?:RECEIVED|THANK YOU|CREDITED|VIA|THROUGH)|BILL PAYMENT|AUTOPAY)\b/i
+const repaymentLabel=/\b(?:PYMT|PAYMENT (?:RECEIVED|THANK YOU|CREDITED|VIA|THROUGH)|BILL PAYMENT|(?:CREDIT CARD|CC) PAYMENT|NET ?BANKING TRANSFER|AUTOPAY)\b/i
 function creditKind(description:string,indicator=''):StatementRowKind{
   const refund=refundLabel.test(description)||/\brefund\b/i.test(indicator)
   const payment=repaymentLabel.test(description)||/\bpayment\b/i.test(indicator)
@@ -359,18 +378,20 @@ type IssuerRow={
   kind:StatementRowKind; bucket:'transactions'|'emi'; page:number
   unsignedScan:boolean;alternate?:number
 }
-function issuerAmount(c:Context,p:StatementPage,l:Line,left:number,right:number,page:number){
+function issuerAmount(c:Context,p:StatementPage,l:Line,left:number,right:number,page:number,clean=(text:string)=>text){
   const cells=l.words.filter(w=>w.x0>=left&&w.x0<right)
   const refined=cells.filter(w=>w.ocrAmount!==undefined)
   const evidence=refined[0]?.ocrAmount
   if(refined.length>1||evidence==='ambiguous'){c.issue('ambiguous-direction',page);return}
-  const value=evidence==='unreadable'?undefined:evidence??readAmount(cells.map(w=>w.t).join(' '),p.method==='ocr')
+  const value=evidence==='unreadable'?undefined:evidence??readAmount(clean(cells.map(w=>w.t).join(' ')),p.method==='ocr')
   if(!value||value.amount<=0){c.issue('unreadable-row',page);return}
   // OCR outside an isolated cell can corroborate an explicit mark but cannot
   // establish that the row really had no sign to begin with.
   if(p.method==='ocr'&&!evidence&&!value.mark){c.issue('ambiguous-direction',page);return}
   return value
 }
+/** Wording of a credit. Without a printed sign it cannot be a charge. */
+const creditWording=/\b(?:PAYMENT (?:RECEIVED|THANK YOU|CREDITED)|BILL PAYMENT|(?:CREDIT CARD|CC) PAYMENT|PYMT|REFUND(?:ED)?)\b/i
 const likelyCredit=/\b(?:cash\s*back|(?:card|bill|statement|merchant|reward) credit|reward(?:s| points)? redemption)\b/i
 function collectIssuerRow(c:Context,rows:IssuerRow[],row:IssuerRow){
   const desc=safeDescription(row.desc)
@@ -449,7 +470,10 @@ const hdfcLabels:Partial<Record<StatementField,RegExp>>={
   minimumDue:/^min(?:imum)?(?: amount)? due\s*[:|]?\s+(.+)$/i,financeCharges:/^finance charges\s*[:|]?\s+(.+)$/i,
 }
 export const hdfcHeader=/\bdate\b.*transaction description.*rewards.*amount/i
-export const hdfcTableEnd=(text:string)=>/^(?:eligible for|reward points|smart emi|emi summary|international transactions|domestic transactions|gst summary|page \d)/i.test(text)||hdfcHeader.test(text)
+const hdfcHeading=/^(?:eligible for|reward points|smart emi|emi summary|international transactions|domestic transactions|gst summary|page \d)/i
+/** A heading starts at the table's left edge. The same words inside the
+ * description column belong to a wrapped transaction. */
+export const hdfcTableEnd=(l:Line,xDesc:number)=>hdfcHeader.test(l.text)||hdfcHeading.test(l.text)&&l.words[0].x0<xDesc-l.h
 export function hdfcColumns(p:StatementPage,line:Line){
   const xDesc=line.words.find(w=>/^transaction$/i.test(w.t))?.x0
   const xRewards=line.words.find(w=>/^rewards$/i.test(w.t))?.x0
@@ -457,9 +481,35 @@ export function hdfcColumns(p:StatementPage,line:Line){
   const xPI=line.words.find(w=>/^pi$/i.test(w.t))?.x0??p.width*.98
   return xDesc!==undefined&&xRewards!==undefined&&xAmount!==undefined&&xDesc<xRewards&&xRewards<xAmount&&xAmount<xPI?{xDate:line.words[0].x0,xDesc,xRewards,xAmount,xPI}:undefined
 }
+/** Original HDFC files draw the rupee sign with a font whose text is the
+ * letter C ("+ C 1,234.00"). Only amount cells of this issuer are read so. */
+const hdfcRupee=(text:string)=>text.replace(/(^|[+\-−\s])C(?=\s*\d)/g,'$1₹')
+/** The amount closes its cell. A wide reward figure can reach into it. */
+const lastAmount=/(?:[+\-−]\s*)?₹\s*[\d,]+\.\d{2}(?:\s*(?:CR|DR))?$/i
+/** A figure printed in its own cell, directly under the words of its label. */
+function stacked(c:Context,label:readonly RegExp[],key:StatementField,clean=(text:string)=>text){
+  if(c.data.printed[key]!==undefined)return
+  const page=c.p[0],lines=c.lines[0]
+  for(const [at,line] of lines.entries())for(let i=0;i+label.length<=line.words.length;i++){
+    if(!label.every((re,k)=>re.test(line.words[i+k].t)))continue
+    const left=line.words[i].x0-page.width*.02,right=line.words[i+label.length-1].x1+page.width*.02
+    for(const below of lines.slice(at+1)){
+      if(below.y-line.y>page.height*.06)break
+      const text=clean(below.words.filter(w=>w.x1>left&&w.x0<right).map(w=>w.t).join(' '))
+      // Signs between the cells belong to neither figure.
+      const figures=[...text.matchAll(/(?:-\s*)?(?:₹\s*)?[\d,]+\.\d{2}(?:\s*(?:CR|DR)\b)?/gi)],value=figures.length===1?signedSummary(figures[0][0],key):undefined
+      if(value===undefined)continue
+      c.put(key,value,1);break
+    }
+  }
+}
 function hdfc(c:Context){
   for(const [key,v] of Object.entries(c.p[0].summary??{}))c.put(key as StatementField,v)
   printed(c,hdfcLabels,c.lines[0],c.p[0].method==='ocr')
+  if(c.p[0].method==='text')for(const [key,label] of Object.entries({
+    previousBalance:[/^previous$/i,/^statement$/i,/^dues$/i],totalCredits:[/^payments\/credits$/i],totalDebits:[/^purchases\/debits?$/i],
+    financeCharges:[/^finance$/i,/^charges$/i],totalDue:[/^total$/i,/^amount$/i,/^due$/i],minimumDue:[/^minimum$/i,/^due$/i],
+  } satisfies Partial<Record<StatementField,RegExp[]>>))stacked(c,label,key as StatementField,hdfcRupee)
   const rows:IssuerRow[]=[]
   for(let i=0;i<c.lines.length;i++){
     const p=c.p[i],ls=c.lines[i]
@@ -471,7 +521,7 @@ function hdfc(c:Context){
       const cols=hdfcColumns(p,h)
       if(!cols){c.issue('unsupported-section',i+1);continue}
       const {xDate,xDesc,xRewards,xAmount,xPI}=cols
-      const ending=ls.findIndex((l,j)=>j>at&&hdfcTableEnd(l.text))
+      const ending=ls.findIndex((l,j)=>j>at&&hdfcTableEnd(l,cols.xDesc))
       const body=ls.slice(at+1,ending<0?undefined:ending),dateOfLine=(l:Line)=>within(l.words,xDate-p.width*.008,xDesc)
       const dated=body.filter(l=>leadingDate(dateOfLine(l)))
       if(body.some(l=>candidateDate.test(dateOfLine(l))&&!leadingDate(dateOfLine(l))))c.issue('missing-date',i+1)
@@ -480,12 +530,12 @@ function hdfc(c:Context){
         const low=j?(dated[j-1].y+l.y)/2:l.y-l.h*2,high=j+1<dated.length?(l.y+dated[j+1].y)/2:l.y+l.h*1.6
         const desc=body.filter(a=>a.y>=low&&a.y<high&&!/CKYC/i.test(a.text)).map(a=>within(a.words,xDesc-p.width*.005,xRewards-p.width*.015)).join(' ').trim()
         if(!desc){c.issue('unreadable-row',i+1);continue}
-        const m=issuerAmount(c,p,l,xAmount-p.width*.075,xPI-p.width*.003,i+1)
+        const m=issuerAmount(c,p,l,xAmount-p.width*.075,xPI-p.width*.003,i+1,p.method==='text'?text=>lastAmount.exec(hdfcRupee(text))?.[0]??text:undefined)
         if(!m)continue
         const credit=m.mark==='plus'||m.mark==='cr',unsignedScan=p.method==='ocr'&&!m.mark
         const special=specialKind(desc,credit)
         if((!special||special==='fees')&&m.mark==='minus'||
-          !special&&!credit&&(/\b(?:PAYMENT RECEIVED|BILL PAYMENT|PYMT|REFUND(?:ED)?)\b/i.test(desc)||unsignedScan&&likelyCredit.test(desc))){
+          !special&&!credit&&(creditWording.test(desc)||unsignedScan&&likelyCredit.test(desc))){
           c.issue('ambiguous-direction',i+1);continue
         }
         collectIssuerRow(c,rows,{date:d,desc,amount:m.amount,kind:special??(credit?creditKind(desc):chargeKind(desc)),bucket:'transactions',page:i+1,unsignedScan,alternate:credit?m.alternate:undefined})
@@ -494,6 +544,7 @@ function hdfc(c:Context){
   }
   finishIssuerRows(c,rows)
 }
+const spelledSide=(s:string)=>s.replace(/(\d)\s*([CD])\.?$/i,'$1 $2R')
 const genericHeading=/\b(?:credit card (?:account )?statement|statement of credit card)\b/i
 const genericHeader=/\bdate\b.*\b(?:description|particulars|merchant|narration)\b.*\b(?:amount|debit|credit)\b/i
 function generic(c:Context,declaredInr:boolean){
@@ -526,8 +577,11 @@ function generic(c:Context,declaredInr:boolean){
       if(!cols)continue
       const left=within(l.words,cols.start,cols.desc),d=leadingDate(left)
       if(!d){if(candidateDate.test(left))c.issue('missing-date',i+1);continue}
-      const desc=within(l.words,cols.desc,cols.first)
-      const first=within(l.words,cols.first,cols.second??p.width+1),second=cols.second===undefined?'':within(l.words,cols.second,p.width+1)
+      let desc=within(l.words,cols.desc,cols.first).trim()
+      // CR or DR can stand in a column of its own between the two.
+      const side=/\s(CR|DR)\.?$/i.exec(desc)?.[1].toLowerCase() as 'cr'|'dr'|undefined
+      if(side)desc=desc.replace(/\s(?:CR|DR)\.?$/i,'')
+      const first=spelledSide(within(l.words,cols.first,cols.second??p.width+1)),second=cols.second===undefined?'':within(l.words,cols.second,p.width+1)
       if(isForeign.test(first)||isForeign.test(second))throw new LayoutError('unsupported')
       let v=readAmount(first,ocr),credit:boolean
       if(cols.second!==undefined){
@@ -538,13 +592,96 @@ function generic(c:Context,declaredInr:boolean){
         if(v?.mark&&v.mark!==(credit?'cr':'dr')){c.issue('ambiguous-direction',i+1);continue}
       }else{
         if(!v){c.issue('unreadable-row',i+1);continue}
-        if(v.mark==='minus'||!v.mark&&!cols.explicitDebit){c.issue('ambiguous-direction',i+1);continue}
-        credit=v.mark==='plus'||v.mark==='cr'
+        if(side&&v.mark&&v.mark!==side){c.issue('ambiguous-direction',i+1);continue}
+        const mark=v.mark||side
+        if(mark==='minus'||!mark&&(!cols.explicitDebit||creditWording.test(desc)||likelyCredit.test(desc))){c.issue('ambiguous-direction',i+1);continue}
+        credit=mark==='plus'||mark==='cr'
       }
       if(!v||!desc){c.issue('unreadable-row',i+1);continue}
       c.row(d,desc,v.amount,specialKind(desc,credit)??(credit?creditKind(desc):chargeKind(desc)),'transactions',i+1)
     }
   }
+}
+const sbiHeader=/\bdate\b.*\btransaction details\b.*\bamount\b/i
+const sbiEnd=/^(?:savings and benefits|transactions highlighted|important (?:information|messages|notes)|schedule of charges|shop\s*&\s*smile|reward (?:points )?summary)/i
+/** Billed lines end in C or D. M marks a purchase that moved to an EMI: it is
+ * printed for information and is not in the totals. */
+const sbiRow=/^(.*?)\s*([\d,]+\.\d{2})\s*(CR|DR|[CDM])?$/i
+/** Taxes and markup can follow a purchase without a date of their own. */
+const sbiUndatedFee=/^(?:FORGN|FOREIGN|IGST|CGST|SGST|UTGST|DCC|FINANCE|LATE|ANNUAL|RENEWAL|FEE|INTEREST)\b/i
+/** SBI Card prints purchases and its own charges as two subtotals, and lists
+ * both as rows, so their sum is the total to check the charges against. */
+function sbiSummary(c:Context){
+  const lines=c.lines[0]
+  for(const [at,line] of lines.entries()){
+    if(!/\bprevious balance\b/i.test(line.text))continue
+    const labels=lines.slice(Math.max(0,at-2),at+3).map(l=>l.text).join(' ')
+    if(!/payments/i.test(labels)||!/purchases/i.test(labels)||!/outstanding/i.test(labels))continue
+    for(const below of lines.slice(at+1,at+6)){
+      const values=[...below.text.matchAll(/(-\s*)?([\d,]+\.\d{2})(\s*CR?\b)?/gi)].map(m=>signedSummary((m[1]?'-':'')+m[2]+(m[3]?' CR':''),'previousBalance'))
+      if(values.length<4||values.length>5||values.some(v=>v===undefined))continue
+      const [before,credits,purchases]=values as number[],fees=values.length===5?values[3]!:0
+      if(credits<0||purchases<0||fees<0)return
+      c.put('previousBalance',before);c.put('totalCredits',credits);c.put('totalDebits',sum([purchases,fees]))
+      return
+    }
+  }
+}
+const sbiLabels:Partial<Record<StatementField,RegExp>>={
+  totalDue:/^\*{0,2}total amount due\s*(?:\([^)]*\))?\s*[:|]?\s*([\d,]+\.\d{2}.*)$/i,
+  minimumDue:/^\*{0,2}minimum amount due\s*(?:\([^)]*\))?\s*[:|]?\s*([\d,]+\.\d{2}.*)$/i,
+}
+/** The dates stand above the transactions, on any page. */
+const sbiPeriods=(c:Context)=>c.lines.flatMap((ls,i)=>ls.flatMap(l=>{
+  const m=/statement\s+period\s*[:|]?\s*(.+)$/i.exec(l.text),first=m&&leadingDate(m[1]),then=first&&leadingDate(first.rest.replace(/^(?:to|through)\s+/i,''))
+  return first&&then?[{start:first.day,close:then.day,page:i+1}]:[]
+}))
+function sbi(c:Context){
+  sbiSummary(c)
+  // Each figure stands beside its label or in the cell under it.
+  printed(c,sbiLabels,c.lines[0],c.p[0].method==='ocr')
+  stacked(c,[/^\**total$/i,/^amount$/i,/^due$/i],'totalDue')
+  stacked(c,[/^\**minimum$/i,/^amount$/i,/^due$/i],'minimumDue')
+  const close=sbiPeriods(c)[0]?.close
+  let bounds:{left:number;right:number}|undefined
+  for(const [i,ls] of c.lines.entries()){
+    const p=c.p[i]
+    let before=''
+    for(const l of ls){
+      if(sbiHeader.test(l.text)){
+        const date=l.words.find(w=>/^date$/i.test(w.t))!,amount=l.words.findLast(w=>/^amount$/i.test(w.t))!
+        bounds={left:date.x0-p.width*.03,right:amount.x1+p.width*.16};before='';continue
+      }
+      if(!bounds)continue
+      const text=l.words.filter(w=>w.x0>=bounds!.left&&w.x1<=bounds!.right).map(w=>w.t).join(' ').trim()
+      if(sbiEnd.test(text)){bounds=undefined;continue}
+      if(!text||/statement\s+period/i.test(text)||/^transactions for\b/i.test(text)){before='';continue}
+      const d=leadingDate(text),row=sbiRow.exec(d?.rest??text)
+      if(!d&&(!row||!sbiUndatedFee.test(text))){if(candidateDate.test(text)&&row)c.issue('missing-date',i+1);before=text;continue}
+      if(!row){c.issue('unreadable-row',i+1);before='';continue}
+      const [,own,figure,letter]=row,side=letter?.toUpperCase()[0]
+      if(side==='M'){before='';continue}
+      const on=d??(close?{day:close,rest:''}:undefined),desc=own.trim()||before,amount=readAmount(figure)
+      before=''
+      if(!on){c.issue('missing-date',i+1);continue}
+      if(!amount||!desc){c.issue('unreadable-row',i+1);continue}
+      // Older layouts leave the letter off a charge. Never off a credit.
+      if(!side&&(creditWording.test(desc)||likelyCredit.test(desc))){c.issue('ambiguous-direction',i+1);continue}
+      const credit=side==='C'
+      c.row(on,desc,amount.amount,specialKind(desc,credit)??(credit?creditKind(desc):!d?'fees':chargeKind(desc)),'transactions',i+1)
+    }
+  }
+}
+/** The last two to four digits of the masked card number on the first page.
+ * It only helps to notice a statement for another card and is not saved. */
+export function printedCardEnding(pages:StatementPage[]){
+  const found=new Set<string>()
+  // The characters can be drawn one by one, so spaces carry no meaning here.
+  for(const l of pages[0]?pageLines(pages[0]):[])for(const m of l.text.matchAll(/(?<![\w*•])(?:[\dX*•][ -]?){11,18}[\dX*•](?![\w*•@])/gi)){
+    const end=/[X*•]{4}[\dX*•]*?[X*•](\d{2,4})$|[X*•]{4}(\d{2,4})$/i.exec(m[0].replace(/[ -]/g,''))
+    if(end)found.add(end[1]??end[2])
+  }
+  return found.size===1?[...found][0]:undefined
 }
 export class LayoutError extends Error {
   constructor(readonly code:'unsupported'|'no-rows'|'too-many-rows'){super(code)}
@@ -555,11 +692,12 @@ export function parseStatementPages(pages:StatementPage[]):ParsedStatement {
     has(first,/^statement summary$/i)&&has(first,/^credit card statement$/i)?'slice':
     has(first,/\bscapia\b/i)&&has(first,/account summary/i)&&lines.slice(1).some(l=>has(l,/your transactions/i))?'scapia':
     lines.some(l=>has(l,/hdfc bank|upi rupay credit card statement/i))&&lines.some(l=>has(l,hdfcHeader))?'hdfc':
+    lines.some(l=>has(l,/\bSBI\s*Cards?\b/i))&&lines.some(l=>has(l,sbiHeader))?'sbi':
     has(first,genericHeading)&&lines.some(l=>has(l,genericHeader))?'generic-inr':undefined
   if(!issuer)throw new LayoutError('unsupported')
   const c=context(issuer,pages,lines)
   const declaredInr=currencyDeclaration(lines)
-  const readers={slice,hdfc,scapia}
+  const readers={slice,hdfc,scapia,sbi}
   if(issuer==='generic-inr')generic(c,declaredInr)
   else readers[issuer](c)
   period(c)

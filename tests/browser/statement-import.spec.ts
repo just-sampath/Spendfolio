@@ -89,7 +89,7 @@ test('invalid input and a canceled PDF leave no draft and a later scan result ca
   await upload(page,'scan')
   await page.getByRole('button',{name:'Read PDF',exact:true}).click()
   await page.getByRole('button',{name:'Cancel reading',exact:true}).click()
-  await expect(page.getByRole('alert')).toContainText('Import canceled')
+  await expect(page.getByRole('alert')).toContainText('Import cancelled')
   await expect(page.getByRole('button',{name:'Review import'})).toHaveCount(0)
   await upload(page,'native')
   await page.getByRole('button',{name:'Read PDF',exact:true}).click()
@@ -118,7 +118,7 @@ test('offline HDFC OCR reads the separated due date without borrowing the statem
   await expect(review.getByLabel('Cycle closes',{exact:true})).toHaveValue('')
 })
 
-test('offline native Scapia uses the explicit continuation-page cycle and flags a row after close without widening it',async({page,context})=>{
+test('offline native Scapia uses the explicit continuation-page cycle and keeps an EMI dated the next day on this bill',async({page,context})=>{
   await cards(page)
   await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller))
   await context.setOffline(true)
@@ -131,7 +131,8 @@ test('offline native Scapia uses the explicit continuation-page cycle and flags 
   await expect(date('Statement date')).toContainText('1 Dec 2026')
   await expect(date('Payment due')).toContainText('14 Dec 2026')
   await expect(d.getByRole('cell',{name:'Charge ₹25.00',exact:true})).toBeVisible()
-  await expect(d.getByText('At least one row is dated outside the displayed cycle.')).toBeVisible()
+  await expect(d.getByText('Posted 30 Nov 2026')).toBeVisible()
+  await expect(d.getByText('At least one row is dated outside the displayed cycle.')).toHaveCount(0)
   await d.getByLabel('I checked this is the right card and statement.',{exact:false}).check()
   await d.getByRole('button',{name:'Save for review'}).click()
   const review=page.getByRole('dialog',{name:'Saved statement import'})

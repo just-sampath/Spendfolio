@@ -23,8 +23,8 @@ const errors:Record<StatementPdfCode,string>={
   limit:'This PDF is too complex to process safely on this device. Try a smaller statement or enter its figures manually.',
   engine:'The local reader could not read this file. If the app is still preparing offline files, wait until it is ready and try again.',
   unsupported:'This statement layout was not recognised. Try the original issuer PDF or add the bill manually.',
-  'no-rows':'No dated transactions with a readable amount and direction were found. Try the issuer PDF or record verified entries manually.',
-  cancelled:'Import canceled. Nothing was saved.',
+  'no-rows':'No dated transactions with a readable amount and direction were found. Tick “Read pages as scans” and read it again, or record verified entries manually.',
+  cancelled:'Import cancelled. Nothing was saved.',
 }
 const checksText=(p:ReadProgress)=>p.phase==='opening'?'Opening PDF on this device…':p.phase==='checking'?'Checking statement figures…':p.phase==='recognizer'?'Starting the offline text reader…':(p.phase==='scan'?'Scanning page ':'Reading page ')+p.page+' of '+p.pages+'…'
 const reviewDate=(day?:string)=>day?dateName(day,true):'Not read'
@@ -111,16 +111,19 @@ export function CardStatementImports({p,card}:{p:ScreenProps;card:string}){
 function ImportDialog({p,card,cardName,close,stored}:{p:ScreenProps;card:string;cardName:string;close:()=>void;stored:(item:StatementImport)=>void}){
   const [file,setFile]=useState<File>(),[scan,setScan]=useState(false),[problem,setProblem]=useState('')
   const [password,setPassword]=useState(false),[progress,setProgress]=useState<ReadProgress>(),[saving,setSaving]=useState(false)
-  const [preview,setPreview]=useState<{data:ParsedStatement;sourceHash:string;previous?:StatementImport}>()
-  const [reviewed,setReviewed]=useState(false),[rounding,setRounding]=useState(false)
+  const [preview,setPreview]=useState<{data:ParsedStatement;cardEnding?:string;sourceHash:string;previous?:StatementImport}>()
+  const [reviewed,setReviewed]=useState(false),[rounding,setRounding]=useState(false),[otherNumber,setOtherNumber]=useState(false)
   const live=useRef<AbortController|undefined>(undefined),saveRequest=useRef(false)
   const passwordInput=useRef<HTMLInputElement>(null)
   const effective=preview&&assessStatementImport(preview.data)
+  const ending=preview?.cardEnding,chosen=p.data.accounts.find(a=>a.id===card)?.lastFour
+  const mismatch=Boolean(ending&&chosen&&!chosen.endsWith(ending))
+  const likely=mismatch?p.data.accounts.filter(a=>a.kind==='card'&&!a.archived&&a.id!==card&&a.lastFour?.endsWith(ending!)):[]
   useEffect(()=>()=>{live.current?.abort()},[])
   useEffect(()=>{if(password)passwordInput.current?.focus()},[password])
   function reset(){
     live.current?.abort();live.current=undefined
-    setPreview(undefined);setProgress(undefined);setProblem('');setPassword(false);setReviewed(false);setRounding(false)
+    setPreview(undefined);setProgress(undefined);setProblem('');setPassword(false);setReviewState()
     if(passwordInput.current)passwordInput.current.value=''
   }
   function cancelRead(){reset();setProblem(errors.cancelled)}
@@ -144,8 +147,8 @@ function ImportDialog({p,card,cardName,close,stored}:{p:ScreenProps;card:string;
       }
       const {decodeStatementPdf}=await import('../data/statement-pdf/pdf')
       if(signal.aborted||live.current!==controller)return
-      const data=await decodeStatementPdf(bytes,phrase,{signal,forceScan:scan,progress:v=>{if(live.current===controller)setProgress(v)}})
-      if(live.current===controller&&!signal.aborted){setPreview({data,sourceHash});setFile(undefined)}
+      const {data,cardEnding}=await decodeStatementPdf(bytes,phrase,{signal,forceScan:scan,progress:v=>{if(live.current===controller)setProgress(v)}})
+      if(live.current===controller&&!signal.aborted){setPreview({data,cardEnding,sourceHash});setFile(undefined)}
     }catch(err){
       if(live.current!==controller||signal.aborted)return
       setProblem(nice(err));setPassword(err instanceof StatementPdfError&&(err.code==='password'||err.code==='wrong-password'))
@@ -153,9 +156,9 @@ function ImportDialog({p,card,cardName,close,stored}:{p:ScreenProps;card:string;
       if(live.current===controller){live.current=undefined;setProgress(undefined)}
     }
   }
-  function setReviewState(){setReviewed(false);setRounding(false)}
+  function setReviewState(){setReviewed(false);setRounding(false);setOtherNumber(false)}
   async function save(){
-    if(!preview||!reviewed||saveRequest.current)return
+    if(!preview||!reviewed||mismatch&&!otherNumber||saveRequest.current)return
     const day=today(),issuerRounding=rounding?effective?.roundingCandidate:undefined
     saveRequest.current=true;setSaving(true);setProblem('')
     try{
@@ -181,7 +184,7 @@ function ImportDialog({p,card,cardName,close,stored}:{p:ScreenProps;card:string;
         <Field label="Credit card statement PDF" wide>
           <input type="file" accept="application/pdf,.pdf" disabled={Boolean(progress)} onChange={e=>{reset();setFile(e.currentTarget.files?.[0])}}/>
         </Field>
-        <p className="caption wide">HDFC, Scapia / Federal Bank, Slice and supported INR layouts. Up to {MAX_IMPORT_BYTES/(1024*1024)} MiB and 36 pages.</p>
+        <p className="caption wide">HDFC, SBI Card, Scapia / Federal Bank, Slice and supported INR layouts. Up to {MAX_IMPORT_BYTES/(1024*1024)} MiB and 36 pages.</p>
         {password&&<Field label="PDF password" wide><input ref={passwordInput} type="password" name="pdf-password" autoComplete="off" maxLength={1024} required placeholder="Enter the issuer PDF password"/></Field>}
         <label className="check wide"><input type="checkbox" checked={scan} disabled={Boolean(progress)} onChange={e=>setScan(e.target.checked)}/> Read pages as scans instead of using embedded text</label>
         {problem&&<p className="notice error wide" role="alert">{problem}</p>}
@@ -190,12 +193,15 @@ function ImportDialog({p,card,cardName,close,stored}:{p:ScreenProps;card:string;
           <><button type="button" className="button secondary" onClick={dismiss}>Close</button><button type="submit" className="button primary" disabled={!file}><FileText size={16}/>{password?'Open with password':'Read PDF'}</button></>}</div>
       </form>:<>
         {preview.previous&&<p className="notice">This is the same PDF previously discarded on {p.data.accounts.find(a=>a.id===preview.previous!.card)?.name??'the earlier card'}. Reuse its saved figures on <strong>{cardName}</strong> in a fresh review. The earlier placement and dates stay in history. No money will move.</p>}
+        {mismatch?<div className="notice error" role="alert"><strong>This statement may belong to another card.</strong> It is printed for a card ending {ending}, and {cardName} ends {chosen}.{likely.length===1&&' '+likely[0].name+' ends '+likely[0].lastFour+'. Close this and import the PDF from that card.'}</div>:
+          ending&&!chosen&&<p className="caption">This statement is printed for a card ending {ending}. Add the last four digits to {cardName} and the app will compare them next time.</p>}
         <StatementEvidence data={preview.data}/>
         {effective?.roundingCandidate!==undefined&&<label className="check"><input type="checkbox" checked={rounding} onChange={e=>setRounding(e.target.checked)} disabled={saving}/> The issuer explicitly rounded the printed bill by {signed(effective.roundingCandidate)}. Keep the difference in the review.</label>}
+        {mismatch&&<label className="check"><input type="checkbox" checked={otherNumber} onChange={e=>setOtherNumber(e.target.checked)} disabled={saving}/> The numbers differ, but this statement is for {cardName}, for example after a replacement card.</label>}
         <label className="check"><input type="checkbox" checked={reviewed} onChange={e=>setReviewed(e.target.checked)} disabled={saving}/> I checked this is the right card and statement. Save its extracted figures for review only.</label>
         {problem&&<p className="notice error" role="alert">{problem}</p>}
         <div className="form-actions"><button type="button" className="button secondary" onClick={reset} disabled={saving}>Choose another PDF</button>
-          <button type="button" className="button primary" onClick={()=>void save()} disabled={!reviewed||saving}><FileCheck2 size={16}/>{saving?'Saving review…':preview.previous?'Reuse on this card':'Save for review'}</button></div>
+          <button type="button" className="button primary" onClick={()=>void save()} disabled={!reviewed||mismatch&&!otherNumber||saving}><FileCheck2 size={16}/>{saving?'Saving review…':preview.previous?'Reuse on this card':'Save for review'}</button></div>
       </>}
     </div>
   </Modal>

@@ -177,7 +177,7 @@ async function refineHdfc(source:HTMLCanvasElement,p:StatementPage,worker:OCRWor
     const cols=hdfcColumns(p,header)
     if(!cols)continue
     const {xAmount,xPI,xDate,xDesc}=cols
-    const ending=ls.findIndex((l,j)=>j>at&&hdfcTableEnd(l.text))
+    const ending=ls.findIndex((l,j)=>j>at&&hdfcTableEnd(l,xDesc))
     for(const l of ls.slice(at+1,ending<0?undefined:ending)){
       if(!leadingDate(within(l.words,xDate-p.width*.008,xDesc)))continue
       check()

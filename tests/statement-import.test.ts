@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { IDBFactory } from 'fake-indexeddb'
 import 'fake-indexeddb/auto'
-import { parseStatementPages, readAmount, leadingDate } from '../src/data/statement-pdf/layout'
+import { parseStatementPages, printedCardEnding, readAmount, leadingDate } from '../src/data/statement-pdf/layout'
 import type { StatementPage } from '../src/data/statement-pdf/layout'
 import { numeralsPrefix, observeOcrAmount, resolveOcrAmount } from '../src/data/statement-pdf/ocr-amount'
 import { assessStatementImport, statementImportId, validateParsedStatement } from '../src/domain/statement-import'
@@ -207,7 +207,7 @@ test('Scapia uses account-summary totals and amount column independently of rewa
   assert.equal(a.roundingCandidate,undefined,'a row-total mismatch is not issuer rounding')
 })
 
-test('Scapia explicitly labeled later-page bounds accept repeat evidence, leave conflicts open and do not widen for an EMI row',()=>{
+test('Scapia explicitly labeled later-page bounds accept repeat evidence, leave conflicts open, and an EMI dated the next day belongs to the close',()=>{
   const p1=page([[['Scapia Federal Bank',20]],[['Statement date: 01 Dec 2026',20]],[['Due date: 14 Dec 2026',20]],[['Account summary',300]]])
   const p2=page([[['Your Transactions',30]],[['19-11-2026',80],['FICTIONAL SHOP',180],['INR 100.00',440]]])
   const bounds='01 Nov 2026 - 30 Nov 2026'
@@ -218,8 +218,13 @@ test('Scapia explicitly labeled later-page bounds accept repeat evidence, leave 
   ])
   const clean=parseStatementPages([p1,p2,header()])
   assert.deepEqual(clean.period,{start:'2026-11-01',close:'2026-11-30',statementDate:'2026-12-01',due:'2026-12-14'})
-  assert.deepEqual(clean.issues,[{code:'row-outside-period',page:3}])
-  assert.equal(assessStatementImport(clean).status,'needs-review')
+  // The issuer dates the instalment on the statement date, and bills it on this statement.
+  assert.deepEqual(clean.rows.map(x=>[x.kind,x.day,x.postedDay]),[['purchase','2026-11-19',undefined],['emi','2026-12-01','2026-11-30']])
+  assert.deepEqual(clean.issues,[])
+  const late=header();late.words=late.words.map(w=>w.t==='01-12-2026'?{...w,t:'02-12-2026'}:w)
+  const outside=parseStatementPages([p1,p2,late])
+  assert.deepEqual(outside.issues,[{code:'row-outside-period',page:3}]);assert.deepEqual(outside.period,clean.period)
+  assert.equal(assessStatementImport(outside).status,'needs-review')
   const same=parseStatementPages([p1,p2,header(),header(bounds.replace(' - ',' — '))])
   assert.deepEqual(same.period,clean.period)
   assert.ok(!same.issues.some(x=>x.code==='period-conflict'))
@@ -365,4 +370,77 @@ test('HDFC keeps a payment reversal as exact unclassified debit, distinct from m
   assert.equal(assessStatementImport(d).charges,320_15)
   assert.equal(assessStatementImport(d).credits,25_00)
   assert.equal(d.issues.length,0,'all printed amounts and directions were readable')
+})
+
+test('an original HDFC PDF whose rupee sign extracts as the letter C reads rows and figures under their labels',()=>{
+  const make=(sign:string)=>page([
+    [['HDFC Bank Credit Cards',20]],[['Statement Date 20 Nov, 2026',20]],[['Billing Period 21 Oct, 2026 - 20 Nov, 2026',20]],
+    [['PREVIOUS STATEMENT DUES',20],['PAYMENTS/CREDITS RECEIVED',140],['PURCHASES/DEBIT',270],['FINANCE CHARGES',390]],
+    [[sign+'450.00',20],[sign+'450.00',140],[sign+'1,605.00',270],[sign+'0.00',390]],
+    [['TOTAL AMOUNT DUE',20],['MINIMUM DUE',200],['DUE DATE',400]],[[sign+'1,605.00',20],[sign+'100.00',200],['09 Dec, 2026',400]],
+    [['Domestic Transactions',28]],[['DATE & TIME',28],['TRANSACTION DESCRIPTION',154],['REWARDS',377],['AMOUNT',463],['PI',570]],
+    [['20/10/2026',28],['IGST-VPS0000-RATE 18.0',154],[sign+' 18.00',448],['l',572]],
+    [['21/10/2026| 14:56',28],['BPPY CC PAYMENT DP01',154],['+ '+sign+' 450.00',440],['l',572]],
+    [['21/10/2026| 22:14',28],['FICTIONAL FOOD SHOP',154],['+ 10',385],[sign+' 387.00',448],['l',572]],
+    [['23/10/2026| 18:42',28],['FICTIONAL SCHOOL FEES',154],['+ 32',385],[sign+' 1,200.00',448],['l',572]],
+  ])
+  const c=parseStatementPages([make('C')])
+  assert.deepEqual(c,parseStatementPages([make('₹')]))
+  assert.deepEqual(c.rows.map(x=>[x.day,x.time,x.direction,x.kind,x.amount]),[
+    ['2026-10-20',undefined,'charge','fees',18_00],['2026-10-21','14:56','credit','payment',450_00],['2026-10-21','22:14','charge','purchase',387_00],['2026-10-23','18:42','charge','purchase',1200_00]])
+  assert.deepEqual(c.printed,{previousBalance:450_00,totalCredits:450_00,totalDebits:1605_00,financeCharges:0,totalDue:1605_00,minimumDue:100_00})
+  assert.deepEqual(c.period,{start:'2026-10-21',close:'2026-11-20',statementDate:'2026-11-20',due:'2026-12-09'})
+  assert.equal(c.rows[0].postedDay,'2026-10-21');assert.deepEqual(c.issues,[],'tax on the last EMI is dated on the previous close')
+  assert.equal(assessStatementImport(c).status,'figures-match')
+})
+const sbiHead=(due='1,618.50'):[string,number][][]=>[
+  [['SBI CARD',20],['Monthly Statement',300]],[['XXXX XXXX XXXX XX42',20]],
+  [['Total Amount Due ( ₹ )',20],['Minimum Amount Due ( ₹ )',220],['Payment Due Date',440]],[[due,20],['200.00',220],['05 Dec 2026',440]],
+  [['Statement Date',440]],[['16 Nov 2026',440]],
+  [['Previous Balance',20],['Payments, Reversals',130],['Purchases & Other',250],['Fee, Taxes &',360],['Total Outstanding',470]],
+  [['& other Credits',130],['Debits',250],['Interest Charges',360]],
+  [['2,000.00',20],['2,100.00',130],['1,600.00',250],['118.50',360],[due,470]],
+]
+const sbiRows:[string,number][][]=[
+  [['Date',20],['Transaction Details',110],['Amount ( ₹ )',470]],[['for Statement Period: 17 Oct 26 to 16 Nov 26',110]],
+  [['18 Oct 26',20],['PAYMENT RECEIVED 000DP016291',110],['2,000.00 C',480]],
+  [['TRANSACTIONS FOR FICTIONAL PERSON',110]],
+  [['20 Oct 26',20],['FICTIONAL GROCER HYDERABAD IN',110],['1,200.00 D',480]],
+  [['24 Oct 26',20],['FICTIONAL PHONE SHOP',110],['9,000.00 M',480]],
+  [['02 Nov 26',20],['FICTIONAL FUEL',110],['400.00 D',480]],[['04 Nov 26',20],['REFUND FICTIONAL GROCER',110],['100.00 C',480]],
+  [['10 Nov 26',20],['ANNUAL FEE',110],['100.00 D',480]],[['IGST DB @ 18.00%',110],['18.50 D',480]],
+  [['Transactions highlighted in grey are moved to an EMI',20]],[['30 Nov 26',20],['FICTIONAL OFFER',110],['500.00 D',480]],
+]
+test('an SBI Card statement reads both subtotals, undated tax and purchases moved to an EMI, and refuses an unsigned credit',()=>{
+  const d=parseStatementPages([page(sbiHead()),page(sbiRows)])
+  assert.equal(d.issuer,'sbi')
+  assert.deepEqual(d.period,{start:'2026-10-17',close:'2026-11-16',statementDate:'2026-11-16',due:'2026-12-05'})
+  assert.deepEqual(d.rows.map(x=>[x.day,x.direction,x.kind,x.amount]),[
+    ['2026-10-18','credit','payment',2000_00],['2026-10-20','charge','purchase',1200_00],['2026-11-02','charge','purchase',400_00],
+    ['2026-11-04','credit','refund',100_00],['2026-11-10','charge','fees',100_00],['2026-11-16','charge','fees',18_50]])
+  assert.deepEqual(d.printed,{previousBalance:2000_00,totalCredits:2100_00,totalDebits:1718_50,totalDue:1618_50,minimumDue:200_00})
+  assert.deepEqual(d.issues,[]);assert.equal(assessStatementImport(d).status,'figures-match')
+  const wrong=parseStatementPages([page(sbiHead('1,618.60')),page(sbiRows)])
+  assert.equal(assessStatementImport(wrong).status,'needs-review')
+  const lost=structuredClone(sbiRows);lost[2][2][0]='2,000.00'
+  const unsigned=parseStatementPages([page(sbiHead()),page(lost)])
+  assert.equal(unsigned.rows.length,5);assert.deepEqual(unsigned.issues,[{code:'ambiguous-direction',page:2}])
+  assert.equal(assessStatementImport(unsigned).status,'needs-review')
+})
+test('the printed card ending comes only from a masked card number on the first page',()=>{
+  const ending=(...text:string[])=>printedCardEnding([page(text.map(t=>[[t,20]]))])
+  assert.equal(ending('XXXX XXXX XXXX XX42'),'42');assert.equal(ending('Card No. 65290010XXXX4321'),'4321')
+  assert.equal(ending('X X X X X X X X X X X X 4 3 2 1'),'4321')
+  assert.equal(ending('Mobile XXXXXX1234','Account 0001015260009887654'),undefined)
+  assert.equal(ending('XXXX XXXX XXXX 4321','XXXX XXXX XXXX 9999'),undefined,'two different numbers settle nothing')
+})
+test('a layout without its own reader never turns an unsigned payment into a purchase, and reads a CR column',()=>{
+  const generic=(rows:[string,number][][],head:[string,number][]=[['Date',20],['Description',120],['Amount (INR)',420]])=>
+    parseStatementPages([page([[['Credit Card Statement',20]],[['Statement Period: 01/11/2026 to 30/11/2026',20]],head,...rows])])
+  const unsigned=generic([[['05/11/2026',20],['CC PAYMENT NETBANKING',120],['5,000.00',420]],[['06/11/2026',20],['FICTIONAL SHOP',120],['100.00',420]]])
+  assert.deepEqual(unsigned.rows.map(x=>[x.direction,x.amount]),[['charge',100_00]])
+  assert.deepEqual(unsigned.issues,[{code:'ambiguous-direction',page:1}])
+  const column=generic([[['05/11/2026',20],['PAYMENT RECEIVED',120],['CR',370],['5,000.00',420]],[['06/11/2026',20],['FICTIONAL SHOP',120],['DR',370],['100.00',420]]])
+  assert.deepEqual(column.rows.map(x=>[x.direction,x.kind,x.amount]),[['credit','payment',5000_00],['charge','purchase',100_00]])
+  assert.deepEqual(column.issues,[])
 })
