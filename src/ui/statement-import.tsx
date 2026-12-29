@@ -60,7 +60,7 @@ export function CardStatementImports({p,card}:{p:ScreenProps;card:string}){
         let status:ImportBadge={label:'Saved for validation',tone:'soft',canDiscard:false}
         try{
           const review=await p.ledger.document<StatementReconciliation>(reviewId(item.id))
-          const last=review&&!review.decisions.length&&!review.origins.length&&!review.bill?await p.ledger.recorded(review.operation):undefined
+          const last=review&&!review.decisions.length&&(review.undone||!review.origins.length)&&!review.bill?await p.ledger.recorded(review.operation):undefined
           status.canDiscard=!review||canDiscardStatementReview(review,last)&&!await reviewCreatedBill(p.ledger,item.id,await (bills??=p.ledger.related<Statement>('statement','card',card)))
           if(review?.undone)status.label='Undone'
           else {

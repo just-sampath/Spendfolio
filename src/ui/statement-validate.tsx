@@ -127,7 +127,7 @@ export function StatementValidate({statement,validation,projections,catalog,disa
     })}</ol>
     {shown.length>pageSize&&<div className="review-pagination"><button type="button" className="button small secondary" disabled={!at} onClick={()=>changePage(at-1)}>Previous rows</button><span>{start+1}–{Math.min(start+pageSize,shown.length)} of {shown.length}</span><button type="button" className="button small secondary" disabled={start+pageSize>=shown.length} onClick={()=>changePage(at+1)}>Next rows</button></div>}
     {preview&&<BulkMissing items={eligible} statement={statement} catalog={catalog} preferences={validation.preferences} defaultTime={statement.reviewed.defaultTime}
-      warning={Boolean(validation.warning)} unlinked={unlinked} manual={counts.possible+counts['needs-you']} settlements={items.flatMap(x=>x.status==='matched'&&!x.committed&&x.settlement?[x.settlement]:[])} disabled={disabled}
+      warning={Boolean(validation.warning)} unlinked={unlinked} manual={counts.possible+counts['needs-you']} settlements={validation.bulkSettlements??[]} disabled={disabled}
       close={()=>setPreview(false)} add={add} />}
   </section>
 }
@@ -177,7 +177,7 @@ function BulkMissing({items,statement,catalog,preferences,defaultTime,warning,un
       {!!rows.length&&<div role="group" aria-label="Entries to add" className="validate-bulk-rows">
         {rows.slice(start,start+pageSize).map(item=>{
           const row=item.row,d=drafts[row.id]
-          const sameShop=item.autoKind==='purchase'&&rows.some(x=>x.row.id!==row.id&&x.autoKind==='purchase'&&normalizeMerchant(x.row.description)===row.description.trim().replace(/\s+/g,' ').toLocaleLowerCase())
+          const sameShop=item.autoKind==='purchase'&&rows.some(x=>x.row.id!==row.id&&x.autoKind==='purchase'&&normalizeMerchant(x.row.description)===normalizeMerchant(row.description))
           return <fieldset className="validate-draft" key={row.id}>
             <legend>{row.description} · Row {rowNumber(row.id)}</legend>
             <div className="validate-draft-top">

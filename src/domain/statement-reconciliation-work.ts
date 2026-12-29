@@ -4,7 +4,7 @@ import { canonical, dateName, fmt, must, remainingBill, remainingMinimum, sum, t
 import { assessStatementImport, displayedStatementKind, sameImportPeriod } from './statement-import'
 import type { StatementImport, StatementImportRow, StatementRowKind } from './statement-import'
 import { billTotals, cardDelta, isPayment, live, paidCard } from './statements'
-import { explicitChargeBill, movedIssuerCharges, netIssuerRounding, sourcePlacements, placementFor, placedMovements, placedClosingLedger, closingRuleOn } from './statement-attribution'
+import { explicitChargeBill, movedIssuerCharges, netIssuerRounding, sourcePlacements, placementFor, placedMovements, placedClosingLedger, closingRuleOn, inferredAfterClose } from './statement-attribution'
 import type { SourcePlacement } from './statement-attribution'
 import { compareStatement, defaultStatementPreferences, normalizeMerchant, sourceIdentityOverlap, sourceReviewKinds, statementTime, explicitReviewKind, sourceClosingRule, sourceDefaultClosingRule } from './statement-validation'
 import type { StatementValidation, StatementPreferences } from './statement-validation'
@@ -95,7 +95,7 @@ function countsInReviewCycle(e:Entry,c:Pick<Context,'card'|'cycle'|'existing'|'p
   if(pinned)return pinned.id===existing?.id
   const boundary=e.day<cycle.start?previous?.close??priorDay(cycle.start):cycle.close
   const next=Boolean(e.nextCycle?.includes(card)||e.day===boundary&&(boundary===cycle.close?c.nextAtClose:closingRuleOn(c.account,[...c.bills.values()],boundary,c.issuer))&&
-    !['emi-bill','emi-close','opening','adjustment','valuation','statement-rounding'].includes(e.reversalKind??e.kind))
+    inferredAfterClose(e))
   if(e.day>=cycle.start)return !next
   if(!previous)return next&&e.day===priorDay(cycle.start)
   if(e.day<previous.start)return false
@@ -123,12 +123,8 @@ async function context(r:Reader,card:Id,cycle:ReviewCycle,source?:StatementImpor
 }
 function issuerClosing(raw:Paise,c:Context,close:Day,bill?:Pick<Statement,'id'|'card'|'start'|'close'>){
   const totals=bill?billTotals(bill,c.entries):{deferred:0,sameDayCredit:0,sameDayPayment:0}
-  if(bill&&(close===c.cycle.close?c.nextAtClose:closingRuleOn(c.account,[...c.bills.values()],close,c.issuer))){
-    const more=c.entries.filter(e=>e.day===close&&!e.nextCycle?.includes(c.card)&&!placementFor(e,c.placements)&&!afterClosing(e,c.bills.get(bill.id))&&
-      !['emi-bill','emi-close','opening','adjustment','valuation','statement-rounding'].includes(e.reversalKind??e.kind))
-    totals.deferred=sum([totals.deferred??0,...more.map(e=>cardDelta(e,c.card))])
-  }
-  return placedClosingLedger(raw,totals,{id:bill?.id,card:c.card,close,start:bill?.start},c.entries,c.bills,c.placements)
+  const closingDayNextBill=close===c.cycle.close?c.nextAtClose:closingRuleOn(c.account,[...c.bills.values()],close,c.issuer)
+  return placedClosingLedger(raw,totals,{id:bill?.id,card:c.card,close,start:bill?.start,closingDayNextBill},c.entries,c.bills,c.placements)
 }
 const expected:Record<StatementRowKind,ReviewKind|undefined>={
   purchase:'purchase',payment:'payment',refund:'refund',cashback:'cashback',fees:'fees',emi:'emi','other-charge':undefined,'other-credit':undefined,
@@ -436,9 +432,62 @@ export async function statementBillProof(r:Reader,bill:Statement){
   const active=ctx.period.filter(e=>!e.hidden&&!e.voided&&e.kind!=='reversal'&&!ctx.cancels.has(e.id)&&!['opening','adjustment','statement-rounding'].includes(e.kind))
   return {closing,opening,rows:active.map(e=>({entry:e.id,delta:cardDelta(e,bill.card),kind:e.kind,day:e.day})).sort((a,b)=>compare(a.entry,b.entry))}
 }
-export async function protectRecordedBillProof(r:Reader,before:ReadonlyMap<Id,{bill:Statement;proof:Awaited<ReturnType<typeof statementBillProof>>}>,except?:Id){
+type BillProof=Awaited<ReturnType<typeof statementBillProof>>
+type BillProofReturns=Map<Id,Map<Id,BillProof['rows'][number]>>
+/** The only new row an inverse step can expose on an earlier bill is an
+ * unchanged, pre-existing movement that this review had legitimately moved
+ * out of its date projection. This is not amended printed membership. */
+export async function statementProofReturns(r:Reader,source:StatementImport,review:StatementReconciliation|undefined,clearRow?:Id){
+  const returns:BillProofReturns=new Map()
+  if(!review)return returns
+  const owned=new Set([...(review.ownedEntries??[]),...review.origins.map(x=>x.entry),...(review.relatedEntries??[]),...(review.corrections??[]).map(x=>x.replacement)])
+  const add=(b:Statement,e:Entry)=>{
+    if(owned.has(e.id)||e.hidden||e.voided)return
+    const rows=returns.get(b.id)??new Map()
+    rows.set(e.id,{entry:e.id,delta:cardDelta(e,source.card),kind:e.kind,day:e.day})
+    returns.set(b.id,rows)
+  }
+  const links=review.decisions.filter(isReviewLink).filter(d=>d.mode==='link'&&d.as==='purchase'&&!owned.has(d.movement.entry)&&
+    (!clearRow||d.rows.some(ref=>ref.row===clearRow)))
+  const allocations=clearRow?[]:review.allocatedPayments??[]
+  if(!links.length&&!allocations.length)return returns
+  const ctx=await context(r,source.card,review.cycle,source)
+  if(links.length){
+    const [all,sources,preferences]=await Promise.all([related<StatementReconciliation>(r,'statement-reconciliation',source.card),
+      related<StatementImport>(r,'statement-import',source.card),r.document<StatementPreferences>('statement-preferences')])
+    const proof=await recordedSourceProof(r,ctx,activeStatementReviews(all,sources),sources)
+    for(const d of links){
+      const e=await r.entry(d.movement.entry),pin=e&&placementFor(e,ctx.placements)
+      if(!e||pin?.source!==source.id||e.day!==d.movement.day||cardDelta(e,source.card)!==d.movement.delta)continue
+      const b=[...ctx.bills.values()].find(x=>x.close<review.cycle.start&&x.start<=e.day&&e.day<=x.close)
+      const earlier=b&&proof.get(b.id)
+      if(!b||!earlier?.complete||!earlier.operation)continue
+      const [known,linked]=await Promise.all([r.operationRevision?.(earlier.operation),r.operationRevision?.(d.operation)])
+      // A bill independently recorded after the link may depend on that link.
+      if(known===undefined||linked===undefined||known>=linked)continue
+      if(d.rows.some(ref=>earlier.pdf.data.rows.some(old=>sourceIdentityOverlap(source,sourceRow(source,ref.row),earlier.pdf,old,preferences?.tolerance??5))))continue
+      add(b,e)
+    }
+  }
+  for(const x of allocations){
+    const op=await r.recorded?.(x.operation),e=await r.entry(x.entry)
+    if(op?.type!=='statement-payment-allocation'||op.entry!==x.entry||op.restore||!e||!isPayment(e))continue
+    const b=ctx.bills.get(op.bill)
+    if(b&&b.close<review.cycle.start&&e.day===b.close)add(b,e)
+  }
+  return returns
+}
+function sameBillProof(before:BillProof,after:BillProof,returned?:ReadonlyMap<Id,BillProof['rows'][number]>){
+  if(canonical(before)===canonical(after))return true
+  if(!returned?.size||before.opening!==after.opening)return false
+  const old=new Set(before.rows.map(x=>x.entry)),added=after.rows.filter(x=>!old.has(x.entry))
+  return added.length>0&&added.every(x=>canonical(x)===canonical(returned.get(x.entry)))&&
+    canonical(after.rows.filter(x=>old.has(x.entry)))===canonical(before.rows)&&
+    after.closing===sum([before.closing,...added.map(x=>x.delta)])
+}
+export async function protectRecordedBillProof(r:Reader,before:ReadonlyMap<Id,{bill:Statement;proof:BillProof}>,except?:Id,returns?:BillProofReturns){
   for(const [id,x] of before){if(id===except)continue;const b=await r.document<Statement>(id)
-    must(b&&live(b)&&b.total===x.bill.total&&b.minimum===x.bill.minimum&&canonical(await statementBillProof(r,b))===canonical(x.proof),
+    must(b&&live(b)&&b.total===x.bill.total&&b.minimum===x.bill.minimum&&sameBillProof(x.proof,await statementBillProof(r,b),returns?.get(id)),
       'This operation would change the confirmed printed membership or closing evidence of '+x.bill.name+'. Review that recorded bill first.')}
 }
 export async function recordedBillProofs(r:Reader,card:Id){
@@ -471,19 +520,19 @@ const historyReason='This transaction may already belong to an earlier statement
 /** Associate recorded bills with the real attached or creating PDF, even
  * after the optional review association was removed. */
 async function recordedSourceProof(r:Reader,ctx:Context,others:readonly StatementReconciliation[],sources:readonly StatementImport[]){
-  const byId=new Map(sources.filter(x=>!x.discarded).map(s=>[s.id,s])),proof=new Map<Id,{pdf:StatementImport;complete:boolean}>()
+  const byId=new Map(sources.filter(x=>!x.discarded).map(s=>[s.id,s])),proof=new Map<Id,{pdf:StatementImport;complete:boolean;operation?:Id}>()
   for(const b of ctx.bills.values()){
     const association=others.find(x=>x.bill?.id===b.id)
-    let pdf=association?byId.get(association.source):undefined
+    let pdf=association?byId.get(association.source):undefined,operation=association?.bill?.operation
     if(!pdf&&b.id.endsWith(':bill')){
       const creation=await r.recorded?.(b.id.slice(0,-5))
-      if(creation?.type==='statement-review'&&creation.action.type==='record-bill')pdf=byId.get(creation.importId)
+      if(creation?.type==='statement-review'&&creation.action.type==='record-bill'){pdf=byId.get(creation.importId);operation=creation.id}
     }
     if(pdf){
       const a=assessStatementImport(pdf.data),printed=reviewPrinted(pdf)
       const complete=a.completeness==='no-known-gaps'&&!pdf.data.printed.financeCharges&&!pdf.data.printed.feesAndInterest&&!pdf.data.printed.cashWithdrawal&&printed?.total===b.total&&printed.minimum===b.minimum&&
         (a.status==='figures-match'||a.roundingCandidate!==undefined&&a.roundingCandidate===b.roundingDelta)
-      proof.set(b.id,{pdf,complete})
+      proof.set(b.id,{pdf,complete,operation})
     }
   }
   return proof
@@ -601,7 +650,19 @@ export async function readStatementReview(r:Reader,id:Id,revision:number,validat
     view.validation=compareStatement({source,cycle:review.cycle,entries,period:ctx.period.filter(e=>visiblePeriod.has(e.id)),linked,reserved:new Set(ownersMap.keys()),
       conflict:historicConflicts(ctx,source,entries,ownersMap,proof),otherOwned,deferred:new Set(report.rows.filter(x=>x.status==='skipped'||x.status==='deferred').map(x=>x.row)),preferences,
       categoryHistory:history,merchantHistory,blocked,historicalRows:historical,guard:ctx.overlap?'The confirmed dates overlap a recorded bill.':undefined})
-    for(const item of view.validation.items)if(item.status==='matched'&&item.row&&item.entry){item.settlement=await statementPaymentTarget(r,source,review.cycle,item.entry,[sourceRow(source,item.row)])}
+    // Validate's bulk planner commits these matches in the same order. Each
+    // payment can reserve only the capacity not already proposed in this batch.
+    const reservedSettlement=new Map<Id,Paise>(),bulkSettlements:SettlementChoice[]=[]
+    for(const item of view.validation.items)if(item.status==='matched'&&!item.committed&&item.row&&item.entry){
+      const target=await statementPaymentTarget(r,source,review.cycle,item.entry,[sourceRow(source,item.row)])
+      if(!target)continue
+      item.settlement=target
+      const reserved=reservedSettlement.get(target.bill)??0
+      const bill=ctx.bills.get(target.bill)!
+      const amount=Math.min(target.amount,Math.max(0,remainingBill(bill)-reserved))
+      if(amount){bulkSettlements.push({...target,amount});reservedSettlement.set(target.bill,sum([reserved,amount]))}
+    }
+    if(bulkSettlements.length)view.validation.bulkSettlements=bulkSettlements
   }
   if(view.provisionalCycle)report.status='staged'
   return view

@@ -5,7 +5,7 @@ import { live, paidCard } from './statements'
 import { validateStatementPreferences } from './statement-validation'
 import { shareId } from './obligations'
 import { reduceReview, reviewChild } from './statement-reconciliation'
-import { reviewInputs, verifyReviewBefore, verifyReviewResult, verifyReviewedPostingRestore, protectRecordedBillProof, recordedBillProofs, statementPaymentTarget } from './statement-reconciliation-work'
+import { reviewInputs, verifyReviewBefore, verifyReviewResult, verifyReviewedPostingRestore, protectRecordedBillProof, recordedBillProofs, statementProofReturns, statementPaymentTarget } from './statement-reconciliation-work'
 
 export const entryReceipts=(entry:Entry)=>[...new Set(entry.receipts??(entry.receipt?[entry.receipt]:[]))]
 /** Overlay enables pure planning of several sequential actions followed by one CAS. */
@@ -163,6 +163,7 @@ export async function planOperation(r:Reader,cmd:Command,expanded:Command[],sess
     const {source,previous}=await reviewInputs(r,cmd)
     await verifyReviewBefore(r,source,previous,cmd)
     const proof=cmd.action.type==='clear'&&!session?await recordedBillProofs(r,source.card):undefined
+    const returns=cmd.action.type==='clear'&&!session?await statementProofReturns(r,source,previous,cmd.action.row):undefined
     const overlay=new Overlay(r)
     for(const step of expanded)overlay.apply(await planWrite(overlay,step))
     const movement=await verifyReviewResult(overlay,source,previous,cmd)
@@ -172,7 +173,7 @@ export async function planOperation(r:Reader,cmd:Command,expanded:Command[],sess
       const e=await overlay.entry(movement.entry)
       if(e){const rows=cmd.action.rows.map(ref=>source.data.rows.find(row=>row.id===ref.row)!);must(!await statementPaymentTarget(overlay,source,review.cycle,e,rows),'Confirm the prior bill settlement together from Validate.') }
     }
-    if(proof)await protectRecordedBillProof(overlay,proof)
+    if(proof)await protectRecordedBillProof(overlay,proof,undefined,returns)
     const patch=overlay.result()
     if(!session)await assertStatementCheckpoints(r,patch)
     return patch

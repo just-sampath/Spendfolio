@@ -6,6 +6,8 @@ import { integer, key, LIMIT, must, sum, validDay, validTime } from './math'
 export const statementIssuers=['hdfc','scapia','slice','sbi','generic-inr'] as const
 export type StatementIssuer=typeof statementIssuers[number]
 export const issuerNames: Record<StatementIssuer,string>={hdfc:'HDFC Bank',scapia:'Scapia / Federal Bank',slice:'Slice',sbi:'SBI Card','generic-inr':'INR card statement'}
+/** Issuer badges offer a conversion; they are not evidence of an EMI posting. */
+export const emiEligibilityText=(text:string)=>/\b(?:EMI\s+(?:(?:IS\s+)?ELIGIB(?:LE|ILITY)|AVAILABLE|OPTION)|ELIGIBLE\s+(?:FOR\s+)?(?:SMART\s+)?EMI|CONVERT(?:IBLE)?\s+(?:TO|INTO)\s+EMI)\b/i.test(text)
 export const statementKinds=['purchase','payment','refund','cashback','fees','emi','other-charge','other-credit'] as const
 export type StatementRowKind=typeof statementKinds[number]
 export const statementBuckets=['transactions','emi','spends','combinedCredits','cashback','interest','surcharge'] as const

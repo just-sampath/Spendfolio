@@ -1,6 +1,6 @@
 import type { Account, Entry, Id, Paise } from './model'
 import { must, validTime } from './math'
-import { assessStatementImport, displayedStatementKind, unsupportedStatementType } from './statement-import'
+import { assessStatementImport, displayedStatementKind, unsupportedStatementType, emiEligibilityText } from './statement-import'
 import type { StatementImport, StatementImportRow } from './statement-import'
 import { dayDistance, movementKind, signedRow } from './statement-reconciliation'
 import type { ReviewCycle, ReviewKind } from './statement-reconciliation'
@@ -20,7 +20,7 @@ const minutes=(day:string,time:string)=>Date.parse(day)/60_000+Number(time.slice
 export const priorDay=(d:string)=>new Date(Date.parse(d)-DAY).toISOString().slice(0,10)
 export const normalizeMerchant=(s:string)=>s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim()
 const compare=(a:string,b:string)=>a<b?-1:a>b?1:0
-export const eligibleEmi=(r:StatementImportRow)=>r.direction==='charge'&&r.kind==='purchase'&&/\b(?:emi\s+(?:eligible|available|option)|eligible\s+for\s+(?:smart\s+)?emi|convert(?:ible)?\s+to\s+emi)\b/i.test(r.description)
+export const eligibleEmi=(r:StatementImportRow)=>r.direction==='charge'&&r.kind==='purchase'&&emiEligibilityText(r.description)
 export const isInstallmentRow=(r:StatementImportRow)=>!unsupportedStatementType(r)&&!eligibleEmi(r)&&r.direction==='charge'&&(r.bucket==='emi'||r.kind==='emi'||
   /^\s*(?:EM[IIL][, ]*)?(?:PRIN(?:CIPAL)?|INT(?:EREST)?)\b.*\b(?:EM[IIL]|NBR|LOAN)\b/i.test(r.description)||
   /^\s*EM[IIL]\s*[,.: -]*(?:principal|interest|PRIN|INT|\d{1,3}\s*\/)\b/i.test(r.description))
@@ -127,7 +127,7 @@ export interface ValidationItem {
   row?:Id;entry?:Entry;status:ValidationStatus;as?:ReviewKind;reason?:string;candidates?:Entry[];committed?:boolean
   settlement?:{entry:Id;bill:Id;amount:Paise;billName:string};autoKind?:AutoPostingKind;preset?:{name:string;category?:Id};amount?:Paise;possibleReason?:'time'|'date'|'amount'|'type'
 }
-export interface StatementValidation {items:ValidationItem[];counts:Record<ValidationStatus,number>;warning:boolean;preferences:Pick<StatementPreferences,'missingTime'|'tolerance'>}
+export interface StatementValidation {items:ValidationItem[];bulkSettlements?:NonNullable<ValidationItem['settlement']>[];counts:Record<ValidationStatus,number>;warning:boolean;preferences:Pick<StatementPreferences,'missingTime'|'tolerance'>}
 export interface ValidationInput {
   source:StatementImport;cycle:ReviewCycle;entries:Entry[];period:readonly Entry[];linked:ReadonlyMap<Id,Entry>;reserved:ReadonlySet<Id>;conflict:ReadonlyMap<Id,string>
   deferred:ReadonlySet<Id>;otherOwned?:ReadonlySet<Id>;guard?:string;preferences:StatementPreferences;categoryHistory?:readonly Entry[];merchantHistory?:ReadonlyMap<string,Entry>;blocked?:ReadonlyMap<Id,string>

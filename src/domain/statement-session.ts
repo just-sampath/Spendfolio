@@ -6,10 +6,10 @@ import { addMonths, canonical, dateName, key, label, must, today, validDay, vali
 import { cardDelta, live } from './statements'
 import { isReviewLink, reduceReview, requireSupportedRows, reviewId, sourceRow, validateReviewCommand } from './statement-reconciliation'
 import type { ReviewAction, ReviewPosting, ReviewRowRef, StatementReconciliation, StatementReviewCommand } from './statement-reconciliation'
-import { printedReviewCycle, readStatementReview, reviewLineage, verifyReviewResult, recordedBillProofs, protectRecordedBillProof, statementPaymentTarget, issuerIdentityForPlan, assertUnreservedStatementMove } from './statement-reconciliation-work'
+import { printedReviewCycle, readStatementReview, reviewLineage, verifyReviewResult, recordedBillProofs, protectRecordedBillProof, statementProofReturns, statementPaymentTarget, issuerIdentityForPlan, assertUnreservedStatementMove } from './statement-reconciliation-work'
 import type { ReviewView } from './statement-reconciliation-work'
 import { statementTime, normalizeMerchant, sourceClosingRule, sameOrOneGlyphName } from './statement-validation'
-import { confirmedIssuerPlan, conversionCandidates, conversionFirstOptions, installmentEvidence, loanReference } from './statement-emi'
+import { confirmedIssuerPlan, conversionCandidates, conversionFirstOptions, hasConversionPurchaseClaim, installmentEvidence, loanReference, statementInstallmentLabel } from './statement-emi'
 import type { IssuerPlanInput } from './statement-emi'
 import type { StatementImport } from './statement-import'
 
@@ -154,10 +154,11 @@ export async function planStatementSession(r:Reader,cmd:StatementSessionCommand)
   }
   if(a.type==='review'){
     const proof=a.action.type==='clear'?await recordedBillProofs(work,source.card):undefined
+    const returns=a.action.type==='clear'?await statementProofReturns(work,source,previous,a.action.row):undefined
     let action=a.action
     if(action.type==='record-bill'){const account=await work.document<Account>(source.card);must(account,'Choose the active card.');action={...action,closingDayNextBill:sourceClosingRule(account,source,previous!.cycle.close)}}
     await apply(reviewCmd(action))
-    if(proof)await protectRecordedBillProof(work,proof)
+    if(proof)await protectRecordedBillProof(work,proof,undefined,returns)
   }else if(a.type==='add'){
     const v=await readStatementReview(work,source.id,cmd.expectedRevision),card=await work.document<Account>(source.card),vld=v.validation
     must(vld&&card?.kind==='card'&&!card.archived&&!v.report.flags.includes('cycle-overlap'),'Choose an active card and valid billing cycle before adding rows.')
@@ -221,7 +222,7 @@ export async function planStatementSession(r:Reader,cmd:StatementSessionCommand)
     const payment=async(p:Plan)=>{
       if(!a.posting||!first)return
       const grouped=a.posting.rows.some(x=>x.component!==undefined)
-      await apply(reviewCmd({type:'post',rows:a.posting.rows,posting:{kind:'emi',day:first.day,time:a.posting.time,timeFilled:a.posting.timeFilled,label:p.name+' installment '+terms.first,plan:p.id,installment:p.installments[0].id,...(grouped?{}:{components:a.posting.components}),remaining:a.posting.remaining}}))
+      await apply(reviewCmd({type:'post',rows:a.posting.rows,posting:{kind:'emi',day:first.day,time:a.posting.time,timeFilled:a.posting.timeFilled,label:statementInstallmentLabel(p.name,terms.first),plan:p.id,installment:p.installments[0].id,...(grouped?{}:{components:a.posting.components}),remaining:a.posting.remaining}}))
     }
     if(a.type==='adopt'){
       must(first,'Select the first installment recorded in this book.')
@@ -245,7 +246,7 @@ export async function planStatementSession(r:Reader,cmd:StatementSessionCommand)
       const credit=sourceRow(source,a.row),plans=await work.list<Plan>('plan'),all=await work.list<StatementImport>('statement-import'),original=await work.entry(a.purchase)
       must(original&&conversionCandidates(source,credit,[original],plans,all.filter(s=>s.id!==source.id&&!s.discarded)).some(e=>e.id===original.id),'Confirm the original purchase and exact issuer credit before recognizing a conversion.')
       const claim=await work.document<Claim>(original.id)
-      must(claim?.type==='claim'&&!claim.reversed&&!claim.refunded&&!claim.cashback&&!claim.shares.length&&!claim.rewardUse&&terms.first===1&&terms.booked===credit.amount&&(!first||first.day>=credit.day),'Only a simple fully card-funded purchase with no dependent credits can be converted here.')
+      must(hasConversionPurchaseClaim(claim)&&terms.first===1&&terms.booked===credit.amount&&(!first||first.day>=credit.day),'Only a simple fully card-funded purchase with no dependent credits can be converted here.')
       const options=conversionFirstOptions(source,credit,original,all.filter(s=>s.id!==source.id&&!s.discarded))
       const chosen=first?options.find(x=>x.source===source&&x.row.id===first.id):options.length===1?options[0]:undefined
       must(!first||chosen,'The selected first installment does not match this conversion credit and original purchase.')
@@ -268,6 +269,7 @@ export async function planStatementSession(r:Reader,cmd:StatementSessionCommand)
     const preview=await statementUndoPreview(work,{source,review:previous})
     must(preview.hasChanges&&preview.blocked.length===0,preview.blocked.join(' ')||'There are no current statement decisions or postings to undo.')
     const proof=await recordedBillProofs(work,source.card)
+    const returns=await statementProofReturns(work,source,previous)
     for(const alloc of [...(previous.allocatedPayments??[])].reverse()){
       const prior=await work.recorded(alloc.operation)
       must(prior?.type==='statement-payment-allocation','The earlier repayment allocation could not be found.')
@@ -289,7 +291,7 @@ export async function planStatementSession(r:Reader,cmd:StatementSessionCommand)
     for(const m of preview.moved)await apply({type:'bill-link',id:id(),day:cmd.day,label:'Restore prior statement placement',entry:m.e.id,nextCycle:m.previous})
     if(preview.bill)await apply({type:'statement-withdraw',id:id(),statement:preview.bill.id,day:cmd.day,label:'Withdraw bill posted by the undone statement'})
     await apply(reviewCmd({type:'reset'}),true)
-    await protectRecordedBillProof(work,proof,preview.bill?.id)
+    await protectRecordedBillProof(work,proof,preview.bill?.id,returns)
   }
   const patch=work.result()
   await assertStatementCheckpoints(r,patch)

@@ -1,7 +1,7 @@
-import type { ActualBill, CardComponents, Day, Entry, Id, Installment, Paise, Plan } from './model'
+import type { ActualBill, CardComponents, Claim, Day, Entry, Id, Installment, Paise, Plan, Reader } from './model'
 import { billTotal, estimateCardEmi, expectedRow, taxOn } from './card-emi'
 import { addMonths, integer, key, label, money, must, validDay } from './math'
-import { canonicalIssuerReference, unsupportedStatementType } from './statement-import'
+import { canonicalIssuerReference, unsupportedStatementType, emiEligibilityText } from './statement-import'
 import type { ParsedStatement, StatementImport, StatementImportRow } from './statement-import'
 import type { ReviewRowRef } from './statement-reconciliation'
 import { cardDelta } from './statements'
@@ -22,7 +22,6 @@ const cardOf=(source:IssuerSource)=>'card' in source?source.card:undefined
 const days=(from:Day,to:Day)=>(Date.parse(to)-Date.parse(from))/86_400_000
 const normalize=(text:string)=>text.normalize('NFKC').toUpperCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim()
 const missingLoanNames=new Set(['EMI','INSTALLMENT','INSTALMENT','EMI INSTALLMENT','EMI INSTALMENT','EMI PAYMENT','MONTHLY EMI','CREDIT CARD EMI','SMART EMI','TERM EMI'])
-const eligible=/\b(?:EMI\s*(?:IS\s+)?ELIGIB(?:LE|ILITY)|ELIGIBLE\s+(?:FOR\s+)?(?:SMART\s+)?EMI|CONVERT\s+(?:TO|INTO)\s+EMI)\b/i
 const ordinalPattern=/(?<![\d/.-])\b(?:EMI\s*|INST(?:AL(?:L)?MENT)?\s*(?:NO\.?\s*)?)?\(?\s*(\d{1,3})\s*(?:\/|\bOF\b)\s*(\d{1,3})\s*\)?(?![\d/-])/gi
 const explicitLoan=/\b(?:LOAN\s*(?:A\/?C\s*)?(?:NBR|NUM(?:BER)?|NO\.?|ID|REF(?:ERENCE)?)|(?:EMI|PLAN)\s+(?:REF(?:ERENCE)?|ID))\s*[:#=-]?\s*([A-Z0-9][A-Z0-9_-]{2,51})(?![A-Z0-9_-])/i
 const narrativeReference=/\b(?:NBR|REF(?:ERENCE)?)\s*[:#=-]?\s*([A-Z0-9][A-Z0-9_-]{2,51})(?![A-Z0-9_-])/i
@@ -72,7 +71,7 @@ function referenceIdentity(ref:string|undefined,name:string|undefined){
 }
 function hdfcInstallment(row:StatementImportRow):InstallmentEvidence|undefined{
   const text=row.description
-  if(eligible.test(text)||unsupportedStatementType(row)||row.direction!=='charge')return
+  if(emiEligibilityText(text)||unsupportedStatementType(row)||row.direction!=='charge')return
   if(row.kind==='purchase'&&!principalLabel.test(text)&&!dedicatedFee.test(text))return
   const isTax=gst.test(text),identity=loanIdentity(text),{reference,explicitLoanId:loan}=identity
   const ordinal=printedOrdinal(text)
@@ -107,7 +106,7 @@ function sameCycleHdfcTax(source:IssuerSource,row:StatementImportRow){
   const feeNamed=processingFee.test(row.description)||dedicatedFee.test(row.description)
   if(identity.conflictingIdentity||ordinal?.conflictingCount||earlierCutoff(source,row)&&!ref&&!feeNamed)return
   const interestNamed=explicitInterestTax.test(row.description)
-  if(eligible.test(row.description)||row.direction!=='charge'||row.kind!=='fees'||unsupportedStatementType(row))return
+  if(emiEligibilityText(row.description)||row.direction!=='charge'||row.kind!=='fees'||unsupportedStatementType(row))return
   const isPotentialCharge=(x:StatementImportRow)=>x.id!==row.id&&x.direction==='charge'&&x.day===row.day
   const candidates=rows.flatMap(other=>{
     if(!isPotentialCharge(other)||taxOn(other.amount,1800)!==row.amount)return []
@@ -330,8 +329,11 @@ export function assessLaterTax(source:IssuerSource,row:StatementImportRow,plans:
 export function taxChoices(source:IssuerSource,row:StatementImportRow,plans:readonly Plan[],previousInterestRefs?:PreviousInterestRefs){
   return assessLaterTax(source,row,plans,previousInterestRefs).choices
 }
-export function isAllowedIssuerTax(source:IssuerSource,row:StatementImportRow,plan:Plan,installment:Id,previousInterestRefs?:PreviousInterestRefs){
-  return taxChoices(source,row,[plan],previousInterestRefs).some(x=>x.installment.id===installment)
+
+/** The plan keeps its full name; retain the ordinal in the bounded journal label. */
+export function statementInstallmentLabel(name:string,index:number){
+  const suffix=' installment '+index,clipped=name.slice(0,100-suffix.length),last=clipped.charCodeAt(clipped.length-1)
+  return (last>=0xd800&&last<=0xdbff?clipped.slice(0,-1):clipped).trimEnd()+suffix
 }
 
 /** A forecast based only on user-confirmed terms. It creates neither an
@@ -357,7 +359,7 @@ export function confirmedIssuerPlan(input:IssuerPlanInput,card:Id,printedDay:Day
 }
 
 export function statementConversionEvidence(source:IssuerSource,row:StatementImportRow){
-  if(row.direction!=='credit'||!['hdfc','scapia','slice'].includes(dataOf(source).issuer)||eligible.test(row.description)||
+  if(row.direction!=='credit'||!['hdfc','scapia','slice'].includes(dataOf(source).issuer)||emiEligibilityText(row.description)||
     unsupportedStatementType(row)||row.kind==='cashback'||row.kind==='payment')return false
   return conversionWords.test(row.description)||Boolean(installmentWords.test(row.description)&&loanReference(row.description))
 }
@@ -395,12 +397,19 @@ export function conversionFirstOptions(source:IssuerSource,row:StatementImportRo
 export function conversionCandidates(source:IssuerSource,row:StatementImportRow,entries:readonly Entry[],plans:readonly Plan[],later:Later=[]){
   const issuer=dataOf(source).issuer,card=cardOf(source)
   if(!card||!['hdfc','scapia','slice'].includes(issuer)||row.direction!=='credit'||unsupportedStatementType(row)||
-    row.kind==='cashback'||row.kind==='payment'||eligible.test(row.description))return []
+    row.kind==='cashback'||row.kind==='payment'||emiEligibilityText(row.description))return []
   const explicit=statementConversionEvidence(source,row),ref=loanReference(row.description)
-  return entries.filter(e=>e.kind==='purchase'&&!e.hidden&&!e.voided&&e.amount===row.amount&&cardDelta(e,card)===-row.amount&&
+  return entries.filter(e=>e.kind==='purchase'&&!e.hidden&&!e.voided&&!e.shares?.length&&!e.rewardUse&&e.amount===row.amount&&cardDelta(e,card)===-row.amount&&
     e.legs.filter(l=>l.account===card).length===1&&days(e.day,row.day)>=0&&days(e.day,row.day)<=62&&!plans.some(p=>p.purchase===e.id&&p.converted&&!p.cancelled)&&(
       conversionFirstOptions(source,row,e,later).length>0||explicit&&Boolean(ref&&plans.some(p=>canonicalIssuerReference((p as IssuerPlan).issuerLoan)===ref&&p.purchase===e.id&&!p.cancelled))
     ))
+}
+
+export const hasConversionPurchaseClaim=(claim:Claim|undefined)=>Boolean(claim?.type==='claim'&&!claim.reversed&&!claim.refunded&&!claim.cashback&&!claim.shares.length&&!claim.rewardUse)
+export async function readConversionCandidates(r:Pick<Reader,'document'>,source:IssuerSource,row:StatementImportRow,entries:readonly Entry[],plans:readonly Plan[],later:Later=[]){
+  const candidates=conversionCandidates(source,row,entries,plans,later)
+  const claims=await Promise.all(candidates.map(e=>r.document<Claim>(e.id)))
+  return candidates.filter((_,i)=>hasConversionPurchaseClaim(claims[i]))
 }
 
 /** A strict distinction is used only when both row narrations establish

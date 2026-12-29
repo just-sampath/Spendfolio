@@ -13,7 +13,7 @@ import { billTotal, financeCost, reconcileForecast, taxOn, validateTerms } from 
 import { addMonths, addRollup, canonical, dateName, allocate, dueDay, installmentDue, integer, key, label, LIMIT, money, monthEnd, must, sum, today, validDay, validMonth, validTime, remainingBill, remainingMinimum, principalLeft } from './math'
 
 import { baseKind, billTotals, cashMoved, canCreditBill, canPostNextCycle, cardDelta, direction, isPayment, live, paidCard, statementPaid } from './statements'
-import { closingRuleOn, sourceLineage, inferredAfterClose, earlierChargeDates, nextBillingDay, placedClosingLedger, placedMovements, movedIssuerCharges, sourcePlacements } from './statement-attribution'
+import { closingRuleOn, sourceLineage, inferredAfterClose, earlierChargeDates, nextBillingDay, placedClosingLedger, placedMovements, movedIssuerCharges, sourcePlacements, explicitChargeBill } from './statement-attribution'
 import { exposureChange, makeShare, openShare, shareId } from './obligations'
 import { loanDueDay, loanReserveId, reviseLoan, remainingMonths } from './loans'
 import { checkRewardDebit, REWARD_LIMIT, rewardValue, validPoints, validRate, validateRewardProgram } from './rewards'
@@ -346,9 +346,22 @@ export async function planWrite(r: Reader, cmd: Command, was?: Entry): Promise<P
       await account(card,['card'])
       if(before.includes(card)===cards.includes(card))continue
       const amount=(entry.split?.length?-sum(entry.split.filter(f=>f.account===card).map(f=>f.amount)):cardDelta(entry,card))*(cards.includes(card)?1:-1)
-      const s=(await cardBills(card)).find(s=>s.start<=entry.day&&entry.day<=s.close);if(!s)continue
+      const bills=await cardBills(card),s=bills.find(x=>x.start<=entry.day&&entry.day<=x.close);if(!s)continue
       s.deferred=sum([s.deferred??0,amount])||undefined
-      if(entry!==e)s.ledger=sum([s.ledger,-amount])
+      if(entry!==e){
+        const {placement}=await sourcePlacements(r,card)
+        // Source placement still wins over an Activity date override. An
+        // inferred closing-day charge was already deferred, so its count
+        // only changes if the effective ownership (not the label) changes.
+        if(!placement.has(entry.id)){
+          const pinned=explicitChargeBill(entry,card,new Map(bills.map(b=>[b.id,b])))
+          const inferred=Boolean(s.closingDayNextBill&&entry.day===s.close&&inferredAfterClose(entry))
+          const countedBefore=pinned?pinned.close<=s.close:!before.includes(card)&&!inferred
+          // Moving or un-moving clears the old explicit charge link below.
+          const countedAfter=!cards.includes(card)&&!inferred
+          if(countedBefore!==countedAfter)s.ledger=sum([s.ledger,(countedAfter?1:-1)*cardDelta(entry,card)])
+        }
+      }
       put(s)
     }
     if(entry.statement&&entry.linked&&entry!==e)await unlinkCharge(entry)

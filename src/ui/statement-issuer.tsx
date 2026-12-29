@@ -3,7 +3,7 @@ import { CircleCheck, ReceiptText } from 'lucide-react'
 import { billTotal, expectedRow } from '../domain/card-emi'
 import { addMonths, dateName, fmt, parseMoney, rupees, sum } from '../domain/math'
 import type { CardComponents, Entry, Plan } from '../domain/model'
-import { confirmedIssuerPlan, conversionCandidates, conversionFirstOptions, emptyComponents, installmentChoices, installmentEvidence, installmentParts, issuerLoanOpening } from '../domain/statement-emi'
+import { confirmedIssuerPlan, readConversionCandidates, conversionFirstOptions, emptyComponents, installmentChoices, installmentEvidence, installmentParts, issuerLoanOpening, statementInstallmentLabel } from '../domain/statement-emi'
 import type { InstallmentEvidence, IssuerLoan, IssuerPlanInput, TaxChoice } from '../domain/statement-emi'
 import type { StatementImport, StatementImportRow } from '../domain/statement-import'
 import { emiParts, isReviewLink, sourceRow } from '../domain/statement-reconciliation'
@@ -132,7 +132,7 @@ export function IssuerInstallment(props:Props){
     if(!match&&(mode!=='running'||!terms))return
     setBusy(true)
     try{
-      if(mode==='choose'&&match)await act({type:'review',action:{type:'post',rows:refs,posting:{kind:'emi',day:row.day,label:(match.plan.name+' installment '+match.index).slice(0,100),
+      if(mode==='choose'&&match)await act({type:'review',action:{type:'post',rows:refs,posting:{kind:'emi',day:row.day,label:statementInstallmentLabel(match.plan.name,match.index),
         plan:match.plan.id,installment:match.installment.id,time,...(filled?{timeFilled:true as const}:{}),...(!group?{components:actual}:{}),...(left!==undefined?{remaining:left}:{})}}},'Actual installment recorded and verified.')
       else if(mode==='running'&&terms)await act({type:'adopt',terms,posting,openingChecked:true},'Existing EMI debt and actual installment recorded.')
     }finally{setBusy(false)}
@@ -246,10 +246,11 @@ export function IssuerConversion({p,view,row,disabled,act}:Props){
     Promise.all([
       p.ledger.movements(view.source.card,addMonths(row.day,-3),row.day),
       p.ledger.related<StatementImport>('statement-import','card',view.source.card),
-    ]).then(([entries,imports])=>{
+    ]).then(async ([entries,imports])=>{
       if(!live)return
       const active=imports.filter(x=>!x.discarded&&x.id!==view.source.id)
-      const found=conversionCandidates(view.source,row,entries,p.data.plans,active)
+      const found=await readConversionCandidates(p.ledger,view.source,row,entries,p.data.plans,active)
+      if(!live)return
       setLater(active);setMatches(found)
       if(found.length===1)choosePurchase(found[0],active)
     }).catch(err=>{if(live)setError(errorText(err))})
