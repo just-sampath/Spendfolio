@@ -615,7 +615,7 @@ function StandardForms({p,req,close,after}:Props) {
   const showsSaveAmount=fundedAmount!==undefined&&(mode==='valuation'||(mode==='adjustment'?fundedAmount!==0:fundedAmount>0)||useReward&&fundedAmount===0&&!!visibleAmount)
   const hasKeypad=fast&&['purchase','income','transfer','refund','cashback','adjustment','lend','borrow','settle-in','settle-out','loan-draw','valuation'].includes(mode)
   return <Modal title={title} className={fast?'fast-entry-modal':''} close={()=>{if(!sending.current)close()}}>
-    <form ref={formRef} onSubmit={submit} onFocusCapture={e=>{
+    <form autoComplete="off" ref={formRef} onSubmit={submit} onFocusCapture={e=>{
       const target=e.target as HTMLElement
       if(keypadOpen&&target!==amountInput.current&&(target instanceof HTMLInputElement||target instanceof HTMLSelectElement||target instanceof HTMLTextAreaElement))setKeypadOpen(false)
     }} onInvalidCapture={e=>{

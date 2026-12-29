@@ -59,7 +59,7 @@ export default function PowerForms({p,req,close,after}:Props){
   }
   const accountOptions=validAccounts.map(a=><option value={a.id} key={a.id}>{a.name}</option>)
   return <Modal title={powerTitles[req.kind]} close={()=>{if(!pending.current)close()}}>
-    <form className="entry-form" onSubmit={submit}>
+    <form autoComplete="off" className="entry-form" onSubmit={submit}>
       <div className="form-grid">
         {req.kind==='reconcile'&&<>
           <p className="notice wide">{account?.name} · Current recorded balance {fmt(account?.balance??0)}. Enter the actual confirmed balance; Spendfolio records only the difference as a separate audited adjustment.</p>

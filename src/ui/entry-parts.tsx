@@ -78,7 +78,7 @@ export function BillPosition({p,entry}:{p:ScreenProps;entry:Entry}){
         try{void link({statement:choice,amount:parseMoney(text('bill-amount')),...(text('bill-minimum')?{minimum:parseMoney(text('bill-minimum'))}:{})},'Credit applied to the bill')}catch(x){setProblem(errorText(x))}
       }
       if(current)parts.push(<div key="credit"><p>{fmt(entry.statementCredit!.amount)} of it reduces {billName(current)}.</p><button className="button small secondary" disabled={busy} onClick={()=>link({},'Credit taken off that bill')}>Take it off this bill</button></div>)
-      else if(open.length)parts.push(<form key="credit" className="form-grid" onSubmit={apply}><p className="caption wide">If your bank took this off a bill that had already closed, record it here.</p>
+      else if(open.length)parts.push(<form autoComplete="off" key="credit" className="form-grid" onSubmit={apply}><p className="caption wide">If your bank took this off a bill that had already closed, record it here.</p>
         <Field label="Bill it reduced" wide><select value={choice} required onChange={e=>setChoice(e.target.value)}><option value="">Choose…</option>{open.map(s=><option key={s.id} value={s.id}>{billName(s)} · {fmt(remainingBill(s))} left</option>)}</select></Field>
         {chosen&&<><Field label="Amount taken off (₹)"><input key={chosen.id} name="bill-amount" inputMode="decimal" required defaultValue={(Math.min(entry.amount,remainingBill(chosen))/100).toFixed(2)}/></Field>
           {remainingMinimum(chosen)>0&&<Field label="Of that, off the minimum due (₹)" hint="Leave blank unless your bank says so."><input name="bill-minimum" inputMode="decimal"/></Field>}</>}

@@ -154,7 +154,7 @@ export function IssuerInstallment(props:Props){
         {!pending.length&&!sameKnown&&<button type="button" className={'button small '+(mode==='running'?'primary':'secondary')} aria-pressed={mode==='running'} disabled={disabled||busy} onClick={()=>choose('running')}>Bring in running EMI</button>}
       </div>
       {mode==='new'&&<p className="caption">{sameKnown?'A plan with this issuer reference already exists. An earlier installment may already be included in its opening balance. Check that plan before posting.':'For a new EMI, start with its original purchase and conversion credit. This installment alone does not create a purchase or new debt.'}</p>}
-      {(mode==='choose'||mode==='running')&&<form className="review-issuer-form" onSubmit={submit}>
+      {(mode==='choose'||mode==='running')&&<form autoComplete="off" className="review-issuer-form" onSubmit={submit}>
         {mode==='choose'&&<Field label="Installment on an existing plan"><select value={pick} required disabled={disabled||busy} onChange={e=>{setPick(e.target.value);setSplit(undefined);setConfirmed(false)}}>
           <option value="">Choose the plan and installment</option>
           {pending.map(x=><option key={choiceId(x.plan,x.installment.id)} value={choiceId(x.plan,x.installment.id)}>{x.plan.name} · #{x.index} · {date(x.installment.due)} · expected {fmt(billTotal(x.expected))}</option>)}
@@ -201,7 +201,7 @@ export function IssuerTax({p,view,row,disabled,act}:Props){
       label:'Issuer GST on EMI interest',...(choice?{plan:choice.plan.id,installment:choice.installment.id}:{})}}},'GST verified on its printed date and kept on this statement.')}
     finally{setBusy(false)}
   }
-  return <form className="review-issuer-panel review-issuer-form" onSubmit={submit}>
+  return <form autoComplete="off" className="review-issuer-panel review-issuer-form" onSubmit={submit}>
     <header><ReceiptText size={18}/><div><strong>GST on earlier EMI interest</strong><p className="caption">{fmt(row.amount)} expense on {date(row.day)} · billed on this statement. This does not change principal.</p></div></header>
     {error&&<p className="notice error" role="alert">{error}</p>}
     {!result&&!error&&<p className="caption" role="status">Checking earlier issuer installment evidence…</p>}
@@ -287,7 +287,7 @@ export function IssuerConversion({p,view,row,disabled,act}:Props){
   return <section className="review-issuer-panel">
     <header><ReceiptText size={18}/><div><strong>Did this purchase become an EMI?</strong><p className="caption">This {fmt(row.amount)} credit may be a conversion or a refund. No change is made until you confirm what the bank did.</p></div></header>
     {!open?<button type="button" className="button small secondary" disabled={disabled} onClick={()=>setOpen(true)}>Review EMI conversion</button>:
-      <form className="review-issuer-form" onSubmit={submit}>
+      <form autoComplete="off" className="review-issuer-form" onSubmit={submit}>
         <Field label="Original purchase"><select value={purchase} required disabled={disabled||busy} onChange={e=>choosePurchase(matches.find(x=>x.id===e.target.value))}>
           <option value="">Choose the purchase</option>
           {matches.map(x=><option key={x.id} value={x.id}>{x.label} · {date(x.day)} · {fmt(x.amount)}</option>)}

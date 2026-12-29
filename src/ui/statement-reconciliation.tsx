@@ -277,7 +277,7 @@ function CycleForm({view,disabled,confirm,cancel}:{view:ReviewView;disabled:bool
     <p>Confirm the dates from the original. A generation date is not a closing date.</p></div></header>
     {!!view.review?.origins.length&&<p className="caption">If the dates were wrong, take back any still-active posting created from this source before changing the cycle.</p>}
     {m.statementDate&&<p className="caption">Source generation date: {day(m.statementDate)}. This is kept separately.</p>}
-    <form onSubmit={action} className="review-cycle-form">
+    <form autoComplete="off" onSubmit={action} className="review-cycle-form">
       <div className="review-date-grid">{cycleKeys.map((k,i)=><Field key={k} label={['Cycle starts','Cycle closes','Payment due date'][i]} hint={m[k]?m.yearDerived?.includes(k)?'Read from source; year derived':'Read from source':'Not read. Enter the issuer’s date.'}>
         <input type="date" name={k} value={m[k]??draft[k]??view.review?.cycle[k]??''} readOnly={Boolean(m[k])} min="1900-01-01" max={k==='due'?'2199-12-31':today()} required disabled={disabled} onChange={event=>{setDraft({...draft,[k]:event.target.value});setChecked(false)}}/>
       </Field>)}</div>
@@ -381,7 +381,7 @@ function RowEditor({p,view,row,state,match,disabled,save,act,stale,manual}:{p:Sc
       </>}
       {mode==='post'&&!issuerInstallment&&!issuerTax&&<>{!validGroup?<p className="caption">Select named components, including this row, before posting.</p>:
         <PostForm key={key} p={p} view={view} row={row} refs={refs} types={group?['emi']:allowed} grouped={group} disabled={disabled} save={save} manual={manualEntry} distinct={match.status==='possible'}/>}</>}
-      {mode==='dismiss'&&<form onSubmit={e=>{e.preventDefault();if(!disabled&&reason.trim())void save({type:'dismiss',row:row.id,mode:later,reason},'Review decision saved. No money moved.')}} className="review-later">
+      {mode==='dismiss'&&<form autoComplete="off" onSubmit={e=>{e.preventDefault();if(!disabled&&reason.trim())void save({type:'dismiss',row:row.id,mode:later,reason},'Review decision saved. No money moved.')}} className="review-later">
         <Field label="Review decision"><select value={later} disabled={disabled} onChange={e=>setLater(e.target.value as 'defer'|'skip')}><option value="defer">Defer until I have more details</option><option value="skip">Skip this line with a reason</option></select></Field>
         <Field label="Reason"><input maxLength={260} required value={reason} disabled={disabled} onChange={e=>setReason(e.target.value)} placeholder="For example, issuer type is unclear"/></Field>
         <p className="caption">Skipped and deferred rows remain unresolved. Neither action posts or makes a bill reconciled.</p>
@@ -498,7 +498,7 @@ function PostForm({p,view,row,refs,types,grouped,disabled,save,manual,distinct}:
     <p>{!types.length?'This row’s issuer type is not clear enough to create a new movement here. A credit is not automatically a payment.':'These lines do not share the same printed transaction date.'} Check the original, use the appropriate ledger flow, then link the actual posting.</p>
     <button type="button" className="button small secondary" disabled={disabled} onClick={()=>manual('')}>Open Activity</button></div>
   const accounts=new Map<string,Account>(p.data.accounts.map(a=>[a.id,a]))
-  return <form className="review-post-form" onSubmit={submit} onChange={event=>{
+  return <form autoComplete="off" className="review-post-form" onSubmit={submit} onChange={event=>{
     const target=event.target
     if(!(target instanceof HTMLInputElement&&target.name==='confirm-post'))setAccept(false)
     if((target instanceof HTMLInputElement||target instanceof HTMLSelectElement)&&target.hasAttribute('data-statement-draft')){

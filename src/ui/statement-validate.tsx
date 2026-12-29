@@ -190,7 +190,7 @@ function BulkMissing({items,statement,catalog,preferences,defaultTime,warning,un
   }
   const title=rows.length?'Add '+rows.length+' missing '+(rows.length===1?'entry':'entries'):'Confirm statement matches'
   return <Modal title={title} close={()=>{if(!busy)close()}} className="statement-review-dialog validate-bulk-dialog">
-    <form className="entry-form validate-bulk" onSubmit={e=>{e.preventDefault();void submit()}}>
+    <form autoComplete="off" className="entry-form validate-bulk" onSubmit={e=>{e.preventDefault();void submit()}}>
       <p className="caption">{rows.length?'Check the list, then add them all at once. You can undo the whole import later.':'Confirm the matching rows so the saved statement can show them as verified. No money moves.'}</p>
       {warning&&<p className="notice" role="status">No rows are preselected because the source has a warning. Check each row against the PDF first.</p>}
       {!!rows.length&&<div role="group" aria-label="Entries to add" className="validate-bulk-rows">

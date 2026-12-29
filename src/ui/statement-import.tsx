@@ -222,7 +222,7 @@ function ImportDialog({p,card,cardName,close,stored}:{p:ScreenProps;card:string;
   return <><Modal title={preview?'Review statement PDF':'Import credit card PDF'} close={dismiss} className="statement-import-dialog">
     <div className="entry-form">
       <p className="notice"><LockKeyhole size={14}/> <span><strong>{cardName}</strong> · Read and save locally. The PDF and its password are not saved.</span></p>
-      {!preview?<form className="form-grid" onSubmit={read} noValidate>
+      {!preview?<form autoComplete="off" className="form-grid" onSubmit={read} noValidate>
         <Field label="Credit card statement PDF" wide>
           <input type="file" accept="application/pdf,.pdf" disabled={Boolean(progress)} onChange={e=>{reset();setFile(e.currentTarget.files?.[0])}}/>
         </Field>
