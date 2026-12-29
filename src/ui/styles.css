@@ -309,6 +309,9 @@ dl,dd,dt {margin:0}
 .modal-head h2 {font-size:clamp(1.7rem,3vw,2.65rem);margin-top:3px}
 .entry-form,.entry-detail {padding:16px 20px 19px}
 .form-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
+/* Disabled fieldsets freeze native controls without hiding the submitted values. */
+.editor-fields,.editor-detail-fields {border:0;margin:0;min-width:0}
+.editor-fields {padding:0}
 .wide {grid-column:1/-1}
 .field {display:flex;flex-direction:column;gap:4px;font-size:.78rem;min-width:0}
 .field>span {font-weight:730;color:var(--soft-ink)}

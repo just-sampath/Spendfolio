@@ -10,12 +10,12 @@ import { Field, Modal, errorText } from './common'
 import { OwedCheck, owes, signHint, typedMoney } from './owed-check'
 import type { BeginEditorSave, FormRequest, ScreenProps } from './types'
 
-interface Props {p:ScreenProps;req:FormRequest;close:()=>void;after:(s:string)=>void;beginSave:BeginEditorSave}
+interface Props {p:ScreenProps;req:FormRequest;close:()=>void;after:(s:string)=>void;beginSave:BeginEditorSave;saving:boolean}
 const text=(f:FormData,k:string)=>String(f.get(k)??'').trim()
 const val=(f:FormData,k:string)=>parseMoney(text(f,k))
 const finance=(label:string,name:string,initial?:number)=><Field label={label}><input required name={name} inputMode="decimal" defaultValue={initial===undefined?'':rupees(initial)}/></Field>
 const powerTitles:Record<string,string>={reconcile:'Reconcile account',batch:'Batch manual entry','receipt-add':'Attach a receipt',requote:'Change remaining instalments'}
-export default function PowerForms({p,req,close,after,beginSave}:Props){
+export default function PowerForms({p,req,close,after,beginSave,saving}:Props){
   const day=p.day,[operation]=useState(newId),[problem,setProblem]=useState(''),[busy,setBusy]=useState(false)
   const next=useRef(2),[rows,setRows]=useState([0,1])
   const account=p.data.accounts.find(a=>a.id===req.account),plan=p.data.plans.find(a=>a.id===req.id)
@@ -63,9 +63,9 @@ export default function PowerForms({p,req,close,after,beginSave}:Props){
     after(req.kind==='batch'?'All batch entries saved together':req.kind==='receipt-add'?'Encrypted attachment saved':'Saved to your audit history')
   }
   const accountOptions=validAccounts.map(a=><option value={a.id} key={a.id}>{a.name}</option>)
-  return <Modal title={powerTitles[req.kind]} close={close}>
+  return <Modal title={powerTitles[req.kind]} close={close} saving={saving}>
     <form autoComplete="off" className="entry-form" onSubmit={submit}>
-      <div className="form-grid">
+      <fieldset className="form-grid editor-fields" disabled={saving}>
         {req.kind==='reconcile'&&<>
           <p className="notice wide">{account?.name} · Current recorded balance {fmt(account?.balance??0)}. Enter the actual confirmed balance; Spendfolio records only the difference as a separate audited adjustment.</p>
           <Field label="Confirmed balance (₹)" hint={owes(account?.kind)?signHint:undefined}><input required name="reported" inputMode="decimal" value={reported} onChange={e=>setReported(e.target.value)}/></Field>
@@ -96,7 +96,7 @@ export default function PowerForms({p,req,close,after,beginSave}:Props){
           {rows.map((id,i)=><BatchRow key={id} id={id} number={i+1} day={day} options={accountOptions} categories={categories} remove={()=>setRows(rows.filter(x=>x!==id))} removable={rows.length>1}/>)}
           {rows.length<25&&<button className="button secondary wide" type="button" onClick={()=>setRows([...rows,next.current++])}>Add another row</button>}
         </>}
-      </div>
+      </fieldset>
       <div className="modal-foot form-feedback">
         {problem&&<div className="notice error" role="alert">{problem}</div>}
         <div className="save-actions"><p>Only confirmed, on-device records</p><button type="button" className="button secondary" disabled={busy} onClick={close}>Cancel</button><button className="button primary" disabled={busy}>{busy?'Saving…':req.kind==='batch'?'Save batch':req.kind==='reconcile'?'Confirm reconciliation':'Save'}</button></div>

@@ -259,6 +259,7 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
   const priorRevisionUnavailable=(workspaceRead.loading||!!workspaceRead.error)&&lastVersion!==rev
   const [form,setForm]=useState<{id:number;request:FormRequest}>(),[selected,setSelected]=useState<{id:number;entry:Entry}>(),[more,setMore]=useState(false)
   const [failedFormId,setFailedFormId]=useState<number>()
+  const [savingEditorId,setSavingEditorId]=useState<number>()
   const shouldWarmEditor=route==='overview'&&Boolean(snapshot)&&!form&&!selected
   useEffect(()=>{
     if(shouldWarmEditor)return warmEditorAtIdle()
@@ -273,8 +274,12 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
     const visit=editor.current
     if(visit?.id!==id||visit.saving)return
     visit.saving=true
+    setSavingEditorId(id)
     setDiscard(null)
-    return ()=>{visit.saving=false}
+    return ()=>{
+      visit.saving=false
+      if(editor.current===visit)setSavingEditorId(undefined)
+    }
   }
   const beforeExit=(next:()=>void)=>{
     const visit=editor.current
@@ -289,7 +294,7 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
     else next()
   }
   const clearEditor=()=>{
-    editor.current=undefined;setForm(undefined);setSelected(undefined);setDiscard(null)
+    editor.current=undefined;setForm(undefined);setSelected(undefined);setDiscard(null);setSavingEditorId(undefined)
   }
   const dismissEditor=(next?:()=>void)=>{
     if(!editor.current){if(next)onScreen(next);return}
@@ -482,8 +487,8 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
           onClose={closeEditor}
           onFailure={form?()=>setFailedFormId(form.id):undefined} onRetry={()=>setFailedFormId(undefined)}>
           {props?<Suspense fallback={editorLoading}>
-            {form&&<Forms req={form.request} p={props} close={closeEditor} after={text=>finishEditor(form.id,text)} beginSave={()=>beginSave(form.id)} discardGuard={discardGuard}/>}
-            {selected&&!form&&<Detail p={{...props,saved:text=>finishEditor(selected.id,text)}} entry={selected.entry} close={closeEditor} beginSave={()=>beginSave(selected.id)}/>}
+            {form&&<Forms req={form.request} p={props} close={closeEditor} after={text=>finishEditor(form.id,text)} beginSave={()=>beginSave(form.id)} saving={savingEditorId===form.id} discardGuard={discardGuard}/>}
+            {selected&&!form&&<Detail p={{...props,saved:text=>finishEditor(selected.id,text)}} entry={selected.entry} close={closeEditor} beginSave={()=>beginSave(selected.id)} saving={savingEditorId===selected.id}/>}
           </Suspense>:editorLoading}
         </RecoveryBoundary>}
         {props&&<RecoveryBoundary scope="screen" key={view.id} onToday={route==='overview'?undefined:()=>navigate('overview')}>

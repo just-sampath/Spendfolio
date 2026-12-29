@@ -22,7 +22,7 @@ import { BillPosition, ClosingDateEffect, Confirm, DeleteEntry, ReleasedFromBill
 import type { BeginEditorSave, FormRequest, ScreenProps } from './types'
 import { EntryTypeMenu, EntryWhen, IconPicker, TintPicker } from './editor-controls'
 
-interface Props { p:ScreenProps; req:FormRequest; close:()=>void; after:(name:string)=>void; beginSave:BeginEditorSave; discardGuard?:MutableRefObject<(()=>boolean)|undefined> }
+interface Props { p:ScreenProps; req:FormRequest; close:()=>void; after:(name:string)=>void; beginSave:BeginEditorSave; saving:boolean; discardGuard?:MutableRefObject<(()=>boolean)|undefined> }
 const types:Record<string,string>={
   purchase:'Expense',income:'Income',transfer:'Transfer',refund:'Refund',cashback:'Cashback','card-payment':'Card payment',
   adjustment:'Balance adjustment','lend':'Lend money','borrow':'Borrow money','settle-in':'Receive reimbursement','settle-out':'Repay someone',
@@ -192,7 +192,7 @@ function RemoveBudget({p,budget,after,beginSave}:{p:ScreenProps;budget:{id:strin
   return <div className="wide withdraw-statement"><button type="button" className="text-button" onClick={()=>setAsking(true)}><Trash2 size={15}/> Remove this budget</button>
     {asking&&<Confirm title="Remove this budget?" action="Remove budget" danger beginSave={beginSave} close={()=>setAsking(false)} run={async()=>{await p.ledger.command({id,type:'remove-budget',budget:budget.id,day:p.day,label:'Remove budget'});after('Budget removed')}}><p>Only the target goes. The spending it tracked stays in your book.</p></Confirm>}</div>
 }
-function StandardForms({p,req,close,after,beginSave}:Props) {
+function StandardForms({p,req,close,after,beginSave,saving}:Props) {
   const {data}=p;const [operation]=useState(newId),[recordId]=useState(()=>req.id??newId())
   const [mode,setMode]=useState(req.entryKind??'purchase')
   const needsOriginal=req.kind==='entry'&&(mode==='amend'||mode==='reversal')
@@ -617,7 +617,7 @@ function StandardForms({p,req,close,after,beginSave}:Props) {
   }
   const showsSaveAmount=fundedAmount!==undefined&&(mode==='valuation'||(mode==='adjustment'?fundedAmount!==0:fundedAmount>0)||useReward&&fundedAmount===0&&!!visibleAmount)
   const hasKeypad=fast&&['purchase','income','transfer','refund','cashback','adjustment','lend','borrow','settle-in','settle-out','loan-draw','valuation'].includes(mode)
-  return <Modal title={title} className={fast?'fast-entry-modal':''} close={close}>
+  return <Modal title={title} className={fast?'fast-entry-modal':''} close={close} saving={saving}>
     <form autoComplete="off" ref={formRef} onSubmit={submit} onFocusCapture={e=>{
       const target=e.target as HTMLElement
       if(keypadOpen&&target!==amountInput.current&&(target instanceof HTMLInputElement||target instanceof HTMLSelectElement||target instanceof HTMLTextAreaElement))setKeypadOpen(false)
@@ -632,21 +632,21 @@ function StandardForms({p,req,close,after,beginSave}:Props) {
       while(parent){if(parent instanceof HTMLDetailsElement)parent.open=true;parent=parent.parentElement}
     }} className={'entry-form '+(fast?'fast-entry':'')}>
       <div className={fast?'entry-tape':''}>
-        <div className="form-grid">{body}</div>
+        <fieldset className="form-grid editor-fields" disabled={saving}>{body}</fieldset>
       </div>
       {fast&&problem&&<p className="notice error" role="alert">{problem}</p>}
       <div className={'modal-foot '+(hasKeypad?'calculator-deck'+(keypadOpen?' keypad-open':' keypad-closed'):fast?'':'form-feedback')}>
         {!fast&&problem&&<div className="notice error" role="alert">{problem}</div>}
-        {hasKeypad&&<button type="button" className="button secondary keypad-toggle" aria-expanded={keypadOpen} aria-controls={keypadId} onClick={()=>setKeypadOpen(!keypadOpen)}><Keyboard size={17} aria-hidden="true"/>{keypadOpen?'Hide keypad':'Show keypad'}</button>}
-        {hasKeypad&&<div className="calculator-keys" id={keypadId} role="group" aria-label="Amount keypad">{['1','2','3','4','5','6','7','8','9','.', '0',mode==='adjustment'?'sign':'00','backspace'].map(key=><button key={key} className={'button secondary key-'+(key==='backspace'?'backspace':'digit')} aria-label={key==='backspace'?'Erase last digit':key==='sign'?'Toggle minus sign':key==='.'?'Decimal point':'Digit '+key} type="button" disabled={busy} onClick={()=>amountKey(key)}>{key==='backspace'?<Delete size={19}/>:key==='sign'?'±':key}</button>)}</div>}
-        <div className="save-actions"><p><ShieldCheck size={15}/> Stays on this device</p><button type="button" className="button secondary" disabled={busy} onClick={close}>Cancel</button>
-        <button type="submit" className="button primary" disabled={busy||sourceBlocked||(useReward&&(discount===undefined||visibleAmount===undefined||discount>visibleAmount))}>{busy?'Saving…':<><Check size={17}/> {req.action==='correct'?'Save correction':fast&&mode!=='amend'&&mode!=='reversal'?showsSaveAmount?'Save '+fmt(fundedAmount):'Record entry':mode==='reversal'?'Record reversal':'Save'}</>}</button></div>
+        {hasKeypad&&<button type="button" className="button secondary keypad-toggle" disabled={saving} aria-expanded={keypadOpen} aria-controls={keypadId} onClick={()=>setKeypadOpen(!keypadOpen)}><Keyboard size={17} aria-hidden="true"/>{keypadOpen?'Hide keypad':'Show keypad'}</button>}
+        {hasKeypad&&<div className="calculator-keys" id={keypadId} role="group" aria-label="Amount keypad">{['1','2','3','4','5','6','7','8','9','.', '0',mode==='adjustment'?'sign':'00','backspace'].map(key=><button key={key} className={'button secondary key-'+(key==='backspace'?'backspace':'digit')} aria-label={key==='backspace'?'Erase last digit':key==='sign'?'Toggle minus sign':key==='.'?'Decimal point':'Digit '+key} type="button" disabled={saving||busy} onClick={()=>amountKey(key)}>{key==='backspace'?<Delete size={19}/>:key==='sign'?'±':key}</button>)}</div>}
+        <div className="save-actions"><p><ShieldCheck size={15}/> Stays on this device</p><button type="button" className="button secondary" disabled={saving||busy} onClick={close}>Cancel</button>
+        <button type="submit" className="button primary" disabled={saving||busy||sourceBlocked||(useReward&&(discount===undefined||visibleAmount===undefined||discount>visibleAmount))}>{busy?'Saving…':<><Check size={17}/> {req.action==='correct'?'Save correction':fast&&mode!=='amend'&&mode!=='reversal'?showsSaveAmount?'Save '+fmt(fundedAmount):'Record entry':mode==='reversal'?'Record reversal':'Save'}</>}</button></div>
       </div>
     </form>
   </Modal>
 }
 
-export function Detail({p,entry,close,beginSave}:{p:ScreenProps;entry:Entry;close:()=>void;beginSave:BeginEditorSave}) {
+export function Detail({p,entry,close,beginSave,saving}:{p:ScreenProps;entry:Entry;close:()=>void;beginSave:BeginEditorSave;saving:boolean}) {
   const [problem,setProblem]=useState(''),[copied,setCopied]=useState(false),[busy,setBusy]=useState(false)
   const [removedReceipts,setRemovedReceipts]=useState<string[]>([])
   const cashbackRead=useRead(entry.kind==='purchase'?entry.id:undefined,p.rev,async()=>{
@@ -716,8 +716,8 @@ export function Detail({p,entry,close,beginSave}:{p:ScreenProps;entry:Entry;clos
   const copy=async()=>{try{await navigator.clipboard.writeText(current.id);setCopied(true)}catch{setProblem('Copy the reference shown below.')}}
   const simple=['purchase','transfer','income','adjustment','valuation'].includes(current.kind)
   const how=voidedAs(current,p.data.voided),active=!how&&current.kind!=='reversal',[deleting,setDeleting]=useState(false)
-  return <Modal title={current.label} close={close} className="detail-modal">
-    <div className="entry-detail"><div className="entry-amount"><div><Badge>{entryNames[current.kind]}</Badge><p>{dateName(current.day,true)} · {current.time??'Time not recorded'}</p></div><Money value={current.amount}/></div>
+  return <Modal title={current.label} close={close} className="detail-modal" saving={saving}>
+    <fieldset className="entry-detail editor-detail-fields" disabled={saving}><div className="entry-amount"><div><Badge>{entryNames[current.kind]}</Badge><p>{dateName(current.day,true)} · {current.time??'Time not recorded'}</p></div><Money value={current.amount}/></div>
     {how&&<VoidedNote p={p} entry={current} how={how} openEntry={openEntry}/>}
     {current.note&&<p>{current.note}</p>}
     {current.rewardUse&&<div className="notice">{current.kind==='purchase'?<><strong>Gross checkout {fmt(current.amount+current.rewardUse.value)}</strong><p>Points discount {fmt(current.rewardUse.value)} · {current.rewardUse.points} points</p><p>Net actual checkout {fmt(current.amount)}</p></>:<p>{current.rewardUse.points} points · {fmt(current.rewardUse.value)} converted value</p>}</div>}
@@ -765,7 +765,7 @@ export function Detail({p,entry,close,beginSave}:{p:ScreenProps;entry:Entry;clos
       {amendments.map(a=><p key={a.id} className="caption">{dateName(a.day,true)} · Previous description: {a.previous.label}</p>)}
     </div>}
     <small className="entry-reference">Ref. <code>{current.id}</code></small>
-    {problem&&<p className="notice error" role="alert">{problem}</p>}</div>
+    {problem&&<p className="notice error" role="alert">{problem}</p>}</fieldset>
     {deleting&&<DeleteEntry p={p} entry={current} close={()=>setDeleting(false)} beginSave={beginSave}/>}
   </Modal>
 }

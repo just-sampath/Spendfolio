@@ -94,7 +94,7 @@ function showDialog(dialog:HTMLDialogElement){
   dialog.showModal()
   dialog.querySelector<HTMLElement>('[data-dialog-initial-focus]')?.focus()
 }
-export function Modal({title,close,children,className='',role,describedBy,headerFeedback}:{title:string;close:()=>void;children:ReactNode;className?:string;role?:'alertdialog';describedBy?:string;headerFeedback?:ReactNode}) {
+export function Modal({title,close,children,className='',role,describedBy,headerFeedback,saving}:{title:string;close:()=>void;children:ReactNode;className?:string;role?:'alertdialog';describedBy?:string;headerFeedback?:ReactNode;saving?:boolean}) {
   const dialogRef=useRef<HTMLDialogElement>(null),unmounting=useRef(false)
   useLayoutEffect(()=>{
     const dialog=dialogRef.current
@@ -120,7 +120,7 @@ export function Modal({title,close,children,className='',role,describedBy,header
       close()
     }}>
     <div className="modal-inner">
-      <header className="modal-head"><div><span className="eyebrow">Spendfolio</span><h2>{title}</h2>{headerFeedback}</div><button type="button" className="icon-button" onClick={close} aria-label="Close dialog"><X size={21}/></button></header>
+      <header className="modal-head"><div><span className="eyebrow">Spendfolio</span><h2>{title}</h2>{headerFeedback}{saving!==undefined&&<span className="caption" role="status">{saving?'Saving… Please wait.':''}</span>}</div><button type="button" className="icon-button" disabled={saving} onClick={close} aria-label="Close dialog"><X size={21}/></button></header>
       {children}
     </div>
   </dialog>

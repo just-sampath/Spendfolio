@@ -22,7 +22,7 @@ export function Confirm({title,action,danger=false,close,run,children,beginSave}
     try{await run()}catch(e){setProblem(errorText(e));setBusy(false)}
     finally{release?.()}
   }
-  return <Modal title={title} className="confirm-modal" close={()=>{if(!busy)close()}}>
+  return <Modal title={title} className="confirm-modal" close={()=>{if(!busy)close()}} saving={busy}>
     <div className="confirm-body">{children}</div>
     {problem&&<p className="notice error" role="alert">{problem}</p>}
     <div className="modal-foot"><button type="button" className="button secondary" disabled={busy} onClick={close}>Keep it</button><button type="button" className={'button '+(danger?'danger':'primary')} disabled={busy} onClick={confirm}>{busy?'Saving…':action}</button></div>
