@@ -9,7 +9,16 @@ import { arrange, ownAccounts } from '../src/ui/arrange'
 import { EntryList } from '../src/ui/common'
 import Forms, { Detail } from '../src/ui/forms'
 import type { FormMode, FormRequest, ScreenProps, Workspace } from '../src/ui/types'
-import * as screens from '../src/ui/screens'
+import { Accounts } from '../src/ui/accounts'
+import { Activity } from '../src/ui/activity'
+import { Budgets } from '../src/ui/budgets'
+import { Cards } from '../src/ui/cards'
+import { Holdings } from '../src/ui/holdings'
+import { People } from '../src/ui/people'
+import { Plans } from '../src/ui/plans'
+import { Projects } from '../src/ui/projects'
+import { Reports } from '../src/ui/reports'
+import { Subscriptions } from '../src/ui/subscriptions'
 import { LoanPaymentDates } from '../src/ui/loan-fields'
 import { OwedAfter, OwedCheck } from '../src/ui/owed-check'
 import { Overview } from '../src/ui/overview'
@@ -32,7 +41,7 @@ const detail=(e:Entry)=>renderToStaticMarkup(createElement(Detail,{p,entry:e,clo
 const find=(label:string)=>p.data.recent.find(e=>e.label===label)
 
 test('every screen and form draws with paise on each amount',()=>{
-  const pages=[Overview,screens.Activity,screens.Accounts,screens.Cards,screens.People,screens.Projects,screens.Plans,screens.Subscriptions,screens.Holdings,screens.Budgets,screens.Reports].map(screen=>renderToStaticMarkup(createElement(screen,p)))
+  const pages=[Overview,Activity,Accounts,Cards,People,Projects,Plans,Subscriptions,Holdings,Budgets,Reports].map(screen=>renderToStaticMarkup(createElement(screen,p)))
   const kinds:FormMode[]=['account','project','plan','statement','rewards','subscription','holding','budget','reserve','catalog','template','reconcile','batch','reward-program','reward-credit','link-cashback']
   const entries=['purchase','income','transfer','refund','cashback','card-payment','adjustment','lend','borrow','settle-in','settle-out','loan-draw','valuation']
   const drawn=[...pages,...kinds.map(kind=>form({kind})),...entries.map(entryKind=>form({kind:'entry',entryKind})),form({kind:'statement',id:'dec-hdfc',account:'card'}),form({kind:'requote',id:'display-emi'}),form({kind:'budget',id:'budget:2026-12:food'})]

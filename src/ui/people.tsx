@@ -1,0 +1,45 @@
+import { useEffect, useState } from 'react'
+import { balances } from '../data/queries'
+import type { Obligation } from '../domain/model'
+import { dateName, fmt } from '../domain/math'
+import { Add, Empty, Money, Panel, Section } from './common'
+import type { ScreenProps } from './types'
+import { QueryRows } from './entry-list'
+
+const oldestFirst=(a:Obligation,b:Obligation)=>a.day.localeCompare(b.day)||a.label.localeCompare(b.label)||a.id.localeCompare(b.id)
+export function People(p:ScreenProps) {
+  const people=p.data.accounts.filter(a=>a.kind==='person'&&!a.archived)
+  const [id,setId]=useState('');const person=people.find(x=>x.id===id)??people[0]
+  const b=balances(people)
+  const [obligationPage,setObligationPage]=useState<{person:string;revision:number;rows:Obligation[];next?:string}>()
+  const current=obligationPage?.person===person?.id&&obligationPage?.revision===p.rev?obligationPage:undefined
+  const obligations=current?.rows??[]
+  useEffect(()=>{
+    let alive=true
+    if(person)p.ledger.relatedPage<Obligation>('obligation','openPerson',person.id,40).then(page=>{
+      if(alive)setObligationPage({person:person.id,revision:p.rev,rows:page.items.toSorted(oldestFirst),next:page.next})
+    }).catch(()=>{})
+    return()=>{alive=false}
+  },[person?.id,p.ledger,p.rev])
+  const more=async()=>{
+    if(!current?.next)return
+    const page=await p.ledger.relatedPage<Obligation>('obligation','openPerson',current.person,40,current.next)
+    setObligationPage(prior=>prior===current?{...current,rows:[...current.rows,...page.items].sort(oldestFirst),next:page.next}:prior)
+  }
+  return <>
+    <Section eyebrow="MONEY BETWEEN PEOPLE" title="Shared money." description="Reimbursements, lending and borrowing, separate from your real cash." action={<Add label="Add a person" click={()=>p.open({kind:'account',entryKind:'person'})}/>}/>
+    <div className="number-band halved"><div><small>Friends owe you</small><Money value={b.receivable}/></div><div><small>You owe friends</small><Money value={b.payable}/></div></div>
+    {!person?<Panel><Empty title="No people yet" description="Add people before splitting an expense, lending money or recording a reimbursement."/></Panel>:<div className="detail-grid review-detail-grid">
+      <Panel title="People" className="side-panel"><ul className="switch-list">{people.map(a=><li key={a.id}><button aria-pressed={a.id===person.id} onClick={()=>setId(a.id)}>
+        <span className="avatar">{a.name.slice(0,1)}</span><span><strong>{a.name}</strong><small>{fmt(a.receivable??Math.max(0,a.balance))} to receive · {fmt(a.payable??Math.max(0,-a.balance))} to repay</small></span><Money value={Math.abs(a.balance)}/></button></li>)}</ul></Panel>
+      <div><Panel title={person.name} eyebrow="PERSON LEDGER" action={<button className="text-button" onClick={()=>p.open({kind:'account',id:person.id})}>Edit person</button>}>
+        <div className="toolbar inline"><button className="button primary" disabled={!person.receivable&&!Math.max(0,person.balance)} onClick={()=>p.open({kind:'entry',entryKind:'settle-in',person:person.id})}>Receive payment</button><button className="button secondary" disabled={!person.payable&&!Math.max(0,-person.balance)} onClick={()=>p.open({kind:'entry',entryKind:'settle-out',person:person.id})}>Repay person</button>
+          <button className="button secondary" onClick={()=>p.open({kind:'entry',entryKind:'lend',person:person.id})}>Lend money</button><button className="button secondary" onClick={()=>p.open({kind:'entry',entryKind:'borrow',person:person.id})}>Borrow</button></div>
+        <p className="caption">Incoming and outgoing obligations stay separate; the net balance does not prevent a valid repayment.</p>
+        <ul className="simple-list obligation-list">{obligations.map(o=><li key={o.id}><div><strong>{o.label}</strong><small>{o.remaining>0?'Owed to you':'You owe'} · {o.kind} · {dateName(o.day,true)}</small></div><Money value={Math.abs(o.remaining)}/><button className="button small secondary" onClick={()=>p.open({kind:'entry',entryKind:o.remaining>0?'settle-in':'settle-out',person:o.person,obligation:o.id,purchase:o.purchase,settlement:o})}>Settle this</button></li>)}</ul>
+        {current?.next&&<button className="button secondary" onClick={more}>More obligations</button>}
+        <QueryRows p={p} filters={{person:person.id}}/>
+      </Panel></div>
+    </div>}
+  </>
+}

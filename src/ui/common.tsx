@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import {
   ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Banknote, BriefcaseBusiness, ChevronRight,
   CircleDollarSign, CreditCard, FolderOpen, Heart, Landmark,
-  ShieldCheck, Wallet, X,
+  Plus, ShieldCheck, Wallet, X,
 } from 'lucide-react'
 import type { Account, Entry } from '../domain/model'
 import { dateName, fmt } from '../domain/math'
@@ -126,4 +126,8 @@ export function download(blob:Blob,filename:string) {
 export function errorText(error:unknown) {
   if(error instanceof DOMException&&error.name==='QuotaExceededError')return 'This browser is out of storage. Nothing was saved. Make room and retry the same entry.'
   return error instanceof Error?error.message:'Something went wrong. Nothing was saved.'
+}
+
+export function Add({label,click}:{label:string;click:()=>void}) {
+  return <button className="button primary" onClick={click}><Plus size={18}/>{label}</button>
 }
