@@ -327,7 +327,7 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
       </header>
       <main id="book-content" ref={mainRef} className={'content screen-'+route} tabIndex={-1}>
         {!props&&!workspaceRead.error?<Message>Reading your ledger…</Message>:<ReadNotice read={workspaceRead} loading="Working out totals…" updating="Updating ledger figures…"/>}
-        {props&&<div hidden={priorRevisionUnavailable} style={priorRevisionUnavailable?undefined:{display:'contents'}}>
+        {props&&<div className="workspace-view" data-read-unavailable={priorRevisionUnavailable||undefined}>
           {Current&&<Suspense fallback={<Message>Opening this view…</Message>}><Current key={route+JSON.stringify(initialFilters??{})} {...props}/></Suspense>}
           {route==='settings'&&<Settings p={props} lock={lock} activate={activate} appearance={appearance}/>}
         </div>}

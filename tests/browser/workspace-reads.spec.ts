@@ -110,3 +110,42 @@ test('a delayed month read cannot replace a newer selection and posting',async({
   await expect(figure(page)).toHaveText('₹105.54')
   await expect(page.getByRole('region',{name:'Live balance summary'}).locator('.net')).toHaveText('₹373.39')
 })
+
+test('a refresh failure never hides a native dialog while it blocks retry',async({page})=>{
+  await createBook(page)
+  await nav(page,'Credit cards')
+  await page.getByRole('button',{name:'New card',exact:true}).click()
+  const account=page.getByRole('dialog',{name:'Account'})
+  await account.getByLabel('Name',{exact:true}).fill('Workspace test card')
+  await account.getByRole('button',{name:'Save',exact:true}).click()
+  await page.getByRole('button',{name:'Import PDF',exact:true}).click()
+  const dialog=page.getByRole('dialog',{name:'Import credit card PDF',exact:true})
+  const scan=dialog.getByLabel('Read pages as scans instead of using embedded text')
+  await scan.check()
+  await setGate(page,'fail')
+  // Ask the vault's normal cross-tab listener to refresh, without writing
+  // anything to the journal or touching the already open import dialog.
+  await page.evaluate(async()=>{
+    const db=await new Promise<IDBDatabase>((resolve,reject)=>{
+      const request=indexedDB.open('spendfolio-money-book')
+      request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error)
+    })
+    try {
+      const generation=await new Promise<string>((resolve,reject)=>{
+        const request=db.transaction('meta').objectStore('meta').get('active')
+        request.onsuccess=()=>resolve(request.result.generation);request.onerror=()=>reject(request.error)
+      })
+      const channel=new BroadcastChannel('spendfolio-changes-v1')
+      channel.postMessage({action:'update',generation});channel.close()
+    } finally {db.close()}
+  })
+  await expect(page.locator('.content > .notice.error')).toContainText('Synthetic monthly read failed.')
+  await expect(dialog).toBeVisible()
+  await expect(scan).toBeChecked()
+  await dialog.locator('.form-actions').getByRole('button',{name:'Close',exact:true}).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole('heading',{name:'Cards',exact:true})).not.toBeVisible()
+  await setGate(page,'normal')
+  await page.locator('.content > .notice.error').getByRole('button',{name:'Try again',exact:true}).click()
+  await expect(page.getByRole('heading',{name:'Cards',exact:true})).toBeVisible()
+})
