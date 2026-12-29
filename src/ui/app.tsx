@@ -2,11 +2,11 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncEx
 import type { FormEvent } from 'react'
 import {
   ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUpFromLine, BarChart3, Bell, BookOpen, CalendarDays,
-  ChevronLeft, ChevronRight, ChevronDown, ClipboardList, CreditCard, Database, Globe2, Landmark,
+  ClipboardList, CreditCard, Database, Globe2, Landmark,
   LayoutGrid, LockKeyhole, Menu, Plus, Repeat2, Settings2, Shield, ShieldCheck, Tags, Users, Wallet, Moon, Sun, Monitor,
 } from 'lucide-react'
 import type { Budget, Deletion, Entry, Holding, Plan, Project, Reserve, Reversed, Rewards, RewardProgram, Statement, Subscription, Template } from '../domain/model'
-import { addMonths, dateName, monthEnd, monthName, today } from '../domain/math'
+import { dateName, monthEnd, today, trailingSixMonths } from '../domain/math'
 import { restorableUntil } from '../domain/journal-operations'
 import type { Filters } from '../data/queries'
 import {monthRolls,queryEvents} from '../data/queries'
@@ -16,6 +16,7 @@ import { DEMO_DATE, DEMO_MONTH, demoBook } from '../data/demo'
 import { Badge, download, Empty, errorText, Field, Mark, Modal, Panel, Section } from './common'
 import { StatementImportPreferences } from './statement-settings'
 import { Overview } from './overview'
+import { MonthControl } from './month-control'
 import { Planning } from './planning'
 import { appearanceModes, useAppearance, useVisualViewport } from './appearance'
 import { arrange } from './arrange'
@@ -29,7 +30,6 @@ import type { FormRequest, Route, ScreenProps, Workspace } from './types'
 const CardAnalytics=lazy(()=>import('./card-analytics'))
 const Forms=lazy(()=>import('./forms'))
 const Detail=lazy(async()=>({default:(await import('./forms')).Detail}))
-const compactMonthName=new Intl.DateTimeFormat('en-IN',{month:'short',year:'numeric',timeZone:'UTC'})
 const nav=[
   {id:'overview',name:'Today',Icon:LayoutGrid},{id:'activity',name:'Activity',Icon:BookOpen},
   {id:'accounts',name:'Accounts',Icon:Wallet},{id:'cards',name:'Credit cards',Icon:CreditCard},
@@ -158,7 +158,7 @@ async function loadWorkspace(ledger:Ledger,month:string,day:string):Promise<Work
     ledger.list<Project>('project'),ledger.list<Holding>('holding'),ledger.list<Subscription>('subscription'),ledger.list<Reserve>('reserve'),
     ledger.list<Budget>('budget'),ledger.list<Template>('template'),ledger.list<Reversed>('reversed'),ledger.list<Deletion>('deletion'),
   ])
-  const months=await monthRolls(ledger,Array.from({length:6},(_,i)=>addMonths(month+'-01',i-5).slice(0,7)))
+  const months=await monthRolls(ledger,trailingSixMonths(month))
   return arrange({accounts,catalog,recent:recent.items.slice(0,10),statements,rewards,rewardPrograms,plans,projects,holdings,subscriptions,reserves,budgets,templates,months,
     voided:new Map(reversed.map(r=>[r.id.slice('reversed:'.length),r.by.endsWith(':reversal')?'corrected':'reversed'])),
     deletions:deletions.filter(d=>!d.restored&&restorableUntil(d.day)>=day).sort((a,b)=>b.day.localeCompare(a.day)||a.entry.localeCompare(b.entry))})
@@ -255,11 +255,6 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
   const previousRoute=useRef(route)
   useLayoutEffect(()=>{if(previousRoute.current!==route){previousRoute.current=route;mainRef.current?.focus({preventScroll:true})}},[route])
   const Current=route!=='settings'?screens[route]:null
-  const MonthControl=()=> <div className="month-control">
-    <button className="icon-button plain" aria-label="Previous month" onClick={()=>setMonth(addMonths(month+'-01',-1).slice(0,7))}><ChevronLeft size={17}/></button>
-    <label><CalendarDays size={15}/><span className="month-long">{monthName(month)}</span><span className="month-short" aria-hidden="true">{compactMonthName.format(new Date(month+'-01T12:00:00Z'))}</span><ChevronDown size={13}/><input type="month" aria-label="Select month" min="1900-01" max="2199-12" value={month} onChange={e=>{if(/^\d{4}-\d{2}$/.test(e.target.value))setMonth(e.target.value)}}/></label>
-    <button className="icon-button plain" aria-label="Next month" onClick={()=>setMonth(addMonths(month+'-01',1).slice(0,7))}><ChevronRight size={17}/></button>
-  </div>
   const auxiliary=()=>setMore(true)
   return <div className={'app-shell '+(form?.request.kind==='entry'?'has-entry-desk':'')}>
     <a className="skip-link" href="#book-content">Skip to content</a>
@@ -273,7 +268,7 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
     <div className="app-content">
       <header className="topbar">
         <div className="top-identity"><button className="mobile-brand" onClick={()=>navigate('overview')} aria-label="Spendfolio, Today"><Mark/><span>Spendfolio</span></button><span className="top-section">{current.name}</span></div>
-        <div className="top-actions"><MonthControl/><div className="mobile-tools">
+        <div className="top-actions"><MonthControl month={month} onMonthChange={setMonth}/><div className="mobile-tools">
           <button className="icon-button" aria-label="Insights" onClick={()=>navigate('reports')}><BarChart3 size={18}/></button>
           <button className="icon-button" aria-label="Vault" onClick={()=>navigate('settings')}><LockKeyhole size={18}/></button>
           <button className="icon-button" aria-label="More sections" onClick={auxiliary}><Menu size={19}/></button>

@@ -1,5 +1,5 @@
 import { ArrowDownLeft, ArrowRight, ArrowUpRight, CalendarDays, ChevronDown, ChevronRight, CirclePlus, CreditCard, PiggyBank, Plus, Users, Wallet } from 'lucide-react'
-import { addMonths, dateName, fmt, installmentDue, monthName, remainingBill, sum } from '../domain/math'
+import { addMonths, dateName, FIRST_MONTH, fmt, installmentDue, monthName, remainingBill, sum, trailingSixMonths } from '../domain/math'
 import { billTotal, expectedRow } from '../domain/card-emi'
 import { balances } from '../data/queries'
 import type { Rollup } from '../domain/model'
@@ -7,22 +7,22 @@ import type { ScreenProps } from './types'
 import { chartAxis } from './chart'
 import { Badge, Empty, EntryList, LedgerSum, Money, Panel, Section } from './common'
 
-export function Bars({rolls,month,large=false}:{rolls:Rollup[];month:string;large?:boolean}) {
-  const months=Array.from({length:6},(_,i)=>addMonths(month+'-01',i-5).slice(0,7))
-  const items=months.map(m=>({m,roll:rolls.find(r=>r.month===m)}))
+export function Bars({rolls,month,large=false}:{rolls?:Rollup[];month:string;large?:boolean}) {
+  const months=trailingSixMonths(month)
+  const items=months.map(month=>({month,roll:rolls?.find(row=>row.month===month)}))
   const {top,marks}=chartAxis(Math.max(0,...items.flatMap(({roll})=>[roll?.cashIn??0,roll?.cashOut??0])))
   return <div className={'bar-view '+(large?'expanded':'')} aria-label="Six months of cash in and cash out">
     <div className="chart-axis">
-      {marks.map(m=><span key={m.value}>{m.label}</span>)}
+      {rolls&&marks.map(mark=><span key={mark.value}>{mark.label}</span>)}
     </div>
     <div className="bar-plot">
-      <div className="gridlines"><i/><i/><i/><i/></div>
-      {items.map(({m,roll},i)=><div className={'bar-set '+(i===5?'current':'')} key={m}>
-        <div className="bars">
+      {rolls&&<div className="gridlines"><i/><i/><i/><i/></div>}
+      {items.map(({month:chartMonth,roll})=><div className={'bar-set '+(chartMonth===month?'current':'')} key={chartMonth}>
+        <div className="bars">{rolls&&<>
           <span className="bar one" style={{height:String(Math.max(0,(roll?.cashIn??0)/top*100))+'%'}} title={'In: '+fmt(roll?.cashIn??0)}/>
           <span className="bar two" style={{height:String(Math.max(0,(roll?.cashOut??0)/top*100))+'%'}} title={'Out: '+fmt(roll?.cashOut??0)}/>
-        </div>
-        <span className="bar-label">{monthName(m,false).slice(0,3)}</span>
+        </>}</div>
+        <span className="bar-label">{monthName(chartMonth,false).slice(0,3)}</span>
       </div>)}
     </div>
   </div>
@@ -40,7 +40,8 @@ export function upcoming(p:ScreenProps) {
 export function Overview(p:ScreenProps) {
   const {data,month,navigate,open,inspect}=p
   const b=balances(data.accounts); const held=sum(data.reserves.map(r=>r.amount))
-  const roll=data.months.find(r=>r.month===month), old=data.months.find(r=>r.month===addMonths(month+'-01',-1).slice(0,7))
+  const previousMonth=month>FIRST_MONTH?addMonths(month+'-01',-1).slice(0,7):undefined
+  const roll=data.months.find(r=>r.month===month), old=data.months.find(r=>r.month===previousMonth)
   const queue=upcoming(p), nextBill=queue.find(item=>item.route==='cards')
   const first=queue.slice(0,1)
   const next=nextBill&&!first.includes(nextBill)?nextBill:queue[1]

@@ -95,3 +95,15 @@ test('a loan payment suggests the next date, and asks when it cannot tell an ear
   assert.deepEqual(draw('2026-12-04'),['','--']);assert.deepEqual(draw('2026-12-04','13258','7500'),['2027-01-05','x-']);assert.deepEqual(draw('2026-12-04','20758','0'),['2026-12-05','-x'])
   assert.deepEqual(draw('2026-12-04','','','r0'),['2027-01-05','x-'],'opened from the instalment itself');assert.deepEqual(draw('2026-12-04','','','r1'),['','--'])
 })
+
+test('loan date drafts do not calculate a forecast for an unfinished year',()=>{
+  const plan={...p.data.plans.find(plan=>plan.id==='edu-emi')!,installments:[]}
+  const nextForecast=(opened:string)=>{
+    const html=renderToStaticMarkup(createElement(LoanPaymentDates,{plan,opened,amounts:{principal:'',interest:''},time:null}))
+    return field(html,'first')?.match(/value="([^"]*)"/)?.[1]
+  }
+  for(const day of ['0002-12-22','0020-12-22','0202-12-22','2026-02-30','2199-12-31']){
+    assert.equal(nextForecast(day),'',day)
+  }
+  assert.equal(nextForecast('2025-12-22'),'2026-01-22')
+})
