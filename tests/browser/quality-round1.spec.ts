@@ -631,6 +631,7 @@ test.describe('round 2 financial regressions',()=>{
   })
 
   test('friend-paid card principal never counts the EMI finance cost or guesses a mixed split',async({page,context})=>{
+    test.setTimeout(150_000) // Two persisted payments and separate analytics reloads.
     await prepare(page,context,true)
     await nav(page,'Shared money')
     await button(page,'Add a person').click()
