@@ -1,16 +1,20 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import type { Reconciliation } from '../domain/model'
 import { holdingKinds } from '../domain/model'
 import { dateName, fmt, sum } from '../domain/math'
-import { Add, AccountIcon, accountLabels, Badge, Empty, Money, Panel, Section } from './common'
+import { Add, AccountIcon, accountLabels, Badge, Empty, Money, Panel, ReadNotice, Section, useRead } from './common'
 import { CheckRecord } from './entry-parts'
 import type { ScreenProps } from './types'
 
 export function Holdings(p:ScreenProps) {
   const holdings=p.data.accounts.filter(a=>holdingKinds.includes(a.kind)&&!a.archived)
-  const [valuationAccount,setValuationAccount]=useState(''),[valuations,setValuations]=useState<Reconciliation[]>([])
-  useEffect(()=>{if(!valuationAccount){setValuations([]);return}let alive=true;p.ledger.related<Reconciliation>('reconciliation','account',valuationAccount).then(rows=>{if(alive)setValuations(rows.filter(r=>r.mode==='valuation').sort((a,b)=>b.day.localeCompare(a.day)||a.id.localeCompare(b.id)))}).catch(()=>{});return()=>{alive=false}},[valuationAccount,p.ledger,p.rev])
+  const [valuationAccount,setValuationAccount]=useState('')
+  const selectedHolding=holdings.find(account=>account.id===valuationAccount)
+  const valuationRead=useRead(selectedHolding?.id,p.rev,async()=>{
+    const records=await p.ledger.related<Reconciliation>('reconciliation','account',valuationAccount)
+    return records.filter(record=>record.mode==='valuation').sort((first,second)=>second.day.localeCompare(first.day)||first.id.localeCompare(second.id))
+  })
   return <>
     <Section eyebrow="LONG-TERM MONEY" title="Holdings." description="Manual valuations and schedules for investments, fixed deposits and insurance." action={<Add label="New holding account" click={()=>p.open({kind:'account',entryKind:'investment'})}/>}/>
     <div className="number-band halved"><div><small>Combined holding value</small><Money value={sum(holdings.map(h=>h.balance))}/></div><div><small>Scheduled items</small><strong>{p.data.holdings.filter(h=>h.next).length}</strong></div></div>
@@ -18,8 +22,9 @@ export function Holdings(p:ScreenProps) {
       {!holdings.length?<Empty title="No holdings" description="Add an investment, deposit or insurance account to start tracking it."/>:<ul className="record-list">{holdings.map(a=><li key={a.id}><span className="squared"><AccountIcon account={a.kind}/></span><div><strong>{a.name}</strong><small>{accountLabels[a.kind]}</small></div>
         <Money value={a.balance}/><div className="account-actions"><button className="text-button" onClick={()=>setValuationAccount(a.id)}>Valuation records</button><button className="text-button" onClick={()=>p.navigate('activity',{account:a.id,kind:'valuation'})}>History</button><button className="button small secondary" onClick={()=>p.open({kind:'entry',entryKind:'valuation',account:a.id})}>Valuation</button></div></li>)}</ul>}
     </Panel>
-    {valuationAccount&&<Panel className="separate" title={'Valuation records · '+holdings.find(a=>a.id===valuationAccount)?.name} action={<button className="text-button" onClick={()=>setValuationAccount('')}>Hide records</button>}>
-      {valuations.length?<ul className="simple-list">{valuations.map(v=><CheckRecord key={v.id} p={p} record={v} title={dateName(v.day,true)+' · '+fmt(v.reported)} detail={'Previous recorded value '+fmt(v.before)+' · '+v.note} open="Open posting"/>)}</ul>:<p className="muted">No absolute valuations recorded for this account.</p>}
+    {selectedHolding&&<Panel className="separate" title={'Valuation records · '+selectedHolding.name} action={<button className="text-button" onClick={()=>setValuationAccount('')}>Hide records</button>}>
+      <ReadNotice read={valuationRead} loading="Reading valuation records…" updating="Updating valuation records…"/>
+      {valuationRead.value&&(valuationRead.value.length?<ul className="simple-list" aria-busy={valuationRead.updating||undefined}>{valuationRead.value.map(record=><CheckRecord key={record.id} p={p} record={record} title={dateName(record.day,true)+' · '+fmt(record.reported)} detail={'Previous recorded value '+fmt(record.before)+' · '+record.note} open="Open posting"/>)}</ul>:!valuationRead.updating&&<p className="muted">No absolute valuations recorded for this account.</p>)}
     </Panel>}
     <Panel className="separate" title="Maturities & premium dates">
       {!p.data.holdings.length?<Empty title="No schedule recorded" description="Add statements, maturity dates, expected amounts and manual premium dates."/>:<ul className="statement-list">{p.data.holdings.map(h=><li key={h.id}>
