@@ -1,4 +1,4 @@
-import { cloneElement, isValidElement, useEffect, useId, useRef } from 'react'
+import { cloneElement, isValidElement, useId, useLayoutEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import {
   ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Banknote, BriefcaseBusiness, ChevronRight,
@@ -84,14 +84,35 @@ export function EntryList({items,accounts,categories,inspect,voided,dates=true}:
     })}
   </ul>
 }
+function showDialog(dialog:HTMLDialogElement){
+  dialog.showModal()
+  dialog.querySelector<HTMLElement>('[data-dialog-initial-focus]')?.focus()
+}
 export function Modal({title,close,children,className='',role,describedBy}:{title:string;close:()=>void;children:ReactNode;className?:string;role?:'alertdialog';describedBy?:string}) {
-  const ref=useRef<HTMLDialogElement>(null)
-  useEffect(()=>{
-    const d=ref.current;d?.showModal()
-    d?.querySelector<HTMLElement>('[data-dialog-initial-focus]')?.focus()
-    return()=>d?.close()
+  const dialogRef=useRef<HTMLDialogElement>(null),unmounting=useRef(false)
+  useLayoutEffect(()=>{
+    const dialog=dialogRef.current
+    if(!dialog)return
+    unmounting.current=false
+    showDialog(dialog)
+    // Close while still connected so the browser can restore the opener's focus.
+    return()=>{unmounting.current=true;dialog.close()}
   },[])
-  return <dialog className={'modal '+className} ref={ref} aria-label={title} role={role} aria-describedby={describedBy} onCancel={e=>{e.preventDefault();close()}}>
+  return <dialog className={'modal '+className} ref={dialogRef} aria-label={title} role={role} aria-describedby={describedBy}
+    onCancel={event=>{
+      // An input picker or a nested dialog can report its own cancellation.
+      if(event.target!==event.currentTarget||!event.cancelable)return
+      event.preventDefault()
+      close()
+    }}
+    onClose={event=>{
+      const dialog=event.currentTarget
+      if(event.target!==dialog||unmounting.current||!dialog.isConnected||dialog.open)return
+      // Repeated platform close requests can be non-cancelable. Restore the
+      // surface before asking React whether the user's work may be discarded.
+      showDialog(dialog)
+      close()
+    }}>
     <div className="modal-inner">
       <header className="modal-head"><div><span className="eyebrow">Spendfolio</span><h2>{title}</h2></div><button type="button" className="icon-button" onClick={close} aria-label="Close dialog"><X size={21}/></button></header>
       {children}

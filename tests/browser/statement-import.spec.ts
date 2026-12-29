@@ -21,7 +21,12 @@ const preview=(page:Page)=>page.getByRole('dialog',{name:'Review statement PDF'}
 test('reviewing, staging and reopening a PDF leaves the card and statement ledger unchanged',async({page})=>{
   await page.setViewportSize({width:360,height:800});await cards(page)
   const before=await page.getByRole('article',{name:'Latest card bill'}).innerText()
-  await open(page,'native')
+  await page.getByRole('button',{name:'Import PDF',exact:true}).click()
+  await upload(page,'native')
+  const picker=page.getByLabel('Credit card statement PDF')
+  // Chromium reports selecting the same file as a non-cancelable input cancel event.
+  await picker.dispatchEvent('cancel',{bubbles:true,cancelable:false})
+  await page.getByRole('button',{name:'Read PDF',exact:true}).click()
   const d=preview(page)
   await expect(d.getByRole('cell',{name:'Charge ₹100.25',exact:true})).toBeVisible()
   await expect(d.getByRole('cell',{name:'Credit ₹20.00',exact:true})).toBeVisible()

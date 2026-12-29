@@ -284,10 +284,10 @@ dl,dd,dt {margin:0}
 .security-explain {display:flex;align-items:flex-start;gap:6px;line-height:1.4;margin:12px 0;color:var(--muted)}
 .wait-screen {min-height:180px;display:flex;justify-content:center;align-items:center;gap:9px;color:var(--link);font-size:.91rem}
 .wait-screen svg {width:29px;height:29px}
-.modal {width:min(730px,calc(100% - 36px));max-height:min(90dvh,920px);padding:0;border:1px solid var(--line-2);border-radius:22px;background:var(--panel);color:var(--ink);box-shadow:0 20px 65px var(--shadow);overflow:auto;margin:auto}
+.modal {width:min(730px,calc(100% - 36px));max-height:min(90dvh,920px);padding:0;border:1px solid var(--line-2);border-radius:22px;background:var(--panel);color:var(--ink);box-shadow:0 20px 65px var(--shadow);overflow:auto;overscroll-behavior:contain;margin:auto}
 .modal[open] {animation:appear .2s ease-out both}
 @keyframes appear{from {opacity:0;transform:translateY(8px)}to {opacity:1;transform:none}}
-.modal::backdrop {background:var(--backdrop)}
+.modal::backdrop {background:var(--backdrop);overflow:hidden;overscroll-behavior:contain}
 .modal-inner {min-width:0}
 .modal-head {display:flex;justify-content:space-between;gap:12px;align-items:center;position:sticky;top:0;z-index:2;padding:15px 20px 12px;border-bottom:1px solid var(--line);background:var(--panel)}
 .modal-head h2 {font-size:clamp(1.7rem,3vw,2.65rem);margin-top:3px}
