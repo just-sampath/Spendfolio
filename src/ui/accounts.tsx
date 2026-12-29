@@ -24,7 +24,9 @@ export function Accounts(p:ScreenProps) {
     return records.toSorted((first,second)=>second.day.localeCompare(first.day))
   })
   const b=balances(active)
-  const groups=[{title:'Money you can use',items:active.filter(a=>liquidKinds.includes(a.kind))},{title:'Credit cards',items:active.filter(a=>a.kind==='card'),route:'cards' as const},{title:'Loans',items:active.filter(a=>a.kind==='loan'),route:'plans' as const},{title:'Savings and property',items:active.filter(a=>holdingKinds.includes(a.kind)),route:'holdings' as const},{title:'Archived accounts',items:p.data.accounts.filter(a=>a.archived&&a.kind!=='person')}]
+  const groups=[{title:'Money you can use',items:active.filter(a=>liquidKinds.includes(a.kind))},{title:'Credit cards',items:active.filter(a=>a.kind==='card'),route:'cards' as const},{title:'Loans',items:active.filter(a=>a.kind==='loan'),route:'plans' as const},{title:'Savings and property',items:active.filter(a=>holdingKinds.includes(a.kind)),route:'holdings' as const}]
+  const archivedAccounts=p.data.accounts.filter(account=>account.archived&&account.kind!=='person')
+  if(archivedAccounts.length)groups.push({title:'Archived accounts',items:archivedAccounts})
   return <>
     <Section eyebrow="YOUR BALANCE SHEET" title="Accounts." description="Bank accounts, wallets, cash and everything else you keep a balance in." action={<Add label="New account" click={()=>p.open({kind:'account'})}/>}/>
     <div className="number-band"><div><small>Liquid</small><Money value={b.cash}/></div><div><small>Holdings</small><Money value={b.holdings}/></div><div><small>Debt balances</small><Money value={b.cards+b.loans}/></div><div><small>People, net</small><Money value={b.receivable-b.payable}/></div></div>

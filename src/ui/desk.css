@@ -232,6 +232,9 @@ button,summary,input,select,textarea {touch-action:manipulation}
 .modal-head .eyebrow {margin-bottom:2px}
 .field>span,.form-set-head,.form-details summary,.filter-options summary {color:var(--soft-ink)}
 .form-details summary,.filter-options summary {display:flex;align-items:center;min-height:44px;gap:6px}
+.filter-options>summary {justify-content:space-between;list-style:none}
+.filter-options>summary::-webkit-details-marker {display:none}
+.filter-options[open]>summary svg {transform:rotate(180deg)}
 .form-set,.form-details,.manual-rows,.edit-categories {background:var(--well)}
 .modal-foot {background:var(--panel);box-shadow:none}
 .save-actions {display:flex;align-items:center;gap:8px;width:100%;justify-content:flex-end}

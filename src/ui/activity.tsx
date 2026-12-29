@@ -1,4 +1,4 @@
-import { ListFilter, Search, SlidersHorizontal, Wallet } from 'lucide-react'
+import { ChevronDown, ListFilter, Search, SlidersHorizontal, Wallet } from 'lucide-react'
 import type { Filters } from '../data/queries'
 import type { Entry } from '../domain/model'
 import { monthEnd } from '../domain/math'
@@ -36,7 +36,7 @@ export function Activity(p:ScreenProps) {
         <label className="compact-select"><Wallet size={16}/><select aria-label="Filter account" value={acc} onChange={e=>{setAcc(e.target.value);setInitialAccounts([])}}><option value="">All accounts</option>{p.data.accounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
         <label className="compact-select"><SlidersHorizontal size={16}/><select aria-label="Filter category" value={category} onChange={e=>setCategory(e.target.value)}><option value="">All categories</option>{p.data.catalog.categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
       </div>
-      <details className="filter-options" open={optionsOpen} onToggle={event=>setOptionsOpen(event.currentTarget.open)}><summary>Merchant, tag, dates and report scope</summary><div className="toolbar report-controls">
+      <details className="filter-options" open={optionsOpen} onToggle={event=>setOptionsOpen(event.currentTarget.open)}><summary>Merchant, tag, dates and report scope <ChevronDown size={16} aria-hidden="true"/></summary><div className="toolbar report-controls">
         <Field label="Merchant"><select value={merchant} onChange={e=>setMerchant(e.target.value)}><option value="">All merchants</option>{[...new Set([...p.data.catalog.merchants,...(merchant?[merchant]:[])])].sort((a,b)=>a.localeCompare(b)).map(name=><option key={name} value={name}>{name}</option>)}</select></Field><Field label="Exact tag"><input autoComplete="off" value={tag} onChange={e=>setTag(e.target.value)}/></Field>
         {!all&&<><Field label="From"><input type="date" value={range.from} onChange={e=>setPeriod({...period,range:{...range,from:e.target.value}})}/></Field><Field label="Through"><input type="date" value={range.through} onChange={e=>setPeriod({...period,range:{...range,through:e.target.value}})}/></Field></>}
         {linked&&<button className="button secondary" onClick={()=>setLinked('')}>Clear linked-history filter</button>}
