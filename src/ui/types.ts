@@ -20,5 +20,5 @@ export interface Workspace {
 export interface ReadStatus {loading:boolean;updating:boolean;error?:string;again:()=>void}
 export interface ScreenProps {
   data:Workspace; ledger:Ledger; month:string; day:string; demo:boolean; rev:number
-  workspaceRead?:ReadStatus; initialFilters?:Filters; remindersFailed:boolean; navigate:(r:Route,filters?:Filters)=>void; open:(request:FormRequest)=>void; inspect:(e:Entry)=>void; saved:(notice:string)=>void
+  workspaceRead?:ReadStatus; initialFilters?:Filters; remindersFailed:boolean; navigate:(r:Route,filters?:Filters)=>void; open:(request:FormRequest)=>void; inspect:(e:Entry)=>void; saved:(notice?:string)=>void
 }

@@ -1,5 +1,9 @@
 /* Receipt-like evidence on the same dark/gold deck as the rest of Spendfolio. */
 .statement-review-dialog.modal {width:min(860px,calc(100% - 24px));max-width:860px}
+/* Keep feedback with the sticky header, inside the active native dialog. */
+.statement-feedback p:not(:empty){margin:.35rem 0 0;font-size:.84rem;line-height:1.4;overflow-wrap:anywhere}
+.statement-feedback [role=status]{color:var(--sage-deep)}
+.statement-feedback .button{margin-top:.35rem;min-height:44px}
 .statement-review {gap:14px;min-width:0}
 .review-deck{background:var(--brand-body);color:var(--brand-letter);border-radius:13px;padding:clamp(14px,3vw,25px);min-width:0}
 .review-deck-context{display:flex;align-items:center;justify-content:space-between;gap:7px;flex-wrap:wrap}

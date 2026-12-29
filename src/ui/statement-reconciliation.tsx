@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Check, CircleAlert, FileText, Link2, ListChecks, RefreshCw, Undo2 } from 'lucide-react'
 import type { LaterOpening, ReviewCandidates, ReviewFlag, ReviewRowProjection, ReviewView } from '../domain/statement-reconciliation-work'
@@ -52,18 +52,20 @@ const number=(id:string)=>id.slice(4)
 const charge=(row:StatementImportRow)=>row.direction==='charge'
 const blocked=(error:unknown)=>errorText(error)===staleReview
 
-type StatementReviewProps={p:ScreenProps;item:StatementImport;cardName:string;close:()=>void}
+type StatementReviewProps={p:ScreenProps;item:StatementImport;cardName:string;close:()=>void;initialNotice?:string}
 export function StatementReviewDialog(props:StatementReviewProps){
   return <StatementReview key={props.item.id} {...props}/>
 }
-function StatementReview({p,item,cardName,close}:StatementReviewProps){
+function StatementReview({p,item,cardName,close,initialNotice}:StatementReviewProps){
   const [drafts]=useState(()=>new StatementDrafts())
   const [position,setPosition]=useState<ReviewPosition>({filter:'all',page:0})
   const [discard,setDiscard]=useState<{leave:()=>void}>()
   useStatementDraftWarning(useCallback(()=>drafts.dirty,[drafts]))
   const [view,setView]=useState<ReviewView>(),[pending,setPending]=useState(false),[stale,setStale]=useState(false),[problem,setProblem]=useState('')
   const [showSource,sourceOpen]=useState(false),[editCycle,setEditCycle]=useState(false)
-  const [undoOpen,setUndoOpen]=useState(false),[recentlyAdded,setRecentlyAdded]=useState(0)
+  const [undoOpen,setUndoOpen]=useState(false)
+  const [feedback,setFeedback]=useState(initialNotice?{message:initialNotice,offerUndo:false}:undefined)
+  const feedbackId=useId()
   const actionId=useRef<StatementSessionCommand|undefined>(undefined),busy=useRef(false)
   const alive=useRef(true)
   const load=async(refresh=false)=>{
@@ -85,7 +87,7 @@ function StatementReview({p,item,cardName,close}:StatementReviewProps){
     const earlier=actionId.current
     const next=earlier&&JSON.stringify(earlier.action)===JSON.stringify(action)?earlier:
       {type:'statement-session' as const,id:newId(),day:today(),label,importId:item.id,expectedRevision:view.revision,action}
-    actionId.current=next;busy.current=true;setPending(true);setProblem('')
+    actionId.current=next;busy.current=true;setPending(true);setProblem('');setFeedback(undefined)
     try{
       await p.ledger.command(next)
     }catch(err){
@@ -96,7 +98,7 @@ function StatementReview({p,item,cardName,close}:StatementReviewProps){
       const rows=committedRows(action,view)
       drafts.clearRows(rows)
       if(action.type==='review'&&action.action.type==='cycle')drafts.write('cycle','dates',undefined)
-      p.saved(notice)
+      p.saved()
       // The save already committed; report any refresh failure separately.
       try{const fresh=await p.ledger.statementReview(item.id)
         if(alive.current){
@@ -104,7 +106,7 @@ function StatementReview({p,item,cardName,close}:StatementReviewProps){
           setPosition(previous=>({...previous,active:undefined}))
         }
       }catch{if(alive.current){setStale(true);setProblem('Saved. Refresh this view before confirming another action.')}}
-      finally{if(alive.current)setPending(false)}
+      finally{if(alive.current){setFeedback({message:notice,offerUndo:action.type==='add'&&action.rows.length>0});setPending(false)}}
     }
     busy.current=false
     return true
@@ -120,7 +122,13 @@ function StatementReview({p,item,cardName,close}:StatementReviewProps){
   const r=view?.report,cycle=view?.review?.cycle
   const reviewed=item.id===view?.source.id?view?.review:undefined
   const canUndo=Boolean(reviewed&&!reviewed.undone&&(reviewed.decisions.length||reviewed.origins.length||reviewed.bill||reviewed.relatedEntries?.length||reviewed.corrections?.length||reviewed.movedCharges?.length||reviewed.allocatedPayments?.length))
-  return <StatementDraftContext.Provider value={drafts}><Modal title="Saved statement import" close={closeIfIdle} className="statement-import-dialog statement-review-dialog">
+  return <StatementDraftContext.Provider value={drafts}><Modal title="Saved statement import" close={closeIfIdle} className="statement-import-dialog statement-review-dialog"
+    describedBy={feedback?.message===initialNotice&&initialNotice?feedbackId:undefined}
+    headerFeedback={<div className="statement-feedback">
+      <p id={feedbackId} role="status" aria-atomic="true">{feedback?.message}</p>
+      {problem&&<p className="notice error" role="alert">{problem}</p>}
+      {feedback?.offerUndo&&canUndo&&!showSource&&<button type="button" className="button small secondary" disabled={reviewDisabled} onClick={()=>setUndoOpen(true)}><Undo2 size={15}/> Undo</button>}
+    </div>}>
     <div className="entry-form statement-review">
       <header className="review-deck">
         <div className="review-deck-context"><span className="eyebrow"><ListChecks size={15}/> STATEMENT REVIEW</span><Badge tone={r?.status==='reconciled'?'green':'amber'}>{reviewed?.undone?'Undone':view?.provisionalCycle?'Validate':r?statusNames[r.status]:'Staged only'}</Badge></div>
@@ -138,8 +146,6 @@ function StatementReview({p,item,cardName,close}:StatementReviewProps){
         <button className={'button small '+(showSource?'primary':'secondary')} aria-pressed={showSource} onClick={()=>sourceOpen(true)}><FileText size={15}/> Source PDF evidence</button>
         {canUndo&&<button type="button" className="button small secondary validate-undo-link" disabled={reviewDisabled} onClick={()=>{sourceOpen(false);setUndoOpen(true)}}><Undo2 size={15}/> Undo this import</button>}
       </div>
-      {!!recentlyAdded&&canUndo&&!showSource&&<div className="validate-cta" role="status"><span>{recentlyAdded} {recentlyAdded===1?'entry':'entries'} added from the {day(cycle?.close)} statement.</span><button type="button" className="button small secondary" disabled={reviewDisabled} onClick={()=>setUndoOpen(true)}><Undo2 size={15}/> Undo</button></div>}
-      {problem&&<p className="notice error" role="alert">{problem}</p>}
       {view&&revisionUnverified&&!needsRefresh&&<div role="group" aria-label="Statement review freshness">
         <ReadNotice read={revisionRead} loading="Checking that this review is current…" updating="Checking that this review is current…"/>
         {revisionRead.error&&<p className="caption">The figures are from the last review. Check the current ledger before confirming any action.</p>}
@@ -161,12 +167,8 @@ function StatementReview({p,item,cardName,close}:StatementReviewProps){
           {r!.opening&&<OpeningBox key={'opening:'+view.revision} opening={r!.opening} disabled={reviewDisabled} move={async()=>{await session({type:'move-opening'},'Opening balance moved before this cycle')}}/>}
           {view.validation&&<StatementValidate key={'check:'+view.revision} statement={view.source} validation={view.validation} projections={r!.rows} catalog={p.data.catalog}
             disabled={reviewDisabled||Boolean(r!.opening)} reviewDisabled={reviewDisabled} position={position} setPosition={setPosition}
-            add={async(rows,includeMatches)=>{
-              const saved=await session({type:'add',rows,includeMatches},rows.length?
-                rows.length+' '+(rows.length===1?'entry':'entries')+' added from the '+day(cycle.close)+' statement. Undo is available here.':'Matches verified. No money moved.')
-              if(saved&&rows.length)setRecentlyAdded(rows.length)
-              return saved
-            }}
+            add={(rows,includeMatches)=>session({type:'add',rows,includeMatches},rows.length?
+              rows.length+' '+(rows.length===1?'entry':'entries')+' added from the '+day(cycle.close)+' statement. Undo is available here.':'Matches verified. No money moved.')}
             editor={(item,state)=>item.row&&<RowEditor key={item.row.id+':'+view.revision} p={p} view={view} row={item.row} state={state} match={item}
               disabled={reviewDisabled} save={confirm} act={session} stale={()=>setStale(true)}
               manual={kind=>leaveReview(()=>{
@@ -181,7 +183,7 @@ function StatementReview({p,item,cardName,close}:StatementReviewProps){
         </>}
       </>}
       {undoOpen&&view&&<UndoImport key={'undo:'+view.revision} p={p} view={view} disabled={reviewDisabled} keep={()=>setUndoOpen(false)}
-        undo={async()=>{const saved=await session({type:'undo'},'Import undone. Your statement is still saved.');if(saved){setUndoOpen(false);setRecentlyAdded(0)}return saved}}/>}
+        undo={async()=>{const saved=await session({type:'undo'},'Import undone. Your statement is still saved.');if(saved)setUndoOpen(false);return saved}}/>}
       <div className="form-actions"><button type="button" className="button secondary" disabled={pending} onClick={closeIfIdle}>Done</button></div>
     </div>
     {discard&&<DiscardStatementDraft keep={()=>setDiscard(undefined)} discard={discard.leave}/>}

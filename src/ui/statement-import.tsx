@@ -37,7 +37,7 @@ type ImportBadge={label:string;tone:'soft'|'amber'|'green';canDiscard:boolean;ph
 const StatementReviewDialog=lazy(()=>import('./statement-reconciliation').then(m=>({default:m.StatementReviewDialog})))
 
 export function CardStatementImports({p,card}:{p:ScreenProps;card:string}){
-  const [open,setOpen]=useState(false),[saved,setSaved]=useState<StatementImport>()
+  const [open,setOpen]=useState(false),[saved,setSaved]=useState<{item:StatementImport;notice?:string}>()
   const [discard,setDiscard]=useState<StatementImport>(),[discarding,setDiscarding]=useState(false),[discardError,setDiscardError]=useState('')
   const discardRequest=useRef(false)
   const [items,setItems]=useState<StatementImport[]>([]),[next,setNext]=useState<number>(),[problem,setProblem]=useState('')
@@ -102,7 +102,7 @@ export function CardStatementImports({p,card}:{p:ScreenProps;card:string}){
         <div><strong>{issuerNames[item.data.issuer]}</strong><small>{item.data.period.close?'Closed '+reviewDate(item.data.period.close):item.data.period.statementDate?'Statement dated '+reviewDate(item.data.period.statementDate):'Cycle not read'} · {item.data.rows.length} rows · Saved {reviewDate(item.stagedOn)}{item.discarded?.reusedBy?' · Reused in a new review':''}{reviewedItems.get(item.id)?.phase?' · '+reviewedItems.get(item.id)?.phase:''}</small></div>
         <Badge tone={item.discarded?'soft':reviewedItems.get(item.id)?.tone??'soft'}>{item.discarded?'Discarded':reviewedItems.get(item.id)?.label??'Checking review'}</Badge>
         {!item.discarded&&<div className="import-stage-actions">
-          <button type="button" className="button small secondary" onClick={()=>setSaved(item)}>Review import</button>
+          <button type="button" className="button small secondary" onClick={()=>setSaved({item})}>Review import</button>
           {reviewedItems.get(item.id)?.canDiscard&&<button type="button" className="text-button" onClick={()=>{setDiscardError('');setDiscard(item)}}>Discard unposted import</button>}
         </div>}
       </li>)}
@@ -118,14 +118,14 @@ export function CardStatementImports({p,card}:{p:ScreenProps;card:string}){
         </div>
       </div>
     </Modal>}
-    {open&&<ImportDialog p={p} card={card} cardName={cardName} close={()=>setOpen(false)} stored={item=>{setSaved(item);setOpen(false);setListRevision(n=>n+1)}}/>}
+    {open&&<ImportDialog p={p} card={card} cardName={cardName} close={()=>setOpen(false)} stored={(item,notice)=>{setSaved({item,notice});setOpen(false);setListRevision(n=>n+1);p.saved()}}/>}
     {saved&&<Suspense fallback={<Modal title="Saved statement import" close={()=>setSaved(undefined)}><p className="entry-form" role="status">Opening the local statement review…</p></Modal>}>
-      <StatementReviewDialog p={p} item={saved} cardName={cardName} close={()=>setSaved(undefined)}/>
+      <StatementReviewDialog p={p} item={saved.item} initialNotice={saved.notice} cardName={cardName} close={()=>setSaved(undefined)}/>
     </Suspense>}
   </Panel>
 }
 
-function ImportDialog({p,card,cardName,close,stored}:{p:ScreenProps;card:string;cardName:string;close:()=>void;stored:(item:StatementImport)=>void}){
+function ImportDialog({p,card,cardName,close,stored}:{p:ScreenProps;card:string;cardName:string;close:()=>void;stored:(item:StatementImport,notice:string)=>void}){
   const [file,setFile]=useState<File>(),[scan,setScan]=useState(false),[problem,setProblem]=useState('')
   const [password,setPassword]=useState(false),[progress,setProgress]=useState<ReadProgress>(),[saving,setSaving]=useState(false)
   const [preview,setPreview]=useState<{data:ParsedStatement;cardEnding?:string;sourceHash:string;previous?:StatementImport}>()
@@ -181,7 +181,7 @@ function ImportDialog({p,card,cardName,close,stored}:{p:ScreenProps;card:string;
           if(signal.aborted||live.current!==controller)return
           setPreview({data:existing.data,cardEnding,sourceHash,previous:existing});setFile(undefined)
         }
-        else if(existing.card===card){stored(existing);p.saved('This PDF is already saved. Opened its existing review.')}
+        else if(existing.card===card)stored(existing,'This PDF is already saved. Opened its existing review.')
         else setProblem('This exact PDF is already saved under a different card. It cannot be saved twice.')
         return
       }
@@ -209,12 +209,12 @@ function ImportDialog({p,card,cardName,close,stored}:{p:ScreenProps;card:string;
           previous:preview.previous.id,card,defaultTime,...(issuerRounding===undefined?{}:{issuerRounding})}
         const item=reactivateStatementImport(preview.previous,c)
         await p.ledger.command(c)
-        stored(item);p.saved('PDF reused in a fresh review. No transactions or balances changed.')
+        stored(item,'PDF reused in a fresh review. No transactions or balances changed.')
       }else{
         const item:StatementImport={type:'statement-import',id:statementImportId(preview.sourceHash),card,sourceHash:preview.sourceHash,stagedOn:day,
           data:preview.data,reviewed:{defaultTime,...(issuerRounding===undefined?{}:{issuerRounding})}}
         await p.ledger.command({type:'statement-import',id:newId(),day,label:'Staged credit card PDF',staged:item})
-        stored(item);p.saved('Statement saved for review. No transactions posted.')
+        stored(item,'Statement saved for review. No transactions posted.')
       }
     }catch(err){setProblem(errorText(err))}
     finally{setSaving(false);saveRequest.current=false}

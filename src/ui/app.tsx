@@ -219,7 +219,8 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
   const [screenHistory]=useState(()=>new ScreenHistory())
   const [view,setView]=useState(screenHistory.first)
   const {route,filters:initialFilters}=view
-  const [rev,setRev]=useState(0),[notice,setNotice]=useState('')
+  const [rev,setRev]=useState(0),[notice,setNotice]=useState<{id:number;text:string}>()
+  const noticeIndex=useRef(0)
   const workspaceRead=useRead(month,rev,()=>loadWorkspace(ledger,month))
   const {value:snapshot,lastValue:lastWorkspace,lastVersion}=workspaceRead
   // Keep mounted screens and drafts while reading a different month. Only the
@@ -333,7 +334,11 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
     }
   },[ledger])
   useEffect(()=>{
-    if(!notice)return;const timer=setTimeout(()=>setNotice(''),3600);return()=>clearTimeout(timer)
+    if(!notice)return
+    const words=notice.text.trim().split(/\s+/).length
+    const duration=Math.min(12_000,Math.max(3600,1500+words*290))
+    const timer=setTimeout(()=>setNotice(current=>current===notice?undefined:current),duration)
+    return()=>clearTimeout(timer)
   },[notice])
   useEffect(()=>{
     if(demo||!data||reminderState()!=='on')return
@@ -368,7 +373,7 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
   const lock=()=>beforeExit(()=>dismissEditor(()=>{
     if(ledger.adapter instanceof VaultAdapter)ledger.adapter.lock();else leave()
   }))
-  const after=(text:string)=>{dismissEditor();setNotice(text);if(demo)setRev(n=>n+1)}
+  const after=(text?:string)=>{dismissEditor();setNotice(text?{id:++noticeIndex.current,text}:undefined);if(demo)setRev(n=>n+1)}
   const props:ScreenProps|undefined=data?{data,ledger,month,day,demo,rev,workspaceRead,initialFilters,remindersFailed,navigate,open,inspect,saved:after}:undefined
   const current=nav.find(i=>i.id===route)!
   const active=routeGroup(route)
@@ -433,7 +438,7 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
           <button type="button" className="button danger" onClick={()=>{setDiscard(null);discard()}}>Discard</button></div>
       </div>
     </Modal>}
-    {notice&&<div className="toast" role="status"><ShieldCheck size={18}/>{notice}</div>}
+    <div className="app-save-status" role="status" aria-atomic="true">{notice&&<div className="toast" key={notice.id}><ShieldCheck size={18} aria-hidden="true"/>{notice.text}</div>}</div>
   </div>
 }
 
