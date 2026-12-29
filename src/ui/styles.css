@@ -328,6 +328,9 @@ dl,dd,dt {margin:0}
 .receipt-file input {margin-left:auto;min-width:120px;flex:1;max-width:215px;font-size:.72rem}
 .modal-foot {display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:16px;padding-top:11px;border-top:1px solid var(--line)}
 .modal-foot p {margin-right:auto;color:var(--muted);font-size:.69rem;display:flex;align-items:center;gap:5px}
+.modal-foot.form-feedback {display:block}
+.form-feedback>.notice {margin:0 0 8px;overflow-wrap:anywhere}
+.form-feedback>.save-actions {gap:inherit}
 .entry-form>.notice {margin-top:9px}
 .pick-template {display:flex;align-items:center;gap:6px;margin-bottom:10px;flex-wrap:wrap}
 .pick-template>span {font-size:.7rem;color:var(--muted)}

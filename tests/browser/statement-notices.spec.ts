@@ -9,7 +9,7 @@ const button=(scope:Page|Locator,name:string)=>scope.getByRole('button',{name,ex
 const review=(page:Page)=>page.getByRole('dialog',{name:'Saved statement import'})
 const feedback=(page:Page)=>review(page).locator('.statement-feedback [role=status]')
 const appFeedback=(page:Page)=>page.locator('.app-save-status')
-const meter=(page:Page,label:string)=>review(page).locator('.review-meters > div').filter({hasText:label})
+const meter=(page:Page,label:string)=>review(page).locator('.review-meters > div').filter({hasText:label}).locator('dd')
 
 async function openAccount(page:Page,name:string,kind:'bank'|'card',opening:string){
   await button(page,kind==='bank'?'Add an account':'New card').click()
@@ -66,8 +66,9 @@ test('confirmed statement actions remain visible and are only announced within t
   await button(dialog,'Confirm cycle').click()
   await expect(dialog.getByRole('heading',{name:'Review transactions'})).toBeVisible()
 
-  const printed=await meter(page,'Printed total due').innerText()
-  const closing=await meter(page,'Ledger due at close').innerText()
+  const printed='₹645.37',closing='₹414.75'
+  await expect(meter(page,'Printed total due')).toHaveText(printed)
+  await expect(meter(page,'Ledger due at close')).toHaveText(closing)
   const firstRow=dialog.getByRole('button',{name:/^Review row 1:/})
   await firstRow.click()
   await dialog.getByRole('radio',{name:/FICTIONAL COFFEE SHOP/}).check()

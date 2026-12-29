@@ -631,8 +631,9 @@ function StandardForms({p,req,close,after}:Props) {
       <div className={fast?'entry-tape':''}>
         <div className="form-grid">{body}</div>
       </div>
-      {problem&&<p className="notice error" role="alert">{problem}</p>}
-      <div className={'modal-foot '+(hasKeypad?'calculator-deck'+(keypadOpen?' keypad-open':' keypad-closed'):'')}>
+      {fast&&problem&&<p className="notice error" role="alert">{problem}</p>}
+      <div className={'modal-foot '+(hasKeypad?'calculator-deck'+(keypadOpen?' keypad-open':' keypad-closed'):fast?'':'form-feedback')}>
+        {!fast&&problem&&<div className="notice error" role="alert">{problem}</div>}
         {hasKeypad&&<button type="button" className="button secondary keypad-toggle" aria-expanded={keypadOpen} aria-controls={keypadId} onClick={()=>setKeypadOpen(!keypadOpen)}><Keyboard size={17} aria-hidden="true"/>{keypadOpen?'Hide keypad':'Show keypad'}</button>}
         {hasKeypad&&<div className="calculator-keys" id={keypadId} role="group" aria-label="Amount keypad">{['1','2','3','4','5','6','7','8','9','.', '0',mode==='adjustment'?'sign':'00','backspace'].map(key=><button key={key} className={'button secondary key-'+(key==='backspace'?'backspace':'digit')} aria-label={key==='backspace'?'Erase last digit':key==='sign'?'Toggle minus sign':key==='.'?'Decimal point':'Digit '+key} type="button" disabled={busy} onClick={()=>amountKey(key)}>{key==='backspace'?<Delete size={19}/>:key==='sign'?'±':key}</button>)}</div>}
         <div className="save-actions"><p><ShieldCheck size={15}/> Stays on this device</p><button type="button" className="button secondary" disabled={busy} onClick={close}>Cancel</button>
