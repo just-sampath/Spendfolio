@@ -201,6 +201,10 @@ test('Scapia uses account-summary totals and amount column independently of rewa
   assert.deepEqual(d.rows.map(r=>[r.day,r.kind,r.direction,r.amount]),[
     ['2026-12-01','purchase','charge',300_00],['2026-12-02','refund','credit',100_00],['2026-12-03','emi','charge',25_00],
   ])
+  assert.equal(d.rows[2].description,'TRAVEL','preserve the merchant text separately from the ordinal')
+  assert.deepEqual(d.rows[2].issuerInstallment,{index:1,count:3})
+  assert.throws(()=>validateParsedStatement({...d,rows:d.rows.map((r,i)=>i===2?{...r,issuerInstallment:{index:4,count:3}}:r)}),
+    /Invalid printed installment count/)
   const a=assessStatementImport(d)
   assert.equal(a.status,'needs-review')
   assert.equal(a.checks.find(c=>c.field==='totalDue')!.difference,1)

@@ -78,11 +78,11 @@ async function post(d:Locator,i:number,kind:string,amount:string,time:string){
   await startPost(d,i,kind)
   const action=d.getByRole('button',{name:'Post ₹'+amount,exact:true})
   const confirm=d.getByLabel('I checked the type, date, time and amount.',{exact:false})
-  await expect(d.getByLabel('Local transaction time')).toHaveValue('')
+  await expect(d.getByLabel('Local transaction time')).toHaveValue('00:30')
   if(kind==='purchase')await d.getByLabel('Category',{exact:true}).selectOption('transport')
   if(kind==='payment')await d.getByLabel('Paid from 1').selectOption({label:'Fictional bank'})
+  await expect(action).toBeDisabled() // filled-in time is allowed, but never saves before consent
   await confirm.check()
-  await expect(action).toBeDisabled() // never use system time for this row
   await d.getByLabel('Local transaction time').fill(time)
   await expect(confirm).not.toBeChecked()
   await confirm.check()

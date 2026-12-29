@@ -80,9 +80,10 @@ export function cardQuote(p:Plan){
   const t=p.cardTerms;must(t,'Missing card terms.')
   const present=p.installments.flatMap(i=>i.actual?[i.actual]:p.closed?[]:[expectedRow(i)])
   if(p.closeBill)present.push(p.closeBill)
-  const total=sum(present.map(billTotal))
-  const billed=sum([...p.installments.flatMap(i=>i.actual?[billTotal(i.actual)]:[]),p.closeBill?billTotal(p.closeBill):0])
-  const fees=sum(present.map(financeCost))
+  const delayed=sum(p.installments.flatMap(i=>i.actual?.laterTax?[i.actual.laterTax.amount]:[]))
+  const total=sum([...present.map(billTotal),delayed])
+  const billed=sum([...p.installments.flatMap(i=>i.actual?[billTotal(i.actual)]:[]),p.closeBill?billTotal(p.closeBill):0,delayed])
+  const fees=sum([...present.map(financeCost),delayed])
   // Upfront offsets are already in the booked principal. A cashback forecast is
   // shown separately; only the posted offset changes the realized cash estimate.
   const gross=sum([t.down,total]);const credited=p.offsetNet??0

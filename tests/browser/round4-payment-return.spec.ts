@@ -52,6 +52,8 @@ async function saveReview(page:Page) {
 }
 async function confirmCycle(page:Page) {
   const d=saved(page)
+  await expect(d.getByRole('heading',{name:'Review transactions'}).or(d.getByRole('heading',{name:'Confirm billing dates'}))).toBeVisible()
+  if(await d.getByRole('button',{name:'Review billing dates'}).count())await d.getByRole('button',{name:'Review billing dates'}).click()
   await d.getByLabel('I checked the card and these billing dates',{exact:false}).check()
   await button(d,'Confirm cycle').click()
   await expect(d.getByRole('heading',{name:'Review transactions'})).toBeVisible()

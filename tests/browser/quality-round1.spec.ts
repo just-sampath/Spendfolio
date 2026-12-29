@@ -122,10 +122,12 @@ async function saveReview(page:Page) {
 }
 async function stage(page:Page,file:ReturnType<typeof statementPdf>) {
   await read(page,file); await saveReview(page)
-  await expect(saved(page).getByRole('heading',{name:'Confirm billing dates'})).toBeVisible()
+  await expect(saved(page).getByRole('heading',{name:'Review transactions'}).or(saved(page).getByRole('heading',{name:'Confirm billing dates'}))).toBeVisible()
 }
 async function confirmCycle(page:Page) {
   const d=saved(page)
+  await expect(d.getByRole('heading',{name:'Review transactions'}).or(d.getByRole('heading',{name:'Confirm billing dates'}))).toBeVisible()
+  if(await d.getByRole('button',{name:'Review billing dates'}).count())await d.getByRole('button',{name:'Review billing dates'}).click()
   await d.getByLabel('I checked the card and these billing dates',{exact:false}).check()
   await button(d,'Confirm cycle').click()
   await expect(d.getByRole('heading',{name:'Review transactions'})).toBeVisible()
@@ -822,8 +824,8 @@ test.describe('round 3 financial regressions',()=>{
     await expect(button(d,'Reuse on this card')).toBeDisabled()
     await d.getByLabel('I checked this is the right card and statement.',{exact:false}).check()
     await button(d,'Reuse on this card').click()
-    await expect(saved(page).getByRole('heading',{name:'Confirm billing dates'})).toBeVisible()
-    await expect(saved(page).getByRole('heading',{name:'Review transactions'})).toHaveCount(0)
+    await expect(saved(page).getByRole('heading',{name:'Review transactions'}).or(saved(page).getByRole('heading',{name:'Confirm billing dates'}))).toBeVisible()
+    await expect(saved(page).getByRole('progressbar')).toHaveAttribute('aria-valuenow','0')
     await confirmCycle(page);await button(saved(page),'Done').click()
     await expect(imports).toHaveCount(1)
     await expect(position(page)).toContainText('₹0.00')

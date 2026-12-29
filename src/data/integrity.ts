@@ -1,13 +1,13 @@
-import { ReviewIntegrity } from './statement-review-integrity'
+import { ReviewIntegrity, verifyStatementSessions } from './statement-review-integrity'
 import { reactivateStatementImport, validateStatementImport, validateStatementImportCommand, validateStatementImportDiscardCommand } from '../domain/statement-import'
 import type { Account, Claim, Document, Entry, EventKind, Obligation, Plan, Rollup, Statement, Id, Catalog, Command, ReceiptLink, Attachment, RewardRate, RewardUse, RewardProgram, Rewards, Deletion } from '../domain/model'
 import { defaultCatalog, holdingKinds, liquidKinds } from '../domain/model'
 import { addRollup, canonical, integer, key, label, money, must, principalLeft, sum, today, validDay, validMonth } from '../domain/math'
-import { applyRollup, undoable } from '../domain/ledger'
+import { applyRollup, statementEmiUndoKinds, undoable } from '../domain/ledger'
 import { baseKind, canCreditBill, canPostNextCycle, cardDelta, direction, isPayment, live, oldCorrection, paidCard, statementPaid } from '../domain/statements'
-import { issuerClosingLedger } from '../domain/statement-attribution'
+import { issuerClosingLedger, nextBillingDay } from '../domain/statement-attribution'
 import { loanReserveId, loanForecast } from '../domain/loans'
-import { billTotal, financeCost, reconcileForecast, validateTerms } from '../domain/card-emi'
+import { billTotal, financeCost, reconcileForecast, taxOn, validateTerms } from '../domain/card-emi'
 import { makeShare, shareId } from '../domain/obligations'
 import { correctionReason, entryReceipts, restorableUntil } from '../domain/journal-operations'
 import { attachmentBytes, digest } from './repository'
@@ -20,9 +20,9 @@ const need=(ok:unknown,message:string):void=>must(ok,fail(message))
 const hashLike=(x:unknown)=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x)
 const encoding=new TextEncoder()
 const homeAccountKinds=[...liquidKinds,...holdingKinds,'card','loan','person']
-const eventKinds:EventKind[]=['purchase','income','transfer','opening','adjustment','refund','cashback','card-payment','lend','borrow','settle-in','settle-out','loan-draw','emi-payment','valuation','reversal','emi-convert','emi-bill','emi-offset','emi-close','statement-rounding','reward-credit','loan-contribution']
-const metaKinds=['account','save','catalog','statement','statement-import','statement-import-discard','statement-import-reactivate','statement-review','reward','plan','requote','amend','receipt-add','receipt-remove','correct','batch','reconcile','reward-program','cashback-expectation','link-cashback','loan-revise','statement-withdraw','bill-link','plan-cancel','remove-budget','delete','restore']
-const allDocTypes=['account','catalog','project','budget','reserve','statement','statement-import','statement-reconciliation','reward','subscription','template','plan','holding','claim','amendment','reversed','obligation','reconciliation','correction','receipt-link','schedule-revision','reward-program','cashback-expectation','cashback-link','bill-link','deletion']
+const eventKinds:EventKind[]=['purchase','income','transfer','opening','adjustment','refund','cashback','card-payment','lend','borrow','settle-in','settle-out','loan-draw','emi-payment','valuation','reversal','emi-convert','emi-bill','emi-offset','emi-close','emi-adopt','emi-tax','statement-rounding','reward-credit','loan-contribution']
+const metaKinds=['account','save','catalog','statement','statement-import','statement-import-discard','statement-import-reactivate','statement-review','statement-session','statement-preferences','card-closing-preference','statement-payment-allocation','reward','plan','requote','amend','receipt-add','receipt-remove','correct','batch','reconcile','reward-program','cashback-expectation','link-cashback','loan-revise','statement-withdraw','bill-link','plan-cancel','remove-budget','delete','restore']
+const allDocTypes=['account','catalog','project','budget','reserve','statement','statement-import','statement-reconciliation','statement-preferences','reward','subscription','template','plan','holding','claim','amendment','reversed','obligation','reconciliation','correction','receipt-link','schedule-revision','reward-program','cashback-expectation','cashback-link','bill-link','deletion']
 const refMap=(parts:{account:Id;delta:number}[])=>Object.fromEntries(parts.map(p=>[p.account,p.delta]))
 const moneyMap=(parts:{account:Id;amount:number}[])=>Object.fromEntries(parts.map(p=>[p.account,p.amount]))
 const sharesMap=(parts:{person:Id;amount:number}[])=>Object.fromEntries(parts.map(p=>[p.person,p.amount]))
@@ -68,8 +68,9 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
   const billEdits=new Map<Id,number>(),closes=new Map<Id,Set<string>>(),linkedLater=new Set<Id>(),nextCycles=new Map<Id,Id[]|undefined>()
   const billLinked:{revision:number;command:Extract<Command,{type:'bill-link'}>}[]=[],laterChecks:(()=>void)[]=[]
   const roundings=new Map<Id,{id:Id;statement:Id;day:string;delta:number;revision?:number;adjusted?:true;undo?:true}>(),oldCash=new Map<string,number>(),originalCycles=new Map<Id,Id[]|undefined>(),commandTypes=new Map<Id,Command['type']>()
-  let catalog:Catalog|undefined
-  const seenMonths=new Set<string>(),sourceMeta=new Map<Id,{kind:EventKind;day:string;amount:number;revision?:number;category?:Id;linked?:Id;person?:Id;allocations?:Id[];card?:Id;installment?:Id;statement?:Id;time?:string;rewardUse?:RewardUse;statementCredit?:Entry['statementCredit'];creditAccount?:Id}>()
+  const replayOperations:Operation[]=[]
+  let catalog:Catalog|undefined, sessionArchive=false
+  const seenMonths=new Set<string>(),sourceMeta=new Map<Id,{kind:EventKind;day:string;issuerDay?:string;amount:number;revision?:number;category?:Id;linked?:Id;person?:Id;allocations?:Id[];card?:Id;installment?:Id;statement?:Id;time?:string;rewardUse?:RewardUse;statementCredit?:Entry['statementCredit'];creditAccount?:Id}>()
   for await(const {value:d} of source.scan<Document>('documents')){
     check();need(d&&typeof d==='object','Malformed encrypted document.');checkNames(d);need(!docKeys.has(d.id),'Duplicate document identity.')
     docKeys.set(d.id,d.type)
@@ -86,6 +87,7 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
     if(d.type==='account'){
       need(homeAccountKinds.includes(d.kind),'Unknown account kind.');integer(d.balance)
       if(d.kind==='card')money(d.limit??0)
+      need(d.closingDayNextBill===undefined||d.kind==='card'&&typeof d.closingDayNextBill==='boolean','Invalid card closing-day setting.')
       if(d.kind==='person'&&!legacy){money(d.receivable??0,true);money(d.payable??0,true);need((d.receivable??0)-(d.payable??0)===d.balance,'Person gross obligations do not equal the net balance.')}
       accounts.set(d.id,d)
     }
@@ -115,10 +117,17 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
       }
       case 'statement':
         acct(d.card,['card']);validDay(d.start);need(sortedDay(d.close)&&d.start<=d.close&&d.close<=validDay(d.due),'Invalid statement dates.')
+        need(d.closingDayNextBill===undefined||typeof d.closingDayNextBill==='boolean','Invalid recorded closing-day rule.')
         money(d.total,true);money(d.minimum,true);money(d.paid,true);money(d.creditApplied??0,true);money(d.minimumCreditApplied??0,true);money(d.sameDayCredit??0,true);integer(d.ledger);integer(d.deferred??0);if(d.withdrawn)need(sortedDay(d.withdrawn)&&!d.paid&&!d.creditApplied&&!d.sameDayPayment&&!d.sameDayCredit&&!d.deferred&&!d.roundingDelta,'A withdrawn statement still holds money.');need(d.minimum<=d.total&&sum([d.paid,d.creditApplied??0])<=d.total&&(d.minimumCreditApplied??0)<=Math.min(d.minimum,d.creditApplied??0),'Invalid statement amounts.');break
       case 'plan':
         acct(d.debt,['card','loan']);if(d.cancelled)need(sortedDay(d.cancelled)&&!d.emiAccount&&!d.closed&&d.installments.every(i=>!i.actual&&!i.paidPrincipal&&!i.paidInterest&&!i.paidFee),'A cancelled plan still has postings.')
         if(d.converted)need(Boolean(d.emiAccount)&&sortedDay(d.converted),'Invalid conversion date.')
+        if(d.issuerLoan!==undefined)label(d.issuerLoan,240)
+        if(d.adopted){
+          doc(d.adopted.source,'statement-import');key(d.adopted.opening)
+          need(!d.purchase&&d.cardTerms&&d.converted&&d.emiAccount&&Number.isSafeInteger(d.adopted.first)&&Number.isSafeInteger(d.adopted.total)&&
+            d.adopted.first>=1&&d.adopted.first<=d.adopted.total&&d.adopted.total<=360,'Invalid statement opening EMI.')
+        }
         if(d.purchase){const q=claim(d.purchase).q;need(q.plans.includes(d.id)!==Boolean(d.cancelled)&&q.funding.some(f=>f.account===d.debt),'Plan purchase link is not reciprocal.')}
         if(d.project)doc(d.project,'project');if(d.person)acct(d.person,['person'])
         need(d.installments.length>0&&d.installments.length<=(d.loanTerms?1000:361)&&new Set(d.installments.map(i=>i.id)).size===d.installments.length,'Invalid repayment schedule.')
@@ -126,7 +135,13 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
           validDay(i.due);key(i.id)
           for(const n of [i.principal,i.interest,i.fee,i.paidPrincipal,i.paidInterest,i.paidFee,i.interestGst??0,i.feeGst??0])money(n,true)
           need(i.paidPrincipal<=i.principal&&i.paidInterest<=i.interest&&i.paidFee<=i.fee,'An installment is overpaid.')
-          if(i.actual){need(sortedDay(i.actual.day)&&Boolean(d.cardTerms)&&!i.paidPrincipal&&!i.paidInterest&&!i.paidFee,'Invalid actual statement row.');for(const n of [i.actual.principal,i.actual.interest,i.actual.interestGst,i.actual.fee,i.actual.feeGst])money(n,true);integer(i.actual.adjustment,100)}
+          if(i.actual){
+            const a=i.actual
+            need(sortedDay(a.day)&&Boolean(d.cardTerms)&&!i.paidPrincipal&&!i.paidInterest&&!i.paidFee,'Invalid actual statement row.')
+            for(const n of [a.principal,a.interest,a.interestGst,a.fee,a.feeGst])money(n,true);integer(a.adjustment,100)
+            if(a.issuerDay)need(sortedDay(a.issuerDay)&&nextBillingDay(a.issuerDay,-1)===a.day,'Invalid original issuer installment date.')
+            if(a.laterTax){key(a.laterTax.entry);money(a.laterTax.amount);need(sortedDay(a.laterTax.day)&&a.laterTax.day>=(a.issuerDay??a.day)&&!a.interestGst&&a.interest>0&&taxOn(a.interest,1800)===a.laterTax.amount,'Invalid separate installment interest tax.')}
+          }
         }
         if(d.loanTerms){need(!d.cardTerms&&acct(d.debt).kind==='loan'&&sortedDay(d.loanTerms.effective)&&sortedDay(d.loanTerms.asOf??d.loanTerms.effective),'Invalid loan forecast account or date.');monthDay(d.loanTerms.anchorDay);loanForecast(principalLeft(d),d.loanTerms,'check')}
         if(d.cardTerms){validateTerms(d.cardTerms);if(d.emiAccount)acct(d.emiAccount,['loan']);if(d.closed)need(Boolean(d.closeBill)&&sortedDay(d.closed),'Invalid issuer closure.')}
@@ -166,7 +181,9 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
     check();need(e&&typeof e==='object'&&eventKinds.includes(e.kind),'Unknown journal entry.');key(e.id);label(e.label);need(sortedDay(e.day),'A future-dated actual posting must be corrected in the original version.')
     const zeroCheckout=e.amount===0&&Boolean(e.rewardUse)&&(e.kind==='purchase'||e.kind==='reversal'&&e.reversalKind==='purchase')
     money(e.amount,zeroCheckout);money(e.own,true);need(e.own<=e.amount,'Personal share exceeds the movement.');need(e.time===undefined||clock(e.time),'Invalid local transaction time.')
-    if(e.rewardUse){rewardValueCheck(e.rewardUse);acct(e.rewardUse.card,['card']);const u=e.rewardUse;need(e.kind==='purchase'||e.kind==='reward-credit'||e.kind==='reversal'&&e.reversalKind==='purchase','Unexpected linked reward redemption.');const row=rewardRows.get('reward:'+e.id);const kind=e.kind==='purchase'?'checkout':e.kind==='reward-credit'?'statement-credit':'return';need(row&&row.entry===e.id&&row.kind===kind&&row.card===u.card&&row.date===e.day&&row.points===(kind==='return'?u.points:-u.points)&&eq(row.rate,u.rate)&&row.value===u.value&&row.minimumPoints===u.minimumPoints,'Reward transaction does not agree with its points movement.');checkedRewards.add('reward:'+e.id)}
+    need(e.timeFilled===undefined||e.timeFilled===true&&clock(e.time),'Invalid filled transaction time.')
+    if(e.issuerDay!==undefined)need(baseKind(e)==='emi-bill'&&sortedDay(e.issuerDay)&&nextBillingDay(e.issuerDay,-1)===e.day,'Invalid issuer date on an installment.')
+    if(e.rewardUse){rewardValueCheck(e.rewardUse);acct(e.rewardUse.card,['card']);const u=e.rewardUse;need(['purchase','reward-credit'].includes(baseKind(e)),'Unexpected linked reward redemption.');const row=rewardRows.get('reward:'+e.id);const kind=e.kind==='purchase'?'checkout':e.kind==='reward-credit'?'statement-credit':'return';need(row&&row.entry===e.id&&row.kind===kind&&row.card===u.card&&row.date===e.day&&row.points===(kind==='return'?u.points:-u.points)&&eq(row.rate,u.rate)&&row.value===u.value&&row.minimumPoints===u.minimumPoints,'Reward transaction does not agree with its points movement.');checkedRewards.add('reward:'+e.id)}
     for(const n of [e.income,e.spend,e.refund,e.cashback,e.cashIn,e.cashOut])integer(n)
     const takenBack=e.kind==='reversal'&&(e.cashIn<0||e.cashOut<0)
     need((takenBack||e.cashIn>=0&&e.cashOut>=0)&&(e.legs.length>=2||zeroCheckout&&e.legs.length===0)&&e.legs.length<=63&&new Set(e.legs.map(l=>l.account)).size===e.legs.length&&sum(e.legs.map(l=>l.delta))===0,'Unbalanced or invalid posting legs.')
@@ -176,7 +193,7 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
     const pos=real.filter(l=>l.delta>0),neg=real.filter(l=>l.delta<0)
     for(const l of real){acct(l.account);integer(l.delta);need(l.delta!==0,'Zero posting leg.');plus(totals,l.account,l.delta)}
     const pseudo=(id:string)=>virtual.find(l=>l.account===id)?.delta??0
-    need(pseudo('@spend')===e.spend&&pseudo('@income')===-e.income&&pseudo('@cashback')===-e.cashback&&pseudo('@reward-credit')===(e.kind==='reward-credit'?-e.amount:0),'Summary classifications do not agree with posting legs.')
+    need(pseudo('@spend')===e.spend&&pseudo('@income')===-e.income&&pseudo('@cashback')===-e.cashback&&pseudo('@reward-credit')===(baseKind(e)==='reward-credit'?-direction(e)*e.amount:0),'Summary classifications do not agree with posting legs.')
     const cash=sum(real.filter(l=>liquidKinds.includes(acct(l.account).kind)).map(l=>l.delta))
     const noncash=['opening','adjustment','valuation','statement-rounding'].includes(e.kind)||e.kind==='reversal'&&['adjustment','valuation','opening'].includes(e.reversalKind??'')
     if(takenBack)need(!noncash&&-e.cashIn===Math.max(-cash,0)&&-e.cashOut===Math.max(cash,0),'Cash taken back does not agree with the journal.')
@@ -237,9 +254,16 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
     }else if(e.kind==='card-payment'){
       need(!virtual.length&&pos.length===1&&kindOf(pos[0])==='card'&&pos[0].delta===e.amount&&neg.every(l=>[...liquidKinds,'person'].includes(kindOf(l))),'Invalid card repayment.')
     }else if(e.kind==='reversal'){
-      need(e.linked&&!reversedOriginal.has(e.linked),'A movement was reversed twice.');reversedOriginal.add(e.linked!);reversals.push(e);need(e.reversalKind===undefined||undoable.has(e.reversalKind),'This posting cannot be taken back.')
+      need(e.linked&&!reversedOriginal.has(e.linked),'A movement was reversed twice.');reversedOriginal.add(e.linked!);reversals.push(e);need(e.reversalKind===undefined||undoable.has(e.reversalKind)||statementEmiUndoKinds.includes(e.reversalKind),'This posting cannot be taken back.')
       if(e.reversalKind==='purchase'){const s=claim(e.linked);s.reversed=true}
-    }else if(['emi-convert','emi-bill','emi-close','emi-payment'].includes(e.kind)){
+    }else if(e.kind==='emi-tax'){
+      need(neg.length===1&&kindOf(neg[0])==='card'&&neg[0].delta===-e.amount&&!pos.length&&e.category==='fees'&&e.spend===e.amount&&e.own===e.amount,
+        'Issuer interest tax does not agree with the card debit and expense.')
+      if(e.linked){
+        const p=plans.get(e.linked);must(p&&p.debt===neg[0].account&&e.installment,fail('Issuer interest tax has no plan or installment.'))
+        const list=planEvents.get(p.id)??[];list.push(e);planEvents.set(p.id,list)
+      }else need(!e.installment,'An unlinked tax cannot identify an installment.')
+    }else if(['emi-convert','emi-bill','emi-close','emi-payment','emi-adopt'].includes(e.kind)){
       const p=e.linked?plans.get(e.linked):undefined;must(p,fail('Repayment posting has no plan.'))
       const list=planEvents.get(p.id)??[];list.push(e);planEvents.set(p.id,list)
       if(e.kind==='emi-payment'){
@@ -250,13 +274,17 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
         }
 
       }else{
-        need(Boolean(p.cardTerms&&p.emiAccount),'Missing issuer conversion liability.')
-        if(e.kind==='emi-convert')need(!virtual.length&&real.length===2&&pos[0]?.account===p.debt&&pos[0]?.delta===p.cardTerms!.booked&&neg[0]?.account===p.emiAccount&&neg[0]?.delta===-p.cardTerms!.booked&&e.amount===p.cardTerms!.booked,'Issuer conversion movements are malformed.')
-        else {
-          const row=e.kind==='emi-close'?p.closeBill:p.installments.find(i=>i.id===e.installment)?.actual
-          if(row)need(row.day===e.day&&e.amount===billTotal(row)&&e.spend===financeCost(row)&&(pos.find(l=>l.account===p.emiAccount)?.delta??0)===row.principal&&e.statement===row.statement,'Issuer installment differs from its actual row.')
-          else need(legacy,'An issuer charge has no actual installment identity.')
-          need(neg.length===1&&neg[0].account===p.debt&&neg[0].delta===-e.amount&&pos.every(l=>l.account===p.emiAccount)&&virtual.every(l=>l.account==='@spend'),'Issuer charge does not move the correct liability.')
+        const debt=p.emiAccount??'emi:'+p.id
+        need(Boolean(p.cardTerms&&(p.emiAccount||e.voided))&&acct(debt).kind==='loan','Missing issuer conversion liability.')
+        if(e.kind==='emi-convert')need(!virtual.length&&real.length===2&&pos[0]?.account===p.debt&&pos[0]?.delta===p.cardTerms!.booked&&neg[0]?.account===debt&&neg[0]?.delta===-p.cardTerms!.booked&&e.amount===p.cardTerms!.booked,'Issuer conversion movements are malformed.')
+        else if(e.kind==='emi-adopt'){
+          singleEquity();need(!pos.length&&neg[0]?.account===debt&&e.amount===p.cardTerms!.booked&&!e.own&&!e.spend&&
+            (e.voided||p.adopted?.opening===e.id),'Issuer opening EMI does not match a single opening liability.')
+        }else{
+          const row=e.voided?undefined:e.kind==='emi-close'?p.closeBill:p.installments.find(i=>i.id===e.installment)?.actual
+          if(row)need(row.day===e.day&&row.issuerDay===e.issuerDay&&e.amount===billTotal(row)&&e.spend===financeCost(row)&&(pos.find(l=>l.account===debt)?.delta??0)===row.principal&&e.statement===row.statement,'Issuer installment differs from its actual row.')
+          else need(legacy||Boolean(e.voided),'An issuer charge has no actual installment identity.')
+          need(neg.length===1&&neg[0].account===p.debt&&neg[0].delta===-e.amount&&pos.every(l=>l.account===debt)&&virtual.every(l=>l.account==='@spend'),'Issuer charge does not move the correct liability.')
         }
       }
     }
@@ -306,7 +334,7 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
       if(card&&extra){const byCard=grossExtras.get(month)??{},days=byCard[card]??={};days[e.day]=sum([days[e.day]??0,extra]);grossExtras.set(month,byCard)}
     }
     const roll=rolls.get(month)??addRollup(month);applyRollup(roll,e);rolls.set(month,roll);if(oldCorrection(e))plus(oldCash,month,e.cashIn+e.cashOut)
-    need(!entryHashes.has(e.id),'Duplicate journal identity.');entryHashes.set(e.id,hash);sourceMeta.set(e.id,{kind:e.kind,day:e.day,amount:e.amount,category:e.category,linked:e.linked,person:e.person,allocations:e.allocations?.map(a=>a.obligation),card:e.cardPaymentTo,installment:e.installment,statement:e.statement,time:e.time,rewardUse:e.rewardUse,statementCredit:e.statementCredit,creditAccount:pos.length===1?pos[0].account:undefined})
+    need(!entryHashes.has(e.id),'Duplicate journal identity.');entryHashes.set(e.id,hash);sourceMeta.set(e.id,{kind:e.kind,day:e.day,issuerDay:e.issuerDay,amount:e.amount,category:e.category,linked:e.linked,person:e.person,allocations:e.allocations?.map(a=>a.obligation),card:e.cardPaymentTo,installment:e.installment,statement:e.statement,time:e.time,rewardUse:e.rewardUse,statementCredit:e.statementCredit,creditAccount:pos.length===1?pos[0].account:undefined})
   }
   for(const e of reversals){
     const original=await source.entry(e.linked!);must(original&&original.kind!=='reversal'&&original.day<=e.day,fail('Invalid compensating entry link.'))
@@ -369,14 +397,18 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
   }
   for(const o of obligations.values())need(expectedObligations.has(o.id),'An obligation has no source movement.')
   for(const p of plans.values()){
-    const postings=planEvents.get(p.id)??[]
+    const postings=(planEvents.get(p.id)??[]).filter(e=>!e.voided&&!reversedOriginal.has(e.id))
     if(p.cardTerms){
-      const converts=postings.filter(e=>e.kind==='emi-convert')
+      const converts=postings.filter(e=>e.kind==='emi-convert'||e.kind==='emi-adopt')
       need(converts.length===(p.emiAccount?1:0),'Duplicate or missing issuer conversion.')
-      if(p.converted)need(converts[0]?.day===p.converted,'The conversion date differs from its posting.')
+      if(p.converted)need(converts[0]?.day===p.converted&&Boolean(p.adopted)===(converts[0]?.kind==='emi-adopt'),'The issuer opening date differs from its posting.')
       if(p.emiAccount)need(accounts.get(p.emiAccount)!.balance===-principalLeft(p),'Unbilled principal differs from its ledger.')
       const actual=p.installments.flatMap(i=>i.actual?[i.actual]:[]);if(p.closeBill)actual.push(p.closeBill)
       const billsPosted=postings.filter(e=>e.kind==='emi-bill'||e.kind==='emi-close')
+      const tax=postings.filter(e=>e.kind==='emi-tax')
+      const linked=p.installments.flatMap(i=>i.actual?.laterTax?[{installment:i.id,t:i.actual.laterTax}]:[])
+      need(tax.length===linked.length&&linked.every(({installment,t})=>tax.some(e=>e.id===t.entry&&e.installment===installment&&e.day===t.day&&e.amount===t.amount)),
+        'A separate installment tax disagrees with its actual card posting.')
       need(actual.length===billsPosted.length&&sum(actual.map(billTotal))===sum(billsPosted.map(e=>e.amount))&&sum(actual.map(financeCost))===sum(billsPosted.map(e=>e.spend)),'Actual issuer charges differ from the schedule.')
       if(!p.closed&&!p.cancelled&&sum(p.installments.filter(i=>!i.actual).map(i=>i.principal))!==principalLeft(p)){need(legacy,'Remaining schedule lost unbilled principal.');reconcileForecast(p,p.installments.find(i=>i.actual)?.actual?.day??p.cardTerms.booking,'migration:'+p.id);migration.push(p)}
     }else need(sum(p.installments.map(i=>i.paidPrincipal+i.paidInterest+i.paidFee))===sum(postings.filter(e=>e.kind==='emi-payment').map(e=>e.amount)),'Actual repayments differ from the schedule.')
@@ -467,9 +499,15 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
     if(op.command){
       const c:Command=op.command;key(c.id);validDay(c.day);label(c.label);need(op.id===c.id&&typeof op.revision==='number'&&Number.isSafeInteger(op.revision)&&op.revision>0&&c.day<=today()&&[...eventKinds,...metaKinds].includes(c.type as EventKind),'Invalid operation identity or kind.')
       maxRevision=Math.max(maxRevision,op.revision!)
+      replayOperations.push(op)
+      if(c.type==='statement-session'||c.type==='statement-payment-allocation'||c.type==='emi-adopt'||c.type==='emi-tax'||c.type==='statement-preferences'||c.type==='card-closing-preference')sessionArchive=true
       fingerprintChecks.push(digest(encoding.encode(canonical({cmd:c,attachment:op.attachmentHash}))).then(h=>h===op.fingerprint))
       if(fingerprintChecks.length>=256)await flushFingerprints()
       const actual=sourceMeta.get(c.id)
+      if(c.type==='reversal'&&actual?.kind==='reversal'){
+        const original=sourceMeta.get(c.entry)
+        if(original&&statementEmiUndoKinds.includes(original.kind))need(op.parent&&c.statementUndo,'A dependent issuer reversal has no owning statement confirmation.')
+      }
       if(actual&&reviewAudit.hasReviews)actual.revision=op.revision
       if(actual?.kind==='statement-rounding'){
         const rounding=roundings.get(c.id)
@@ -495,7 +533,8 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
         validateStatementImportDiscardCommand(c)
         need(!actual&&!op.parent&&!op.attachmentHash,'A discard operation cannot contain a posting or attachment.')
       }
-      need(c.time===undefined||clock(c.time),'Invalid command local time.');if(c.manual&&actual)need(clock(c.time),'Manual actual posting has no valid local time.')
+      need(c.time===undefined||clock(c.time),'Invalid command local time.')
+      need(c.timeFilled===undefined||c.timeFilled===true&&clock(c.time),'Invalid filled command time.');if(c.manual&&actual)need(clock(c.time),'Manual actual posting has no valid local time.')
       if(actual){originalTimes.set(c.id,c.time);if(actual.rewardUse)need(rewardRows.get('reward:'+c.id)?.note===c.label.trim(),'Reward posting label differs from its original command.')}
       if(c.type==='amend'){
         const audit=docs.get(c.id);must(audit?.type==='amendment'&&audit.entry===c.entry&&audit.day===c.day,fail('Time amendment does not match its audit record.'))
@@ -508,11 +547,11 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
       if(c.type==='reward-program'){const program=c.program,prev=latestPrograms.get(program.id),history=programHistory.get(program.card)??[];history.push({revision:op.revision!,record:program});programHistory.set(program.card,history);if(!prev||prev.revision<op.revision!)latestPrograms.set(program.id,{revision:op.revision!,record:program})}
       if(c.type==='cashback-expectation'){const id='cashback-expectation:'+c.purchase,prev=latestExpectations.get(id);if(!prev||prev.revision<op.revision!)latestExpectations.set(id,{revision:op.revision!,record:{type:'cashback-expectation',id,purchase:c.purchase,day:c.day,rateBps:c.rateBps,amount:c.amount}})}
       if(c.type==='reward'){const row=rewardRows.get(c.id);need(row&&row.card===c.card&&row.date===c.day&&row.points===c.points&&row.note===c.label.trim()&&row.kind===c.kind,'Manual rewards differ from the command history.');checkedRewards.add(c.id)}
-      if(['purchase','income','transfer','refund','cashback','lend','borrow','settle-in','settle-out','card-payment','loan-draw','loan-contribution','emi-payment','emi-convert','emi-bill','emi-offset','emi-close','reversal','reward-credit'].includes(c.type))need(actual,'An actual posting command has no source journal entry.')
+      if(['purchase','income','transfer','refund','cashback','lend','borrow','settle-in','settle-out','card-payment','loan-draw','loan-contribution','emi-payment','emi-convert','emi-bill','emi-offset','emi-close','emi-adopt','emi-tax','reversal','reward-credit'].includes(c.type))need(actual,'An actual posting command has no source journal entry.')
       if(c.type==='account'&&c.opening!==0)need(actual,'An opening balance command has no source journal entry.')
       const expectedKind=c.type==='account'?'opening':c.type==='reconcile'?'adjustment':c.type==='statement'||c.type==='statement-withdraw'?'statement-rounding':c.type
       if(actual){
-        need(actual.kind===expectedKind&&(c.type==='statement'||c.type==='statement-withdraw'||actual.day===c.day),'Operation kind or effective date differs from the journal.')
+        need(actual.kind===expectedKind&&(c.type==='statement'||c.type==='statement-withdraw'||actual.day===c.day||c.type==='emi-bill'&&!c.issuerImport&&actual.issuerDay===c.day&&actual.day===nextBillingDay(c.day,-1)),'Operation kind or effective date differs from the journal.')
         if(c.type==='purchase'){need(actual.amount===sum(c.funding.map(f=>f.amount))&&actual.category===c.category,'Purchase operation differs from the journal.');const u=actual.rewardUse;need(c.redemption?u&&u.card===c.redemption.card&&u.points===c.redemption.points&&c.checkout===actual.amount+u.value&&u.minimumPoints===undefined:!u,'Purchase points redemption differs from the operation.');if(u)redemptionHistory.push({id:c.id,revision:op.revision!,use:u,kind:'checkout'})}
         if(c.type==='reward-credit'){need(actual.creditAccount===c.card&&actual.amount===c.amount&&actual.rewardUse?.card===c.card&&actual.rewardUse?.points===c.points,'Issuer points credit differs from the command.');sameCredit(c.id,c.statementCredit,actual.statementCredit);redemptionHistory.push({id:c.id,revision:op.revision!,use:actual.rewardUse!,kind:'statement-credit'})}
         if(c.type==='cashback'){need(actual.creditAccount===c.account,'Issuer cashback differs from its confirmed credit.');sameCredit(c.id,c.statementCredit,actual.statementCredit);if(c.purchase)need(c.purchase===actual.linked&&!linkAudits.has(c.id),'Original cashback association differs from the command.');else if(actual.linked)need(linkAudits.get(c.id)?.purchase===actual.linked,'Later cashback association has no audit command.')}
@@ -526,6 +565,8 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
         if(c.type==='card-payment'&&c.statement&&actual.statement!==c.statement)laterChecks.push(()=>need(linkedLater.has(c.id)||(billEdits.get(c.statement!)??0)>1,'Card payment command differs from its posting.'))
         if(c.type==='emi-payment')need(c.plan===actual.linked&&c.installment===actual.installment&&sum(c.funding.map(f=>f.amount))===actual.amount,'Repayment command differs from its actual schedule row.')
         if(c.type==='emi-bill')need(c.plan===actual.linked&&c.installment===actual.installment&&billTotal(c.actual)===actual.amount,'Issuer billing command differs from its actual plan row.')
+        if(c.type==='emi-adopt')need(op.parent&&actual.linked===c.plan.id&&actual.amount===c.plan.cardTerms?.booked,'Opening EMI command differs from its audited liability.')
+        if(c.type==='emi-tax')need(op.parent&&c.issuerImport&&c.plan===actual.linked&&c.installment===actual.installment&&c.amount===actual.amount,'Issuer interest tax differs from its audited debit.')
       }
       if(c.type==='receipt-remove'){
         const d=docs.get('receipt-link:'+c.attachment)
@@ -538,6 +579,10 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
       commandTypes.set(c.id,c.type)
       if(c.type==='purchase')originalCycles.set(c.id,c.nextCycle?.length?c.nextCycle:undefined)
       if(c.type==='statement'||c.type==='statement-withdraw'){const id=c.type==='statement'?c.statement.id:c.statement;billEdits.set(id,(billEdits.get(id)??0)+1);if(c.type==='statement')(closes.get(id)??(closes.set(id,new Set()),closes.get(id)!)).add(c.statement.close)}
+      if(c.type==='statement-payment-allocation'){
+        const audit=docs.get(c.id);need(op.parent&&audit?.type==='bill-link'&&audit.after&&audit.entry===c.entry&&audit.day===c.day&&!actual,'A settlement allocation has no exact prior-state audit.')
+        linkedLater.add(c.entry)
+      }
       if(c.type==='bill-link'){const audit=docs.get(c.id);need(audit?.type==='bill-link'&&audit.entry===c.entry&&audit.day===c.day,'A bill link has no audit record.');billLinked.push({revision:op.revision!,command:c})}
       commandHistory.add(c.id);if(c.type==='batch'||c.type==='correct'||c.type==='delete'||c.type==='restore'||c.type==='statement-review')parentCommands.set(c.id,c);if(op.parent)commandParents.push({child:c.id,parent:op.parent,command:c,revision:op.revision!})
       if(c.receipt&&receiptHashes.has(c.receipt))need(receiptHashes.get(c.receipt)===op.attachmentHash,'Attached bytes differ from operation history.')
@@ -597,6 +642,7 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
   for(let i=0;i<ids.length;i+=512){check();const hashes=await Promise.all(ids.slice(i,i+512).map(id=>source.operationHash(id)));for(const h of hashes)need(operations.has(h),'A journal posting is missing its operation history.')}
   const childrenByParent=new Map<Id,Set<Id>>()
   for(const p of commandParents){
+    if(sessionArchive)continue // exact ancestry is checked by the production planner below
     const parent=parentCommands.get(p.parent);must(parent&&commandHistory.has(p.parent),fail('A batch or correction child is missing its parent operation.'))
     if(parent.type==='statement-review'){reviewAudit.addChild(p.parent,p.command,p.revision);continue}
     const children=childrenByParent.get(p.parent)??new Set<Id>();need(!children.has(p.child),'Duplicated child operation.');children.add(p.child);childrenByParent.set(p.parent,children)
@@ -610,7 +656,7 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
     }else need(parent.type==='correct'&&p.child===parent.id+':corrected'&&parent.replacement&&eq(parent.replacement,p.command),'Corrected child differs from its parent command.')
   }
   for(const p of parentCommands.values()){
-    if(p.type==='statement-review')continue
+    if(p.type==='statement-review'||sessionArchive)continue
     const expected=p.type==='batch'?p.postings.map(c=>c.id):p.type==='delete'?[p.id+':reversal']:p.type==='restore'?[p.id+':restored']:[p.id+':reversal',...(p.type==='correct'&&p.replacement?[p.id+':corrected']:[])]
     const actual=childrenByParent.get(p.id)
     need(actual?.size===expected.length&&expected.every(id=>actual.has(id)),'A batch or correction is missing one or more atomic children.')
@@ -621,7 +667,8 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
       need(d?.type==='correction'&&d.original===p.entry&&d.reason===correctionReason(p)&&d.reversal===expected[0]&&d.replacement===expected[1],'Correction audit record differs from its parent command.')
     }
   }
-  await reviewAudit.validate(id=>sourceMeta.get(id)?.revision,check)
+  if(sessionArchive)await verifyStatementSessions(replayOperations,id=>docs.get(id)??claims.get(id)?.q,id=>source.entry(id),check)
+  else await reviewAudit.validate(id=>sourceMeta.get(id)?.revision,check)
   // Earlier editions could withdraw a bill without clearing explicitly moved
   // issuer charges dated before its start. The matching plan and journal
   // pointers have already been validated above. Repair only this known stale

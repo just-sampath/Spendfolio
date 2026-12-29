@@ -124,6 +124,15 @@ for(const description of ['PAYMENT REVERSAL','PAYMENT RETURNED','AUTO-DEBIT RETU
         assert.equal(summarizeCardActivity(a.current,{reconciledOnly:true},7).totals.ownSpend,0)
         assert.equal(a.current.movement.find(x=>x.id===entry.id)?.evidence,'ledger')
         await restored.backup()
+        if(description==='PAYMENT REVERSAL'){
+          await v.command({type:'card-closing-preference',id:id(),day:on,label:'Change future close behavior only',card:'card',nextBill:false})
+          const again=await restoreVault(await restored.backup(),pass,true)
+          try{
+            const reopened=new Ledger(again)
+            assert.equal((await reopened.statementReview(s.id)).report.rows[0].changed,'unsupported-type')
+            assert.equal((await reopened.document<Account>('card'))?.balance,-100_00)
+          }finally{again.lock(false)}
+        }
       }finally{restored.lock(false)}
     }finally{vault.lock(false)}
   })

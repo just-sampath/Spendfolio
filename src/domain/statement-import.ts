@@ -27,6 +27,9 @@ export interface StatementImportRow {
   id:Id; day:Day; time?:string; postedDay?:Day; description:string; amount:Paise
   direction:'charge'|'credit'; kind:StatementRowKind; bucket:StatementBucket
   page:number
+  /** A count explicitly printed in Scapia's separate EMI-only column. */
+  issuerInstallment?:{index:number;count:number}
+  issuerInstallmentConflict?:true
 }
 // Require the combination of a repayment or collection method and an
 // explicit return action; an ordinary purchase refund is not a returned
@@ -65,6 +68,14 @@ export function unsupportedStatementType(row:RowNarration){
 }
 export const displayedStatementKind=(row:Pick<StatementImportRow,'direction'|'description'|'kind'>):StatementRowKind=>
   specialStatementRow(row)?.kind??row.kind
+/** Terms actually read from an issuer loan table. They are evidence to
+ * confirm, not an instruction to create a loan or any ledger posting. */
+export interface IssuerLoan {reference:string; original:Paise; months:number; rateBps:number; remaining:Paise}
+export function canonicalIssuerReference(value:unknown):string|undefined{
+  if(typeof value!=='string')return
+  const ref=value.normalize('NFKC').trim().toUpperCase().replace(/[‐-―]/gu,'-')
+  return /^[A-Z0-9][A-Z0-9_-]{2,51}$/.test(ref)&&/\d/.test(ref)?ref:undefined
+}
 export interface ParsedStatement {
   version:1; issuer:StatementIssuer; currency:'INR'; pages:('text'|'ocr'|'unreadable')[]
   /** Labels found on the source, not inferred from the days of its purchases. */
@@ -72,12 +83,13 @@ export interface ParsedStatement {
   printed:Partial<Record<StatementField,Paise>>
   rows:StatementImportRow[]
   issues:ImportIssue[]
+  issuerLoans?:IssuerLoan[]
 }
 export interface StatementImport {
   type:'statement-import'; id:Id; card:Id; sourceHash:string; stagedOn:Day
   data:ParsedStatement
   /** Confirmation is about the issuer's displayed rounding only. No posting. */
-  reviewed:{ issuerRounding?:Paise }
+  reviewed:{ issuerRounding?:Paise; defaultTime?:string }
   /** Each placement keeps its own immutable source and review history. A
    * discarded placement can hand off the bytes to one fresh review only. */
   discarded?:{day:Day;operation:Id;reusedBy?:Id}
@@ -113,7 +125,7 @@ const has=<T extends string>(values:readonly T[],value:T)=>values.includes(value
 const safeString=(value:unknown,max:number)=>typeof value==='string'&&value.trim().length>0&&value.length<=max&&!/[\u0000-\u001f\u007f-\u009f]/u.test(value)
 const creditKinds:readonly StatementRowKind[]=['payment','refund','cashback','other-credit']
 export function validateParsedStatement(d:ParsedStatement) {
-  exactFields(d,['version','issuer','currency','pages','period','printed','rows','issues'])
+  exactFields(d,['version','issuer','currency','pages','period','printed','rows','issues','issuerLoans'])
   must(d.version===1&&d.currency==='INR'&&has(statementIssuers,d.issuer),'Unsupported statement import format.')
   must(Array.isArray(d.pages)&&d.pages.length>0&&d.pages.length<=MAX_IMPORT_PAGES&&d.pages.every(p=>['text','ocr','unreadable'].includes(p)),'Invalid statement page information.')
   exactFields(d.period,['start','close','statementDate','due','yearDerived'])
@@ -121,9 +133,22 @@ export function validateParsedStatement(d:ParsedStatement) {
   if(d.period.yearDerived!==undefined)must(Array.isArray(d.period.yearDerived)&&d.period.yearDerived.length<=3&&new Set(d.period.yearDerived).size===d.period.yearDerived.length&&d.period.yearDerived.every(k=>['start','close','due'].includes(k)&&d.period[k]),'Invalid inferred statement date provenance.')
   exactFields(d.printed,statementFields)
   for(const [name,value] of Object.entries(d.printed)){integer(value,LIMIT);must((name==='previousBalance'||name==='totalDue')||value>=0,'Invalid negative statement figure.')}
+  if(d.issuerLoans!==undefined){
+    must(d.issuer==='hdfc'&&Array.isArray(d.issuerLoans)&&d.issuerLoans.length>0&&d.issuerLoans.length<=MAX_IMPORT_ROWS,'Invalid issuer loan evidence.')
+    const refs=new Set<string>()
+    for(const loan of d.issuerLoans){
+      exactFields(loan,['reference','original','months','rateBps','remaining'])
+      const ref=canonicalIssuerReference(loan.reference)
+      must(ref&&ref===loan.reference&&!refs.has(ref),'Invalid or repeated issuer loan reference.')
+      refs.add(ref)
+      const original=integer(loan.original,LIMIT),remaining=integer(loan.remaining,LIMIT)
+      const months=integer(loan.months,360),rateBps=integer(loan.rateBps,15_000)
+      must(original>0&&remaining>=0&&remaining<=original&&months>=1&&rateBps>=0,'Invalid issuer loan terms.')
+    }
+  }
   must(Array.isArray(d.rows)&&d.rows.length>0&&d.rows.length<=MAX_IMPORT_ROWS,'This statement contains no usable rows or too many rows.')
   for(const [i,r] of d.rows.entries()){
-    exactFields(r,['id','day','time','postedDay','description','amount','direction','kind','bucket','page'])
+    exactFields(r,['id','day','time','postedDay','description','amount','direction','kind','bucket','page','issuerInstallment','issuerInstallmentConflict'])
     must(r.id==='row:'+(i+1)&&safeString(r.description,280)&&Number.isInteger(r.page)&&r.page>=1&&r.page<=d.pages.length&&d.pages[r.page-1]!=='unreadable','Invalid statement row.')
     validDay(r.day);if(r.time!==undefined)validTime(r.time);if(r.postedDay!==undefined)validDay(r.postedDay)
     must(integer(r.amount,LIMIT)>0,'Invalid statement row amount.')
@@ -131,6 +156,13 @@ export function validateParsedStatement(d:ParsedStatement) {
     const allowedBuckets:Record<StatementIssuer,readonly StatementBucket[]>={hdfc:['transactions'],scapia:['transactions','emi'],slice:['spends','combinedCredits','cashback','emi','interest','surcharge'],sbi:['transactions'],'generic-inr':['transactions']}
     must(has(allowedBuckets[d.issuer],r.bucket),'Invalid statement row section.')
     if(d.issuer==='slice')must(r.kind===({spends:'purchase',combinedCredits:'other-credit',cashback:'cashback',emi:'emi',interest:'fees',surcharge:'fees'} as Partial<Record<StatementBucket,StatementRowKind>>)[r.bucket],'Invalid Slice movement.')
+    if(r.issuerInstallmentConflict!==undefined)must(d.issuer==='scapia'&&r.bucket==='emi'&&r.kind==='emi'&&
+      r.issuerInstallmentConflict===true&&r.issuerInstallment===undefined,'Invalid printed installment inconsistency.')
+    if(r.issuerInstallment!==undefined){
+      exactFields(r.issuerInstallment,['index','count'])
+      const index=integer(r.issuerInstallment.index,360),count=integer(r.issuerInstallment.count,360)
+      must(d.issuer==='scapia'&&r.bucket==='emi'&&r.kind==='emi'&&index>=1&&index<=count,'Invalid printed installment count.')
+    }
     if(d.issuer==='scapia'&&r.bucket==='emi'){
       const special=specialStatementRow(r)
       // The previous parser stored some explicit collection fees as unconfirmed
@@ -205,7 +237,8 @@ export function validateStatementImport(d:StatementImport) {
     must(validDay(d.discarded.day)>=d.stagedOn,'The discard cannot predate the original import.')
   }
   validateParsedStatement(d.data)
-  exactFields(d.reviewed,['issuerRounding'])
+  exactFields(d.reviewed,['issuerRounding','defaultTime'])
+  if(d.reviewed.defaultTime!==undefined)validTime(d.reviewed.defaultTime)
   if(d.reviewed.issuerRounding!==undefined){
     const candidate=assessStatementImport(d.data).roundingCandidate
     must(candidate!==undefined&&candidate===d.reviewed.issuerRounding,'The reviewed rounding does not match the printed statement.')
@@ -222,12 +255,13 @@ export function validateStatementImportDiscardCommand(c:Extract<Command,{type:'s
   exactFields(c,['type','id','day','label','importId'])
   key(c.importId)
 }
-type Reactivation=Extract<Command,{type:'statement-import-reactivate'}>
+type Reactivation=Extract<Command,{type:'statement-import-reactivate'}>&{defaultTime?:string}
 export function reactivateStatementImport(old:StatementImport,c:Reactivation):StatementImport{
-  exactFields(c,['type','id','day','label','previous','card','issuerRounding'])
+  exactFields(c,['type','id','day','label','previous','card','issuerRounding','defaultTime'])
   must(c.previous===old.id&&old.discarded&&old.discarded.day<=c.day,'Only a discarded statement placement can be reactivated.')
   const d:StatementImport={type:'statement-import',id:statementImportId(old.sourceHash,c.id),card:c.card,sourceHash:old.sourceHash,
-    stagedOn:c.day,data:old.data,reviewed:c.issuerRounding===undefined?{}:{issuerRounding:c.issuerRounding},
+    stagedOn:c.day,data:old.data,reviewed:{...c.issuerRounding!==undefined&&{issuerRounding:c.issuerRounding},
+      ...c.defaultTime!==undefined&&{defaultTime:c.defaultTime}},
     reactivated:{previous:old.id,operation:c.id}}
   validateStatementImport(d)
   return d

@@ -88,12 +88,12 @@ test('withdrawing a bill attached to a reconciled PDF preserves its original sou
   const sourceHash='a'.repeat(64)
   const source:StatementImport={type:'statement-import',id:statementImportId(sourceHash),card:'card',sourceHash,stagedOn:day,reviewed:{},
     data:{version:1,issuer:'hdfc',currency:'INR',pages:['text'],period:cycle,issues:[],
-      rows:[{id:'row:1',day:'2026-11-01',kind:'emi',amount:150_00,description:'Fictional EMI principal',direction:'charge',page:1,bucket:'transactions'}],
+      rows:[{id:'row:1',day:'2026-11-01',kind:'emi',amount:150_00,description:'EMI PRIN NBR 18300 1/2',direction:'charge',page:1,bucket:'transactions'}],
       printed:{previousBalance:0,totalDebits:150_00,totalCredits:0,financeCharges:0,totalDue:150_00,minimumDue:0}}}
   await b.run({type:'statement-import',day,staged:source})
   const review=async(action:ReviewAction)=>b.run({type:'statement-review',day,importId:source.id,expectedRevision:await b.adapter.revision(),action})
   await review({type:'cycle',cycle})
-  await review({type:'link',rows:[{row:'row:1'}],entry,as:'emi'})
+  await review({type:'link',rows:[{row:'row:1',component:'principal'}],entry,as:'emi'})
   await review({type:'attach-bill',bill:'bill'})
   const attached=await b.ledger.statementReview(source.id)
   assert.equal(attached.report.status,'reconciled')

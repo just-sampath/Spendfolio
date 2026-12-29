@@ -90,6 +90,8 @@ test('existing V1 bill projections repair on offline unlock, not on a restore, t
   await preview.getByLabel('I checked this is the right card and statement.',{exact:false}).check()
   await button(preview,'Save for review').click()
   const review=dialog(page,'Saved statement import')
+  await expect(review.getByRole('heading',{name:'Review transactions'})).toBeVisible()
+  await button(review,'Review billing dates').click()
   await review.getByLabel('I checked the card and these billing dates',{exact:false}).check()
   await button(review,'Confirm cycle').click()
   await review.getByRole('button',{name:/^Review row 1:.*FICTIONAL OFFICE SUPPLIES/}).click()

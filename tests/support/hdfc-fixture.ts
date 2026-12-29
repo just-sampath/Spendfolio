@@ -1,6 +1,6 @@
 /** A deterministic, text-only synthetic PDF; all data are invented. */
 type TextLine = [number, number, string]
-function statementPdf(name: string, ...pages: TextLine[][]) {
+export function statementPdf(name: string, ...pages: TextLine[][]) {
   const escape = (s:string) => s.replace(/([\\()])/g,'\\$1')
   const font=3+pages.length*2
   const body = [
