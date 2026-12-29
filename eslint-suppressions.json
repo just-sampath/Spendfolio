@@ -35,40 +35,8 @@
       "count": 4
     }
   },
-  "src/ui/cards.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 2
-    },
-    "spendfolio/no-empty-catch": {
-      "count": 1
-    }
-  },
   "src/ui/entry-parts.tsx": {
     "@typescript-eslint/no-floating-promises": {
-      "count": 1
-    },
-    "spendfolio/no-empty-catch": {
-      "count": 5
-    }
-  },
-  "src/ui/forms.tsx": {
-    "spendfolio/no-empty-catch": {
-      "count": 3
-    }
-  },
-  "src/ui/people.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "spendfolio/no-empty-catch": {
-      "count": 1
-    }
-  },
-  "src/ui/plans.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "spendfolio/no-empty-catch": {
       "count": 1
     }
   },
@@ -90,17 +58,11 @@
       "count": 14
     },
     "react-hooks/exhaustive-deps": {
-      "count": 4
-    },
-    "spendfolio/no-empty-catch": {
-      "count": 3
+      "count": 2
     }
   },
   "src/ui/statement-settings.tsx": {
     "react-hooks/exhaustive-deps": {
-      "count": 1
-    },
-    "spendfolio/no-empty-catch": {
       "count": 1
     }
   },

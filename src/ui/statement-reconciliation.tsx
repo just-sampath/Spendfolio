@@ -16,7 +16,7 @@ import { defaultStatementPreferences, normalizeMerchant } from '../domain/statem
 import { issuerNames, unsupportedStatementType } from '../domain/statement-import'
 import type { StatementImport, StatementImportRow } from '../domain/statement-import'
 import { staleReview } from '../data/repository'
-import { Badge, entryNames, errorText, Field, Modal } from './common'
+import { Badge, entryNames, errorText, Field, Modal, ReadNotice, useRead } from './common'
 import { IssuerConversion, IssuerInstallment, IssuerTax } from './statement-issuer'
 import { StatementEvidence } from './statement-evidence'
 import { displayTime, printedTime, StatementValidate } from './statement-validate'
@@ -75,13 +75,12 @@ function StatementReview({p,item,cardName,close}:StatementReviewProps){
     finally{if(alive.current)setPending(false)}
   }
   useEffect(()=>{alive.current=true;void load();return()=>{alive.current=false}},[p.ledger,item.id])
-  useEffect(()=>{
-    let current=true
-    if(view&&!busy.current)p.ledger.adapter.revision().then(r=>{if(current&&r!==view.revision)setStale(true)}).catch(()=>{})
-    return()=>{current=false}
-  },[p.rev,p.ledger,view?.revision])
+  const revisionRead=useRead(view?item.id+':'+view.revision:undefined,p.rev,()=>p.ledger.adapter.revision())
+  const revisionUnverified=revisionRead.loading||revisionRead.updating||Boolean(revisionRead.error)
+  const needsRefresh=stale||(!revisionUnverified&&revisionRead.value!==undefined&&revisionRead.value!==view?.revision)
+  const reviewDisabled=pending||needsRefresh||revisionUnverified
   async function session(action:StatementSessionCommand['action'],notice:string){
-    if(!view||busy.current||stale||showSource)return false
+    if(!view||busy.current||reviewDisabled||showSource)return false
     const label='Credit card statement review'
     const earlier=actionId.current
     const next=earlier&&JSON.stringify(earlier.action)===JSON.stringify(action)?earlier:
@@ -137,27 +136,31 @@ function StatementReview({p,item,cardName,close}:StatementReviewProps){
       <div className="review-data-nav" aria-label="Statement review view">
         <button className={'button small '+(!showSource?'primary':'secondary')} aria-pressed={!showSource} onClick={()=>sourceOpen(false)}>Review ledger</button>
         <button className={'button small '+(showSource?'primary':'secondary')} aria-pressed={showSource} onClick={()=>sourceOpen(true)}><FileText size={15}/> Source PDF evidence</button>
-        {canUndo&&<button type="button" className="button small secondary validate-undo-link" disabled={pending||stale} onClick={()=>{sourceOpen(false);setUndoOpen(true)}}><Undo2 size={15}/> Undo this import</button>}
+        {canUndo&&<button type="button" className="button small secondary validate-undo-link" disabled={reviewDisabled} onClick={()=>{sourceOpen(false);setUndoOpen(true)}}><Undo2 size={15}/> Undo this import</button>}
       </div>
-      {!!recentlyAdded&&canUndo&&!showSource&&<div className="validate-cta" role="status"><span>{recentlyAdded} {recentlyAdded===1?'entry':'entries'} added from the {day(cycle?.close)} statement.</span><button type="button" className="button small secondary" disabled={pending||stale} onClick={()=>setUndoOpen(true)}><Undo2 size={15}/> Undo</button></div>}
+      {!!recentlyAdded&&canUndo&&!showSource&&<div className="validate-cta" role="status"><span>{recentlyAdded} {recentlyAdded===1?'entry':'entries'} added from the {day(cycle?.close)} statement.</span><button type="button" className="button small secondary" disabled={reviewDisabled} onClick={()=>setUndoOpen(true)}><Undo2 size={15}/> Undo</button></div>}
       {problem&&<p className="notice error" role="alert">{problem}</p>}
-      {stale&&<div className="review-alert" role="status"><p>Another change affected this preview. No new confirmation can use it.</p><button className="button small secondary" disabled={pending} onClick={()=>void load(true)}><RefreshCw size={15}/> Refresh review</button></div>}
+      {view&&revisionUnverified&&!needsRefresh&&<div role="group" aria-label="Statement review freshness">
+        <ReadNotice read={revisionRead} loading="Checking that this review is current…" updating="Checking that this review is current…"/>
+        {revisionRead.error&&<p className="caption">The figures are from the last review. Check the current ledger before confirming any action.</p>}
+      </div>}
+      {needsRefresh&&<div className="review-alert" role="status"><p>Another change affected this preview. No new confirmation can use it.</p><button className="button small secondary" disabled={pending} onClick={()=>void load(true)}><RefreshCw size={15}/> Refresh review</button></div>}
       {!view&&!problem&&<p className="caption" role="status">Reading the statement and local ledger…</p>}
       {!view&&problem&&<button className="button secondary" disabled={pending} onClick={()=>void load(true)}>Retry review</button>}
       {showSource?<div className="review-section"><StatementEvidence data={item.data}/>
         <p className="caption">{item.reviewed.issuerRounding===undefined?'No issuer rounding was noted when staging.':'Rounding noted when staging: '+signed(item.reviewed.issuerRounding)+'. A source note does not post an adjustment.'}</p>
       </div>:view&&<>
-        {!cycle||editCycle?<CycleForm key={'cycle:'+view.revision} view={view} disabled={pending||stale} confirm={confirm} cancel={editCycle?()=>setEditCycle(false):undefined}/>:
+        {!cycle||editCycle?<CycleForm key={'cycle:'+view.revision} view={view} disabled={reviewDisabled} confirm={confirm} cancel={editCycle?()=>setEditCycle(false):undefined}/>:
           <section className="review-cycle" aria-label="Confirmed cycle">
             <span className="review-step">01</span><div><strong>{view.provisionalCycle?'Billing dates from the statement':'Billing cycle confirmed'}</strong><p>{day(cycle.start)} to {day(cycle.close)} · Due {day(cycle.due)}</p></div>
-            {view.provisionalCycle&&<button type="button" className="button small secondary" disabled={pending||stale} onClick={()=>setEditCycle(true)}>Review billing dates</button>}
+            {view.provisionalCycle&&<button type="button" className="button small secondary" disabled={reviewDisabled} onClick={()=>setEditCycle(true)}>Review billing dates</button>}
             {view.review&&!view.review.bill&&!view.review.decisions.length&&cycleKeys.some(k=>!item.data.period[k])&&
-              <button className="button small secondary" onClick={()=>setEditCycle(true)} disabled={pending||stale}>Edit dates</button>}
+              <button className="button small secondary" onClick={()=>setEditCycle(true)} disabled={reviewDisabled}>Edit dates</button>}
           </section>}
         {cycle&&!editCycle&&<>
-          {r!.opening&&<OpeningBox key={'opening:'+view.revision} opening={r!.opening} disabled={pending||stale} move={async()=>{await session({type:'move-opening'},'Opening balance moved before this cycle')}}/>}
+          {r!.opening&&<OpeningBox key={'opening:'+view.revision} opening={r!.opening} disabled={reviewDisabled} move={async()=>{await session({type:'move-opening'},'Opening balance moved before this cycle')}}/>}
           {view.validation&&<StatementValidate key={'check:'+view.revision} statement={view.source} validation={view.validation} projections={r!.rows} catalog={p.data.catalog}
-            disabled={pending||stale||Boolean(r!.opening)} reviewDisabled={pending||stale} position={position} setPosition={setPosition}
+            disabled={reviewDisabled||Boolean(r!.opening)} reviewDisabled={reviewDisabled} position={position} setPosition={setPosition}
             add={async(rows,includeMatches)=>{
               const saved=await session({type:'add',rows,includeMatches},rows.length?
                 rows.length+' '+(rows.length===1?'entry':'entries')+' added from the '+day(cycle.close)+' statement. Undo is available here.':'Matches verified. No money moved.')
@@ -165,19 +168,19 @@ function StatementReview({p,item,cardName,close}:StatementReviewProps){
               return saved
             }}
             editor={(item,state)=>item.row&&<RowEditor key={item.row.id+':'+view.revision} p={p} view={view} row={item.row} state={state} match={item}
-              disabled={pending||stale} save={confirm} act={session} stale={()=>setStale(true)}
+              disabled={reviewDisabled} save={confirm} act={session} stale={()=>setStale(true)}
               manual={kind=>leaveReview(()=>{
                 if(kind==='emi')p.navigate('plans')
                 else if(kind==='reward-credit')p.open({kind:'reward-credit',account:view.source.card})
                 else if(['purchase','card-payment','refund','cashback'].includes(kind))p.open({kind:'entry',entryKind:kind,account:view.source.card})
                 else p.navigate('activity')
               })}/>}
-            bookAction={match=>match.entry?.kind==='purchase'&&!match.entry.statement&&!match.entry.nextCycle?.includes(view.source.card)&&match.entry.day>=cycle.start&&match.entry.day<=cycle.close&&<MoveNext label={match.entry.label} disabled={pending||stale} move={()=>session({type:'move-next',entry:match.entry!.id},'Moved to the next bill. No ledger amounts changed.')}/>}
+            bookAction={match=>match.entry?.kind==='purchase'&&!match.entry.statement&&!match.entry.nextCycle?.includes(view.source.card)&&match.entry.day>=cycle.start&&match.entry.day<=cycle.close&&<MoveNext label={match.entry.label} disabled={reviewDisabled} move={()=>session({type:'move-next',entry:match.entry!.id},'Moved to the next bill. No ledger amounts changed.')}/>}
           />}
-          <BillBox key={'bill:'+view.revision} view={view} disabled={pending||stale} save={confirm}/>
+          <BillBox key={'bill:'+view.revision} view={view} disabled={reviewDisabled} save={confirm}/>
         </>}
       </>}
-      {undoOpen&&view&&<UndoImport key={'undo:'+view.revision} p={p} view={view} disabled={stale||pending} keep={()=>setUndoOpen(false)}
+      {undoOpen&&view&&<UndoImport key={'undo:'+view.revision} p={p} view={view} disabled={reviewDisabled} keep={()=>setUndoOpen(false)}
         undo={async()=>{const saved=await session({type:'undo'},'Import undone. Your statement is still saved.');if(saved){setUndoOpen(false);setRecentlyAdded(0)}return saved}}/>}
       <div className="form-actions"><button type="button" className="button secondary" disabled={pending} onClick={closeIfIdle}>Done</button></div>
     </div>
@@ -411,12 +414,10 @@ function PostForm({p,view,row,refs,types,grouped,disabled,save,manual,distinct}:
   const field=(name:string,fallback='')=>fields[name]??fallback
   const updateField=(name:string,value:string)=>setFields(current=>({...current,[name]:value}))
   const refundField=(name:string)=>'refund:'+purchase+':'+name
-  const [purchases,setPurchases]=useState<PurchaseChoice[]>([])
   const [purchase,setPurchase]=useStatementDraft(row.id,scope+':purchase','')
   const [plan,setPlan]=useStatementDraft(row.id,scope+':plan','')
   const [paidSources,setPaidSources]=useStatementDraft(row.id,scope+':sources',1)
   const [paidFrom,setPaidFrom]=useStatementDraft<string|undefined>(row.id,scope+':paid-from',undefined)
-  const [suggestedFrom,setSuggestedFrom]=useState('')
   const sourceRows=refs.map(x=>sourceRow(view.source,x.row))
   const shownDates=sourceRows.every(r=>r.day===row.day)?[row.day]:[]
   const [pickedDate,setDate]=useStatementDraft(row.id,scope+':date',shownDates.length===1?shownDates[0]:'')
@@ -429,43 +430,45 @@ function PostForm({p,view,row,refs,types,grouped,disabled,save,manual,distinct}:
   const options=p.data.accounts.filter(a=>!a.archived&&([...liquidKinds,'person'].includes(a.kind)))
   const plans=p.data.plans.filter(x=>x.debt===view.source.card&&x.cardTerms&&x.emiAccount&&!x.closed&&!x.cancelled&&x.installments.some(i=>!i.actual))
   const installments=plans.find(x=>x.id===plan)?.installments.filter(x=>!x.actual)??[]
-  const pickedPurchase=purchases.find(x=>x.e.id===purchase)
   const needsPurchase=kind==='refund'||kind==='cashback'||kind==='payment'
-  const [addedLater,setAddedLater]=useState<{name:string;day:string}[]>([]),liquid=options.filter(x=>x.kind!=='person')
-  useEffect(()=>{
-    if(kind!=='payment')return
-    let current=true
-    const effective=availableDate||row.day
-    p.ledger.movements(view.source.card,addMonths(effective,-6),effective).then(events=>{
-      if(!current)return
-      const previous=events.filter(e=>e.kind==='card-payment'&&!e.hidden&&!e.voided&&e.split?.length===1).sort((a,b)=>(b.day+(b.time??'')).localeCompare(a.day+(a.time??'')))[0]
-      const from=previous?.split?.[0]?.account
-      if(from&&liquid.some(a=>a.id===from))setSuggestedFrom(from)
-    }).catch(()=>{})
-    Promise.all(liquid.map(async x=>(await p.ledger.movements(x.id,availableDate||row.day,today())).filter(e=>e.kind==='opening').map(e=>({name:x.name,day:e.day}))))
-      .then(found=>{if(current)setAddedLater(found.flat())}).catch(()=>{})
-    return()=>{current=false}
-  },[p.ledger,p.data.accounts,kind,availableDate,row.day,view.source.card])
-  useEffect(()=>{
-    if(!needsPurchase)return
-    let current=true
-    const day=availableDate||row.day
-    p.ledger.movements(view.source.card,addMonths(day,-6),day).then(async entries=>{
-      const when=(e:Entry)=>e.day+(e.time??'')
-      const shop=normalizeMerchant(row.description)
-      const related=(e:Entry)=>Number(normalizeMerchant(e.merchant??e.label)===shop)
-      const active=entries.filter(e=>e.kind==='purchase'&&!e.hidden&&!e.voided).sort((a,b)=>related(b)-related(a)||when(b).localeCompare(when(a))).slice(0,200)
-      const choices=(await Promise.all(active.map(async e=>{
-        const claim=await p.ledger.document<Claim>(e.id)
-        return claim?.type==='claim'&&!claim.reversed?{e,claim}:undefined
-      }))).flatMap(x=>x?[x]:[])
-      if(current)setPurchases(choices)
-    }).catch(e=>{if(current)setError(errorText(e))})
-    return()=>{current=false}
-  },[p.ledger,needsPurchase,availableDate,view.source.card,view.revision,row.day,row.description])
+  const liquid=options.filter(account=>account.kind!=='person')
+  const effective=availableDate||row.day
+  const paymentScope=kind==='payment'?JSON.stringify([view.source.card,effective,liquid.map(account=>[account.id,account.name])]):undefined
+  const historyScope=needsPurchase?JSON.stringify([view.source.card,effective]):undefined
+  const historyRead=useRead(historyScope,p.rev,async()=>{
+    const entries=await p.ledger.movements(view.source.card,addMonths(effective,-6),effective)
+    const previous=entries.filter(entry=>entry.kind==='card-payment'&&!entry.hidden&&!entry.voided&&entry.split?.length===1)
+      .sort((first,second)=>(second.day+(second.time??'')).localeCompare(first.day+(first.time??'')))[0]
+    return {entries,previousPayer:previous?.split?.[0]?.account}
+  })
+  const laterAccountsRead=useRead(paymentScope,p.rev,async()=>{
+    const accounts=await Promise.all(liquid.map(async account=>(await p.ledger.movements(account.id,effective,today()))
+      .filter(entry=>entry.kind==='opening').map(entry=>({name:account.name,day:entry.day}))))
+    return accounts.flat()
+  })
+  const history=historyRead.updating?undefined:historyRead.value
+  // The source suggestion and original-purchase choices share the same card history read.
+  const preferredAccount=history?.previousPayer
+  const suggestedFrom=preferredAccount&&liquid.some(account=>account.id===preferredAccount)?preferredAccount:''
+  const addedLater=laterAccountsRead.updating?[]:laterAccountsRead.value??[]
+  const purchaseRead=useRead<PurchaseChoice[]>(history?historyScope:undefined,p.rev,async()=>{
+    const when=(entry:Entry)=>entry.day+(entry.time??'')
+    const shop=normalizeMerchant(row.description)
+    const related=(entry:Entry)=>Number(normalizeMerchant(entry.merchant??entry.label)===shop)
+    const active=(history?.entries??[]).filter(entry=>entry.kind==='purchase'&&!entry.hidden&&!entry.voided)
+      .sort((first,second)=>related(second)-related(first)||when(second).localeCompare(when(first))).slice(0,200)
+    return (await Promise.all(active.map(async entry=>{
+      const claim=await p.ledger.document<Claim>(entry.id)
+      return claim?.type==='claim'&&!claim.reversed?{e:entry,claim}:undefined
+    }))).flatMap(choice=>choice?[choice]:[])
+  })
+  const purchases=history&&!purchaseRead.updating?purchaseRead.value??[]:[]
+  const pickedPurchase=purchases.find(choice=>choice.e.id===purchase)
+  const paymentUnverified=kind==='payment'&&(!history||laterAccountsRead.value===undefined||laterAccountsRead.updating)
+  const originalUnverified=(kind==='refund'||Boolean(needsPurchase&&purchase))&&!pickedPurchase
   function submit(e:FormEvent<HTMLFormElement>){
     e.preventDefault()
-    if(disabled||!kind||!accept||!availableDate||!pickedTime||!types.includes(kind))return
+    if(disabled||paymentUnverified||originalUnverified||!kind||!accept||!availableDate||!pickedTime||!types.includes(kind))return
     const f=new FormData(e.currentTarget),get=(k:string)=>String(f.get(k)??''),money=(k:string)=>parseMoney(get(k)||'0')
     const meta={day:availableDate,time:get('time'),label:get('label'),...(timeFilled?{timeFilled:true as const}:{})}
     try{
@@ -514,6 +517,8 @@ function PostForm({p,view,row,refs,types,grouped,disabled,save,manual,distinct}:
       {kind==='fees'&&<p className="caption">Records a standalone expense in Interest &amp; fees. Do not use this for a component already included in a billed EMI.</p>}
       {kind==='payment'&&<div className="review-pay-sources">
         <p className="caption">Choose the actual sending accounts. A card payment is not another expense. This printed payment is inside this cycle, not a payment after its close.</p>
+        <div role="group" aria-label="Previous payment source"><ReadNotice read={historyRead} loading="Checking the last payment source…"/></div>
+        <div role="group" aria-label="Accounts opened after payment"><ReadNotice read={laterAccountsRead} loading="Checking account opening dates…"/></div>
         {Array.from({length:paidSources},(_,i)=><div key={i} className="review-date-grid two">
           <Field label={'Paid from '+(i+1)} hint={i===0&&suggestedFrom&&(paidFrom??suggestedFrom)===suggestedFrom?'Used for the previous card payment. Check this payment’s actual source.':undefined}><select name={'fund-account-'+i} required {...(i===0?{value:paidFrom??suggestedFrom,onChange:(e:React.ChangeEvent<HTMLSelectElement>)=>setPaidFrom(e.target.value)}:{'data-statement-draft':'',defaultValue:field('fund-account-'+i)})} disabled={disabled}><option value="">Choose the source account</option>{options.map(x=><option value={x.id} key={x.id}>{x.name}</option>)}</select></Field>
           <Field label={'Source amount '+(i+1)+' (₹)'}><input name={'fund-amount-'+i} data-statement-draft="" defaultValue={field('fund-amount-'+i,i===0?(amount/100).toFixed(2):'')} inputMode="decimal" required disabled={disabled}/></Field>
@@ -522,7 +527,10 @@ function PostForm({p,view,row,refs,types,grouped,disabled,save,manual,distinct}:
         <div className="review-data-nav">{paidSources<Math.min(options.length,30)&&<button type="button" className="button small secondary" disabled={disabled} onClick={()=>{setPaidSources(n=>n+1);setAccept(false)}}>Add another source</button>}
           {paidSources>1&&<button className="button small secondary" type="button" disabled={disabled} onClick={()=>{setPaidSources(n=>n-1);setAccept(false)}}>Remove last source</button>}</div>
       </div>}
-      {needsPurchase&&<><Field label={kind==='refund'?'Original purchase':'Link original purchase (optional)'} hint={kind==='payment'?'Required if a friend paid the card directly.':'Showing recent purchases on this card. Use manual entry for older purchases.'}>
+      {needsPurchase&&<>
+        {kind!=='payment'&&<ReadNotice read={historyRead} loading="Reading recent card movements…"/>}
+        <ReadNotice read={purchaseRead} loading="Reading original purchases…"/>
+        <Field label={kind==='refund'?'Original purchase':'Link original purchase (optional)'} hint={kind==='payment'?'Required if a friend paid the card directly.':'Showing recent purchases on this card. Use manual entry for older purchases.'}>
         <select name="purchase" value={purchase} onChange={e=>setPurchase(e.target.value)} required={kind==='refund'} disabled={disabled}><option value="">{kind==='refund'?'Choose the original purchase':'None'}</option>
           {purchases.map(({e})=><option value={e.id} key={e.id}>{day(e.day)} · {e.label} · {fmt(e.amount)}</option>)}
         </select></Field>
@@ -543,11 +551,11 @@ function PostForm({p,view,row,refs,types,grouped,disabled,save,manual,distinct}:
           <div className="review-group-totals">{refs.length<=24?(()=>{try{const {components}=rowBindings(view.source,refs,'emi');return components&&emiParts.filter(k=>components[k]!==0).map(k=><span key={k}>{names[k]} <b>{fmt(components[k])}</b></span>)}catch{return 'Check the selected components before posting.'}})():null}</div>}
         <Field label="Issuer's remaining principal (₹), if known"><input name="remaining" data-statement-draft="" defaultValue={field('remaining')} inputMode="decimal" disabled={disabled}/></Field>
       </>}
-      <label className="check"><input type="checkbox" name="confirm-post" checked={accept} onChange={e=>setAccept(e.target.checked)} disabled={disabled}/> {distinct?'I checked the suggested match. This is a different transaction.':'I checked the type, date, time and amount. This is not already in the ledger.'} Post and link this movement.</label>
+      <label className="check"><input type="checkbox" name="confirm-post" checked={accept} onChange={e=>setAccept(e.target.checked)} disabled={disabled||paymentUnverified||originalUnverified}/> {distinct?'I checked the suggested match. This is a different transaction.':'I checked the type, date, time and amount. This is not already in the ledger.'} Post and link this movement.</label>
     </>}
     {error&&<p className="notice error" role="alert">{error}</p>}
     <div className="form-actions"><button type="button" className="button secondary" disabled={disabled} onClick={()=>manual(kind==='payment'?'card-payment':kind==='fees'?'purchase':kind||'')}>{kind==='emi'?'Open EMI plans':kind?'Use manual entry instead':'Open Activity'}</button>
-      <button className="button primary" disabled={disabled||!kind||!accept||!availableDate||!pickedTime}>Post {fmt(amount)}</button></div>
+      <button className="button primary" disabled={disabled||paymentUnverified||originalUnverified||!kind||!accept||!availableDate||!pickedTime}>Post {fmt(amount)}</button></div>
   </form>
 }
 function BillBox({view,disabled,save}:{view:ReviewView;disabled:boolean;save:Save}){

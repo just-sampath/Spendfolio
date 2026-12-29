@@ -1,13 +1,13 @@
 import { CardStatementImports } from './statement-import'
 import { CardClosingPreference } from './statement-settings'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ArrowUpRight, BarChart3, CreditCard, FileText } from 'lucide-react'
 import { cardMovementSelection } from '../data/card-activity'
 import { dateName, fmt, principalLeft, remainingBill, remainingMinimum, roundingAccepted, statementDifference, sum } from '../domain/math'
 import { balanceAt } from '../domain/ledger'
 import { billTotals } from '../domain/statements'
 import { movedIssuerCharges, placedClosingLedger, placedMovements, sourcePlacements } from '../domain/statement-attribution'
-import { Add, Badge, Empty, Field, LedgerSum, Money, Panel, Section } from './common'
+import { Add, Badge, Empty, Field, LedgerSum, Money, Panel, ReadNotice, Section, useRead } from './common'
 import { ClosingDayPayments, ReleasedFromBill } from './entry-parts'
 import type { ScreenProps } from './types'
 import { MonthInput } from './month-control'
@@ -32,26 +32,26 @@ export function Cards(p:ScreenProps) {
   const billsDue=(id:string)=>remainingBill(p.data.statements.filter(b=>b.card===id).toSorted((a,b)=>b.close.localeCompare(a.close))[0]??{total:0,paid:0} as (typeof p.data.statements)[number])
   const cards=p.data.accounts.filter(a=>a.kind==='card'&&!a.archived).sort((a,b)=>billsDue(b.id)-billsDue(a.id)||a.name.localeCompare(b.name))
   // Paying or withdrawing a bill changes the order; the card on screen stays.
-  const [selection,setSelection]=useState(()=>p.initialFilters?.account??cards[0]?.id??''),[snap,setSnap]=useState<Record<string,number>>({})
+  const [selection,setSelection]=useState(()=>p.initialFilters?.account??cards[0]?.id??'')
   const [mode,setMode]=useState<'bill'|'calendar'>('bill')
   const card=cards.find(a=>a.id===selection)??cards[0]
   const bills=p.data.statements.filter(s=>s.card===card?.id)
   const main=bills[0];const points=sum(p.data.rewards.filter(r=>r.card===card?.id).map(r=>r.points))
-  const liveBills=useMemo(()=>bills.slice(0,8),[p.data.statements,card?.id]) // bounded live recalculation; historical snapshots remain preserved
-  useEffect(()=>{
-    let alive=true
-    if(card&&liveBills.length){
-      const id=card.id,known=new Map(p.data.statements.filter(s=>s.card===id).map(s=>[s.id,s]))
-      Promise.all([sourcePlacements(p.ledger,id),movedIssuerCharges(p.ledger,id,known,liveBills[0].close,liveBills.at(-1)!.close)])
-        .then(([{placement},oldMoved])=>Promise.all(liveBills.map(async s=>{
-          const [raw,moves]=await Promise.all([balanceAt(p.ledger,p.data.catalog.months,id,s.close),placedMovements(p.ledger,id,placement,s.start,s.close)])
-          const scoped=[...new Map([...oldMoved,...moves].map(e=>[e.id,e])).values()]
-          return [s.id,placedClosingLedger(raw,billTotals(s,scoped),s,scoped,known,placement)] as const
-        })))
-        .then(r=>{if(alive)setSnap(Object.fromEntries(r))}).catch(()=>{})
-    }
-    return()=>{alive=false}
-  },[p.ledger,p.data.catalog.months,p.data.statements,card?.id,liveBills,p.rev])
+  const liveBills=bills.slice(0,8) // bounded live recalculation; historical snapshots remain preserved
+  const closingVersion=useMemo(()=>({revision:p.rev,bills:p.data.statements,months:p.data.catalog.months}),[p.rev,p.data.statements,p.data.catalog.months])
+  const closingRead=useRead(card&&liveBills.length?card.id:undefined,closingVersion,async():Promise<Record<string,number>>=>{
+    if(!card||!liveBills.length)return {}
+    const known=new Map(bills.map(statement=>[statement.id,statement]))
+    const [{placement},oldMoved]=await Promise.all([
+      sourcePlacements(p.ledger,card.id),movedIssuerCharges(p.ledger,card.id,known,liveBills[0].close,liveBills.at(-1)!.close),
+    ])
+    const closingRows=await Promise.all(liveBills.map(async statement=>{
+      const [raw,moves]=await Promise.all([balanceAt(p.ledger,p.data.catalog.months,card.id,statement.close),placedMovements(p.ledger,card.id,placement,statement.start,statement.close)])
+      const scoped=[...new Map([...oldMoved,...moves].map(entry=>[entry.id,entry])).values()]
+      return [statement.id,placedClosingLedger(raw,billTotals(statement,scoped),statement,scoped,known,placement)] as const
+    }))
+    return Object.fromEntries(closingRows)
+  })
   const now=Math.max(0,-(card?.balance??0)),limit=card?.limit??0
   const unbilled=sum(p.data.plans.filter(x=>x.debt===card?.id&&x.cardTerms&&x.emiAccount).map(principalLeft))
   const use=limit?Math.round((now+unbilled)/limit*100):0
@@ -86,13 +86,19 @@ export function Cards(p:ScreenProps) {
       <CardStatementImports key={'statement-imports:'+card.id} p={p} card={card.id}/>
       <CardClosingPreference key={'card-closing:'+card.id} p={p} card={card}/>
       <Panel title="Statement history" className="separate" eyebrow="ISSUER SNAPSHOTS">
-        {bills.length?<ul className="statement-list">{bills.map(s=>{
-          const checked={...s,ledger:snap[s.id]??s.ledger};const diff=statementDifference(checked)
-          return <li key={s.id}><div><strong>{s.name}</strong><small>{dateName(s.start)} to {dateName(s.close)} · Due {dateName(s.due)}</small>
-            <small>Recorded on close: {fmt(Math.max(0,-checked.ledger))} · Paid {fmt(s.paid)} · Issuer credit {fmt(s.creditApplied??0)}</small></div>
-            <Badge tone={diff===0||roundingAccepted(checked)?'green':'amber'}>{roundingAccepted(checked)?'Issuer rounding':diff===0?'Ledger total matches':s.rounding&&Math.abs(diff)<=100?'Rounding needs posting':fmt(Math.abs(diff))+' difference'}</Badge>
-            <div className="right"><Money value={s.total}/><small>{fmt(remainingBill(s))} left</small></div>
-            <button className="button small secondary" onClick={()=>p.open({kind:'statement',id:s.id,account:card.id})}>Review</button>
+        <ReadNotice read={closingRead} loading="Checking current closing balances…" updating="Updating closing balances…"/>
+        {closingRead.error&&<p className="caption">Showing saved closing balances because live balances could not be read.</p>}
+        {bills.length?<ul className="statement-list" aria-busy={closingRead.loading||closingRead.updating||undefined}>{bills.map((statement,index)=>{
+          const liveClosing=index<liveBills.length?closingRead.value?.[statement.id]:undefined
+          const saved=liveClosing===undefined
+          const checked={...statement,ledger:liveClosing??statement.ledger}
+          const difference=statementDifference(checked),rounded=roundingAccepted(checked)
+          const checkLabel=rounded?'Issuer rounding':difference===0?'Ledger total matches':statement.rounding&&Math.abs(difference)<=100?'Rounding needs posting':fmt(Math.abs(difference))+' difference'
+          return <li key={statement.id}><div><strong>{statement.name}</strong><small>{dateName(statement.start)} to {dateName(statement.close)} · Due {dateName(statement.due)}</small>
+            <small>{saved?'Saved on close: ':'Recorded on close: '}{fmt(Math.max(0,-checked.ledger))} · Paid {fmt(statement.paid)} · Issuer credit {fmt(statement.creditApplied??0)}</small></div>
+            <Badge tone={difference===0||rounded?'green':'amber'}>{saved?(difference===0&&!rounded?'Saved balance matches':'Saved check: '+checkLabel):checkLabel}</Badge>
+            <div className="right"><Money value={statement.total}/><small>{fmt(remainingBill(statement))} left</small></div>
+            <button className="button small secondary" onClick={()=>p.open({kind:'statement',id:statement.id,account:card.id})}>Review</button>
           </li>
         })}</ul>:<Empty title="No statement snapshots" description="Add the total, minimum and dates from your issuer to track the bill separately."/>}
       </Panel>

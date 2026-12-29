@@ -104,8 +104,8 @@ function CardPlan({ p, plan }: {p:ScreenProps;plan:ScreenProps['data']['plans'][
 }
 export function Plans(p:ScreenProps) {
   const [id,setId]=useState('');const plan=p.data.plans.find(x=>x.id===id)??p.data.plans[0]
-  const [loanHistory,setLoanHistory]=useState<ScheduleRevision[]>([])
-  useEffect(()=>{setLoanHistory([]);if(!plan||plan.cardTerms)return;let alive=true;p.ledger.related<ScheduleRevision>('schedule-revision','plan',plan.id).then(r=>{if(alive)setLoanHistory(r)}).catch(()=>{});return()=>{alive=false}},[p.ledger,plan?.id,plan?.cardTerms,p.rev])
+  const loanHistoryRead=useRead(plan&&!plan.cardTerms?plan.id:undefined,p.rev,()=>plan?p.ledger.related<ScheduleRevision>('schedule-revision','plan',plan.id):Promise.resolve([]))
+  const loanHistory=loanHistoryRead.value
   return <>
     <Section eyebrow="REPAYMENTS" title="Plans & EMIs." description="Separate the amount you bought from the amount you’re still repaying." action={<Add label="New repayment plan" click={()=>p.open({kind:'plan'})}/>}/>
     {!plan?<Panel><Empty title="No repayment schedules" description="Record a card purchase or draw a loan first, then add its lender schedule."/></Panel>:<div className="detail-grid review-detail-grid">
@@ -135,7 +135,8 @@ export function Plans(p:ScreenProps) {
               <span role="cell">{installmentDue(i)?<button className="button small secondary" aria-label={'Pay installment due '+dateName(i.due,true)} onClick={()=>p.open({kind:plan.loanTerms?'loan-payment':'installment',id:plan.id,schedule:i.id})}>Record</button>:<Badge tone="green">Paid</Badge>}</span>
             </div>)}
           </div>
-          {loanHistory.length>0&&<details className="form-details schedule-history"><summary>Previous loan schedules ({loanHistory.length})</summary>{loanHistory.toSorted((a,b)=>b.day.localeCompare(a.day)||b.id.localeCompare(a.id)).map(h=><details key={h.id} className="schedule-history-item"><summary>{dateName(h.day,true)} · {h.previousLoanTerms?(h.previousLoanTerms.aprBps/100).toFixed(2)+'% prior APR':'Prior manual schedule'} · {h.previous.length} rows</summary><ul className="simple-list">{h.previous.map(i=><li key={i.id}><span>{dateName(i.due,true)} · {installmentDue(i)?'Forecast at revision':'Paid at revision'}</span><span>Principal {fmt(i.principal)} · Interest {fmt(i.interest)} · Fees {fmt(i.fee)} · Paid {fmt(sum([i.paidPrincipal,i.paidInterest,i.paidFee]))}</span></li>)}</ul></details>)}</details>}
+          <ReadNotice read={loanHistoryRead} loading="Reading previous loan schedules…" updating="Updating previous loan schedules…"/>
+          {loanHistory&&loanHistory.length>0&&<details className="form-details schedule-history" aria-busy={loanHistoryRead.updating||undefined}><summary>Previous loan schedules ({loanHistory.length})</summary>{loanHistory.toSorted((a,b)=>b.day.localeCompare(a.day)||b.id.localeCompare(a.id)).map(h=><details key={h.id} className="schedule-history-item"><summary>{dateName(h.day,true)} · {h.previousLoanTerms?(h.previousLoanTerms.aprBps/100).toFixed(2)+'% prior APR':'Prior manual schedule'} · {h.previous.length} rows</summary><ul className="simple-list">{h.previous.map(i=><li key={i.id}><span>{dateName(i.due,true)} · {installmentDue(i)?'Forecast at revision':'Paid at revision'}</span><span>Principal {fmt(i.principal)} · Interest {fmt(i.interest)} · Fees {fmt(i.fee)} · Paid {fmt(sum([i.paidPrincipal,i.paidInterest,i.paidFee]))}</span></li>)}</ul></details>)}</details>}
         </Panel>
       </>}</div>
     </div>}
