@@ -94,7 +94,12 @@ test('existing V1 bill projections repair on offline unlock, not on a restore, t
   await button(review,'Review billing dates').click()
   await review.getByLabel('I checked the card and these billing dates',{exact:false}).check()
   await button(review,'Confirm cycle').click()
-  await review.getByRole('button',{name:/^Review row 1:.*FICTIONAL OFFICE SUPPLIES/}).click()
+  // Click directly after confirmation, as someone using the keyboard or
+  // touch can. The row action is locked until the committed revision is ready.
+  const comparison=review.locator('.validate-comparison').filter({hasText:'FICTIONAL OFFICE SUPPLIES'})
+  await expect(comparison.getByText('Matched',{exact:true})).toBeVisible()
+  await comparison.getByRole('button',{name:/^Review row 1:.*FICTIONAL OFFICE SUPPLIES/}).click()
+  await expect(review.getByText('Billing cycle confirmed',{exact:true})).toBeVisible()
   await review.getByRole('radio',{name:/FICTIONAL OFFICE SUPPLIES/}).check()
   await review.getByLabel('I checked that this ledger movement',{exact:false}).check()
   await button(review,'Link selected movement').click()

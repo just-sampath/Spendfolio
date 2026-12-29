@@ -136,7 +136,7 @@ export function StatementReviewDialog({p,item,cardName,close}:{p:ScreenProps;ite
         {cycle&&!editCycle&&<>
           {r!.opening&&<OpeningBox key={'opening:'+view.revision} opening={r!.opening} disabled={pending||stale} move={async()=>{await session({type:'move-opening'},'Opening balance moved before this cycle')}}/>}
           {view.validation&&<StatementValidate key={'check:'+view.revision} statement={view.source} validation={view.validation} projections={r!.rows} catalog={p.data.catalog}
-            disabled={pending||stale||Boolean(r!.opening)}
+            disabled={pending||stale||Boolean(r!.opening)} reviewDisabled={pending||stale}
             add={async(rows,includeMatches)=>{
               const saved=await session({type:'add',rows,includeMatches},rows.length?
                 rows.length+' '+(rows.length===1?'entry':'entries')+' added from the '+day(cycle.close)+' statement. Undo is available here.':'Matches verified. No money moved.')

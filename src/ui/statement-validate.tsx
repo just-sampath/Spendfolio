@@ -60,7 +60,7 @@ function BookLine({row,entry,projection,card,suggested,ambiguous}:{row?:Statemen
     <small className="validate-note">{suggested?'Suggested · ':''}{entryNames[entry.kind]}{component!==undefined?' · linked component; '+fmt(Math.abs(total))+' total card movement':amount!==entry.amount?' · '+fmt(entry.amount)+' full transaction':''}</small>
   </>
 }
-export function StatementValidate({statement,validation,projections,catalog,disabled,editor,bookAction,add}:{statement:StatementImport;validation:StatementValidation;projections:ReviewRowProjection[];catalog:Catalog;disabled:boolean;
+export function StatementValidate({statement,validation,projections,catalog,disabled,reviewDisabled,editor,bookAction,add}:{statement:StatementImport;validation:StatementValidation;projections:ReviewRowProjection[];catalog:Catalog;disabled:boolean;reviewDisabled:boolean;
   editor:(item:ValidatedRow,projection:ReviewRowProjection)=>ReactNode;bookAction?:(item:ValidatedRow)=>ReactNode;add:(rows:BulkStatementRow[],includeMatches:boolean)=>Promise<boolean>}){
   const [filter,setFilter]=useState<Status|'all'>('all'),[page,setPage]=useState(0),[active,setActive]=useState<string>(),[preview,setPreview]=useState(false)
   const editorEl=useRef<HTMLDivElement>(null)
@@ -117,7 +117,7 @@ export function StatementValidate({statement,validation,projections,catalog,disa
           <Badge tone={config.tone}><Icon size={14} aria-hidden="true"/> {config.name}{item.committed&&item.status==='matched'?' · verified':''}</Badge>
           {item.reason&&<span className="validate-note">{item.reason}</span>}
           {item.settlement&&<span className="validate-note">Verify to apply {fmt(item.settlement.amount)} from this payment to {item.settlement.billName}. This will not add a second payment.</span>}
-          {canReview&&item.row&&<button type="button" className="button small secondary validate-row-action" aria-expanded={expanded}
+          {canReview&&item.row&&<button type="button" className="button small secondary validate-row-action" aria-expanded={expanded} disabled={reviewDisabled}
             aria-label={'Review row '+rowNumber(item.row.id)+': '+item.row.description+', '+(item.row.direction==='charge'?'charge ':'credit ')+fmt(item.row.amount)+', '+config.name}
             onClick={()=>choose(key)}>{expanded?'Close details':'Review'}{!expanded&&<ArrowRight size={14}/>}<span className="validate-sr-only">{projection&&reviewStates[projection.status]}</span></button>}
           {item.status==='book-only'&&bookAction?.(item)}
