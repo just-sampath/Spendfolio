@@ -163,13 +163,17 @@ dl,dd,dt {margin:0}
 .number-band>div>.money,.number-band>div>strong {font-size:clamp(1.3rem,2.9vw,2.3rem)}
 .number-band.halved {grid-template-columns:1fr 1fr}
 .entry-list li+li,.record-list li+li,.due-list li+li,.statement-list li+li,.simple-list li+li {border-top:1px solid var(--line)}
-.entry-row {display:grid;grid-template-columns:36px minmax(76px,1.6fr) minmax(34px,.57fr) minmax(0,.85fr) minmax(60px,.78fr) 11px;gap:8px;width:100%;min-height:55px;align-items:center;padding:8px 2px;color:var(--ink);text-align:left;background:transparent;border-radius:8px}
+.entry-row {display:grid;grid-template-columns:36px minmax(76px,1.6fr) minmax(min-content,.57fr) minmax(0,.85fr) minmax(60px,.78fr) 11px;gap:8px;width:100%;min-height:55px;align-items:center;padding:8px 2px;color:var(--ink);text-align:left;background:transparent;border-radius:8px}
 .entry-row:hover,.due-list button:hover {background:var(--well)}
 .entry-icon {display:inline-grid;place-items:center;width:34px;height:34px;border-radius:9px;color:var(--ink);flex-shrink:0}
-.row-title,.row-account,.row-date {min-width:0;overflow:hidden;text-overflow:ellipsis}
+.row-title,.row-account {min-width:0;overflow:hidden;text-overflow:ellipsis}
 .row-title strong,.row-amount strong {font-size:.84rem;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row-title small,.row-amount small {display:block;font-size:.65rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.row-account,.row-date {font-size:.72rem;color:var(--muted);white-space:nowrap}
+.row-account,.row-date {font-size:.72rem;color:var(--muted)}
+.row-account,.row-date time,.entry-accounting-day>span {white-space:nowrap}
+.row-date {line-height:1.25}
+.row-day,.row-time,.entry-accounting-day {display:block}
+.entry-accounting-day {font-size:inherit}
 .row-amount {text-align:right;font-size:.84rem;font-weight:720}
 .row-amount .money {display:block}
 .row-chevron {color:var(--soft-ink);justify-self:center}
@@ -359,7 +363,7 @@ dl,dd,dt {margin:0}
 @media(max-width:1200px) {
   :root{--sidebar:194px;--content-pad:24px}
   .sidebar {padding-inline:10px}
-  .entry-row {grid-template-columns:33px minmax(75px,1.7fr) minmax(34px,.54fr) minmax(62px,.8fr) 9px;gap:6px}
+  .entry-row {grid-template-columns:33px minmax(75px,1.7fr) minmax(min-content,.54fr) minmax(62px,.8fr) 9px;gap:6px}
   .row-account {display:none}
   .hero-foot {gap:7px}
   .hero-foot dt {font-size:.62rem}
@@ -445,7 +449,7 @@ dl,dd,dt {margin:0}
   .summary-rail>div,.number-band>div {padding:9px 10px}
   .summary-rail strong {font-size:1.05rem}
   .summary-rail small {font-size:.6rem}
-  .entry-row {grid-template-columns:33px minmax(60px,1fr) minmax(30px,.35fr) minmax(56px,max-content) 7px;min-height:55px;gap:6px}
+  .entry-row {grid-template-columns:33px minmax(60px,1fr) minmax(min-content,.35fr) minmax(56px,max-content) 7px;min-height:55px;gap:6px}
   .entry-row .row-chevron {width:9px}
   .row-title strong,.row-amount {font-size:.76rem}
   .row-date {font-size:.61rem}
@@ -499,7 +503,7 @@ dl,dd,dt {margin:0}
   .month-control .icon-button {min-width:25px}
   .month-control label {font-size:.63rem}
   .schedule-cols {font-size:.61rem;grid-template-columns:minmax(65px,1fr) repeat(3,minmax(32px,.65fr)) minmax(52px,.75fr) minmax(41px,.58fr)}
-  .entry-row {grid-template-columns:31px minmax(55px,1fr) minmax(25px,.35fr) minmax(55px,max-content)}
+  .entry-row {grid-template-columns:31px minmax(55px,1fr) minmax(min-content,.35fr) minmax(55px,max-content)}
   .row-chevron {display:none}
 }
 @media(prefers-reduced-motion:reduce) {
