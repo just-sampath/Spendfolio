@@ -141,11 +141,10 @@ export function useRead<T>(id:string|undefined,version:unknown,read:(signal:Abor
   useLayoutEffect(()=>{
     if(request.id===undefined)return
     const controller=new AbortController(), run=reader.current
-    void Promise.resolve().then(()=>controller.signal.aborted?undefined:run(controller.signal)).then(value=>{
-      if(!controller.signal.aborted){
-        // The undefined branch only runs after an abort.
-        setLast({request,value:value as T});setFailed(undefined)
-      }
+    void Promise.resolve().then(async()=>{
+      if(controller.signal.aborted)return
+      const value=await run(controller.signal)
+      if(!controller.signal.aborted){setLast({request,value});setFailed(undefined)}
     }).catch(error=>{
       if(!controller.signal.aborted)setFailed({request,message:error instanceof Error&&error.message?error.message:'Could not read the ledger.'})
     })

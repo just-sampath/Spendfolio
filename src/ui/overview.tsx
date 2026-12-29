@@ -38,7 +38,9 @@ export function upcoming(p:ScreenProps) {
   ].sort((a,b)=>a.day.localeCompare(b.day)||a.label.localeCompare(b.label))
 }
 export function Overview(p:ScreenProps) {
-  const {data,month,navigate,open,inspect}=p
+  const {data,month,navigate,open,inspect,workspaceRead}=p
+  const missingMonth=workspaceRead?.loading||!!workspaceRead?.error
+  const showAmount=(value:number)=>missingMonth?'—':<Money value={value}/>
   const b=balances(data.accounts); const held=sum(data.reserves.map(r=>r.amount))
   const previousMonth=month>FIRST_MONTH?addMonths(month+'-01',-1).slice(0,7):undefined
   const roll=data.months.find(r=>r.month===month), old=data.months.find(r=>r.month===previousMonth)
@@ -82,19 +84,19 @@ export function Overview(p:ScreenProps) {
       {featured.length?<>{dueRows(featured)}{other.length>0&&<details className="today-more"><summary>More upcoming <ChevronDown size={14}/></summary>{dueRows(other)}</details>}</>:<Empty title="All clear" description="Bills, repayments and renewals will appear here."/>}
     </Panel>
     <Panel className="today-list ledger-panel" title="Recently logged" action={<button className="text-button" onClick={()=>navigate('activity')}>All activity <ArrowRight size={15}/></button>}>
-      {data.recent.length?<EntryList items={data.recent.slice(0,3)} accounts={data.accounts} categories={data.catalog.categories} inspect={inspect} voided={data.voided}/>:<Empty title="Nothing recorded this month" description="Add an entry whenever money moves."/>}
+      {missingMonth?<p className="muted">{workspaceRead?.error?'This month could not be read.':'Reading entries for this month…'}</p>:data.recent.length?<EntryList items={data.recent.slice(0,3)} accounts={data.accounts} categories={data.catalog.categories} inspect={inspect} voided={data.voided}/>:<Empty title="Nothing recorded this month" description="Add an entry whenever money moves."/>}
     </Panel>
     <div className="today-trends">
       <div className="today-metrics">
         <div className="today-section-head"><h2>Month in review</h2><button className="text-button" onClick={()=>navigate('reports')}>See insights <ArrowRight size={15}/></button></div>
         <p className="muted">{monthName(month)} · personal spending and income</p>
-        <div className="summary-rail"><div><span>Personal spending</span><strong><Money value={roll?.spend??0}/></strong>{compare!==null&&<small>{compare===0?'Flat vs prior month':(compare>0?'+':'')+compare+'% vs prior month'}</small>}</div>
-          <div><span>Income</span><strong><Money value={roll?.income??0}/></strong><small>Excludes reimbursements</small></div>
-          <div><span>Refunds &amp; cashback</span><strong><Money value={sum([roll?.refund??0,roll?.cashback??0])}/></strong><small>Tracked separately</small></div></div>
+        <div className="summary-rail"><div><span>Personal spending</span><strong>{showAmount(roll?.spend??0)}</strong>{compare!==null&&<small>{compare===0?'Flat vs prior month':(compare>0?'+':'')+compare+'% vs prior month'}</small>}</div>
+          <div><span>Income</span><strong>{showAmount(roll?.income??0)}</strong><small>Excludes reimbursements</small></div>
+          <div><span>Refunds &amp; cashback</span><strong>{showAmount(sum([roll?.refund??0,roll?.cashback??0]))}</strong><small>Tracked separately</small></div></div>
       </div>
       <Panel className="chart-panel today-list" title="Cash flow" eyebrow="MONEY IN MOTION" action={<button className="icon-button plain" aria-label="Open reports" onClick={()=>navigate('reports')}><ArrowUpRight size={20}/></button>}>
-        <div className="flow-totals"><div><small><ArrowDownLeft size={14}/> In</small><strong><Money value={roll?.cashIn??0}/></strong></div><div><small><ArrowUpRight size={14}/> Out</small><strong><Money value={roll?.cashOut??0}/></strong></div></div>
-        <Bars rolls={data.months} month={month}/>
+        <div className="flow-totals"><div><small><ArrowDownLeft size={14}/> In</small><strong>{showAmount(roll?.cashIn??0)}</strong></div><div><small><ArrowUpRight size={14}/> Out</small><strong>{showAmount(roll?.cashOut??0)}</strong></div></div>
+        <Bars rolls={missingMonth?undefined:data.months} month={month}/>
         <div className="chart-foot"><span><span className="dot green-dot"/> Cash in</span><span><span className="dot violet-dot"/> Cash out</span><small>{monthName(month)}</small></div>
       </Panel>
     </div>

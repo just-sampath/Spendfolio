@@ -13,7 +13,7 @@ import {monthRolls,queryEvents} from '../data/queries'
 import { Ledger } from '../data/repository'
 import { BackupCheckError, createVault, restoreVault, unlockVault, unlockVaultQuick, quickUnlockStatus, VaultAdapter, vaultExists } from '../data/vault'
 import { DEMO_DATE, DEMO_MONTH, demoBook } from '../data/demo'
-import { Badge, download, Empty, errorText, Field, Mark, Modal, Panel, Section } from './common'
+import { Badge, download, Empty, errorText, Field, Mark, Modal, Panel, ReadNotice, Section, useRead } from './common'
 import { StatementImportPreferences } from './statement-settings'
 import { Overview } from './overview'
 import { MonthControl } from './month-control'
@@ -211,9 +211,19 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
   const {ledger,demo}=session
   const {day,month,setMonth,refresh:refreshCalendar}=useBookCalendar(demo)
   const [route,setRoute]=useState<Route>('overview'),[initialFilters,setInitialFilters]=useState<Filters>()
-  const [rev,setRev]=useState(0),[snapshot,setSnapshot]=useState<Workspace>(),[problem,setProblem]=useState(''),[notice,setNotice]=useState('')
-  // The cached ledger projection belongs to a month and revision, after which real time can still pass.
-  const data=useMemo(()=>snapshot?{...snapshot,deletions:snapshot.deletions.filter(deletion=>restorableUntil(deletion.day)>=day)}:undefined,[snapshot,day])
+  const [rev,setRev]=useState(0),[notice,setNotice]=useState('')
+  const workspaceRead=useRead(month,rev,()=>loadWorkspace(ledger,month))
+  const {value:snapshot,lastValue:lastWorkspace,lastVersion}=workspaceRead
+  // Keep mounted screens and drafts while reading a different month. Only the
+  // selected month's completed rollups and entries may fill monthly sections.
+  const data=useMemo(()=>{
+    const workspace=snapshot??lastWorkspace
+    if(!workspace)return
+    return {...workspace,recent:snapshot?.recent??[],months:snapshot?.months??[],
+      deletions:workspace.deletions.filter(deletion=>restorableUntil(deletion.day)>=day)}
+  },[snapshot,lastWorkspace,day])
+  // A failure after a posting cannot present the earlier revision as current.
+  const priorRevisionUnavailable=(workspaceRead.loading||!!workspaceRead.error)&&lastVersion!==rev
   const [form,setForm]=useState<{id:number;request:FormRequest}>(),[selected,setSelected]=useState<Entry>(),[more,setMore]=useState(false)
   const formIndex=useRef(0),notified=useRef(new Set<string>()),[remindersFailed,setRemindersFailed]=useState(false)
   const discardGuard=useRef<(()=>boolean)|undefined>(undefined), formActive=useRef(false), leavingFormHistory=useRef(false)
@@ -262,11 +272,6 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
     }
   },[ledger])
   useEffect(()=>{
-    let alive=true;setProblem('')
-    loadWorkspace(ledger,month).then(workspace=>{if(alive)setSnapshot(workspace)}).catch(e=>{if(alive)setProblem(errorText(e))})
-    return()=>{alive=false}
-  },[ledger,rev,month])
-  useEffect(()=>{
     if(!notice)return;const timer=setTimeout(()=>setNotice(''),3600);return()=>clearTimeout(timer)
   },[notice])
   useEffect(()=>{
@@ -294,7 +299,7 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
     if(ledger.adapter instanceof VaultAdapter)ledger.adapter.lock();else leave()
   })
   const after=(text:string)=>{dismissForm();setSelected(undefined);setNotice(text);if(demo)setRev(n=>n+1)}
-  const props=data?{data,ledger,month,day,demo,rev,initialFilters,remindersFailed,navigate,open,inspect:setSelected,saved:after}:undefined
+  const props:ScreenProps|undefined=data?{data,ledger,month,day,demo,rev,workspaceRead,initialFilters,remindersFailed,navigate,open,inspect:setSelected,saved:after}:undefined
   const current=nav.find(i=>i.id===route)!
   const active=routeGroup(route)
   const mainRef=useRef<HTMLElement>(null)
@@ -321,10 +326,11 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
         </div><button className="button primary header-add" onClick={()=>open({kind:'entry'})}><Plus size={18}/> New entry</button></div>
       </header>
       <main id="book-content" ref={mainRef} className={'content screen-'+route} tabIndex={-1}>
-        {problem&&<p className="notice error" role="alert">{problem}</p>}
-        {!props&&!problem&&<Message>Reading your ledger…</Message>}
-        {props&&Current&&<Suspense fallback={<Message>Opening this view…</Message>}><Current key={route+JSON.stringify(initialFilters??{})} {...props}/></Suspense>}
-        {props&&route==='settings'&&<Settings p={props} lock={lock} activate={activate} appearance={appearance}/>}
+        {!props&&!workspaceRead.error?<Message>Reading your ledger…</Message>:<ReadNotice read={workspaceRead} loading="Working out totals…" updating="Updating ledger figures…"/>}
+        {props&&<div hidden={priorRevisionUnavailable} style={priorRevisionUnavailable?undefined:{display:'contents'}}>
+          {Current&&<Suspense fallback={<Message>Opening this view…</Message>}><Current key={route+JSON.stringify(initialFilters??{})} {...props}/></Suspense>}
+          {route==='settings'&&<Settings p={props} lock={lock} activate={activate} appearance={appearance}/>}
+        </div>}
         <footer className="book-footer"><span><Mark/> Spendfolio</span><span>{demo?'Sample figures only.':'Private by design. Stored on this device.'}</span></footer>
       </main>
     </div>
