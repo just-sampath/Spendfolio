@@ -1,7 +1,7 @@
 import type { Day, Entry, Id, Paise, Rollup, Statement } from '../domain/model'
 import { canonical, must, sum } from '../domain/math'
 import { cardDelta, isPayment, live, paidCard, statementPaid } from '../domain/statements'
-import { issuerClosingLedger, movedIssuerCharges } from '../domain/statement-attribution'
+import { movedIssuerCharges, placedClosingLedger, placedMovements, sourcePlacements } from '../domain/statement-attribution'
 import type { Ledger, Write } from './repository'
 import { term } from './references'
 
@@ -63,6 +63,7 @@ export async function rebuildRepaymentProjections(book:Ledger,legacy:boolean,che
     }
     if(canonical(payments)!==canonical(old.cardPayments))writes.push({store:'months',id:month,value:{...old,cardPayments:payments}})
   }
+  const placementsByCard=new Map<Id,Awaited<ReturnType<typeof sourcePlacements>>>()
   for(const s of active){
     check()
     const onClose=sameDay.get(s.id)??0,after=sum([...(afterByDebt.get(s.card)??[])].filter(([day])=>day>s.close).map(([,value])=>value))
@@ -71,9 +72,11 @@ export async function rebuildRepaymentProjections(book:Ledger,legacy:boolean,che
     const next:Statement={...s,paid,sameDayPayment:onClose||undefined}
     if(sameDayChanged){
       const raw=sum(summaries.flatMap(r=>Object.entries(r.accounts[s.card]??{}).filter(([day])=>day<=s.close).map(([,amount])=>amount)))
-      const near=await book.movements(s.card,s.start,s.close)
+      const index=placementsByCard.get(s.card)??await sourcePlacements(book,s.card)
+      placementsByCard.set(s.card,index)
+      const near=await placedMovements(book,s.card,index.placement,s.start,s.close)
       const earlier=await movedIssuerCharges(book,s.card,bills,s.close,s.close)
-      next.ledger=issuerClosingLedger(raw,next,s,new Map([...near,...earlier].map(e=>[e.id,e])).values(),bills)
+      next.ledger=placedClosingLedger(raw,{...next,sameDayPayment:onClose},s,new Map([...near,...earlier].map(e=>[e.id,e])).values(),bills,index.placement)
     }
     writes.push({store:'documents',id:s.id,bucket:s.type,value:next})
   }

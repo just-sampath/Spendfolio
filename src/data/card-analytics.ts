@@ -10,7 +10,8 @@ import {
 import { expectedRow, billTotal } from '../domain/card-emi'
 import { canonical, must, remainingBill, remainingMinimum, sum, today } from '../domain/math'
 import { baseKind, cardDelta, direction, isPayment, live, paidCard } from '../domain/statements'
-import { explicitChargeBill, movedIssuerCharges, netIssuerRounding } from '../domain/statement-attribution'
+import { explicitChargeBill, inferredAfterClose, movedIssuerCharges, netIssuerRounding, placedMovements, placementFor, sourcePlacements } from '../domain/statement-attribution'
+import type { PlacementIndex } from '../domain/statement-attribution'
 import type { Ledger } from './repository'
 import { term } from './references'
 
@@ -88,8 +89,13 @@ function bookedCycles(bills:Statement[],reviews:StatementReconciliation[]):Cycle
   return result
 }
 
-const onCycle=(w:ActivityWindow,card:Id,e:Entry,bills:Map<Id,Statement>)=>{
-  if(!w.through||w.card&&w.card!==card||e.day>w.through)return false
+const onCycle=(w:ActivityWindow,card:Id,e:Entry,bills:Map<Id,Statement>,placements?:PlacementIndex)=>{
+  if(!w.through||w.card&&w.card!==card)return false
+  const placed=w.cycle&&placements&&placementFor(e,placements)
+  if(placed)return w.cycle!.close===placed.close&&w.cycle!.start===placed.start
+  if(e.day>w.through)return false
+  if(w.cycle?.bill?.closingDayNextBill&&e.day===w.cycle.close&&inferredAfterClose(e))return false
+  if(w.preceding?.bill?.closingDayNextBill&&e.day===w.preceding.close&&inferredAfterClose(e))return true
   // Manual links may explicitly put a deferred charge on the next recorded bill
   // across a missing cycle; never infer the same placement for other charges.
   const pinned=w.cycle&&explicitChargeBill(e,card,bills)
@@ -111,6 +117,7 @@ async function buildCardAnalytics(book:Ledger,request:CardAnalyticsRequest,revis
     return {a,bills:bills.filter(s=>live(s)&&s.close<=request.today).sort((a,b)=>compare(b.close,a.close)),
       imports,reviews:activeStatementReviews(reviews,imports),plans,rewards}
   }))
+  const placementByCard=new Map<Id,PlacementIndex>(await Promise.all(cards.map(async a=>[a.id,(await sourcePlacements(book,a.id)).placement] as const)))
   const allBills=byCard.flatMap(x=>x.bills),billsById=new Map(allBills.map(s=>[s.id,s]))
   const allCycles=bookedCycles(allBills,byCard.flatMap(x=>x.reviews))
   const scopes=selectAnalyticsWindows(request,[...cardIds],allCycles)
@@ -188,7 +195,7 @@ async function buildCardAnalytics(book:Ledger,request:CardAnalyticsRequest,revis
   const actualBounds=combinedSpans(selectedWindows.flatMap(w=>{const span=windowSpan(w);return span?[span]:[]}))
   const addFact=(f:CardFact,now:ActivityWindow[],then:ActivityWindow[],posting?:Entry)=>{
     const append=(period:PeriodCardFact[],list:ActivityWindow[])=>{
-      const w=list.find(w=>posting?onCycle(w,f.card,posting,billsById):(!w.card||w.card===f.card)&&dayInWindow(w,f.day))
+      const w=list.find(w=>posting?onCycle(w,f.card,posting,billsById,placementByCard.get(f.card)):(!w.card||w.card===f.card)&&dayInWindow(w,f.day))
       if(w)period.push({...f,elapsed:dayOffset(w.start,f.day)})
     }
     append(current.movement,now);append(previous.movement,then)
@@ -217,7 +224,7 @@ async function buildCardAnalytics(book:Ledger,request:CardAnalyticsRequest,revis
   }
 
   for(const {a,bills,plans:cardPlans,rewards} of byCard){
-    const card=a.id,latest=bills[0],unbilled=latest?{start:offsetDay(latest.close,1),charges:0,credits:0,net:0}:undefined
+    const card=a.id,placements=placementByCard.get(card)!,latest=bills[0],unbilled=latest?{start:offsetDay(latest.close,1),charges:0,credits:0,net:0}:undefined
     const currentIssuerWindows=issuerWindows.get(card)??[]
     const inCard=(ws:ActivityWindow[])=>ws.filter(w=>!w.card||w.card===card)
     const now=inCard(scopes.current),then=inCard(scopes.previous)
@@ -227,7 +234,7 @@ async function buildCardAnalytics(book:Ledger,request:CardAnalyticsRequest,revis
       ...(latest?[{start:latest.start,end:request.today}]:[]),
     ])
     const hits=new Map<Id,Entry>((pinnedCharges.get(card)??[]).map(e=>[e.id,e]))
-    for(const span of requested)for(const e of await book.movements(card,span.start,span.end))hits.set(e.id,e)
+    for(const span of requested)for(const e of await placedMovements(book,card,placements,span.start,span.end))if(e.day<=request.today)hits.set(e.id,e)
     for(const [id,e] of hits)entries.set(id,Promise.resolve(e))
     const effective=[...hits.values()].filter(e=>e.kind!=='statement-rounding')
     const backedRounding=new Set<Id>()
@@ -241,20 +248,23 @@ async function buildCardAnalytics(book:Ledger,request:CardAnalyticsRequest,revis
       if(!await included(e))continue
       const delta=cardDelta(e,card)
       if(!delta)continue
+      const place=placementFor(e,placements),pinned=explicitChargeBill(e,card,billsById)
+      const owner=place??pinned
       if(unbilled&&latest&&!isPayment(e)&&!['opening','statement-rounding'].includes(baseKind(e))&&
-        (e.day>latest.close||e.day===latest.close&&explicitAfterClose(e,latest)||e.day>=latest.start&&e.day<=latest.close&&e.nextCycle?.includes(card))){
+        (owner?owner.close>latest.close:e.day>latest.close||e.day===latest.close&&(explicitAfterClose(e,latest)||latest.closingDayNextBill&&inferredAfterClose(e))||
+          e.day>=latest.start&&e.day<=latest.close&&e.nextCycle?.includes(card))){
         // Credits explicitly applied to an older bill are not unbilled again.
         const notApplied=sum([delta,-direction(e)*(e.statementCredit?.amount??0)])
         unbilled.charges=sum([unbilled.charges,Math.max(0,-notApplied)])
         unbilled.credits=sum([unbilled.credits,Math.max(0,notApplied)])
         unbilled.net=sum([unbilled.net,-notApplied])
       }
-      const inNow=now.some(w=>onCycle(w,card,e,billsById)),inThen=then.some(w=>onCycle(w,card,e,billsById))
+      const inNow=now.some(w=>onCycle(w,card,e,billsById,placements)),inThen=then.some(w=>onCycle(w,card,e,billsById,placements))
       // Expose calendar-dated card activity only if it has no period selected in
       // either view and no known issuer close at all, not just because the billing
       // month's chosen cycle closed before the month's last transaction date.
       if(monthWindow&&dayInWindow(monthWindow,e.day)&&!inNow&&!inThen&&
-        !currentIssuerWindows.some(w=>onCycle(w,card,e,billsById))){
+        !currentIssuerWindows.some(w=>onCycle(w,card,e,billsById,placements))){
         outsideRecordedCycle.movements++;outsideRecordedCycle.postedDebits=sum([outsideRecordedCycle.postedDebits,Math.max(0,-delta)])
         outsideRecordedCycle.postedCredits=sum([outsideRecordedCycle.postedCredits,Math.max(0,delta)])
       }

@@ -5,6 +5,9 @@ import { referenceTerms, term } from './references'
 import { canonical, must, RuleError, validMonth } from '../domain/math'
 import { readReviewCandidates, readStatementReview } from '../domain/statement-reconciliation-work'
 import { latestStatementPlacement } from '../domain/statement-import'
+import { planStatementSession, statementUndoPreview } from '../domain/statement-session'
+import type { SessionStep } from '../domain/statement-session'
+import { today, newId } from '../domain/math'
 import type { ReviewKind, ReviewRowRef, StatementReviewCommand } from '../domain/statement-reconciliation'
 
 export type Store = 'documents' | 'entries' | 'months' | 'receipts' | 'operations'
@@ -54,6 +57,7 @@ export class Ledger implements Reader {
     }
     return items
   }
+  async operationRevision(id:string){return (await this.adapter.get<Operation>('operations',id))?.revision}
   async recorded(id:string){return (await this.adapter.get<Operation>('operations',id))?.command}
   async accounts(){return this.list<Account>('account')}
   page(month:string,limit=50,after?:string,reference?:string,direction:'next'|'prev'='prev'){
@@ -79,6 +83,11 @@ export class Ledger implements Reader {
   statementReview(importId:string){
     return this.snapshot('statement-review:'+importId,async()=>readStatementReview(this,importId,await this.adapter.revision()))
   }
+  statementUndo(importId:string){return this.snapshot('statement-undo:'+importId,async()=>{
+    const v=await this.statementReview(importId),preview=await statementUndoPreview(this,v)
+    if(preview.hasChanges&&!preview.blocked.length)try{await planStatementSession(this,{type:'statement-session',id:newId(),day:today(),label:'Check undo of statement import',importId,expectedRevision:v.revision,action:{type:'undo'}})}catch(e){preview.blocked.push(e instanceof Error?e.message:String(e))}
+    return preview
+  })}
   statementPlacement(sourceHash:string){
     return this.snapshot('statement-placement:'+sourceHash,()=>latestStatementPlacement(this,sourceHash))
   }
@@ -94,6 +103,7 @@ export class Ledger implements Reader {
 
 
   async command(cmd:Command, attachment?:Attachment):Promise<string> {
+    must(!cmd.issuerImport,'Issuer import provenance is assigned only by the reviewed source.')
     must((!attachment && !cmd.receipt) || (attachment && attachment.id===cmd.receipt), 'Pair the attachment with its posting.')
     const body=attachment ? attachmentBytes(attachment) : undefined
     const attachmentHash=body?await digest(body):undefined
@@ -106,12 +116,12 @@ export class Ledger implements Reader {
         must(prev.fingerprint===fingerprint,'This retry identifier belongs to a different operation. Refresh the entry form.')
         return cmd.id
       }
-      if(cmd.type==='statement-review'||cmd.type==='batch'&&cmd.expectedRevision!==undefined)must(cmd.expectedRevision===revision,staleReview)
-      let patch,expanded:Command[]=[]
+      if(cmd.type==='statement-review'||cmd.type==='statement-session'||cmd.type==='batch'&&cmd.expectedRevision!==undefined)must(cmd.expectedRevision===revision,staleReview)
+      let patch,expanded:Command[]=[],sessionSteps:SessionStep[]=[]
       try{
-        expanded=await expandedCommands(this,cmd)
-        for(const step of expanded)must(!(await this.adapter.get<Operation>('operations',step.id)),'A nested posting already exists. Do not replay it inside another batch or correction.')
-        patch=await planOperation(this,cmd,expanded)
+        if(cmd.type==='statement-session'){const planned=await planStatementSession(this,cmd);patch=planned.patch;sessionSteps=planned.steps}
+        else{must(cmd.type!=='statement-payment-allocation'&&cmd.type!=='emi-adopt'&&cmd.type!=='emi-tax'&&!(cmd.type==='reversal'&&cmd.statementUndo),'Use the owning statement review for issuer actions.');expanded=await expandedCommands(this,cmd);patch=await planOperation(this,cmd,expanded)}
+        for(const step of [...expanded,...sessionSteps.map(s=>s.command)])must(!(await this.adapter.get<Operation>('operations',step.id)),'A nested posting already exists. Do not replay it inside another batch or correction.')
       } catch(error) {
         if (revision !== await this.adapter.revision()) continue
         throw error
@@ -134,7 +144,7 @@ export class Ledger implements Reader {
       }
       for(const id of patch.removeDocs??[])writes.push({store:'documents',id,value:null,remove:true})
       for(const id of patch.removeReceipts??[])writes.push({store:'receipts',id,value:null,remove:true})
-      for(const step of expanded)writes.push({store:'operations',id:step.id,value:{id:step.id,parent:cmd.id,revision:revision+1,command:step,fingerprint:await digest(encoder.encode(canonical({cmd:step})))} satisfies Operation})
+      for(const step of [...expanded.map(command=>({command,parent:cmd.id})),...sessionSteps])writes.push({store:'operations',id:step.command.id,value:{id:step.command.id,parent:step.parent,revision:revision+1,command:step.command,fingerprint:await digest(encoder.encode(canonical({cmd:step.command})))} satisfies Operation})
       writes.push({store:'operations',id:cmd.id,value:{id:cmd.id,command:cmd,revision:revision+1,attachmentHash,fingerprint} satisfies Operation})
       if(await this.adapter.compareAndWrite(revision,writes)){this.clearProjections();return cmd.id}
       await new Promise<void>(resolve=>setTimeout(resolve,attempt*4))

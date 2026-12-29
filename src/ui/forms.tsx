@@ -346,7 +346,8 @@ function StandardForms({p,req,close,after}:Props) {
         }
         case 'account': {
           const account:Account={type:'account',id:recordId,name:value(f,'title'),kind:accountKind,balance:0,institution:optional(f,'institution'),lastFour:optional(f,'lastfour'),
-            limit:accountKind==='card'?amount(f,'limit'):undefined,cycleDay:optional(f,'cycle')?number(f,'cycle'):undefined,dueDay:optional(f,'due')?number(f,'due'):undefined,archived:f.has('archived')}
+            limit:accountKind==='card'?amount(f,'limit'):undefined,cycleDay:optional(f,'cycle')?number(f,'cycle'):undefined,dueDay:optional(f,'due')?number(f,'due'):undefined,archived:f.has('archived'),
+            ...(a?.closingDayNextBill===undefined?{}:{closingDayNextBill:a.closingDayNextBill})}
           command={...meta,type:'account',account,opening:optional(f,'opening')?amount(f,'opening'):0};break
         }
         case 'project': {

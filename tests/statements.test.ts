@@ -8,6 +8,7 @@ import { balanceAt } from '../src/domain/ledger'
 import { remainingBill } from '../src/domain/math'
 import { cardDelta } from '../src/domain/statements'
 import type { Entry, Statement } from '../src/domain/model'
+import type {Operation} from '../src/data/repository'
 
 test('correcting a bill total keeps closing-day and later payments, and the book stays restorable',async()=>{
   const b=await cardBook()
@@ -119,7 +120,17 @@ test('statement ledgers equal the dated balance less confirmed after-close movem
   assert.ok(entries.every(e=>e.legs.reduce((n,l)=>n+l.delta,0)===0))
 })
 const shift=(day:string,by:number)=>new Date(Date.parse(day)+by*86_400_000).toISOString().slice(0,10)
-const shown=(b:Book)=>JSON.parse(JSON.stringify(figures(b)))
+// Restoring the original dates must restore every financial figure, but the
+// last explicit recording operation must remain the new, not the old, audit.
+const shown=(b:Book)=>{
+  const f=figures(b),ops=[...b.adapter.records.get('operations')!.values()] as Operation[]
+  for(const d of [...b.adapter.records.get('documents')!.values()] as Statement[])if(d.type==='statement'){
+    const latest=ops.filter(o=>o.command?.type==='statement'&&o.command.statement.id===d.id)
+      .toSorted((a,b)=>(b.revision??0)-(a.revision??0))[0]
+    assert.equal(d.recordedBy,latest?.command?.id,'the latest explicit statement operation must own the snapshot')
+  }
+  return JSON.parse(JSON.stringify({...f,bills:f.bills.map(bill=>{const {recordedBy,...money}=bill as Statement;return money})}))
+}
 test('putting a closing date back brings back every payment, credit and charge it took off',async()=>{
   const b=await cardBook()
   await b.run({id:'phone',...spend(6000_00,{day:'2026-11-05'})});await b.run(emi('plan','phone',6000_00,3));await b.run({type:'emi-convert',day:'2026-11-05',plan:'plan'})

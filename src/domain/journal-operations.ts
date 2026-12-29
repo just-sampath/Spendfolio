@@ -1,18 +1,20 @@
 import type { Command, Correction, Deletion, Document, Entry, Patch, ReceiptLink, Reader, Rollup, Id, SimpleCommand, Statement, Obligation } from './model'
 import { must, validDay, label, key, today } from './math'
-import { occurrencePaid, planWrite, undoable } from './ledger'
+import { assertStatementCheckpoints, occurrencePaid, planWrite, undoable } from './ledger'
 import { live, paidCard } from './statements'
+import { validateStatementPreferences } from './statement-validation'
 import { shareId } from './obligations'
 import { reduceReview, reviewChild } from './statement-reconciliation'
-import { reviewInputs, verifyReviewBefore, verifyReviewResult, verifyReviewedPostingRestore } from './statement-reconciliation-work'
+import { reviewInputs, verifyReviewBefore, verifyReviewResult, verifyReviewedPostingRestore, protectRecordedBillProof, recordedBillProofs, statementProofReturns, statementPaymentTarget, reviewLinkTolerance } from './statement-reconciliation-work'
 
 export const entryReceipts=(entry:Entry)=>[...new Set(entry.receipts??(entry.receipt?[entry.receipt]:[]))]
 /** Overlay enables pure planning of several sequential actions followed by one CAS. */
-class Overlay implements Reader {
+export class Overlay implements Reader {
   readonly docs=new Map<Id,Document>()
   readonly entries=new Map<Id,Entry>()
   readonly rollups=new Map<string,Rollup>()
-  constructor(readonly base:Reader){}
+  readonly operations=new Map<Id,Command>()
+  constructor(readonly base:Reader,readonly revision?:number){}
   async document<T extends Document>(id:Id){return structuredClone((this.docs.get(id) as T|undefined)??await this.base.document<T>(id))}
   async entry(id:Id){return structuredClone(this.entries.get(id)??await this.base.entry(id))}
   async month(month:string){return structuredClone(this.rollups.get(month)??await this.base.month(month))}
@@ -31,7 +33,8 @@ class Overlay implements Reader {
     for(const e of this.entries.values())if(moved(e))rows.set(e.id,e)
     return structuredClone([...rows.values()])
   }
-  recorded(id:Id){return this.base.recorded?.(id)??Promise.resolve(undefined)}
+  recorded(id:Id){return this.operations.has(id)?Promise.resolve(this.operations.get(id)):this.base.recorded?.(id)??Promise.resolve(undefined)}
+  operationRevision(id:Id){return this.operations.has(id)&&this.revision!==undefined?Promise.resolve(this.revision+1):this.base.operationRevision?.(id)??Promise.resolve(undefined)}
   apply(p:Patch){
     for(const d of p.docs)this.docs.set(d.id,d)
     for(const e of p.entries??(p.entry?[p.entry]:[]))this.entries.set(e.id,e)
@@ -88,7 +91,7 @@ async function comeback(r:Reader,entry:Entry):Promise<Entry>{
 async function replay(r:Reader,id:Id,deleted:Entry):Promise<Command>{
   const original=await r.recorded?.(deleted.id);must(original,'This older entry has no saved command, so record it again by hand.')
   const {receipt:_receipt,manual:_manual,...rest}=original,entry=await comeback(r,deleted)
-  const wording={id,day:entry.day,label:entry.label,time:entry.time,note:entry.note,merchant:entry.merchant,tags:entry.tags}
+  const wording={id,day:entry.day,label:entry.label,time:entry.time,timeFilled:entry.timeFilled,note:entry.note,merchant:entry.merchant,tags:entry.tags}
   if(entry.kind==='adjustment'||entry.kind==='valuation'){
     const leg=entry.legs.find(l=>!l.account.startsWith('@'))!
     return {...wording,type:entry.kind,account:leg.account,amount:leg.delta}
@@ -118,8 +121,9 @@ async function replay(r:Reader,id:Id,deleted:Entry):Promise<Command>{
   }
   return command
 }
-export async function expandedCommands(r:Reader,cmd:Command):Promise<Command[]>{
+export async function expandedCommands(r:Reader,cmd:Command,session=false):Promise<Command[]>{
   if(cmd.type==='statement-review'){
+    const a=cmd.action;must(session||!['reset','track','track-move','track-payment','track-conversion'].includes(a.type)&&!(a.type==='link'&&(a.correction||a.ownsPosting)),'Internal statement steps require their owning import operation.')
     const {source,previous}=await reviewInputs(r,cmd),child=reviewChild(source,previous,cmd)
     return child?[child]:[]
   }
@@ -131,7 +135,7 @@ export async function expandedCommands(r:Reader,cmd:Command):Promise<Command[]>{
   if(cmd.type==='correct'){
     const original=await r.entry(cmd.entry);must(original,'Choose an existing posting to correct.')
     const reason=correctionReason(cmd);label(reason,2000)
-    const undo:Command={type:'reversal',id:cmd.id+':reversal',day:original.day,...(original.time===undefined?{}:{time:original.time}),label:'Correction of '+original.label.slice(0,82),entry:original.id,note:reason,how:'corrected'}
+    const undo:Command={type:'reversal',id:cmd.id+':reversal',day:original.day,...(original.time===undefined?{}:{time:original.time,timeFilled:original.timeFilled}),label:'Correction of '+original.label.slice(0,82),entry:original.id,note:reason,how:'corrected'}
     if(cmd.replacement){
       must(cmd.replacement.id===cmd.id+':corrected'&&simple(cmd.replacement,original.kind==='purchase'&&Boolean(original.linked)),'Enter a stable, independent replacement movement.')
       return [undo,cmd.replacement]
@@ -142,7 +146,7 @@ export async function expandedCommands(r:Reader,cmd:Command):Promise<Command[]>{
     const original=await r.entry(cmd.entry);must(original&&!original.voided,'That entry was already deleted or corrected.')
     must(undoable.has(original.kind),'This entry was posted by your bank or a repayment plan, so it cannot be deleted.')
     must(original.kind==='adjustment'||original.kind==='valuation'||await r.recorded?.(original.id),'This entry came from an older backup that did not keep enough to restore it later. Correct or reverse it instead.')
-    return [{type:'reversal',id:cmd.id+':reversal',day:original.day,...(original.time===undefined?{}:{time:original.time}),label:'Deleted: '+original.label.slice(0,90),entry:original.id,how:'deleted'}]
+    return [{type:'reversal',id:cmd.id+':reversal',day:original.day,...(original.time===undefined?{}:{time:original.time,timeFilled:original.timeFilled}),label:'Deleted: '+original.label.slice(0,90),entry:original.id,how:'deleted'}]
   }
   if(cmd.type==='restore'){
     const d=await r.document<Deletion>('deletion:'+cmd.entry);must(d&&!d.restored,'That entry is not in your deleted entries.')
@@ -153,16 +157,26 @@ export async function expandedCommands(r:Reader,cmd:Command):Promise<Command[]>{
   }
   return []
 }
-export async function planOperation(r:Reader,cmd:Command,expanded:Command[]):Promise<Patch> {
+export async function planOperation(r:Reader,cmd:Command,expanded:Command[],session=false):Promise<Patch> {
+  if(cmd.type==='statement-preferences'){key(cmd.id);label(cmd.label);validDay(cmd.day);must(cmd.day<=today(),'Invalid preference date.');validateStatementPreferences(cmd.preferences);return {docs:[cmd.preferences],entries:[],rollups:[]}}
   if(cmd.type==='statement-review'){
     const {source,previous}=await reviewInputs(r,cmd)
     await verifyReviewBefore(r,source,previous,cmd)
+    const proof=cmd.action.type==='clear'&&!session?await recordedBillProofs(r,source.card):undefined
+    const returns=proof&&cmd.action.type==='clear'?await statementProofReturns(r,source,previous,proof,cmd.action.row):undefined
     const overlay=new Overlay(r)
     for(const step of expanded)overlay.apply(await planWrite(overlay,step))
     const movement=await verifyReviewResult(overlay,source,previous,cmd)
-    const review=reduceReview(source,previous,cmd,movement)
+    const review=reduceReview(source,previous,cmd,movement,await reviewLinkTolerance(r,cmd))
     overlay.docs.set(review.id,review)
-    return overlay.result()
+    if(!session&&movement&&(cmd.action.type==='link'||cmd.action.type==='post')&&(cmd.action.type==='link'?cmd.action.as:cmd.action.posting.kind)==='payment'){
+      const e=await overlay.entry(movement.entry)
+      if(e){const rows=cmd.action.rows.map(ref=>source.data.rows.find(row=>row.id===ref.row)!);must(!await statementPaymentTarget(overlay,source,review.cycle,e,rows),'Confirm the prior bill settlement together from Validate.') }
+    }
+    if(proof)await protectRecordedBillProof(overlay,proof,undefined,returns)
+    const patch=overlay.result()
+    if(!session)await assertStatementCheckpoints(r,patch)
+    return patch
   }
   if(cmd.type==='batch'||cmd.type==='correct'||cmd.type==='delete'||cmd.type==='restore'){
     validDay(cmd.day);must(cmd.day<=today(),'Actual correction or batch confirmations cannot be future dated.');key(cmd.id);label(cmd.label)

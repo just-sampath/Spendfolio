@@ -2,7 +2,8 @@ import type { Account, Deletion, Entry, EventKind, Plan, Reversed, Rollup, Slice
 import { holdingKinds, liquidKinds } from '../domain/model'
 import { addRollup, canonical, monthEnd, must, sum, validDay } from '../domain/math'
 import { applyRollup } from '../domain/ledger'
-import { earlierChargeDates, explicitChargeId } from '../domain/statement-attribution'
+import { earlierChargeDates, explicitChargeId, placementFor, sourcePlacements } from '../domain/statement-attribution'
+import type { PlacementIndex } from '../domain/statement-attribution'
 import type { Ledger } from './repository'
 import { normal, term } from './references'
 import { inMovementCycle } from './card-activity'
@@ -22,32 +23,50 @@ type EntryKey=Pick<Entry,'id'|'day'|'amount'|'time'>
 export interface QueryCursor { month:number; identity:string; revision:number; filters:string; last:EntryKey }
 export interface QueryResult { items:Entry[]; next?:QueryCursor }
 const lex=(a:string,b:string)=>a===b?0:a<b?-1:1
-function beyondCycleRange(e:Entry,f:Filters){
-  return Boolean(f.from&&e.day<f.from&&f.cycle?.closing&&explicitChargeId(e)===f.cycle.closing.id)
+function beyondCycleRange(e:Entry,f:Filters,placements?:PlacementIndex){
+  if(!f.cycle)return false
+  const inRange=(!f.from||e.day>=f.from)&&(!f.through||e.day<=f.through)
+  if(inRange)return false
+  if(placements&&placementFor(e,placements))return inMovementCycle(e,f.cycle,placements)
+  return Boolean(f.from&&e.day<f.from&&f.cycle.closing&&explicitChargeId(e)===f.cycle.closing.id)
 }
 /** Resolve the same explicit bill ownership as V3/V4. Reach older posted
  * installments through the card's plan index and the journal's plan index,
  * without scanning the card's unrelated history or a missing cycle. */
-async function cyclePins(book:Ledger,f:Filters){
+async function cyclePins(book:Ledger,f:Filters,placements?:PlacementIndex){
   const pins=new Map<string,Entry[]>()
-  if(!f.cycle?.closing||!f.from)return pins
+  if(!f.cycle||!f.from)return pins
+  const add=(e:Entry)=>{
+    if(!beyondCycleRange(e,f,placements))return
+    const m=e.day.slice(0,7),p=pins.get(m)??[]
+    if(!p.some(x=>x.id===e.id))p.push(e)
+    pins.set(m,p)
+  }
+  for(const [id,slot] of placements??[]){
+    if(f.cycle.closing?(slot.close!==f.cycle.closing.close||slot.start!==f.cycle.closing.start):f.cycle.after&&slot.close<=f.cycle.after.close)continue
+    if(slot.day&&slot.day>=f.from&&(!f.through||slot.day<=f.through))continue
+    const e=await book.entry(id)
+    if(e){
+      add(e)
+      if(e.voided?.by){const x=await book.entry(e.voided.by);if(x&&x.day===e.day)add(x)}
+    }
+  }
+  if(!f.cycle.closing)return pins
   for(const p of await book.related<Plan>('plan','debt',f.cycle.card)){
     const dates=earlierChargeDates(p,f.cycle.closing.id,f.from)
     for(const month of new Set([...dates].map(d=>d.slice(0,7)))){
       for await(const e of postings(book,month,term('linked',p.id))){
-        if(!dates.has(e.day)||!beyondCycleRange(e,f)||!inMovementCycle(e,f.cycle)||f.through&&e.day>f.through)continue
-        const known=pins.get(month)??[]
-        known.push(e);pins.set(month,known)
+        if(dates.has(e.day)&&inMovementCycle(e,f.cycle,placements))add(e)
       }
     }
   }
   return pins
 }
-function matcher(f:Filters) {
+function matcher(f:Filters,placements?:PlacementIndex) {
   const search=f.search?normal(f.search):undefined
   return (e:Entry)=>{
-    if(e.hidden&&!f.deleted||f.cycle&&!inMovementCycle(e,f.cycle))return false
-    if(f.from&&e.day<f.from&&!beyondCycleRange(e,f)||f.through&&e.day>f.through)return false
+    if(e.hidden&&!f.deleted||f.cycle&&!inMovementCycle(e,f.cycle,placements))return false
+    if((f.from&&e.day<f.from||f.through&&e.day>f.through)&&!beyondCycleRange(e,f,placements))return false
     if(!matchesAccounts(e,f)||f.person&&!e.legs.some(l=>l.account===f.person))return false
     if(f.category&&f.category!=='all'&&e.category!==f.category||f.project&&e.project!==f.project&&!e.projectSettlements?.some(x=>x.project===f.project)||f.kind&&e.kind!==f.kind||f.linked&&e.linked!==f.linked)return false
     if(f.merchant&&normal(e.merchant??'')!==normal(f.merchant)||f.tag&&!(e.tags??[]).some(t=>normal(t)===normal(f.tag!)))return false
@@ -124,9 +143,10 @@ export async function queryEvents(book:Ledger,f:Filters,cursor?:QueryCursor):Pro
   const revision=await book.adapter.revision(),identity=book.adapter.identity(),filters=canonical(f)
   if(cursor)must(cursor.identity===identity&&cursor.revision===revision&&cursor.filters===filters,'This result changed. Restart the report from its first page.')
   const check=async()=>must(revision===await book.adapter.revision(),'The ledger changed; rerun this report.')
-  const normalMonths=new Set(monthSet((await book.book()).months,f)),pins=await cyclePins(book,f),old=f.order==='old',amount=f.order==='amount'
+  const placements=f.cycle?(await sourcePlacements(book,f.cycle.card)).placement:undefined
+  const normalMonths=new Set(monthSet((await book.book()).months,f)),pins=await cyclePins(book,f,placements),old=f.order==='old',amount=f.order==='amount'
   const months=[...new Set([...normalMonths,...pins.keys()])].sort((a,b)=>old?lex(a,b):lex(b,a))
-  const match=matcher(f),named=returnedNames(book,f);const hits:Entry[]=[]
+  const match=matcher(f,placements),named=returnedNames(book,f);const hits:Entry[]=[]
   // Local time is encrypted, never included in the storage/index order key. Unknown
   // historical times sort before known times ascending and after them descending.
   const chronological=(a:EntryKey,b:EntryKey)=>lex(a.day,b.day)||lex(a.time??'',b.time??'')||lex(a.id,b.id)
@@ -183,10 +203,11 @@ export async function queryEvents(book:Ledger,f:Filters,cursor?:QueryCursor):Pro
 }
 export async function monthReports(book:Ledger,f:Filters) {
   const revision=await book.adapter.revision()
-  const normalMonths=new Set(monthSet((await book.book()).months,f)),pins=await cyclePins(book,f),months=[...new Set([...normalMonths,...pins.keys()])].sort(),result:ReportRollup[]=[]
+  const placements=f.cycle?(await sourcePlacements(book,f.cycle.card)).placement:undefined
+  const normalMonths=new Set(monthSet((await book.book()).months,f)),pins=await cyclePins(book,f,placements),months=[...new Set([...normalMonths,...pins.keys()])].sort(),result:ReportRollup[]=[]
   const projection=f.report?await makeReportProjection(book,f):undefined
   const scoped=Boolean(f.cycle||f.report||f.accounts?.length||f.category&&f.category!=='all'||f.account||f.project||f.person||f.kind||f.search||f.merchant||f.tag||f.linked)
-  const match=matcher(f),named=returnedNames(book,f),cancelled=await cancelledPostings(book)
+  const match=matcher(f,placements),named=returnedNames(book,f),cancelled=await cancelledPostings(book)
   for(const month of months) {
     const whole=!scoped&&(!f.from||f.from<=month+'-01')&&(!f.through||f.through>=monthEnd(month))
     if(whole){const roll=await monthTotals(book,month,cancelled);if(roll)result.push(roll);continue}

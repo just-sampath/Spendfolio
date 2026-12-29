@@ -1,6 +1,6 @@
 import { parseMoney, sum, validDay } from '../../domain/math'
-import { MAX_IMPORT_ISSUES, MAX_IMPORT_ROWS, specialStatementRow, validateParsedStatement } from '../../domain/statement-import'
-import type { ImportIssueCode, ParsedStatement, StatementBucket, StatementField, StatementIssuer, StatementRowKind } from '../../domain/statement-import'
+import { canonicalIssuerReference, MAX_IMPORT_ISSUES, MAX_IMPORT_ROWS, specialStatementRow, validateParsedStatement } from '../../domain/statement-import'
+import type { ImportIssueCode, IssuerLoan, ParsedStatement, StatementBucket, StatementField, StatementImportRow, StatementIssuer, StatementRowKind } from '../../domain/statement-import'
 
 export type ReadAmount={amount:number;mark:''|'plus'|'minus'|'cr'|'dr';alternate?:number}
 export type OcrRowAmount=ReadAmount|'ambiguous'|'unreadable'
@@ -116,7 +116,7 @@ interface Context {
   p:StatementPage[]; lines:Line[][]; data:ParsedStatement
   issue:(code:ImportIssueCode,page:number)=>void
   put:(key:StatementField,amount:number|undefined,page?:number)=>void
-  row:(day:NonNullable<ReturnType<typeof leadingDate>>,desc:string,amount:number,kind:StatementRowKind,bucket:StatementBucket,page:number,postedDay?:string)=>void
+  row:(day:NonNullable<ReturnType<typeof leadingDate>>,desc:string,amount:number,kind:StatementRowKind,bucket:StatementBucket,page:number,postedDay?:string,issuerInstallment?:StatementImportRow['issuerInstallment'],issuerInstallmentConflict?:true)=>void
 }
 function context(issuer:StatementIssuer,p:StatementPage[],lines:Line[][]):Context {
   const data:ParsedStatement={version:1,issuer,currency:'INR',pages:p.map(x=>x.method),period:{},printed:{},issues:[],rows:[]}
@@ -132,12 +132,12 @@ function context(issuer:StatementIssuer,p:StatementPage[],lines:Line[][]):Contex
       if(data.printed[key]!==undefined&&data.printed[key]!==amount){delete data.printed[key];conflicted.add(key);issue('conflicting-summary',page)}
       else data.printed[key]=amount
     },
-    row(date,description,amount,kind,bucket,page,postedDay){
+    row(date,description,amount,kind,bucket,page,postedDay,issuerInstallment,issuerInstallmentConflict){
       const clean=safeDescription(description)
       if(!clean||clean.length>280||amount<=0){issue('unreadable-row',page);return}
       if(data.rows.length>=MAX_IMPORT_ROWS)throw new LayoutError('too-many-rows')
       data.rows.push({id:'row:'+(data.rows.length+1),day:date.day,...date.time&&{time:date.time},...postedDay&&{postedDay},
-        description:clean,amount,direction:['payment','refund','cashback','other-credit'].includes(kind)?'credit':'charge',kind,bucket,page})
+        description:clean,amount,...issuerInstallment&&{issuerInstallment},...issuerInstallmentConflict&&{issuerInstallmentConflict},direction:['payment','refund','cashback','other-credit'].includes(kind)?'credit':'charge',kind,bucket,page})
     }}
 }
 function signedSummary(text:string,key:StatementField,ocr=false){
@@ -374,6 +374,7 @@ function scapiaMinimum(c:Context){
   }
 }
 type IssuerRow={
+  issuerInstallment?:StatementImportRow['issuerInstallment']; issuerInstallmentConflict?:true;
   date:NonNullable<ReturnType<typeof leadingDate>>; desc:string; amount:number
   kind:StatementRowKind; bucket:'transactions'|'emi'; page:number
   unsignedScan:boolean;alternate?:number
@@ -428,7 +429,7 @@ function finishIssuerRows(c:Context,rows:IssuerRow[]){
   const supportsUnsigned=creditTotalExhausted&&!c.data.issues.length&&remaining>=0&&remaining<=(c.data.issuer==='scapia'?1:0)
   for(const r of rows){
     if(r.unsignedScan&&!supportsUnsigned){c.issue('ambiguous-direction',r.page);continue}
-    c.row(r.date,r.desc,r.amount,r.kind,r.bucket,r.page)
+    c.row(r.date,r.desc,r.amount,r.kind,r.bucket,r.page,undefined,r.issuerInstallment,r.issuerInstallmentConflict)
   }
 }
 
@@ -459,7 +460,12 @@ function scapia(c:Context){
       // unresolved counter-movements can bypass them as source evidence.
       if((!special||special==='fees')&&(creditLabel&&!credit||m.mark==='minus'||credit&&group==='emi'||unsignedScan&&likelyCredit.test(desc))){c.issue('ambiguous-direction',i+1);continue}
       const kind=special??(group==='emi'?'emi':credit?creditKind(desc,indicator):chargeKind(desc))
-      collectIssuerRow(c,rows,{date:d,desc,amount:m.amount,kind,bucket:group,page:i+1,unsignedScan,alternate:credit?m.alternate:undefined})
+      const count=kind==='emi'?/^(\d{1,3})\s*(?:\/|of)\s*(\d{1,3})$/i.exec(within(l.words,w*.82,w*.995).trim()):null
+      // The far-right cell is not part of the description or amount. Only a
+      // complete ordinal/count in the EMI layout is comparable to a plan.
+      const issuerInstallment=count&&+count[1]>=1&&+count[1]<=+count[2]&&+count[2]<=360?{index:+count[1],count:+count[2]}:undefined
+      collectIssuerRow(c,rows,{date:d,desc,amount:m.amount,kind,bucket:group,page:i+1,unsignedScan,alternate:credit?m.alternate:undefined,
+        issuerInstallment,...count&&!issuerInstallment&&{issuerInstallmentConflict:true}})
     }
   }
   finishIssuerRows(c,rows)
@@ -470,7 +476,7 @@ const hdfcLabels:Partial<Record<StatementField,RegExp>>={
   minimumDue:/^min(?:imum)?(?: amount)? due\s*[:|]?\s+(.+)$/i,financeCharges:/^finance charges\s*[:|]?\s+(.+)$/i,
 }
 export const hdfcHeader=/\bdate\b.*transaction description.*rewards.*amount/i
-const hdfcHeading=/^(?:eligible for|reward points|smart emi|emi summary|international transactions|domestic transactions|gst summary|page \d)/i
+const hdfcHeading=/^(?:eligible for|reward points|smart emi|emi summary|emi loan details|loan summary|loan details|international transactions|domestic transactions|gst summary|page \d)/i
 /** A heading starts at the table's left edge. The same words inside the
  * description column belong to a wrapped transaction. */
 export const hdfcTableEnd=(l:Line,xDesc:number)=>hdfcHeader.test(l.text)||hdfcHeading.test(l.text)&&l.words[0].x0<xDesc-l.h
@@ -503,6 +509,58 @@ function stacked(c:Context,label:readonly RegExp[],key:StatementField,clean=(tex
       c.put(key,value,1);break
     }
   }
+}
+type LoanColumn=keyof IssuerLoan
+const hdfcLoanFields: Record<LoanColumn,RegExp>={
+  reference:/\b(?:loan|emi)\s*(?:a\/?c\s*)?(?:number|n[ou](?:mber)?\.?|nbr\.?|id|ref(?:erence)?\.?)(?=\s|[:|/#]|$)/i,
+  original:/\b(?:original\s+(?:booking\s+|booked\s+|loan\s+)?amount|(?:loan|booked|booking|disbursed)\s+(?:principal\s+)?amount|financed\s+principal)\b/i,
+  months:/\b(?:(?:original|loan|total|emi)\s+)?(?:tenure|term|(?:no\.?\s+of\s+)?instal(?:l)?ments)\b/i,
+  rateBps:/\b(?:(?:annual(?:ized)?|loan|nominal)\s+)?(?:interest\s+rate|rate\s+of\s+interest|apr)\b/i,
+  remaining:/\b(?:(?:principal|loan)\s+(?:outstanding|balance)|(?:outstanding|balance|remaining)\s+(?:loan\s+)?principal|outstanding\s+(?:loan\s+)?(?:amount|balance))\b/i,
+}
+function hdfcLoanColumns(line:Line){
+  const cells=(Object.keys(hdfcLoanFields) as LoanColumn[]).flatMap(k=>{
+    const m=hdfcLoanFields[k].exec(line.text)
+    if(!m||k==='months'&&/\b(?:remaining|pending|balance|paid)\s*$/i.test(line.text.slice(0,m.index)))return []
+    const word=wordAt(line,m.index)
+    return word?[{key:k,x:word.x0}]:[]
+  }).sort((a,b)=>a.x-b.x)
+  return cells.length===5&&new Set(cells.map(x=>x.x)).size===5?cells:undefined
+}
+function unsignedLoanFigure(text:string,method:StatementPage['method']){
+  const parsed=readAmount(hdfcRupee(text),method==='ocr')
+  return parsed?.mark===''?parsed.amount:undefined
+}
+/** A positively identified native loan table is separate from billed transaction
+ * rows. Never backfill a missing term from an amount, narration or default. */
+function hdfcLoans(c:Context):IssuerLoan[] {
+  const full=new Map<string,IssuerLoan>(),conflicts=new Set<string>()
+  for(const [i,lines] of c.lines.entries()){
+    const p=c.p[i]
+    for(const [at,line] of lines.entries()){
+      const cols=hdfcLoanColumns(line)
+      if(!cols)continue
+      for(const body of lines.slice(at+1)){
+        if(hdfcHeader.test(body.text)||hdfcHeading.test(body.text)||hdfcLoanColumns(body))break
+        // Loan summaries can wrap before the first data row in PDF text.
+        if(body.y-line.y>p.height*.26)break
+        const value=Object.fromEntries(cols.map(({key,x},n)=>[key,within(body.words,x-p.width*.012,
+          n<cols.length-1?cols[n+1].x-p.width*.012:p.width).trim()])) as Record<LoanColumn,string>
+        const reference=canonicalIssuerReference(value.reference)
+        const original=unsignedLoanFigure(value.original,p.method),remaining=unsignedLoanFigure(value.remaining,p.method)
+        const term=/^(\d{1,3})(?:\s*(?:MONTHS?|MOS?\.?|M))?$/i.exec(value.months)
+        const rate=/^(\d{1,3})(?:\.(\d{1,2}))?\s*%?(?:\s*(?:P\.?\s*A\.?|PER ANNUM))?$/i.exec(value.rateBps)
+        if(!reference||original===undefined||remaining===undefined||original<=0||remaining>original||!term||!rate)continue
+        const months=+term[1],rateBps=100*+rate[1]+Number((rate[2]??'').padEnd(2,'0'))
+        if(months<1||months>360||rateBps>15_000||conflicts.has(reference))continue
+        const found={reference,original,months,rateBps,remaining},previous=full.get(reference)
+        if(previous&&(previous.original!==original||previous.months!==months||previous.rateBps!==rateBps||previous.remaining!==remaining)){
+          conflicts.add(reference);full.delete(reference)
+        }else if(!previous&&full.size<MAX_IMPORT_ROWS)full.set(reference,found)
+      }
+    }
+  }
+  return [...full.values()]
 }
 function hdfc(c:Context){
   for(const [key,v] of Object.entries(c.p[0].summary??{}))c.put(key as StatementField,v)
@@ -542,11 +600,14 @@ function hdfc(c:Context){
           !special&&!credit&&(creditWording.test(desc)||unsignedScan&&likelyCredit.test(desc))){
           c.issue('ambiguous-direction',i+1);continue
         }
-        collectIssuerRow(c,rows,{date:d,desc,amount:m.amount,kind:special??(credit?creditKind(desc):chargeKind(desc)),bucket:'transactions',page:i+1,unsignedScan,alternate:credit?m.alternate:undefined})
+        collectIssuerRow(c,rows,{date:d,desc,amount:m.amount,kind:special??(credit?creditKind(desc):/^\s*(?:SMART\s*)?EM[IL]\s*[,/ -]*\s*PRIN(?:CIPAL)?\b/i.test(desc)&&
+          (/^\s*(?:SMART\s*)?EMI\b/i.test(desc)||/\b(?:NBR|LOAN)\b\s*[:#=-]?\s*[A-Z0-9]+|\d{1,3}\s*\/\s*\d{1,3}\b/i.test(desc))?'emi':chargeKind(desc)),bucket:'transactions',page:i+1,unsignedScan,alternate:credit?m.alternate:undefined})
       }
     }
   }
   finishIssuerRows(c,rows)
+  const loans=hdfcLoans(c)
+  if(loans.length)c.data.issuerLoans=loans
 }
 const spelledSide=(s:string)=>s.replace(/(\d)\s*([CD])\.?$/i,'$1 $2R')
 const genericHeading=/\b(?:credit card (?:account )?statement|statement of credit card)\b/i

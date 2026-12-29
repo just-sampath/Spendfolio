@@ -1,4 +1,6 @@
 import type { StatementReconciliation, StatementReviewCommand } from './statement-reconciliation'
+import type { StatementSessionCommand } from './statement-session'
+import type { StatementPreferences } from './statement-validation'
 import type { StatementImport } from './statement-import'
 /** Money is signed INR paise. Negative account balances denote liabilities. */
 export type Paise = number
@@ -11,6 +13,8 @@ export const holdingKinds: Kind[] = ['investment', 'fd', 'insurance']
 export interface Account {
   type: 'account'; id: Id; name: string; kind: Kind; balance: Paise
   limit?: Paise; cycleDay?: number; dueDay?: number; institution?: string; lastFour?: string; archived?: boolean; receivable?: Paise; payable?: Paise
+  /** How to place transactions dated on this card’s closing day when source evidence is absent. */
+  closingDayNextBill?:boolean
 }
 export interface Category { id: Id; name: string; tint: string; icon: string; archived?: boolean }
 export interface Catalog {
@@ -27,6 +31,10 @@ export interface Statement {
   creditApplied?:Paise; minimumCreditApplied?:Paise; sameDayCredit?:Paise
   /** Signed card movements dated inside this period but confirmed on the next bill. */
   deferred?:Paise
+  /** Canonical statement creation or last explicit edit, not repayment updates. */
+  recordedBy?:Id
+  /** The closing-day rule confirmed for this bill, independent of future card settings. */
+  closingDayNextBill?:boolean
   /** What a changed closing date took off this bill. The right date puts it back. */
   released?:ReleasedLink[]
   /** Entered by mistake. Kept for the audit trail and left out of every calculation. */
@@ -60,7 +68,11 @@ export interface CardTerms {
 export interface CardComponents {
   principal:Paise; interest:Paise; interestGst:Paise; fee:Paise; feeGst:Paise; adjustment:Paise
 }
-export interface ActualBill extends CardComponents { day:Day; statement?:Id; remaining?:Paise }
+export interface ActualBill extends CardComponents {
+  day:Day; statement?:Id; remaining?:Paise; issuerDay?:Day
+  /** Separate ledger posting for GST printed on a later HDFC bill. */
+  laterTax?:{entry:Id;day:Day;amount:Paise}
+}
 export interface Installment {
   id: Id; due: Day; principal: Paise; interest: Paise; fee: Paise
   paidPrincipal: Paise; paidInterest: Paise; paidFee: Paise
@@ -72,6 +84,10 @@ export interface Plan {
   certainty: 'exact' | 'estimated'; noCost: boolean; subsidy: Paise; installments: Installment[]
   loanTerms?: LoanTerms; cardTerms?: CardTerms; emiAccount?: Id; offsetNet?: Paise; offsetPosted?: Day; closed?: Day; closeBill?: ActualBill; staleQuote?: boolean
   converted?: Day; cancelled?: Day
+  /** Immutable issuer loan identity; separate from the user’s editable name. */
+  issuerLoan?:string
+  /** An opening unbilled balance, not a new purchase or an expense. */
+  adopted?:{source:Id;first:number;total:number;opening:Id}
 }
 export interface Holding {
   type: 'holding'; id: Id; name: string; account: Id; invested: Paise; next?: Day
@@ -89,22 +105,22 @@ export interface Obligation {
 export interface Reconciliation { type:'reconciliation'; id:Id; account:Id; day:Day; reported:Paise; before:Paise; change:Paise; entry?:Id; note:string; mode?:'reconciliation'|'valuation' }
 export interface Correction { type:'correction'; id:Id; original:Id; reversal:Id; replacement?:Id; day:Day; reason:string }
 export interface ReceiptLink { type:'receipt-link'; id:Id; receipt:Id; entry:Id; added:Day; removed?:Day; name?:string; mime?:string; size?:number }
-export interface ScheduleRevision { type:'schedule-revision'; id:Id; plan:Id; day:Day; previous:Installment[]; previousLoanTerms?:LoanTerms }
+export interface ScheduleRevision { type:'schedule-revision'; id:Id; plan:Id; day:Day; previous:Installment[]; previousLoanTerms?:LoanTerms; previousStaleQuote?:true; after?:Installment[]; afterStaleQuote?:true; previousIssuerLoan?:string; afterIssuerLoan?:string }
 /** Audit record of a movement linked to, moved between or released from a bill. */
-export interface BillLink { type:'bill-link'; id:Id; entry:Id; day:Day; previous:BillState }
-export interface BillState { statement?:Id; statementCredit?:StatementCredit; nextCycle?:Id[] }
+export interface BillLink { type:'bill-link'; id:Id; entry:Id; day:Day; previous:BillState; after?:BillState }
+export interface BillState { statement?:Id; statementCredit?:StatementCredit; nextCycle?:Id[]; statementAllocations?:Entry['statementAllocations'] }
 /** A deleted entry can be restored for thirty days. Both postings stay in the journal. */
 export interface Deletion { type:'deletion'; id:Id; entry:Id; reversal:Id; day:Day; restored?:Id }
 export interface Amendment { type: 'amendment'; id: Id; entry: Id; day: Day; previous: Pick<Entry,'label'|'note'|'merchant'|'tags'|'time'> }
 export interface Reversed { type: 'reversed'; id: Id; by: Id }
-export type Document = StatementReconciliation | StatementImport | BillLink | Deletion | Obligation | Reconciliation | Correction | ReceiptLink | ScheduleRevision | Amendment | Reversed | Account | Catalog | Project | Budget | Reserve | Statement | Rewards | RewardProgram | CashbackExpectation | CashbackLink | Subscription | Template | Plan | Holding | Claim
+export type Document = StatementPreferences | StatementReconciliation | StatementImport | BillLink | Deletion | Obligation | Reconciliation | Correction | ReceiptLink | ScheduleRevision | Amendment | Reversed | Account | Catalog | Project | Budget | Reserve | Statement | Rewards | RewardProgram | CashbackExpectation | CashbackLink | Subscription | Template | Plan | Holding | Claim
 export type Editable = Project | Budget | Reserve | Subscription | Template | Holding
 
 export interface Funding { account: Id; amount: Paise }
 export interface Leg { account: Id; delta: Paise }
-export type EventKind = 'purchase' | 'income' | 'transfer' | 'opening' | 'adjustment' | 'refund' | 'cashback' | 'card-payment' | 'lend' | 'borrow' | 'settle-in' | 'settle-out' | 'loan-draw' | 'emi-payment' | 'valuation' | 'reversal' | 'emi-convert' | 'emi-bill' | 'emi-offset' | 'emi-close' | 'statement-rounding' | 'reward-credit' | 'loan-contribution'
+export type EventKind = 'purchase' | 'income' | 'transfer' | 'opening' | 'adjustment' | 'refund' | 'cashback' | 'card-payment' | 'lend' | 'borrow' | 'settle-in' | 'settle-out' | 'loan-draw' | 'emi-payment' | 'valuation' | 'reversal' | 'emi-convert' | 'emi-bill' | 'emi-offset' | 'emi-close' | 'emi-adopt' | 'emi-tax' | 'statement-rounding' | 'reward-credit' | 'loan-contribution'
 export interface Entry {
-  id: Id; day: Day; time?:string; kind: EventKind; label: string; amount: Paise; own: Paise; legs: Leg[]
+  id: Id; day: Day; time?:string; timeFilled?:true; issuerDay?:Day; kind: EventKind; label: string; amount: Paise; own: Paise; legs: Leg[]
   category?: Id; project?: Id; person?: Id; linked?: Id; statement?: Id
   merchant?: string; tags?: string[]; note?: string; receipt?: Id; receipts?:Id[]; reversalKind?:EventKind; installment?:Id; cardPaymentTo?:Id; allocations?:{obligation:Id;amount:Paise}[]; statementAllocations?:{id:Id;amount:Paise}[]; projectSettlements?:{project:Id;amount:Paise}[]; shares?: { person: Id; amount: Paise }[]
   split?: Funding[]; rewardUse?:RewardUse; statementCredit?:StatementCredit; loanReserve?:{id:Id;amount:Paise}
@@ -130,8 +146,10 @@ export interface Rollup {
   projects: Record<Id, Slice>; cardPayments?:Record<Id,Record<Day,Paise>>; rewardCredits?:Paise; rewardSavings?:Paise
 }
 export interface Attachment { id: Id; name: string; mime: string; bytes: Uint8Array }
-export interface Meta { id: Id; day: Day; time?:string; manual?:boolean; label: string; note?: string; merchant?: string; tags?: string[]; receipt?: Id }
+export interface Meta { id: Id; day: Day; time?:string; timeFilled?:true; issuerImport?:true; manual?:boolean; label: string; note?: string; merchant?: string; tags?: string[]; receipt?: Id }
 export type Command =
+  | StatementSessionCommand
+  | (Meta & {type:'statement-preferences';preferences:StatementPreferences})
   | (Meta & StatementReviewCommand)
   | (Meta & { type: 'account'; account: Account; opening: Paise })
   | (Meta & { type: 'catalog'; categories?: Category[]; merchant?: string; tag?: string })
@@ -144,8 +162,10 @@ export type Command =
   | (Meta & { type: 'statement'; statement: Omit<Statement,'type'|'paid'|'ledger'|'creditApplied'|'minimumCreditApplied'|'sameDayCredit'|'deferred'|'released'|'withdrawn'> })
   | (Meta & { type:'statement-import'; staged:StatementImport })
   | (Meta & { type:'statement-import-discard'; importId:Id })
-  | (Meta & { type:'statement-import-reactivate'; previous:Id; card:Id; issuerRounding?:Paise })
+  | (Meta & { type:'statement-import-reactivate'; previous:Id; card:Id; issuerRounding?:Paise; defaultTime?:string })
   | (Meta & { type:'statement-withdraw'; statement:Id })
+  | (Meta & { type:'card-closing-preference'; card:Id; nextBill?:boolean })
+  | (Meta & {type:'statement-payment-allocation';entry:Id;bill:Id;restore?:true;prior?:Id})
   | (Meta & { type:'bill-link'; entry:Id; statement?:Id; amount?:Paise; minimum?:Paise; nextCycle?:Id[] })
   | (Meta & { type: 'reward'; card: Id; points: number; kind?:'earn'|'adjust'|'expire' })
   | (Meta & { type:'reward-program';program:RewardProgram })
@@ -159,13 +179,15 @@ export type Command =
   | (Meta & { type: 'plan'; plan: Plan })
   | (Meta & { type: 'emi-payment'; plan: Id; installment: Id; funding: Funding[]; statement?: Id; beforeClose?:true; loanActual?:{principal:Paise;interest:Paise;fee:Paise;reserve:Paise;next:Day} })
   | (Meta & { type: 'emi-convert'; plan: Id })
-  | (Meta & { type: 'emi-bill'; plan: Id; installment:Id; actual:ActualBill })
+  | (Meta & { type: 'emi-adopt'; plan:Plan; source:Id; first:number; total:number })
+  | (Meta & { type: 'emi-tax'; card:Id; amount:Paise; plan?:Id; installment?:Id; reference?:string })
+  | (Meta & { type: 'emi-bill'; plan: Id; installment:Id; actual:ActualBill; issuerLoan?:string })
   | (Meta & { type: 'emi-offset'; plan: Id; account:Id; amount:Paise; clawback:boolean })
   | (Meta & { type: 'emi-close'; plan: Id; actual:ActualBill })
   | (Meta & { type: 'plan-cancel'; plan: Id })
   | (Meta & { type: 'remove-budget'; budget: Id })
   | (Meta & { type: 'delete' | 'restore'; entry: Id })
-  | (Meta & { type: 'reversal'; entry: Id; how?:'corrected'|'deleted' })
+  | (Meta & { type: 'reversal'; entry: Id; how?:'corrected'|'deleted'; statementUndo?:Id; keepQuote?:true })
   | (Meta & { type: 'amend'; entry: Id })
   | (Meta & { type:'reconcile'; account:Id; reported:Paise })
   | (Meta & { type:'requote'; plan:Id; installments:Installment[]; certainty:'exact'|'estimated' })
@@ -186,6 +208,7 @@ export interface Reader {
   movements(account:Id,from:Day,through:Day):Promise<Entry[]>
   /** The command that recorded an entry, when this book still has it. */
   recorded?(id:Id):Promise<Command|undefined>
+  operationRevision?(id:Id):Promise<number|undefined>
 }
 export interface Patch { docs: Document[]; entry?: Entry; rollup?: Rollup; entries?:Entry[]; rollups?:Rollup[]; removeReceipts?:Id[]; removeDocs?:Id[] }
 export const defaultCatalog = (): Catalog => ({

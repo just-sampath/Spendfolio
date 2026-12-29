@@ -90,7 +90,7 @@ test('only an explicitly separate repayment return fee is a signed standalone ex
   for(const r of [positive,negative])assert.equal(unsupportedStatementType(r),'payment-return')
   for(const r of [cashback,reward,emi])assert.equal(unsupportedStatementType(r),'benefit-reversal')
   for(const r of [credit,positive,negative,cashback,reward,emi])assert.deepEqual(inlineKinds(r),[])
-  assert.deepEqual(inlineKinds(ordinary),['fees','emi'])
+  assert.deepEqual(inlineKinds(ordinary),['fees'],'an explicit annual card fee is never an installment component')
   const signedFee=parseStatementPages([rows([
     ['NACH RETURN FEE','- INR 200.00'],
     ['BILL PAYMENT RETURN FEE','INR 200.00 DR'],

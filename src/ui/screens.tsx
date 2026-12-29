@@ -1,4 +1,5 @@
 import { CardStatementImports } from './statement-import'
+import { CardClosingPreference } from './statement-settings'
 import { useEffect, useMemo, useState } from 'react'
 import {
   ArrowDownLeft, ArrowDownToLine, ArrowUpRight, BarChart3, CalendarDays, ChevronRight, CreditCard,
@@ -16,7 +17,8 @@ import { addMonths, dateName, fmt, installmentDue, monthEnd, monthName, newId, p
 import { billTotal, cardQuote, expectedRow, offerNames } from '../domain/card-emi'
 import { balanceAt } from '../domain/ledger'
 import { openShare } from '../domain/obligations'
-import { issuerClosingLedger, movedIssuerCharges } from '../domain/statement-attribution'
+import { billTotals } from '../domain/statements'
+import { movedIssuerCharges, placedClosingLedger, placedMovements, sourcePlacements } from '../domain/statement-attribution'
 import { AccountIcon, accountLabels, Badge, CategoryIcon, Empty, EntryList, entryNames, errorText, Field, LedgerSum, Money, Panel, Section, voidedAs, voidedNames } from './common'
 import { CheckRecord, ClosingDayPayments, Confirm, RecentlyDeleted, ReleasedFromBill } from './entry-parts'
 import { reminderState } from './reminders'
@@ -156,8 +158,12 @@ export function Cards(p:ScreenProps) {
     let alive=true
     if(card&&liveBills.length){
       const id=card.id,known=new Map(p.data.statements.filter(s=>s.card===id).map(s=>[s.id,s]))
-      movedIssuerCharges(p.ledger,id,known,liveBills[0].close,liveBills.at(-1)!.close)
-        .then(moved=>Promise.all(liveBills.map(async s=>[s.id,issuerClosingLedger(await balanceAt(p.ledger,p.data.catalog.months,id,s.close),s,s,moved,known)] as const)))
+      Promise.all([sourcePlacements(p.ledger,id),movedIssuerCharges(p.ledger,id,known,liveBills[0].close,liveBills.at(-1)!.close)])
+        .then(([{placement},oldMoved])=>Promise.all(liveBills.map(async s=>{
+          const [raw,moves]=await Promise.all([balanceAt(p.ledger,p.data.catalog.months,id,s.close),placedMovements(p.ledger,id,placement,s.start,s.close)])
+          const scoped=[...new Map([...oldMoved,...moves].map(e=>[e.id,e])).values()]
+          return [s.id,placedClosingLedger(raw,billTotals(s,scoped),s,scoped,known,placement)] as const
+        })))
         .then(r=>{if(alive)setSnap(Object.fromEntries(r))}).catch(()=>{})
     }
     return()=>{alive=false}
@@ -194,6 +200,7 @@ export function Cards(p:ScreenProps) {
       <div className="segmented" aria-label="Card activity period"><button type="button" aria-pressed={mode==='bill'} onClick={()=>setMode('bill')}>By bill</button><button type="button" aria-pressed={mode==='calendar'} onClick={()=>setMode('calendar')}>By month</button></div>
       {mode==='calendar'?[cycle,summary]:[summary,cycle]}
       <CardStatementImports key={'statement-imports:'+card.id} p={p} card={card.id}/>
+      <CardClosingPreference key={'card-closing:'+card.id} p={p} card={card}/>
       <Panel title="Statement history" className="separate" eyebrow="ISSUER SNAPSHOTS">
         {bills.length?<ul className="statement-list">{bills.map(s=>{
           const checked={...s,ledger:snap[s.id]??s.ledger};const diff=statementDifference(checked)
@@ -358,13 +365,13 @@ function CardPlan({ p, plan }: {p:ScreenProps;plan:ScreenProps['data']['plans'][
         <div className="schedule-cols schedule-heading" role="row">{['Due / posted','Principal','Interest + GST','Fees + GST','Card charge','Issuer status'].map(x=><span key={x} role="columnheader">{x}</span>)}</div>
         {plan.installments.map(i=>{
           const actual=i.actual, row=actual??expectedRow(i)
-          const linked=terms.find(s=>s.id===actual?.statement)
+          const linked=terms.find(s=>s.id===actual?.statement),delayedTax=actual?.laterTax?.amount??0
           return <div className="schedule-cols" role="row" key={i.id}>
-            <strong role="cell">{dateName(i.due,true)}<small>{actual?'Posted '+dateName(actual.day,true):plan.closed?'Closed before posting':i.roundingDelta?'Final rounding '+fmt(i.roundingDelta):'Scheduled'}</small></strong>
+            <strong role="cell">{dateName(i.due,true)}<small>{actual?'Posted '+dateName(actual.issuerDay??actual.day,true):plan.closed?'Closed before posting':i.roundingDelta?'Final rounding '+fmt(i.roundingDelta):'Scheduled'}</small>{actual?.issuerDay&&actual.issuerDay!==actual.day&&<small>Counts on {dateName(actual.day,true)}</small>}</strong>
             <span role="cell"><Money value={row.principal}/>{i.prior&&i.prior.principal!==row.principal&&<small>Previously {fmt(i.prior.principal)}</small>}</span>
-            <span role="cell"><Money value={row.interest}/><small>+{fmt(row.interestGst)}</small></span>
+            <span role="cell"><Money value={row.interest}/><small>+{fmt(sum([row.interestGst,delayedTax]))}{actual?.laterTax?' · includes '+fmt(delayedTax)+' billed separately on a later statement':''}</small></span>
             <span role="cell"><Money value={row.fee}/><small>+{fmt(row.feeGst)}</small></span>
-            <span role="cell"><Money value={billTotal(row)}/>{row.adjustment!==0&&<small>{fmt(row.adjustment)} rounding</small>}</span>
+            <span role="cell"><Money value={sum([billTotal(row),delayedTax])}/>{row.adjustment!==0&&<small>{fmt(row.adjustment)} rounding</small>}</span>
             <span role="cell">{actual?<Badge tone={linked&&remainingBill(linked)===0?'green':'soft'}>{linked&&remainingBill(linked)===0?(linked.creditApplied?'Cleared':'Paid'):'Posted'}</Badge>:plan.emiAccount&&!plan.closed?<><Badge>Scheduled</Badge><button className="button small secondary" onClick={()=>show('bill',i.id)} aria-label={'Post installment due '+dateName(i.due,true)}>Record posting</button></>:<Badge>{plan.closed?'Closed':'Forecast'}</Badge>}</span>
           </div>
         })}

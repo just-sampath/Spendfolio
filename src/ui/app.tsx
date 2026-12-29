@@ -14,6 +14,7 @@ import { Ledger } from '../data/repository'
 import { BackupCheckError, createVault, restoreVault, unlockVault, unlockVaultQuick, quickUnlockStatus, VaultAdapter, vaultExists } from '../data/vault'
 import { DEMO_DATE, DEMO_MONTH, demoBook } from '../data/demo'
 import { Badge, download, Empty, errorText, Field, Mark, Modal, Panel, Section } from './common'
+import { StatementImportPreferences } from './statement-settings'
 import { Overview } from './overview'
 import { Planning } from './planning'
 import { appearanceModes, useAppearance, useVisualViewport } from './appearance'
@@ -438,6 +439,7 @@ function Settings({p,lock,activate,appearance}:{p:ScreenProps;lock:()=>void;acti
         <p className="caption">{p.demo?'Reminders work in your own book.':p.remindersFailed?'This browser would not show the last reminder. Renewals still appear under Coming up.':{on:'Reminders are allowed. They appear for the subscriptions you choose, while Spendfolio is open.',off:'Reminders are off. Once allowed, they appear for the subscriptions you choose, while Spendfolio is open.',blocked:'Reminders are blocked for Spendfolio in this browser’s settings.',unsupported:installed?'This browser cannot show reminders.':'This browser cannot show reminders. On an iPhone or iPad, add Spendfolio to the Home Screen first.'}[reminderState()]} It never records a payment automatically.</p>
       </Panel>
     </div>
+    <StatementImportPreferences p={p}/>
     <Panel className="separate" title="Ledger preferences" action={<button className="button secondary" onClick={()=>p.open({kind:'catalog'})}><Tags size={17}/> Edit categories &amp; suggestions</button>}>
       <div className="pill-list">{p.data.catalog.categories.filter(c=>!c.archived).map(c=><Badge key={c.id}>{c.name}</Badge>)}</div>
       <p className="caption">Personalize categories, merchant and tag suggestions. Entry details can be edited without changing any money movement.</p>

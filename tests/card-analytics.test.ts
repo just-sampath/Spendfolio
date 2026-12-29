@@ -221,7 +221,13 @@ test('one actual EMI movement can cover several source rows; plan principal and 
   await b.run({type:'emi-convert',plan:'emi',day:'2026-10-05'})
   const actual=posting('2026-11-05',5000,{interest:200,interestGst:36,fee:100,feeGst:18})
   const move=await b.run({type:'emi-bill',plan:'emi',installment:'emi:0',day:actual.day,actual})
-  const s=imported([line(1,5000,'emi'),line(2,200,'emi'),line(3,36,'emi'),line(4,100,'emi'),line(5,18,'emi')],5354)
+  const s=imported([
+    {...line(1,5000,'emi'),description:'EMI PRIN NBR 55001 1/2'},
+    {...line(2,200,'fees'),description:'EML INT NBR 55001 1/2'},
+    {...line(3,36,'fees'),description:'IGST ON EMI INTEREST NBR 55001 1/2'},
+    {...line(4,100,'fees'),description:'EMI PROCESSING FEE NBR 55001 1/2'},
+    {...line(5,18,'fees'),description:'IGST ON EMI PROCESSING FEE NBR 55001 1/2'},
+  ],5354)
   await stage(b,s);await review(b,s,{type:'cycle',cycle:period})
   await review(b,s,{type:'link',rows:[{row:'row:1',component:'principal'},{row:'row:2',component:'interest'},{row:'row:3',component:'interestGst'},{row:'row:4',component:'fee'},{row:'row:5',component:'feeGst'}],entry:move,as:'emi'})
   await review(b,s,{type:'record-bill'})

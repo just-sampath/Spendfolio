@@ -10,6 +10,8 @@ import { Badge, errorText, Field, Modal, Panel } from './common'
 import type { ScreenProps } from './types'
 import type { Statement } from '../domain/model'
 import { canDiscardStatementReview, reviewCreatedBill, reviewId } from '../domain/statement-reconciliation'
+import { defaultStatementPreferences } from '../domain/statement-validation'
+import type { StatementPreferences } from '../domain/statement-validation'
 import { StatementEvidence } from './statement-evidence'
 import type { StatementReconciliation } from '../domain/statement-reconciliation'
 
@@ -31,6 +33,7 @@ const reviewDate=(day?:string)=>day?dateName(day,true):'Not read'
 const signed=(paise:number)=>paise>0?'+'+fmt(paise):fmt(paise)
 const nice=(p:unknown)=>p instanceof StatementPdfError?errors[p.code]:'Could not read this PDF on this device. Nothing was saved.'
 const pageSize=6
+type ImportBadge={label:string;tone:'soft'|'amber'|'green';canDiscard:boolean;phase?:string}
 const StatementReviewDialog=lazy(()=>import('./statement-reconciliation').then(m=>({default:m.StatementReviewDialog})))
 
 export function CardStatementImports({p,card}:{p:ScreenProps;card:string}){
@@ -38,7 +41,7 @@ export function CardStatementImports({p,card}:{p:ScreenProps;card:string}){
   const [discard,setDiscard]=useState<StatementImport>(),[discarding,setDiscarding]=useState(false),[discardError,setDiscardError]=useState('')
   const discardRequest=useRef(false)
   const [items,setItems]=useState<StatementImport[]>([]),[next,setNext]=useState<number>(),[problem,setProblem]=useState('')
-  const [reviewedItems,setReviewedItems]=useState<ReadonlyMap<string,'dates'|'review'>>(new Map())
+  const [reviewedItems,setReviewedItems]=useState<ReadonlyMap<string,ImportBadge>>(new Map())
   const [loading,setLoading]=useState(true),[listRevision,setListRevision]=useState(0)
   const requestId=useRef(0)
   const cardName=p.data.accounts.find(a=>a.id===card)?.name??'Selected card'
@@ -47,19 +50,33 @@ export function CardStatementImports({p,card}:{p:ScreenProps;card:string}){
     setLoading(true);setProblem('')
     try{
       const all=newestImports(await p.ledger.related<StatementImport>('statement-import','card',card)),shown=all.slice(after,after+pageSize)
-      let bills:Promise<Statement[]>|undefined
-      const reviewed=await Promise.all(shown.map(async (x):Promise<[string,'dates'|'review'][]>=>{
-        if(x.discarded)return []
-        const d=await p.ledger.document<StatementReconciliation>(reviewId(x.id))
-        if(!d)return []
-        const last=!d.decisions.length&&!d.origins.length&&!d.bill?await p.ledger.recorded(d.operation):undefined
-        const eligible=canDiscardStatementReview(d,last)&&!await reviewCreatedBill(p.ledger,x.id,await (bills??=p.ledger.related<Statement>('statement','card',card)))
-        return [[x.id,eligible?'dates':'review']]
-      }))
       if(requestId.current!==n)return
-      setReviewedItems(xs=>new Map([...(after?xs:[]),...reviewed.flat()]))
       setItems(xs=>after?[...xs,...shown]:shown)
       setNext(all.length>after+pageSize?after+pageSize:undefined)
+      if(!after)setReviewedItems(new Map())
+      let bills:Promise<Statement[]>|undefined
+      for(const item of shown){
+        if(item.discarded||requestId.current!==n)continue
+        let status:ImportBadge={label:'Saved for validation',tone:'soft',canDiscard:false}
+        try{
+          const review=await p.ledger.document<StatementReconciliation>(reviewId(item.id))
+          const last=review&&!review.decisions.length&&(review.undone||!review.origins.length)&&!review.bill?await p.ledger.recorded(review.operation):undefined
+          status.canDiscard=!review||canDiscardStatementReview(review,last)&&!await reviewCreatedBill(p.ledger,item.id,await (bills??=p.ledger.related<Statement>('statement','card',card)))
+          if(review?.undone)status.label='Undone'
+          else {
+            if(review)status.phase=status.canDiscard?'Dates confirmed':'Review started'
+            const {report,validation}=await p.ledger.statementReview(item.id)
+            const count=validation?.counts
+            if(report.status==='reconciled'){status.label='Reconciled';status.tone='green'}
+            else if(count?.missing){status.label=count.missing+' missing';status.tone='amber'}
+            else if(count&&count['needs-you']+count.possible){status.label=(count['needs-you']+count.possible)+' need you';status.tone='amber'}
+            else if(count?.['book-only']){status.label=count['book-only']+' only in your book';status.tone='amber'}
+            else if(count?.matched){status.label='Matches ready';status.tone='green'}
+            else if(review)status.label='Review started'
+          }
+        }catch{status.label='Open to validate'}
+        if(requestId.current===n)setReviewedItems(xs=>new Map([...xs,[item.id,status]]))
+      }
     }catch(e){if(requestId.current===n)setProblem(errorText(e))}
     finally{if(requestId.current===n)setLoading(false)}
   }
@@ -82,11 +99,11 @@ export function CardStatementImports({p,card}:{p:ScreenProps;card:string}){
     {problem&&<p className="notice error" role="alert">{problem}</p>}
     {items.length>0&&<ul className="statement-list import-staged-list">
       {items.map(item=><li key={item.id}>
-        <div><strong>{issuerNames[item.data.issuer]}</strong><small>{item.data.period.close?'Closed '+reviewDate(item.data.period.close):item.data.period.statementDate?'Statement dated '+reviewDate(item.data.period.statementDate):'Cycle not read'} · {item.data.rows.length} rows · Saved {reviewDate(item.stagedOn)}{item.discarded?.reusedBy?' · Reused in a new review':''}</small></div>
-        <Badge tone={item.discarded?'soft':'amber'}>{item.discarded?'Discarded':reviewedItems.get(item.id)==='dates'?'Dates confirmed':reviewedItems.has(item.id)?'Review started':'Staged only'}</Badge>
+        <div><strong>{issuerNames[item.data.issuer]}</strong><small>{item.data.period.close?'Closed '+reviewDate(item.data.period.close):item.data.period.statementDate?'Statement dated '+reviewDate(item.data.period.statementDate):'Cycle not read'} · {item.data.rows.length} rows · Saved {reviewDate(item.stagedOn)}{item.discarded?.reusedBy?' · Reused in a new review':''}{reviewedItems.get(item.id)?.phase?' · '+reviewedItems.get(item.id)?.phase:''}</small></div>
+        <Badge tone={item.discarded?'soft':reviewedItems.get(item.id)?.tone??'soft'}>{item.discarded?'Discarded':reviewedItems.get(item.id)?.label??'Checking review'}</Badge>
         {!item.discarded&&<div className="import-stage-actions">
           <button type="button" className="button small secondary" onClick={()=>setSaved(item)}>Review import</button>
-          {reviewedItems.get(item.id)!=='review'&&<button type="button" className="text-button" onClick={()=>{setDiscardError('');setDiscard(item)}}>Discard unposted import</button>}
+          {reviewedItems.get(item.id)?.canDiscard&&<button type="button" className="text-button" onClick={()=>{setDiscardError('');setDiscard(item)}}>Discard unposted import</button>}
         </div>}
       </li>)}
     </ul>}
@@ -167,15 +184,17 @@ function ImportDialog({p,card,cardName,close,stored}:{p:ScreenProps;card:string;
     const day=today(),issuerRounding=rounding?effective?.roundingCandidate:undefined
     saveRequest.current=true;setSaving(true);setProblem('')
     try{
+      const prefs=await p.ledger.document<StatementPreferences>('statement-preferences')??defaultStatementPreferences
+      const defaultTime=prefs.missingTime
       if(preview.previous){
         const c={type:'statement-import-reactivate' as const,id:newId(),day,label:'Reuse discarded credit card PDF',
-          previous:preview.previous.id,card,...(issuerRounding===undefined?{}:{issuerRounding})}
+          previous:preview.previous.id,card,defaultTime,...(issuerRounding===undefined?{}:{issuerRounding})}
         const item=reactivateStatementImport(preview.previous,c)
         await p.ledger.command(c)
         stored(item);p.saved('PDF reused in a fresh review. No transactions or balances changed.')
       }else{
         const item:StatementImport={type:'statement-import',id:statementImportId(preview.sourceHash),card,sourceHash:preview.sourceHash,stagedOn:day,
-          data:preview.data,reviewed:issuerRounding===undefined?{}:{issuerRounding}}
+          data:preview.data,reviewed:{defaultTime,...(issuerRounding===undefined?{}:{issuerRounding})}}
         await p.ledger.command({type:'statement-import',id:newId(),day,label:'Staged credit card PDF',staged:item})
         stored(item);p.saved('Statement saved for review. No transactions posted.')
       }

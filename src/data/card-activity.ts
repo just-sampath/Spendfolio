@@ -1,13 +1,14 @@
 import type { Account, Day, Entry, Id, Statement } from '../domain/model'
 import { addMonths, monthEnd, validMonth } from '../domain/math'
 import { isPayment, live } from '../domain/statements'
-import { explicitChargeId } from '../domain/statement-attribution'
+import { explicitChargeId, inferredAfterClose, placementFor } from '../domain/statement-attribution'
+import type { PlacementIndex } from '../domain/statement-attribution'
 import type { Filters } from './queries'
 
 /** A recorded cycle preserves explicit after-close issuer allocations, even when
  * the transaction and the closing date coincide, and charges that the user
  * confirmed on the following bill. Calendar views use dates alone. */
-export type CycleBill=Pick<Statement,'id'|'start'|'close'>
+export type CycleBill=Pick<Statement,'id'|'start'|'close'|'closingDayNextBill'>
 export type MovementCycle={card:Id;start?:Day;carriedFrom?:Day;after?:CycleBill;closing?:CycleBill;recorded?:Id[]}
 export function afterClose(e:Entry,s:CycleBill|undefined) {
   return Boolean(s&&e.day===s.close&&(e.statementCredit?.id===s.id||e.statementAllocations?.some(a=>a.id===s.id)||!e.statementAllocations&&['card-payment','emi-payment'].includes(e.kind)&&e.statement===s.id))
@@ -16,8 +17,10 @@ export function afterClose(e:Entry,s:CycleBill|undefined) {
  * then dated before the close, so the issuer's total already includes it. */
 export const offBill=(e:Entry,s:CycleBill,closing:Day)=>e.kind!=='reversal'&&e.day<closing&&(e.statementCredit?.id===s.id||isPayment(e)&&(e.day>s.close||e.day===s.close&&Boolean(e.statementAllocations?.some(a=>a.id===s.id))))
 export const onNextBill=(e:Entry,card:Id)=>Boolean(e.nextCycle?.includes(card))
-export function inMovementCycle(e:Entry,cycle:MovementCycle|undefined) {
+export function inMovementCycle(e:Entry,cycle:MovementCycle|undefined,placements?:PlacementIndex) {
   if(!cycle)return true
+  const slot=placements&&placementFor(e,placements)
+  if(slot)return cycle.closing?slot.close===cycle.closing.close&&slot.start===cycle.closing.start:!cycle.after||slot.close>cycle.after.close
   // A confirmed charge belongs to its recorded issuer bill, even when its
   // date predates that bill by several missing cycles. Do not infer this from
   // the next-cycle flag alone, or show the same charge in the unbilled view.
@@ -27,11 +30,11 @@ export function inMovementCycle(e:Entry,cycle:MovementCycle|undefined) {
   const earlier=Boolean(cycle.start&&e.day<cycle.start)
   // The charge keeps its own date, and belongs to the cycle after that date's.
   if(onNextBill(e,cycle.card))return earlier?Boolean(cycle.carriedFrom&&e.day>=cycle.carriedFrom):!cycle.closing
-  if(afterClose(e,cycle.closing))return false
-  return earlier?afterClose(e,cycle.after):true
+  if(afterClose(e,cycle.closing)||cycle.closing?.closingDayNextBill&&e.day===cycle.closing.close&&inferredAfterClose(e))return false
+  return earlier?afterClose(e,cycle.after)||Boolean(cycle.after?.closingDayNextBill&&e.day===cycle.after.close&&inferredAfterClose(e)):true
 }
 const nextDay=(day:string)=>new Date(Date.parse(day+'T00:00:00Z')+86_400_000).toISOString().slice(0,10)
-const bounds=(s:Statement|undefined):CycleBill|undefined=>s&&{id:s.id,start:s.start,close:s.close}
+const bounds=(s:Statement|undefined):CycleBill|undefined=>s&&{id:s.id,start:s.start,close:s.close,closingDayNextBill:s.closingDayNextBill}
 export function cardMovementSelection(card:string,bills:readonly Statement[],choice:string,calendar:string,today:string):{filters:Filters;movementCycle?:MovementCycle} {
   const newest=bills.filter(s=>s.card===card&&live(s)).toSorted((a,b)=>b.close.localeCompare(a.close)),latest=newest[0],recorded=newest.map(s=>s.id)
   if(choice==='calendar'){

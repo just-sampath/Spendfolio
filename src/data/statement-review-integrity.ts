@@ -1,18 +1,40 @@
-import type { Command, Correction, Deletion, Document, Id, Reader, Reversed } from '../domain/model'
-import { sameImportPeriod, statementImportId } from '../domain/statement-import'
+import type { Command, Correction, Day, Deletion, Document, Entry, Id, Patch, Reader, Reversed, Rollup } from '../domain/model'
+import { sameImportPeriod, specialStatementRow, statementImportId } from '../domain/statement-import'
 import type { StatementImport } from '../domain/statement-import'
 import { canonical, must, sum, today } from '../domain/math'
 import { cardDelta } from '../domain/statements'
 import {
-  billAgrees, canDiscardStatementReview, dayDistance, isReviewLink, movementEvidence, overlaps, reduceReview, replayRecordedReviewChild, reviewId, sameCycle, targetBill, targetEntry, validateMovement, validateReviewCommand,
+  billAgrees, canDiscardStatementReview, dayDistance, isReviewLink, movementEvidence, overlaps, reduceReview, replayRecordedReviewChild, reviewId, sameCycle, sourceRow, targetBill, targetEntry, validateMovement, validateReviewCommand,
 } from '../domain/statement-reconciliation'
 import type { StatementReconciliation, StatementReviewCommand } from '../domain/statement-reconciliation'
 import { reviewEmiActual, reviewLineage } from '../domain/statement-reconciliation-work'
+import { planWrite } from '../domain/ledger'
+import { expandedCommands, planOperation } from '../domain/journal-operations'
+import { planStatementSession } from '../domain/statement-session'
+import { referenceTerms, term } from './references'
+import type { Operation } from './repository'
 
 const need=(ok:unknown,text:string):void=>must(ok,'Book integrity: '+text+' Nothing was replaced.')
 interface Event<T>{command:T;revision:number}
 type BillCommand=Extract<Command,{type:'statement'|'statement-withdraw'}>
 type Linked=Pick<Reader,'document'|'entry'>
+/** A fixed historic purchase shape had no issuer provenance bit. Verify every
+ * financial field and only recognize old counter-movement audits here, never
+ * in live matching or posting. Missing provenance must not authorize moving
+ * an actual installment to a different journal date. */
+function historicalCounterMovement(source:StatementImport,review:StatementReviewCommand,saved:Command|undefined){
+  const a=review.action
+  if(a.type!=='post'||a.posting.kind!=='purchase'||saved?.type!=='purchase'||saved.issuerImport!==undefined||
+    a.rows.length!==1||a.rows[0].component!==undefined)return false
+  const row=sourceRow(source,a.rows[0].row),p=a.posting
+  if(row.kind!=='purchase'||row.direction!=='charge'||!specialStatementRow(row)||
+    p.day!==row.day||p.day>review.day||p.category==='fees'||
+    Object.keys(p).some(k=>!['kind','day','time','label','category','shares','project'].includes(k)))return false
+  const prior:Command={type:'purchase',id:review.id+':posting',day:p.day,time:p.time,manual:true,label:p.label.trim(),
+    funding:[{account:source.card,amount:row.amount}],category:p.category,shares:p.shares??[],...(p.project?{project:p.project}:{})}
+  return canonical(prior)===canonical(saved)
+}
+
 /** Authenticate current review documents by replaying their compact decision
  * history, and validate the actual movements, statement witnesses, and CAS
  * children independently. Live amounts/row status are never trusted from a backup. */
@@ -29,8 +51,8 @@ export class ReviewIntegrity {
   }
   see(c:Command,revision:number,parent?:Id,attachment?:string){
     if(c.type==='statement-review'){
-      need(!parent&&!attachment&&!c.receipt&&c.expectedRevision+1===revision,'Invalid statement review operation or revision.')
-      this.reviews.push({command:c,revision})
+      need(!attachment&&!c.receipt&&c.expectedRevision+1===revision,'Invalid statement review operation or revision.')
+      if(!parent)this.reviews.push({command:c,revision})
     }
     if(c.type==='statement-import')this.imports.set(c.staged.id,revision)
     if(c.type==='statement-import-reactivate'){
@@ -108,7 +130,8 @@ export class ReviewIntegrity {
       must(s?.type==='statement-import'&&(this.imports.get(s.id)??Infinity)<revision&&revision<discardAt(s.id),
         'Book integrity: A review has no active source at its audit revision. Nothing was replaced.')
       validateReviewCommand(c,s,old)
-      const expected=replayRecordedReviewChild(s,old,c),child=this.children.get(c.id)??[]
+      const child=this.children.get(c.id)??[],historic=child.length===1&&historicalCounterMovement(s,c,child[0].command)
+      const expected=historic?child[0].command:replayRecordedReviewChild(s,old,c)
       need(expected?child.length===1&&child[0].revision===revision&&canonical(child[0].command)===canonical(expected):child.length===0,'A statement review is missing its exact atomic child or has an unexpected posting.')
       const a=c.action
       last.set(s.id,c);if(a.type==='record-bill')createdBill.add(s.id)
@@ -198,4 +221,128 @@ export class ReviewIntegrity {
       }
     }
   }
+}
+
+/** Restore only: reconstruct the book without changing the live Vault. Temporary
+ * indexes keep each replayed movement scoped to its own account and related
+ * documents. Operation IDs and revisions remain the historical ones. */
+class StatementReplay implements Reader {
+  readonly docs=new Map<Id,Document>()
+  readonly entries=new Map<Id,Entry>()
+  private readonly rolls=new Map<string,Rollup>()
+  private readonly ops=new Map<Id,Operation>()
+  private readonly byType=new Map<string,Set<Id>>()
+  private readonly byRef=new Map<string,Set<Id>>()
+  private readonly byAccount=new Map<Id,Set<Id>>()
+  private index(m:Map<string,Set<Id>>,key:string,id:Id,add:boolean){
+    const set=m.get(key)
+    if(add){if(set)set.add(id);else m.set(key,new Set([id]))}
+    else if(set){set.delete(id);if(!set.size)m.delete(key)}
+  }
+  async document<T extends Document>(id:Id){return structuredClone(this.docs.get(id) as T|undefined)}
+  async entry(id:Id){return structuredClone(this.entries.get(id))}
+  async month(m:string){return structuredClone(this.rolls.get(m))}
+  async list<T extends Document>(kind:T['type']){
+    return structuredClone([...(this.byType.get(kind)??[])].map(id=>this.docs.get(id) as T))
+  }
+  async related<T extends Document>(kind:T['type'],field:string,value:Id){
+    return structuredClone([...(this.byRef.get(term(field,value))??[])].map(id=>this.docs.get(id)).filter(d=>d?.type===kind) as T[])
+  }
+  async movements(account:Id,from:Day,through:Day){
+    const entries=[...(this.byAccount.get(account)??[])].map(id=>this.entries.get(id)!).filter(e=>e.day>=from&&e.day<=through)
+    return structuredClone(entries.sort((a,b)=>b.day.localeCompare(a.day)||b.id.localeCompare(a.id)))
+  }
+  async recorded(id:Id){return structuredClone(this.ops.get(id)?.command)}
+  async operationRevision(id:Id){return this.ops.get(id)?.revision}
+  apply(p:Patch,operations:readonly Operation[]){
+    const remove=(id:Id)=>{
+      const old=this.docs.get(id);if(!old)return
+      this.docs.delete(id);this.index(this.byType,old.type,id,false)
+      for(const ref of referenceTerms('documents',old))this.index(this.byRef,ref,id,false)
+    }
+    for(const d of p.docs){
+      remove(d.id);this.docs.set(d.id,d);this.index(this.byType,d.type,d.id,true)
+      for(const ref of referenceTerms('documents',d))this.index(this.byRef,ref,d.id,true)
+    }
+    for(const id of p.removeDocs??[])remove(id)
+    for(const e of p.entries??(p.entry?[p.entry]:[])){
+      for(const l of this.entries.get(e.id)?.legs??[])if(!l.account.startsWith('@'))this.index(this.byAccount,l.account,e.id,false)
+      this.entries.set(e.id,e)
+      for(const l of e.legs)if(!l.account.startsWith('@'))this.index(this.byAccount,l.account,e.id,true)
+    }
+    for(const r of p.rollups??(p.rollup?[p.rollup]:[]))this.rolls.set(r.month,r)
+    for(const op of operations)this.ops.set(op.command!.id,op)
+  }
+}
+
+/** An authenticated archive can contain many atomic child commands in the same
+ * revision. Re-derive them with the production code from the prior book, and
+ * verify the final effects, not merely the operation IDs and recorded amounts. */
+export async function verifyStatementSessions(operations:readonly Operation[],currentDoc:(id:Id)=>Document|undefined,
+  currentEntry:(id:Id)=>Promise<Entry|undefined>,check:()=>void){
+  const roots:Operation[]=[],byRevision=new Map<number,Operation[]>(),used=new Set<Id>()
+  for(const op of operations){
+    must(op.command&&op.revision!==undefined&&!used.has(op.command.id),'Book integrity: Duplicate or missing statement audit command. Nothing was replaced.')
+    used.add(op.command.id)
+    if(op.parent){
+      const bucket=byRevision.get(op.revision)??[]
+      bucket.push(op);byRevision.set(op.revision,bucket)
+    }else roots.push(op)
+  }
+  roots.sort((a,b)=>a.revision!-b.revision!)
+  const replay=new StatementReplay(),affectedEntries=new Set<Id>(),affectedDocs=new Set<Id>()
+  let prior=0
+  for(const op of roots){
+    check()
+    const c=op.command!,revision=op.revision!,saved=byRevision.get(revision)??[],session=c.type==='statement-session'
+    need(revision>prior,'Two commands were recorded as the same top-level statement revision.')
+    prior=revision;byRevision.delete(revision)
+    if(session||c.type==='statement-review'||c.type==='batch'&&c.expectedRevision!==undefined)
+      need(c.expectedRevision===revision-1,'A statement confirmation did not use its reviewed book revision.')
+    need(!c.issuerImport&&c.type!=='emi-adopt'&&c.type!=='emi-tax'&&c.type!=='statement-payment-allocation'&&!(c.type==='reversal'&&c.statementUndo),
+      'An issuer mutation was recorded outside its statement confirmation.')
+    let patch:Patch,steps:{command:Command;parent:Id}[]
+    if(session){const planned=await planStatementSession(replay,c);patch=planned.patch;steps=planned.steps}
+    else{
+      const staged=c.type==='statement-review'&&c.action.type==='post'&&c.action.posting.kind==='purchase'&&saved.length===1?
+        await replay.document<StatementImport>(c.importId):undefined
+      const savedCommand=saved[0]?.command
+      const previous=staged?await replay.document<StatementReconciliation>(reviewId(staged.id)):undefined
+      if(staged&&previous&&!staged.discarded&&c.type==='statement-review'&&c.action.type==='post'&&savedCommand&&historicalCounterMovement(staged,c,savedCommand)){
+        validateReviewCommand(c,staged,previous)
+        const rows=new Set(c.action.rows.map(x=>x.row))
+        need(!previous.decisions.some(d=>isReviewLink(d)&&d.rows.some(ref=>rows.has(ref.row))),'An archived counter-movement would replace a prior live decision.')
+        for(const origin of previous.origins)if(origin.rows.some(row=>rows.has(row)))
+          need(!(await reviewLineage(replay,origin.entry)).current,'An archived counter-movement duplicated an existing posting.')
+        patch=await planWrite(replay,savedCommand)
+        must(patch.entry,'Book integrity: A historical purchase has no actual posting. Nothing was replaced.')
+        validateMovement(staged,c.action.rows,c.action.posting.kind,patch.entry)
+        patch.docs.push(reduceReview(staged,previous,c,movementEvidence(patch.entry,staged.card)))
+        steps=[{command:savedCommand,parent:c.id}]
+      }else{
+        const expanded=await expandedCommands(replay,c);patch=await planOperation(replay,c,expanded);steps=expanded.map(command=>({command,parent:c.id}))
+      }
+    }
+    const savedById=new Map(saved.map(s=>[s.command!.id,s]))
+    need(saved.length===steps.length&&steps.every(x=>{
+      const entry=savedById.get(x.command.id)
+      return entry?.parent===x.parent&&!entry.attachmentHash&&canonical(entry.command)===canonical(x.command)
+    }),'An atomic statement step is missing, altered or routed to the wrong parent.')
+    if(c.receipt&&op.attachmentHash){
+      const id='receipt-link:'+c.receipt,final=currentDoc(id)
+      const posting=(patch.entries??(patch.entry?[patch.entry]:[])).find(e=>e.receipt===c.receipt||e.receipts?.includes(c.receipt!))
+      must(final?.type==='receipt-link'&&posting,'Book integrity: An archived attachment has no owner in the replay. Nothing was replaced.')
+      patch.docs=[...patch.docs.filter(d=>d.id!==id),
+        {type:'receipt-link',id,receipt:c.receipt,entry:posting.id,added:c.day,name:final.name,mime:final.mime,size:final.size}]
+    }
+    if(session||c.type==='statement-review'||c.type==='statement-preferences'||c.type==='card-closing-preference'){
+      for(const d of patch.docs)affectedDocs.add(d.id)
+      for(const id of patch.removeDocs??[])affectedDocs.add(id)
+      for(const e of patch.entries??(patch.entry?[patch.entry]:[]))affectedEntries.add(e.id)
+    }
+    replay.apply(patch,[op,...saved])
+  }
+  need(!byRevision.size,'A statement audit child has no root revision.')
+  for(const id of affectedDocs){check();need(canonical(replay.docs.get(id))===canonical(currentDoc(id)),'A statement effect differs from its audited state.')}
+  for(const id of affectedEntries){check();need(canonical(replay.entries.get(id))===canonical(await currentEntry(id)),'A statement posting differs from its audited state.')}
 }

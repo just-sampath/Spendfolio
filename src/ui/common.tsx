@@ -58,7 +58,7 @@ export function AccountIcon({account,size=19}:{account:Account['kind'];size?:num
 export const entryNames:Record<Entry['kind'],string>={
   purchase:'Expense',income:'Income',transfer:'Transfer',opening:'Opening balance',adjustment:'Adjustment',
   refund:'Refund',cashback:'Cashback','reward-credit':'Reward statement credit','card-payment':'Card payment',lend:'Lent',borrow:'Borrowed',
-  'settle-in':'Reimbursement','settle-out':'Repaid','loan-draw':'Loan draw','loan-contribution':'Loan contribution','emi-payment':'EMI payment',valuation:'Valuation',reversal:'Reversal','emi-convert':'EMI conversion','emi-bill':'EMI statement charge','emi-offset':'EMI cashback adjustment','emi-close':'EMI closure','statement-rounding':'Issuer rounding adjustment',
+  'settle-in':'Reimbursement','settle-out':'Repaid','loan-draw':'Loan draw','loan-contribution':'Loan contribution','emi-payment':'EMI payment',valuation:'Valuation',reversal:'Reversal','emi-convert':'EMI conversion','emi-bill':'EMI statement charge','emi-offset':'EMI cashback adjustment','emi-close':'EMI closure','emi-adopt':'Opening EMI debt','emi-tax':'Delayed EMI interest GST','statement-rounding':'Issuer rounding adjustment',
 }
 /** How an entry was taken out of the totals, including by an earlier version. */
 export const voidedAs=(e:Entry,marks:ReadonlyMap<string,'corrected'|'reversed'>)=>e.voided?.how??marks.get(e.id)
@@ -75,8 +75,8 @@ export function EntryList({items,accounts,categories,inspect,voided,dates=true}:
         <span className="entry-icon" style={iconStyle(category?.tint)}>
           {e.kind==='income'?<ArrowDownLeft size={19}/>:e.kind==='transfer'?<ArrowLeftRight size={17}/>:e.kind==='refund'||e.kind==='cashback'||e.kind==='reward-credit'?<ArrowUpRight size={18}/>:<CategoryIcon name={category?.icon}/>}
         </span>
-        <span className="row-title"><strong>{e.label}</strong><small>{gone&&<Badge>{voidedNames[gone]}</Badge>} {category?.name??entryNames[e.kind]}{e.shares?.length?' · Shared':''}<span className="compact-account"> · {account?.name??'Ledger'}</span></small></span>
-        {dates&&<span className="row-date">{dateName(e.day)}{e.time?' · '+e.time:''}</span>}
+        <span className="row-title"><strong>{e.label}</strong><small>{gone&&<Badge>{voidedNames[gone]}</Badge>} {category?.name??entryNames[e.kind]}{e.timeFilled?' · time filled in':''}{e.shares?.length?' · Shared':''}<span className="compact-account"> · {account?.name??'Ledger'}</span></small></span>
+        {dates&&<span className="row-date">{dateName(e.issuerDay??e.day)}{e.time?' · '+e.time:''}{e.issuerDay&&e.issuerDay!==e.day&&<small className="entry-accounting-day"> Counts on {dateName(e.day)}</small>}</span>}
         <span className="row-account">{account?.name??'—'}</span>
         <span className="row-amount"><Money value={e.kind==='purchase'?direct:direct===0?e.amount:direct} className={direct>0&&!gone?'positive':''}/><small>{e.shares?.length && e.kind==='purchase' ? 'Your share' : entryNames[e.kind]}</small></span>
         <ChevronRight className="row-chevron" size={14}/>

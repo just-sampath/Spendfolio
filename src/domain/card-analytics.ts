@@ -163,6 +163,7 @@ export function projectCardLeg(e:Entry,card:Id,evidence:Evidence,origin?:Entry,p
       break
     case 'emi-offset':impact.emiOffset=delta;break
     case 'emi-convert':impact.conversion=delta;break
+    case 'emi-tax':impact.emiActual=debt;impact.emiInterestGst=debt;impact.ownSpend=e.spend;impact.financeSpend=e.spend;break
     case 'emi-bill':case 'emi-close':
       impact.emiActual=debt;impact.ownSpend=e.spend;impact.financeSpend=e.spend
       if(actual&&actual.day===e.day&&billTotal(actual)===debt&&(debt-actual.principal)===e.spend){

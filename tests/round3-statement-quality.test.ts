@@ -199,9 +199,9 @@ test('calendar proof follows an earlier journal date and stays verified after an
     const e=await installment(b,150_00,2_00)
     await close(b,'nov',nov,152_00)
     await pin(b,e,'nov')
-    const s=source([row(1,'EMI PRIN',152_00,'emi','2026-11-01')],152_00)
+    const s=source([row(1,'EMI PRIN NBR 88221 1/2',150_00,'emi','2026-11-01'),row(2,'EMI PROCESSING FEE NBR 88221 1/2',2_00,'fees','2026-11-01')],152_00)
     await stage(b,s);await review(b,s,{type:'cycle',cycle:nov})
-    await review(b,s,{type:'link',rows:[{row:'row:1'}],as:'emi',entry:e})
+    await review(b,s,{type:'link',rows:[{row:'row:1',component:'principal'},{row:'row:2',component:'fee'}],as:'emi',entry:e})
     await review(b,s,{type:'attach-bill',bill:'nov'})
     assert.equal((await b.ledger.statementReview(s.id)).report.status,'reconciled')
     const assertProof=async()=>{

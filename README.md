@@ -51,7 +51,7 @@ Reports can export unencrypted monthly totals as a CSV; do not treat a CSV as a 
 ## Issuer PDFs and card analytics
 
 - **V2:** Read supported credit-card PDF layouts on this device, including supported scans and password-protected files, and stage the extracted evidence without posting anything. [Statement import](docs/statement-import.md)
-- **V3:** Confirm the issuer dates, match or explicitly record transactions, and reconcile the original printed bill without hiding discrepancies. [Statement reconciliation](docs/statement-reconciliation.md)
+- **V3:** Validate a statement alongside your ledger, confirm editable missing entries atomically, link transactions and EMIs, reconcile the printed bill, and undo import effects without hiding discrepancies. [Statement reconciliation](docs/statement-reconciliation.md)
 - **V4:** Explore calendar or issuer periods for one card or all cards, with previous-period comparison, actual vs scheduled EMIs, distinct payment and reward types, and explicit source coverage. The analytics view is read-only and works offline. [Card analytics](docs/card-analytics.md)
 
 ## Exact money and privacy
