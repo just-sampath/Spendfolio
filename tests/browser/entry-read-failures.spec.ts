@@ -66,7 +66,7 @@ async function openVault(page:Page,backup=archive){
     }
     IDBObjectStore.prototype.put=function(value){
       const result=Reflect.apply(put,this,arguments) as IDBRequest<IDBValidKey>
-      if(gate.afterEntryCommit&&this.name==='entries'){
+      if(gate.afterEntryCommit&&this.name==='entries'&&String((value as {o:string}).o).endsWith(':restored')){
         gate.afterEntryCommit=false
         const entryKey=String((value as {pk:string}).pk)
         this.transaction.addEventListener('complete',()=>{gate.committedEntryKey=entryKey},{once:true})
@@ -237,6 +237,7 @@ test('restored credit survives a failed post-commit bill-credit read without rep
     await ledger.command({type:'cashback',id:'credit',day:'2026-12-15',time:'09:30',label:'Fictional bill credit',
       account:'card',amount:3000,statementCredit:{id:'bill',amount:3000}})
     await ledger.command({type:'delete',id:'delete-credit',day:'2026-12-21',label:'Delete credit',entry:'credit'})
+    expect((await ledger.entry('credit'))?.statementCredit).toEqual({id:'bill',amount:3000})
     backup=Buffer.from(await (await adapter.backup()).arrayBuffer())
   }finally{adapter.lock(false)}
   await openVault(page,backup)
