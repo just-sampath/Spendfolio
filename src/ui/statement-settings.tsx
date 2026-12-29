@@ -5,7 +5,7 @@ import type { Account } from '../domain/model'
 import type { StatementImport } from '../domain/statement-import'
 import { defaultStatementPreferences, userClosingRule } from '../domain/statement-validation'
 import type { StatementPreferences } from '../domain/statement-validation'
-import { errorText, Field, Panel } from './common'
+import { errorText, Field, Panel, ReadNotice, useRead } from './common'
 import type { ScreenProps } from './types'
 
 export function StatementImportPreferences({p}:{p:ScreenProps}){
@@ -51,17 +51,16 @@ type ClosingChoice='default'|'next'|'current'
 const choice=(card:Account):ClosingChoice=>card.closingDayNextBill===undefined?'default':card.closingDayNextBill?'next':'current'
 export function CardClosingPreference({p,card}:{p:ScreenProps;card:Account}){
   const [value,setValue]=useState<ClosingChoice>(()=>choice(card)),[pending,setPending]=useState(false),[error,setError]=useState('')
-  const [issuer,setIssuer]=useState<StatementImport['data']['issuer']>()
   useEffect(()=>{setValue(choice(card))},[card.id,card.closingDayNextBill])
-  useEffect(()=>{
-    let alive=true
-    p.ledger.related<StatementImport>('statement-import','card',card.id).then(imports=>{
-      if(alive)setIssuer(imports.filter(x=>!x.discarded).toSorted((a,b)=>(b.data.period.close??b.stagedOn).localeCompare(a.data.period.close??a.stagedOn))[0]?.data.issuer)
-    }).catch(()=>{})
-    return()=>{alive=false}
-  },[p.ledger,card.id,p.rev])
+  const issuerRead=useRead(card.id,p.rev,async()=>{
+    const imports=await p.ledger.related<StatementImport>('statement-import','card',card.id)
+    return {issuer:imports.filter(statement=>!statement.discarded)
+      .toSorted((first,second)=>(second.data.period.close??second.stagedOn).localeCompare(first.data.period.close??first.stagedOn))[0]?.data.issuer}
+  })
+  const issuerChecked=issuerRead.value!==undefined&&!issuerRead.updating
+  const needsIssuer=value==='default'&&!issuerChecked
   async function save(e:FormEvent<HTMLFormElement>){
-    e.preventDefault();if(pending||value===choice(card))return
+    e.preventDefault();if(pending||needsIssuer||value===choice(card))return
     setPending(true);setError('')
     try{
       await p.ledger.command({type:'card-closing-preference',id:newId(),day:today(),label:'Update closing date preference',
@@ -71,12 +70,13 @@ export function CardClosingPreference({p,card}:{p:ScreenProps;card:Account}){
     finally{setPending(false)}
   }
   return <Panel className="separate statement-preferences" title="Bill timing for this card" eyebrow="BILLING RULE">
-    <p className="caption">The card’s default is {userClosingRule({...card,closingDayNextBill:undefined},issuer)?'the next bill':'the bill that closes that day'}. A PDF that prints the transaction takes precedence. Recorded bills keep their printed totals.</p>
+    <ReadNotice read={issuerRead} loading="Checking this card’s statement issuer…"/>
+    <p className="caption">{issuerChecked&&<>The card’s default is {userClosingRule({...card,closingDayNextBill:undefined},issuerRead.value?.issuer)?'the next bill':'the bill that closes that day'}. </>}A PDF that prints the transaction takes precedence. Recorded bills keep their printed totals.</p>
     <form className="form-grid" onSubmit={save}>
       <Field label="Purchases made on the closing date"><select value={value} disabled={pending} onChange={e=>setValue(e.target.value as ClosingChoice)}>
         <option value="default">Use issuer default</option><option value="next">Go to the next bill</option><option value="current">Stay on the bill closing that day</option>
       </select></Field>
-      <div className="form-actions"><button type="submit" className="button secondary" disabled={pending||value===choice(card)}>{pending?'Saving…':'Save bill timing'}</button></div>
+      <div className="form-actions"><button type="submit" className="button secondary" disabled={pending||needsIssuer||value===choice(card)}>{pending?'Saving…':'Save bill timing'}</button></div>
       {error&&<p className="notice error wide" role="alert">{error}</p>}
     </form>
   </Panel>
