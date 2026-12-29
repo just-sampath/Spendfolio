@@ -29,9 +29,11 @@ test('calculator keys drive the real entry and a short phone viewport keeps Save
   await expect(page.locator('.entry-row').filter({hasText:'Calculator sample receipt'})).toContainText('₹12.35')
 })
 
-test('responsive dark desk, native navigation and appearance stay local',async({page})=>{
+test('responsive dark desk, native navigation and appearance stay local',async({page,baseURL})=>{
+  if(!baseURL)throw new Error('Playwright baseURL must be configured')
+  const origin=new URL(baseURL).origin
   const external:string[]=[]
-  page.on('request',req=>{if(!req.url().startsWith('http://127.0.0.1:4167/')&&!req.url().startsWith('blob:'))external.push(req.url())})
+  page.on('request',request=>{const url=request.url();if(!url.startsWith('blob:')&&new URL(url).origin!==origin)external.push(url)})
   await page.emulateMedia({colorScheme:'dark',reducedMotion:'reduce'})
   await page.goto('./')
   await expect.poll(()=>page.locator('html').evaluate(el=>getComputedStyle(el).colorScheme)).toBe('dark')

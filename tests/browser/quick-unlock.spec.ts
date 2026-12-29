@@ -1,10 +1,17 @@
 import { nav } from './navigation'
-import { expect, test } from '@playwright/test'
+import { expect, test as base } from '@playwright/test'
 import type { BrowserContext, Page, TestInfo } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
 
 // WebAuthn RP IDs are domain names; use the localhost secure-context origin.
-test.use({baseURL:'http://localhost:4167'})
+const test=base.extend({
+  baseURL:async({baseURL},use)=>{
+    if(!baseURL)throw new Error('Playwright baseURL must be configured')
+    const origin=new URL('http://localhost')
+    origin.port=new URL(baseURL).port
+    await use(origin.origin)
+  },
+})
 
 const phrase='synthetic quick unlock vault test phrase'
 const entryName='Quick unlock synthetic coffee'
@@ -93,11 +100,13 @@ async function capture(page:Page,name:string){
   await page.screenshot({path:'docs/screenshots/'+name+'.jpg',type:'jpeg',quality:88,fullPage:true})
 }
 
-test('encrypted vault device unlock uses a user-verified virtual WebAuthn PRF credential, works offline, and can be revoked',async({page,context},testInfo)=>{
+test('encrypted vault device unlock uses a user-verified virtual WebAuthn PRF credential, works offline, and can be revoked',async({page,context,baseURL},testInfo)=>{
   test.setTimeout(150_000)
+  if(!baseURL)throw new Error('Playwright baseURL must be configured')
+  const origin=new URL(baseURL).origin
   const errors:string[]=[],external:string[]=[]
   page.on('pageerror',e=>errors.push(e.message))
-  page.on('request',r=>{if(r.url().startsWith('http')&&!r.url().startsWith('http://localhost:4167/'))external.push(r.url())})
+  page.on('request',request=>{const url=request.url();if(/^https?:/.test(url)&&new URL(url).origin!==origin)external.push(url)})
   const {cdp,authenticatorId}=await authenticator(page,context)
   await createVault(page)
   await seedJournal(page)
