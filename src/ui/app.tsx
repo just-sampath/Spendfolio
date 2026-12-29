@@ -40,8 +40,30 @@ import { Subscriptions } from './subscriptions'
 import type { FormRequest, Route, ScreenProps, Workspace } from './types'
 
 const CardAnalytics=lazy(()=>loadView(()=>import('./card-analytics')))
-const Forms=lazy(()=>loadView(()=>import('./forms')))
-const Detail=lazy(()=>loadView(async()=>({default:(await import('./forms')).Detail})))
+let editorModule:Promise<typeof import('./forms')>|undefined
+function loadEditorModule(){
+  return editorModule??=import('./forms').catch(error=>{
+    editorModule=undefined
+    throw error
+  })
+}
+const Forms=lazy(()=>loadView(loadEditorModule))
+const Detail=lazy(()=>loadView(async()=>({default:(await loadEditorModule()).Detail})))
+
+function warmEditorAtIdle(){
+  if(editorModule)return
+  const warm=()=>{
+    loadEditorModule().catch(()=>{
+      // Optional warmup: only a requested editor reports a load error.
+    })
+  }
+  if(typeof window.requestIdleCallback==='function'&&typeof window.cancelIdleCallback==='function'){
+    const task=window.requestIdleCallback(warm)
+    return ()=>window.cancelIdleCallback(task)
+  }
+  const task=window.setTimeout(warm,250)
+  return ()=>window.clearTimeout(task)
+}
 const nav=[
   {id:'overview',name:'Today',Icon:LayoutGrid},{id:'activity',name:'Activity',Icon:BookOpen},
   {id:'accounts',name:'Accounts',Icon:Wallet},{id:'cards',name:'Credit cards',Icon:CreditCard},
@@ -235,6 +257,10 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
   const priorRevisionUnavailable=(workspaceRead.loading||!!workspaceRead.error)&&lastVersion!==rev
   const [form,setForm]=useState<{id:number;request:FormRequest}>(),[selected,setSelected]=useState<Entry>(),[more,setMore]=useState(false)
   const [failedFormId,setFailedFormId]=useState<number>()
+  const shouldWarmEditor=route==='overview'&&Boolean(snapshot)&&!form&&!selected
+  useEffect(()=>{
+    if(shouldWarmEditor)return warmEditorAtIdle()
+  },[shouldWarmEditor])
   const formIndex=useRef(0),notified=useRef(new Set<string>()),[remindersFailed,setRemindersFailed]=useState(false)
   const discardGuard=useRef<(()=>boolean)|undefined>(undefined), editor=useRef<EditorStep|undefined>(undefined)
   const pendingEditorBack=useRef<(()=>void)|undefined>(undefined)
@@ -388,6 +414,10 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
   },[view])
   const Current=route!=='settings'?screens[route]:null
   const auxiliary=()=>setMore(true)
+  const closeEditor=()=>beforeExit(dismissEditor)
+  const editorLoading=<Modal title={form?'Opening the form…':'Opening entry details…'} close={closeEditor} className="editor-loading">
+    <div className="entry-form">{!props&&workspaceRead.error?<ReadNotice read={workspaceRead}/>:<p role="status">Loading the editor…</p>}</div>
+  </Modal>
   return <div className={'app-shell '+(form?.request.kind==='entry'&&form.id!==failedFormId?'has-entry-desk':'')}>
     <a className="skip-link" href="#book-content" onClick={event=>{event.preventDefault();mainRef.current?.focus()}}>Skip to content</a>
     <aside className="sidebar">
@@ -408,13 +438,13 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
       </header>
       <main id="book-content" ref={mainRef} className={'content screen-'+route} tabIndex={-1}>
         {!props&&!workspaceRead.error?<Message>Reading your ledger…</Message>:<ReadNotice read={workspaceRead} loading="Working out totals…" updating="Updating ledger figures…"/>}
-        {props&&(form||selected)&&<RecoveryBoundary scope="editor" key={form?'form:'+form.id:'detail:'+selected?.id}
-          onClose={()=>beforeExit(dismissEditor)}
+        {(form||selected)&&<RecoveryBoundary scope="editor" key={form?'form:'+form.id:'detail:'+selected?.id}
+          onClose={closeEditor}
           onFailure={form?()=>setFailedFormId(form.id):undefined} onRetry={()=>setFailedFormId(undefined)}>
-          <Suspense fallback={null}>
-            {form&&<Forms req={form.request} p={props} close={()=>beforeExit(dismissEditor)} after={after} discardGuard={discardGuard}/>}
+          {props?<Suspense fallback={editorLoading}>
+            {form&&<Forms req={form.request} p={props} close={closeEditor} after={after} discardGuard={discardGuard}/>}
             {selected&&!form&&<Detail p={props} entry={selected} close={()=>dismissEditor()}/>}
-          </Suspense>
+          </Suspense>:editorLoading}
         </RecoveryBoundary>}
         {props&&<RecoveryBoundary scope="screen" key={view.id} onToday={route==='overview'?undefined:()=>navigate('overview')}>
           <ScreenMemory.Provider value={view.memory}><div className="workspace-view" data-read-unavailable={priorRevisionUnavailable||undefined}>

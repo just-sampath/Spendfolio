@@ -303,6 +303,7 @@ dl,dd,dt {margin:0}
 .modal[open] {animation:appear .2s ease-out both}
 @keyframes appear{from {opacity:0;transform:translateY(8px)}to {opacity:1;transform:none}}
 .modal::backdrop {background:var(--backdrop);overflow:hidden;overscroll-behavior:contain}
+.editor-loading {width:min(420px,calc(100% - 28px))}
 .modal-inner {min-width:0}
 .modal-head {display:flex;justify-content:space-between;gap:12px;align-items:center;position:sticky;top:0;z-index:2;padding:15px 20px 12px;border-bottom:1px solid var(--line);background:var(--panel)}
 .modal-head h2 {font-size:clamp(1.7rem,3vw,2.65rem);margin-top:3px}
