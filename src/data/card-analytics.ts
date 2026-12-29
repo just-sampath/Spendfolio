@@ -1,4 +1,4 @@
-import type { Account, BillLink, Day, Entry, Id, Obligation, Paise, Plan, Rewards, Reversed, Statement } from '../domain/model'
+import type { Account, Day, Entry, Id, Obligation, Paise, Plan, Rewards, Reversed, Statement } from '../domain/model'
 import type { StatementImport } from '../domain/statement-import'
 import { activeStatementReviews, isReviewLink } from '../domain/statement-reconciliation'
 import type { StatementReconciliation } from '../domain/statement-reconciliation'
@@ -10,7 +10,7 @@ import {
 import { expectedRow, billTotal } from '../domain/card-emi'
 import { canonical, must, remainingBill, remainingMinimum, sum, today } from '../domain/math'
 import { baseKind, cardDelta, direction, isPayment, live, paidCard } from '../domain/statements'
-import { explicitChargeBill, netIssuerRounding } from '../domain/statement-attribution'
+import { explicitChargeBill, movedIssuerCharges, netIssuerRounding } from '../domain/statement-attribution'
 import type { Ledger } from './repository'
 import { term } from './references'
 
@@ -177,15 +177,10 @@ async function buildCardAnalytics(book:Ledger,request:CardAnalyticsRequest,revis
     return !old||old.by!==e.id&&!old.by.endsWith(':reversal')&&(await entry(old.by))?.day!==e.day
   }
   const pinnedCharges=new Map<Id,Entry[]>()
-  if(request.mode==='billing'&&selectedWindows.some(w=>w.cycle?.bill)){
-    const picked=new Set(selectedWindows.flatMap(w=>w.cycle?.bill?[w.cycle.bill.id]:[]))
-    for(const id of new Set((await book.list<BillLink>('bill-link')).map(x=>x.entry))){
-      const e=await entry(id)
-      if(e?.statement&&picked.has(e.statement)&&isCharge(e)){
-        const card=billsById.get(e.statement)!.card,known=pinnedCharges.get(card)??[]
-        known.push(e);pinnedCharges.set(card,known)
-      }
-    }
+  if(request.mode==='billing')for(const {a,bills} of byCard){
+    // The card's plans name the few older days to read, not the whole vault.
+    const picked=bills.filter(b=>selectedWindows.some(w=>w.cycle?.bill?.id===b.id)),closes=picked.map(b=>b.close).sort()
+    if(picked.length)pinnedCharges.set(a.id,(await movedIssuerCharges(book,a.id,new Map(picked.map(b=>[b.id,b])),closes.at(-1)!,closes[0])).filter(isCharge))
   }
   const current=factsEmpty(),previous=factsEmpty(),positions:CardPosition[]=[]
   const outsideRecordedCycle={postedDebits:0,postedCredits:0,movements:0}

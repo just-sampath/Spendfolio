@@ -28,16 +28,17 @@ const stored=(text:string):Stored=>({text,clone:()=>stored(text),arrayBuffer:asy
 /** The generated worker with stand-ins for the browser's caches and messages. */
 function start({source,files:site}:{source:string;files:Record<string,string>}){
   const handlers:Record<string,(e:unknown)=>void>={},caches=new Map<string,Map<string,Stored>>(),asked:Asked[]=[]
+  const busy={now:0,most:0}
   const served=(address:string)=>stored(site[decodeURIComponent(address.slice(origin.length))||'index.html'])
   class Request { cache:string; constructor(readonly url:string,init?:{cache?:string}){this.cache=init?.cache??'default'} }
   const url=(x:unknown)=>x instanceof Request?x.url:String(x)
   const open=async(name:string)=>{
     const files=caches.get(name)??new Map<string,Stored>();caches.set(name,files)
-    return {addAll:async(list:unknown[])=>{for(const item of list){asked.push({url:url(item),cache:item instanceof Request?item.cache:'default'});files.set(url(item),served(url(item)))}},put:async(x:unknown,file:Stored)=>{files.set(url(x),file)},match:async(x:unknown)=>files.get(url(x))}
+    return {addAll:async(list:unknown[])=>{busy.most=Math.max(busy.most,++busy.now);await new Promise(done=>setTimeout(done,1));busy.now--;for(const item of list){asked.push({url:url(item),cache:item instanceof Request?item.cache:'default'});files.set(url(item),served(url(item)))}},put:async(x:unknown,file:Stored)=>{files.set(url(x),file)},match:async(x:unknown)=>files.get(url(x))}
   }
   runInNewContext(source,{self:{registration:{scope:origin},location:new URL(origin),addEventListener:(type:string,handler:(e:unknown)=>void)=>{handlers[type]=handler},clients:{claim:async()=>{}}},caches:{open,keys:async()=>[...caches.keys()],delete:async(k:string)=>caches.delete(k)},URL,Request,Promise,crypto,fetch:async()=>'network'})
   const run=async(type:string,event:Record<string,unknown>={})=>{let work:unknown;handlers[type]({...event,waitUntil:(p:unknown)=>{work=p},respondWith:(p:unknown)=>{work=p}});return await work}
-  return {run,caches,asked}
+  return {run,caches,asked,busy}
 }
 test('built files become web addresses on Windows and in folders with spaces',async()=>{
   assert.equal(assetPath('C:\\Users\\Me\\my app\\dist','C:\\Users\\Me\\my app\\dist\\assets\\app-1.js',path.win32),'assets/app-1.js')
@@ -53,6 +54,10 @@ test('an update fetches every file past the browser cache and replaces the old v
   await worker.run('install');assert.equal(worker.asked.length,3);assert.ok(worker.asked.every(x=>x.cache==='reload'&&x.url.startsWith(origin)),JSON.stringify(worker.asked))
   await worker.run('activate');assert.ok(!worker.caches.has('spendfolio-shell-old'));assert.ok(worker.caches.has('someone-else'),'another app on the same address keeps its files')
   assert.equal((await worker.run('fetch',{request:{url:origin,method:'GET',mode:'navigate'}}) as Stored).text,'two')
+})
+test('a large first download asks for a few files at a time and still saves every one',async()=>{
+  const site=Object.fromEntries(Array.from({length:40},(_,i)=>['assets/part-'+i+'.js','part '+i])),worker=start(await build({'index.html':'one',...site}))
+  await worker.run('install');assert.equal(worker.asked.length,42);assert.equal(worker.busy.most,6)
 })
 test('an update downloads only the files whose content changed, and never trusts a stored copy that differs',async()=>{
   const site={'index.html':'one','assets/app-1.js':'1','assets/font.woff2':'letters','assets/reader.js':'reader'}

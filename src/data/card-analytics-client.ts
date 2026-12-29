@@ -15,7 +15,7 @@ export function cardAnalyticsJob(book:Ledger,request:CardAnalyticsRequest){
     function fail(error:unknown){if(!settled){cleanup();reject(error)}}
     cancel=()=>fail(new DOMException('Card analytics cancelled.','AbortError'))
     unsubscribe=adapter.subscribe(locked=>{if(locked)cancel()})
-    worker.onerror=()=>fail(new Error('The local card analytics worker could not start.'))
+    worker.onerror=worker.onmessageerror=()=>fail(new Error('The local card analytics worker could not start.'))
     worker.onmessage=({data}:{data:{result?:CardAnalyticsData;error?:string}})=>{
       if(data.error||!data.result){fail(new Error(data.error??'Card analytics did not return a result.'));return}
       const result=data.result

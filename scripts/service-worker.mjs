@@ -13,7 +13,8 @@ export const onlineOnly=name=>/^statement-reader-v1\/(?:tesseract-core-lstm\.|wa
 /** The service worker's source. Each version is stored under its own name and
  * fetched past the browser's cache, so an update never mixes two versions. A
  * file whose content did not change is copied from the version already stored,
- * so an update downloads only what is new. */
+ * so an update downloads only what is new. Six files are handled at a time, so
+ * a phone does not load all of them into memory at once. */
 export function workerSource(name,assets,sums={}){
   return 'const CACHE='+JSON.stringify(name)+';\nconst ASSETS='+JSON.stringify(assets)+';\nconst SUMS='+JSON.stringify(sums)+';\n'+[
     "const route=new URL('./',self.registration.scope);",
@@ -24,7 +25,7 @@ export function workerSource(name,assets,sums={}){
     "  for(const from of earlier){const hit=await from.match(url,{ignoreVary:true}).catch(()=>undefined);if(hit&&SUMS[path]&&await sum(hit.clone())===SUMS[path]){if(from!==cache)await cache.put(url,hit);return;}}",
     "  await cache.addAll([new Request(url,{cache:'reload'})]);",
     "}",
-    "self.addEventListener('install',e=>e.waitUntil((async()=>{const cache=await caches.open(CACHE),earlier=[cache,...await Promise.all((await shells()).filter(k=>k!==CACHE).map(k=>caches.open(k)))];await Promise.all(ASSETS.map(path=>store(cache,path,earlier)));})()));",
+    "self.addEventListener('install',e=>e.waitUntil((async()=>{const cache=await caches.open(CACHE),earlier=[cache,...await Promise.all((await shells()).filter(k=>k!==CACHE).map(k=>caches.open(k)))];const left=[...ASSETS];await Promise.all(Array.from({length:6},async()=>{while(left.length)await store(cache,left.shift(),earlier);}));})()));",
     "self.addEventListener('activate',e=>e.waitUntil(shells().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));",
     "self.addEventListener('fetch',e=>{ const u=new URL(e.request.url); if(e.request.method!=='GET'||u.origin!==self.location.origin)return; if(!u.pathname.startsWith(route.pathname))return;",
     "  if(e.request.mode==='navigate'){e.respondWith(caches.open(CACHE).then(c=>c.match(new URL('./index.html',route),{ignoreVary:true}).then(hit=>hit||fetch(e.request))));return;}",
