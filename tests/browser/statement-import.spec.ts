@@ -25,7 +25,11 @@ test('reviewing, staging and reopening a PDF leaves the card and statement ledge
   await upload(page,'native')
   const picker=page.getByLabel('Credit card statement PDF')
   // Chromium reports selecting the same file as a non-cancelable input cancel event.
-  await picker.dispatchEvent('cancel',{bubbles:true,cancelable:false})
+  await picker.evaluate(input=>{
+    input.dispatchEvent(new Event('cancel',{bubbles:true,cancelable:false}))
+    return new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())))
+  })
+  await expect(page.getByRole('dialog',{name:'Import credit card PDF'})).toBeVisible()
   await page.getByRole('button',{name:'Read PDF',exact:true}).click()
   const d=preview(page)
   await expect(d.getByRole('cell',{name:'Charge ₹100.25',exact:true})).toBeVisible()

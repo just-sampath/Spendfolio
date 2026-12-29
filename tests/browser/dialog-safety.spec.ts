@@ -11,8 +11,10 @@ const draftWarning=(page:Page)=>page.getByRole('alertdialog',{name:'Discard this
 // Headless Chromium cannot drive the OS chooser. Both dismissal and reselecting
 // unchanged files emit this bubbling, non-cancelable event on the input.
 async function cancelChooser(picker:Locator){
-  await picker.dispatchEvent('cancel',{bubbles:true,cancelable:false})
-  await picker.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))))
+  await picker.evaluate(input=>{
+    input.dispatchEvent(new Event('cancel',{bubbles:true,cancelable:false}))
+    return new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())))
+  })
 }
 
 test('Escape closes only the nested Delete question without deleting the entry',async({page})=>{
