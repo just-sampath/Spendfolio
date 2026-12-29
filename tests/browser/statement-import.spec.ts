@@ -64,7 +64,11 @@ test('wrong PDF password is rejected and cleared; the correct password opens wit
   await expect(preview(page).getByRole('cell',{name:'Charge ₹100.25',exact:true})).toBeVisible()
   await expect(page.getByLabel('PDF password',{exact:true})).toHaveCount(0)
   await preview(page).getByRole('button',{name:'Close dialog'}).click()
-  await expect(page.getByRole('button',{name:'Review import'})).toHaveCount(0)
+  const discard=page.getByRole('alertdialog',{name:'Discard this draft?'})
+  await expect(discard).toBeVisible()
+  await discard.getByRole('button',{name:'Discard',exact:true}).click()
+  await expect(preview(page)).toHaveCount(0)
+  await expect(page.getByRole('button',{name:'Review import',includeHidden:true})).toHaveCount(0)
 })
 
 test('installed assets read a scanned statement offline without sending document contents',async({page,context,baseURL})=>{
