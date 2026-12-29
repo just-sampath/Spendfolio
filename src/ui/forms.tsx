@@ -296,7 +296,9 @@ function StandardForms({p,req,close,after,beginSave,saving}:Props) {
   const settingForm=req.kind!=='entry'&&req.kind!=='installment'
   const [entryDay,setEntryDay]=useState<string>()
   const title=req.action==='correct'?'Correct posting':req.action==='duplicate'?'Duplicate posting':req.holding?'Record insurance premium':req.kind==='card-emi-post'?(postingTitles[req.entryKind??'']??forms[req.kind]):req.kind==='entry'?(req.subscription?'Record renewal':req.entryKind&&(mode==='amend'||mode==='reversal')?types[mode]:'New entry'):req.id&&settingForm?'Edit '+forms[req.kind].toLowerCase():forms[req.kind]
-  const formDate=req.action==='correct'&&dup?dup.day:mode==='reversal'&&originalEntry?originalEntry.day:settlement||p.demo?p.day:(p.month>=p.day.slice(0,7)?p.day:p.month+'-01')
+  // The date fields keep the day the form opened on, so everything worked out from it must too.
+  const [openingDate]=useState(settlement||p.demo||p.month>=p.day.slice(0,7)?p.day:p.month+'-01')
+  const formDate=req.action==='correct'&&dup?dup.day:mode==='reversal'&&originalEntry?originalEntry.day:openingDate
 
   /** Only its owner knows which side of the close a closing-day payment fell on. */
   const billChoice=(f:FormData,card:string,day:string)=>{
