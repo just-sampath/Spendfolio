@@ -17,7 +17,8 @@ export interface Workspace {
   /** Deleted entries that can still be restored, latest first. */
   deletions:Deletion[]
 }
+export interface ReadStatus {loading:boolean;updating:boolean;error?:string;again:()=>void}
 export interface ScreenProps {
   data:Workspace; ledger:Ledger; month:string; day:string; demo:boolean; rev:number
-  initialFilters?:Filters; remindersFailed:boolean; navigate:(r:Route,filters?:Filters)=>void; open:(request:FormRequest)=>void; inspect:(e:Entry)=>void; saved:(notice:string)=>void
+  workspaceRead?:ReadStatus; initialFilters?:Filters; remindersFailed:boolean; navigate:(r:Route,filters?:Filters)=>void; open:(request:FormRequest)=>void; inspect:(e:Entry)=>void; saved:(notice:string)=>void
 }
