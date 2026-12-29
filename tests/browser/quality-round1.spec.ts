@@ -120,6 +120,13 @@ async function saveReview(page:Page) {
   await d.getByLabel('I checked this is the right card and statement.',{exact:false}).check()
   await button(d,'Save for review').click()
 }
+async function discardPreview(page:Page) {
+  await button(preview(page),'Close dialog').click()
+  const discard=page.getByRole('alertdialog',{name:'Discard this draft?'})
+  await expect(discard).toBeVisible()
+  await button(discard,'Discard').click()
+  await expect(preview(page)).toHaveCount(0)
+}
 async function stage(page:Page,file:ReturnType<typeof statementPdf>) {
   await read(page,file); await saveReview(page)
   await expect(saved(page).getByRole('heading',{name:'Review transactions'}).or(saved(page).getByRole('heading',{name:'Confirm billing dates'}))).toBeVisible()
@@ -143,7 +150,7 @@ async function purchase(page:Page,amount:string,day='2026-11-09',label='Fictiona
   if(share){
     await d.getByText('Share with friends or link a trip / project',{exact:true}).click()
     await button(d,'Add a friend').click()
-    await input(d,'Friend').selectOption({label:'Fictional friend'})
+    await input(d,'Friend 1').selectOption({label:'Fictional friend'})
     await input(d,'Friend share 1').fill(share)
   }
   await d.getByRole('button',{name:/^Save ₹/}).click();await expect(d).toHaveCount(0)
@@ -245,7 +252,7 @@ test('overlapping printed cycles cannot lock each other; discard an unposted imp
   await stage(page,october);await button(saved(page),'Done').click()
   await read(page,overlap);await saveReview(page)
   await expect(preview(page).getByRole('alert')).toContainText('An overlapping PDF is already saved')
-  await button(preview(page),'Close dialog').click()
+  await discardPreview(page)
   const imports=page.locator('.import-staged-list').getByRole('listitem')
   await expect(imports).toHaveCount(1)
   await button(imports.first(),'Discard unposted import').click()
@@ -542,7 +549,7 @@ test.describe('round 2 financial regressions',()=>{
     await expect(imports.first()).toContainText('Dates confirmed')
     await read(page,replacement);await saveReview(page)
     await expect(preview(page).getByRole('alert')).toContainText('closing date already exists')
-    await button(preview(page),'Close dialog').click()
+    await discardPreview(page)
     await button(imports.first(),'Discard unposted import').click()
     await button(modal(page,'Discard unposted import?'),'Discard import').click()
     await expect(imports.first()).toContainText('Discarded')
@@ -712,7 +719,7 @@ test.describe('round 3 financial regressions',()=>{
     await read(page,scapia())
     const d=preview(page),minimum=(scope:Locator)=>scope.locator('.import-summary > div').filter({hasText:'Printed minimum due'})
     await expect(minimum(d)).toContainText('Not read')
-    await button(d,'Close dialog').click()
+    await discardPreview(page)
     await read(page,scapia('50.00'))
     await expect(minimum(d)).toContainText('₹50.00')
     await expect(d.getByText('2 pages · 2 rows',{exact:true})).toBeVisible()
