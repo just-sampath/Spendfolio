@@ -10,6 +10,7 @@ import type { ReviewRowProjection } from '../domain/statement-reconciliation-wor
 import type { BulkStatementRow } from '../domain/statement-session'
 import type { StatementValidation, ValidationItem } from '../domain/statement-validation'
 import { Badge, entryNames, Field, Modal } from './common'
+import { useStatementDraft } from './statement-drafts'
 
 const pageSize=12
 type Status=ValidationItem['status']
@@ -60,9 +61,12 @@ function BookLine({row,entry,projection,card,suggested,ambiguous}:{row?:Statemen
     <small className="validate-note">{suggested?'Suggested · ':''}{entryNames[entry.kind]}{component!==undefined?' · linked component; '+fmt(Math.abs(total))+' total card movement':amount!==entry.amount?' · '+fmt(entry.amount)+' full transaction':''}</small>
   </>
 }
-export function StatementValidate({statement,validation,projections,catalog,disabled,reviewDisabled,editor,bookAction,add}:{statement:StatementImport;validation:StatementValidation;projections:ReviewRowProjection[];catalog:Catalog;disabled:boolean;reviewDisabled:boolean;
+export type ReviewPosition={filter:Status|'all';page:number;active?:string}
+export function StatementValidate({statement,validation,projections,catalog,disabled,reviewDisabled,position,setPosition,editor,bookAction,add}:{statement:StatementImport;validation:StatementValidation;projections:ReviewRowProjection[];catalog:Catalog;disabled:boolean;reviewDisabled:boolean;
+  position:ReviewPosition;setPosition:(position:ReviewPosition)=>void;
   editor:(item:ValidatedRow,projection:ReviewRowProjection)=>ReactNode;bookAction?:(item:ValidatedRow)=>ReactNode;add:(rows:BulkStatementRow[],includeMatches:boolean)=>Promise<boolean>}){
-  const [filter,setFilter]=useState<Status|'all'>('all'),[page,setPage]=useState(0),[active,setActive]=useState<string>(),[preview,setPreview]=useState(false)
+  const {filter,page,active}=position
+  const [preview,setPreview]=useState(false)
   const editorEl=useRef<HTMLDivElement>(null)
   useEffect(()=>{if(active)editorEl.current?.querySelector<HTMLElement>('.review-edit-title')?.focus({preventScroll:true})},[active])
   const items=useMemo(()=>{
@@ -77,10 +81,10 @@ export function StatementValidate({statement,validation,projections,catalog,disa
   const linked=projections.filter(x=>x.status==='linked'||x.status==='posted').length
   const projectionsByRow=new Map(projections.map(x=>[x.row,x]))
   const at=Math.max(0,Math.min(page,Math.ceil(shown.length/pageSize)-1)),start=at*pageSize
-  const changePage=(n:number)=>{setPage(n);setActive(undefined);document.getElementById('validate-transactions')?.focus({preventScroll:true})}
+  const changePage=(nextPage:number)=>{setPosition({filter,page:nextPage});document.getElementById('validate-transactions')?.focus({preventScroll:true})}
   const status=(item:ValidatedRow)=>statusNames[item.status]
   const warnedPages=[...new Set([...statement.data.pages.flatMap((x,i)=>x==='unreadable'?[i+1]:[]),...statement.data.issues.map(x=>x.page)])].sort((a,b)=>a-b)
-  const choose=(id:string)=>setActive(active===id?undefined:id)
+  const choose=(id:string)=>setPosition({filter,page:at,active:active===id?undefined:id})
   return <section className="review-section validate-board" aria-labelledby="validate-transactions">
     <header className="review-section-head"><span className="review-step">02</span><div>
       <h3 id="validate-transactions" tabIndex={-1}>Review transactions</h3>
@@ -97,9 +101,9 @@ export function StatementValidate({statement,validation,projections,catalog,disa
     {validation.warning&&<div className="review-alert" role="status"><TriangleAlert size={17}/><p>{typeof validation.warning==='string'?validation.warning:'Some pages or printed figures could not be verified. Check the source evidence before adding rows.'}{warnedPages.length?' Check '+(warnedPages.length===1?'page ':'pages ')+warnedPages.join(', ')+'.':''}</p></div>}
     <div className="validate-filters" aria-label="Filter transaction comparisons">
       <ListFilter size={16} aria-hidden="true"/>
-      <button className={'button small '+(filter==='all'?'primary':'secondary')} aria-pressed={filter==='all'} onClick={()=>{setFilter('all');setPage(0);setActive(undefined)}}>All rows <span>{items.length}</span></button>
+      <button className={'button small '+(filter==='all'?'primary':'secondary')} aria-pressed={filter==='all'} onClick={()=>setPosition({filter:'all',page:0})}>All rows <span>{items.length}</span></button>
       {statuses.map(s=><button className={'button small '+(filter===s.id?'primary':'secondary')} key={s.id} aria-pressed={filter===s.id}
-        onClick={()=>{setFilter(s.id);setPage(0);setActive(undefined)}}>{s.name} <span>{counts[s.id]}</span></button>)}
+        onClick={()=>setPosition({filter:s.id,page:0})}>{s.name} <span>{counts[s.id]}</span></button>)}
     </div>
     {!shown.length&&<p className="caption">No rows in this view.</p>}
     <ol className="validate-list">{shown.slice(start,start+pageSize).map(item=>{
@@ -139,21 +143,36 @@ function BulkMissing({items,statement,catalog,preferences,defaultTime,warning,un
   const activeCategories=catalog.categories.filter(x=>!x.archived&&x.id!=='fees')
   const other=activeCategories.find(x=>x.id==='other')?.id??''
   const rows=items.flatMap(item=>item.row?[{...item,row:item.row}]:[])
-  const [drafts,setDrafts]=useState<Record<string,Draft>>(()=>Object.fromEntries(rows.map(item=>{
+  const defaults=Object.fromEntries(rows.map(item=>{
     const time=printedTime(item.row,statement)
-    return [item.row.id,{checked:!warning,time:time??defaultTime??preferences.missingTime,name:(item.preset?.name??item.row.description).slice(0,100),category:activeCategories.some(c=>c.id===item.preset?.category)?item.preset!.category!:other,timeFilled:time===undefined}]
-  })))
-  const [link,setLink]=useState(unlinked>0&&!warning),[page,setPage]=useState(0)
+    return [item.row.id,{checked:!warning,time:time??defaultTime??preferences.missingTime,name:(item.preset?.name??item.row.description).slice(0,100),category:activeCategories.some(category=>category.id===item.preset?.category)?item.preset!.category!:other,timeFilled:time===undefined}]
+  }))
+  const [overrides,setOverrides]=useStatementDraft<Record<string,Partial<Draft>>>('bulk','rows',{})
+  const drafts=Object.fromEntries(rows.map(({row})=>[row.id,{...defaults[row.id],...overrides[row.id]}]))
+  const [link,setLink]=useStatementDraft('bulk','link',unlinked>0&&!warning,false)
+  const [page,setPage]=useStatementDraft('bulk','page',0,false)
   const at=Math.max(0,Math.min(page,Math.ceil(rows.length/pageSize)-1)),start=at*pageSize
   const [busy,setBusy]=useState(false),[error,setError]=useState('')
   const selected=rows.filter(x=>drafts[x.row.id].checked)
   const currentSum=selected.reduce((n,x)=>n+(x.row.direction==='credit'?-x.row.amount:x.row.amount),0)
   const enabled=!busy&&!disabled
-  const update=(id:string,edit:Partial<Draft>)=>setDrafts(all=>({...all,[id]:{...all[id],...edit}}))
+  function editRows(ids:string[],edit:Partial<Draft>){
+    setOverrides(previous=>{
+      const next={...previous}
+      for(const row of ids){
+        const changes={...previous[row],...edit}
+        for(const field of Object.keys(changes) as (keyof Draft)[])if(changes[field]===defaults[row][field])delete changes[field]
+        if(Object.keys(changes).length)next[row]=changes
+        else delete next[row]
+      }
+      return next
+    })
+  }
+  const update=(id:string,edit:Partial<Draft>)=>editRows([id],edit)
   const applyCategory=(item:typeof rows[number],category:string)=>{
     // This is a suggestion for other rows with the same issuer narration, not a merchant rename.
     const merchant=normalizeMerchant(item.row.description)
-    setDrafts(all=>({...all,...Object.fromEntries(rows.filter(x=>x.autoKind==='purchase'&&normalizeMerchant(x.row.description)===merchant).map(x=>[x.row.id,{...all[x.row.id],category}]))}))
+    editRows(rows.filter(other=>other.autoKind==='purchase'&&normalizeMerchant(other.row.description)===merchant).map(other=>other.row.id),{category})
   }
   const submit=async()=>{
     if(!enabled||(!selected.length&&!link))return

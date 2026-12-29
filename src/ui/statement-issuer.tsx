@@ -14,6 +14,7 @@ import type { InstallmentAction, StatementSessionAction } from '../domain/statem
 import { defaultStatementPreferences, statementTime } from '../domain/statement-validation'
 import { errorText, Field } from './common'
 import { displayTime } from './statement-validate'
+import { useStatementDraft } from './statement-drafts'
 import type { ScreenProps } from './types'
 
 const partNames:Record<EmiPart,string>={principal:'Principal',interest:'Interest',interestGst:'GST on interest',fee:'Fee',feeGst:'GST on fee',adjustment:'Issuer rounding'}
@@ -99,16 +100,18 @@ export function IssuerInstallment(props:Props){
   const parts=partsFor(view.source,refs),amount=amountFor(view.source,refs),combined=evidence?.part==='combined'
   const choices=installmentChoices(view.source,row,p.data.plans,refs)
   const pending=choices.filter(x=>!x.installment.actual&&x.plan.emiAccount),already=choices.filter(x=>x.installment.actual)
-  const [mode,setMode]=useState<'choose'|'running'|'new'>(pending.length?'choose':'new')
-  const [pick,setPick]=useState(pending.length===1?choiceId(pending[0].plan,pending[0].installment.id):'')
+  const [mode,setMode]=useStatementDraft<'choose'|'running'|'new'>(row.id,'installment:mode',pending.length?'choose':'new',false)
+  const [pick,setPick]=useStatementDraft(row.id,'installment:pick',pending.length===1?choiceId(pending[0].plan,pending[0].installment.id):'')
   const match=pending.find(x=>choiceId(x.plan,x.installment.id)===pick)
   const name=(evidence?.name??(evidence?.reference?'EMI '+evidence.reference:row.description)).slice(0,100)
   const issuerProof=issuerLoanOpening(view.source,row,refs),loan=issuerProof?.loan
-  const [draft,setDraft]=useState<DraftTerms>(()=>({name,booked:issuerProof?rupees(issuerProof.booked):'',first:evidence?.index?String(evidence.index):'',
-    months:evidence?.count||loan?String(evidence?.count??loan?.months):'',rate:loan?String(loan.rateBps/100):'',fee:evidence?.issuer==='hdfc'?rupees(parts.fee):'',tax:'18'}))
-  const [split,setSplit]=useState<CashText>()
+  const [draft,setDraft]=useStatementDraft<DraftTerms>(row.id,'installment:terms',{name,booked:issuerProof?rupees(issuerProof.booked):'',first:evidence?.index?String(evidence.index):'',
+    months:evidence?.count||loan?String(evidence?.count??loan?.months):'',rate:loan?String(loan.rateBps/100):'',fee:evidence?.issuer==='hdfc'?rupees(parts.fee):'',tax:'18'})
+  const [split,setSplit]=useStatementDraft<CashText|undefined>(row.id,'installment:split',undefined)
   const [confirmed,setConfirmed]=useState(false),[opening,setOpening]=useState(false),[busy,setBusy]=useState(false)
-  const [time,setTime]=useState(rowTime(view,row)),[filled,setFilled]=useState(!statementTime(row,view.source)),[remaining,setRemaining]=useState('')
+  const [time,setTime]=useStatementDraft(row.id,'installment:time',rowTime(view,row))
+  const [filled,setFilled]=useStatementDraft(row.id,'installment:filled',!statementTime(row,view.source))
+  const [remaining,setRemaining]=useStatementDraft(row.id,'installment:remaining','')
   const terms=termsOf(draft,evidence)
   const forecast=useMemo(()=>{
     if(!terms||mode!=='running')return
@@ -176,13 +179,16 @@ export function IssuerInstallment(props:Props){
 
 export function IssuerTax({p,view,row,disabled,act}:Props){
   const [result,setResult]=useState<{choices:TaxChoice[];duplicate:boolean;duplicateChoices:TaxChoice[]}>()
-  const [pick,setPick]=useState(''),[checked,setChecked]=useState(false),[error,setError]=useState(''),[busy,setBusy]=useState(false)
-  const [time,setTime]=useState(rowTime(view,row)),[filled,setFilled]=useState(!statementTime(row,view.source))
+  const [selection,setPick]=useStatementDraft<string|undefined>(row.id,'tax:pick',undefined)
+  const pick=selection??(result?.choices.length===1?choiceId(result.choices[0].plan,result.choices[0].installment.id):'')
+  const [checked,setChecked]=useState(false),[error,setError]=useState(''),[busy,setBusy]=useState(false)
+  const [time,setTime]=useStatementDraft(row.id,'tax:time',rowTime(view,row))
+  const [filled,setFilled]=useStatementDraft(row.id,'tax:filled',!statementTime(row,view.source))
   useEffect(()=>{
     let alive=true
     readStatementTaxChoices(p.ledger,view.source,row).then(value=>{
       if(!alive)return
-      setResult(value);if(value.choices.length===1)setPick(choiceId(value.choices[0].plan,value.choices[0].installment.id))
+      setResult(value)
     }).catch(e=>{if(alive)setError(errorText(e))})
     return()=>{alive=false}
   },[p.ledger,view.source,row,view.revision])
@@ -214,13 +220,18 @@ export function IssuerTax({p,view,row,disabled,act}:Props){
 }
 
 export function IssuerConversion({p,view,row,disabled,act}:Props){
-  const [matches,setMatches]=useState<Entry[]>(),[later,setLater]=useState<StatementImport[]>([]),[error,setError]=useState(''),[open,setOpen]=useState(false)
-  const [purchase,setPurchase]=useState(''),[actualRow,setActualRow]=useState('')
-  const [checked,setChecked]=useState(false),[busy,setBusy]=useState(false),[split,setSplit]=useState<CashText>()
+  const [matches,setMatches]=useState<Entry[]>(),[later,setLater]=useState<StatementImport[]>([]),[error,setError]=useState('')
+  const [open,setOpen]=useStatementDraft(row.id,'conversion:open',false,false)
+  const [purchaseChoice,setPurchase]=useStatementDraft<string|undefined>(row.id,'conversion:purchase',undefined)
+  const [actualChoice,setActualRow]=useStatementDraft<string|undefined>(row.id,'conversion:actual',undefined)
+  const [checked,setChecked]=useState(false),[busy,setBusy]=useState(false)
+  const [split,setSplit]=useStatementDraft<CashText|undefined>(row.id,'conversion:split',undefined)
   const onThisStatement=(buyer:Entry,sources:StatementImport[])=>conversionFirstOptions(view.source,row,buyer,sources)
     .filter(x=>x.source===view.source&&!used(view,x.refs))
+  const purchase=purchaseChoice??(matches?.length===1?matches[0].id:'')
   const buyer=matches?.find(x=>x.id===purchase)
   const possible=buyer?onThisStatement(buyer,later):[]
+  const actualRow=actualChoice??(possible.length===1?possible[0].row.id:'')
   const selected=possible.find(x=>x.row.id===actualRow)
   const expectedPlan=p.data.plans.find(x=>x.purchase===purchase&&!x.converted&&!x.cancelled&&!x.closed&&x.cardTerms)
   const expectedDraft=(x?:Entry,index?:typeof selected):DraftTerms=>{
@@ -232,13 +243,13 @@ export function IssuerConversion({p,view,row,disabled,act}:Props){
       months:index?.evidence.count||quote||loan?String(index?.evidence.count??quote?.installments.length??loan?.months):'',
       rate:terms||loan?String((terms?.aprBps??loan?.rateBps??0)/100):'',fee:terms||printed?.fee!==undefined?rupees(printed?.fee??terms?.feeExGst??0):'',tax:String((terms?.gstBps??1800)/100)}
   }
-  const [termsDraft,setTerms]=useState<DraftTerms>(()=>expectedDraft())
+  const [editedTerms,setTerms]=useStatementDraft<DraftTerms|undefined>(row.id,'conversion:terms',undefined)
+  const termsDraft=editedTerms??expectedDraft(buyer,selected)
   const terms=termsOf(termsDraft,selected?.evidence)
-  const [time,setTime]=useState(rowTime(view,row)),[filled,setFilled]=useState(!statementTime(row,view.source))
-  function choosePurchase(entry:Entry|undefined,sources:StatementImport[]){
-    const options=entry?onThisStatement(entry,sources):[]
-    const preferred=options.length===1?options[0]:undefined
-    setPurchase(entry?.id??'');setActualRow(preferred?.row.id??'');setTerms(expectedDraft(entry,preferred));setChecked(false);setSplit(undefined)
+  const [time,setTime]=useStatementDraft(row.id,'conversion:time',rowTime(view,row))
+  const [filled,setFilled]=useStatementDraft(row.id,'conversion:filled',!statementTime(row,view.source))
+  function choosePurchase(entry:Entry|undefined){
+    setPurchase(entry?.id??'');setActualRow(undefined);setTerms(undefined);setChecked(false);setSplit(undefined)
   }
   useEffect(()=>{
     if(!['hdfc','scapia','slice'].includes(view.source.data.issuer)||!['refund','other-credit'].includes(row.kind))return
@@ -252,7 +263,6 @@ export function IssuerConversion({p,view,row,disabled,act}:Props){
       const found=await readConversionCandidates(p.ledger,view.source,row,entries,p.data.plans,active)
       if(!live)return
       setLater(active);setMatches(found)
-      if(found.length===1)choosePurchase(found[0],active)
     }).catch(err=>{if(live)setError(errorText(err))})
     return()=>{live=false}
   },[p.ledger,view.source,row,view.revision])
@@ -264,7 +274,7 @@ export function IssuerConversion({p,view,row,disabled,act}:Props){
   const combined=selected?.evidence.part==='combined',amount=selected?amountFor(view.source,selected.refs):undefined
   const values=split??textOf(estimate??emptyComponents()),actual=selected?combined?partValue(values):partsFor(view.source,selected.refs):undefined
   const printedMatches=!selected||Boolean(actual&&actual.principal>0&&actual.principal<=row.amount&&billTotal(actual)===amount)
-  const isEnabled=!disabled&&!busy&&checked&&terms&&purchase&&validTime(time)&&printedMatches
+  const isEnabled=!disabled&&!busy&&checked&&terms&&buyer&&(!actualRow||selected)&&validTime(time)&&printedMatches
   async function submit(e:React.FormEvent<HTMLFormElement>){
     e.preventDefault();if(!isEnabled||!terms)return
     const posting=selected&&actual?{rows:selected.refs,...fieldTime(view,selected.row),...(combined?{components:actual}:{})}:undefined
@@ -278,18 +288,18 @@ export function IssuerConversion({p,view,row,disabled,act}:Props){
     <header><ReceiptText size={18}/><div><strong>Did this purchase become an EMI?</strong><p className="caption">This {fmt(row.amount)} credit may be a conversion or a refund. No change is made until you confirm what the bank did.</p></div></header>
     {!open?<button type="button" className="button small secondary" disabled={disabled} onClick={()=>setOpen(true)}>Review EMI conversion</button>:
       <form className="review-issuer-form" onSubmit={submit}>
-        <Field label="Original purchase"><select value={purchase} required disabled={disabled||busy} onChange={e=>choosePurchase(matches.find(x=>x.id===e.target.value),later)}>
+        <Field label="Original purchase"><select value={purchase} required disabled={disabled||busy} onChange={e=>choosePurchase(matches.find(x=>x.id===e.target.value))}>
           <option value="">Choose the purchase</option>
           {matches.map(x=><option key={x.id} value={x.id}>{x.label} · {date(x.day)} · {fmt(x.amount)}</option>)}
         </select></Field>
         <Field label="First installment on this statement" hint="Only installments supported by the printed loan or purchase details are listed. If the first installment is on a later bill, verify it there.">
-          <select value={actualRow} disabled={disabled||busy||!buyer} onChange={e=>{setActualRow(e.target.value);setTerms(expectedDraft(buyer,possible.find(x=>x.row.id===e.target.value)));setChecked(false);setSplit(undefined)}}>
+          <select value={actualRow} disabled={disabled||busy||!buyer} onChange={e=>{setActualRow(e.target.value);setTerms(undefined);setChecked(false);setSplit(undefined)}}>
             <option value="">Do not post an installment from this statement</option>
             {possible.map(x=><option key={x.row.id} value={x.row.id}>{x.row.description} · {date(x.row.day)} · {fmt(amountFor(view.source,x.refs))}</option>)}
           </select>
         </Field>
         {buyer&&!possible.length&&<p className="caption">There is no confirmed first installment on this statement. This records the conversion credit only.</p>}
-        <TermsFields draft={termsDraft} proof={selected?.evidence} conversion disabled={disabled||busy} update={d=>{setTerms(t=>({...t,...d}));setChecked(false)}}/>
+        <TermsFields draft={termsDraft} proof={selected?.evidence} conversion disabled={disabled||busy} update={change=>{setTerms({...termsDraft,...change});setChecked(false)}}/>
         <DateTime row={row} view={view} time={time} filled={filled} change={v=>{setTime(v);setFilled(false);setChecked(false)}} disabled={disabled||busy}/>
         {selected&&<div className="review-issuer-split">
           <p className="caption">First installment printed {date(selected.row.day)}{fieldTime(view,selected.row).timeFilled?' at '+displayTime(rowTime(view,selected.row))+', filled in':' at '+rowTime(view,selected.row)}.</p>

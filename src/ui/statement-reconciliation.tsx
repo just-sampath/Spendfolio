@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Check, CircleAlert, FileText, Link2, ListChecks, RefreshCw, Undo2 } from 'lucide-react'
 import type { LaterOpening, ReviewCandidates, ReviewFlag, ReviewRowProjection, ReviewView } from '../domain/statement-reconciliation-work'
@@ -20,7 +20,8 @@ import { Badge, entryNames, errorText, Field, Modal } from './common'
 import { IssuerConversion, IssuerInstallment, IssuerTax } from './statement-issuer'
 import { StatementEvidence } from './statement-evidence'
 import { displayTime, printedTime, StatementValidate } from './statement-validate'
-import type { ValidatedRow } from './statement-validate'
+import type { ReviewPosition, ValidatedRow } from './statement-validate'
+import { DiscardStatementDraft, StatementDraftContext, StatementDrafts, useStatementDraft, useStatementDraftWarning } from './statement-drafts'
 import type { ScreenProps } from './types'
 
 const statusNames={staged:'Staged only','in-review':'In review','needs-attention':'Needs attention',reconciled:'Reconciled'}
@@ -51,7 +52,15 @@ const number=(id:string)=>id.slice(4)
 const charge=(row:StatementImportRow)=>row.direction==='charge'
 const blocked=(error:unknown)=>errorText(error)===staleReview
 
-export function StatementReviewDialog({p,item,cardName,close}:{p:ScreenProps;item:StatementImport;cardName:string;close:()=>void}){
+type StatementReviewProps={p:ScreenProps;item:StatementImport;cardName:string;close:()=>void}
+export function StatementReviewDialog(props:StatementReviewProps){
+  return <StatementReview key={props.item.id} {...props}/>
+}
+function StatementReview({p,item,cardName,close}:StatementReviewProps){
+  const [drafts]=useState(()=>new StatementDrafts())
+  const [position,setPosition]=useState<ReviewPosition>({filter:'all',page:0})
+  const [discard,setDiscard]=useState<{leave:()=>void}>()
+  useStatementDraftWarning(useCallback(()=>drafts.dirty,[drafts]))
   const [view,setView]=useState<ReviewView>(),[pending,setPending]=useState(false),[stale,setStale]=useState(false),[problem,setProblem]=useState('')
   const [showSource,sourceOpen]=useState(false),[editCycle,setEditCycle]=useState(false)
   const [undoOpen,setUndoOpen]=useState(false),[recentlyAdded,setRecentlyAdded]=useState(0)
@@ -85,10 +94,13 @@ export function StatementReviewDialog({p,item,cardName,close}:{p:ScreenProps;ite
       busy.current=false;return false
     }
     if(alive.current){
-      setEditCycle(false);p.saved(notice)
+      const rows=committedRows(action,view)
+      drafts.clearRows(rows)
+      if(action.type==='review'&&action.action.type==='cycle')drafts.write('cycle','dates',undefined)
+      p.saved(notice)
       // The save already committed; report any refresh failure separately.
       try{const fresh=await p.ledger.statementReview(item.id)
-        if(alive.current){setView(fresh);setStale(false);actionId.current=undefined}
+        if(alive.current){setView(fresh);setStale(false);setEditCycle(false);actionId.current=undefined}
       }catch{if(alive.current){setStale(true);setProblem('Saved. Refresh this view before confirming another action.')}}
       finally{if(alive.current)setPending(false)}
     }
@@ -96,11 +108,17 @@ export function StatementReviewDialog({p,item,cardName,close}:{p:ScreenProps;ite
     return true
   }
   const confirm:Save=(action,notice)=>session({type:'review',action},notice)
-  const closeIfIdle=()=>{if(!busy.current)close()}
+  const leaveReview=(after?:()=>void)=>{
+    if(busy.current)return
+    const leave=()=>{close();after?.()}
+    if(drafts.dirty)setDiscard({leave})
+    else leave()
+  }
+  const closeIfIdle=()=>leaveReview()
   const r=view?.report,cycle=view?.review?.cycle
   const reviewed=item.id===view?.source.id?view?.review:undefined
   const canUndo=Boolean(reviewed&&!reviewed.undone&&(reviewed.decisions.length||reviewed.origins.length||reviewed.bill||reviewed.relatedEntries?.length||reviewed.corrections?.length||reviewed.movedCharges?.length||reviewed.allocatedPayments?.length))
-  return <Modal title="Saved statement import" close={closeIfIdle} className="statement-import-dialog statement-review-dialog">
+  return <StatementDraftContext.Provider value={drafts}><Modal title="Saved statement import" close={closeIfIdle} className="statement-import-dialog statement-review-dialog">
     <div className="entry-form statement-review">
       <header className="review-deck">
         <div className="review-deck-context"><span className="eyebrow"><ListChecks size={15}/> STATEMENT REVIEW</span><Badge tone={r?.status==='reconciled'?'green':'amber'}>{reviewed?.undone?'Undone':view?.provisionalCycle?'Validate':r?statusNames[r.status]:'Staged only'}</Badge></div>
@@ -136,7 +154,7 @@ export function StatementReviewDialog({p,item,cardName,close}:{p:ScreenProps;ite
         {cycle&&!editCycle&&<>
           {r!.opening&&<OpeningBox key={'opening:'+view.revision} opening={r!.opening} disabled={pending||stale} move={async()=>{await session({type:'move-opening'},'Opening balance moved before this cycle')}}/>}
           {view.validation&&<StatementValidate key={'check:'+view.revision} statement={view.source} validation={view.validation} projections={r!.rows} catalog={p.data.catalog}
-            disabled={pending||stale||Boolean(r!.opening)} reviewDisabled={pending||stale}
+            disabled={pending||stale||Boolean(r!.opening)} reviewDisabled={pending||stale} position={position} setPosition={setPosition}
             add={async(rows,includeMatches)=>{
               const saved=await session({type:'add',rows,includeMatches},rows.length?
                 rows.length+' '+(rows.length===1?'entry':'entries')+' added from the '+day(cycle.close)+' statement. Undo is available here.':'Matches verified. No money moved.')
@@ -145,12 +163,12 @@ export function StatementReviewDialog({p,item,cardName,close}:{p:ScreenProps;ite
             }}
             editor={(item,state)=>item.row&&<RowEditor key={item.row.id+':'+view.revision} p={p} view={view} row={item.row} state={state} match={item}
               disabled={pending||stale} save={confirm} act={session} stale={()=>setStale(true)}
-              manual={kind=>{closeIfIdle()
+              manual={kind=>leaveReview(()=>{
                 if(kind==='emi')p.navigate('plans')
                 else if(kind==='reward-credit')p.open({kind:'reward-credit',account:view.source.card})
                 else if(['purchase','card-payment','refund','cashback'].includes(kind))p.open({kind:'entry',entryKind:kind,account:view.source.card})
                 else p.navigate('activity')
-              }}/>}
+              })}/>}
             bookAction={match=>match.entry?.kind==='purchase'&&!match.entry.statement&&!match.entry.nextCycle?.includes(view.source.card)&&match.entry.day>=cycle.start&&match.entry.day<=cycle.close&&<MoveNext label={match.entry.label} disabled={pending||stale} move={()=>session({type:'move-next',entry:match.entry!.id},'Moved to the next bill. No ledger amounts changed.')}/>}
           />}
           <BillBox key={'bill:'+view.revision} view={view} disabled={pending||stale} save={confirm}/>
@@ -160,7 +178,20 @@ export function StatementReviewDialog({p,item,cardName,close}:{p:ScreenProps;ite
         undo={async()=>{const saved=await session({type:'undo'},'Import undone. Your statement is still saved.');if(saved){setUndoOpen(false);setRecentlyAdded(0)}return saved}}/>}
       <div className="form-actions"><button type="button" className="button secondary" disabled={pending} onClick={closeIfIdle}>Done</button></div>
     </div>
-  </Modal>
+    {discard&&<DiscardStatementDraft keep={()=>setDiscard(undefined)} discard={discard.leave}/>}
+  </Modal></StatementDraftContext.Provider>
+}
+function committedRows(action:StatementSessionCommand['action'],view:ReviewView):string[]{
+  if(action.type==='add')return [...action.rows.map(({row})=>row),...(action.includeMatches?view.validation?.items.flatMap(item=>item.status==='matched'&&!item.committed&&item.row&&item.entry&&item.as?[item.row]:[])??[]:[])]
+  if(action.type==='correct')return [action.row]
+  if(action.type==='adopt')return action.posting.rows.map(({row})=>row)
+  if(action.type==='convert')return [action.row,...action.posting?.rows.map(({row})=>row)??[]]
+  if(action.type==='review'){
+    const decision=action.action
+    if(decision.type==='link'||decision.type==='post')return decision.rows.map(({row})=>row)
+    if(decision.type==='dismiss')return [decision.row]
+  }
+  return []
 }
 type Save=(a:ReviewAction,notice:string)=>Promise<boolean>
 type Session=(a:StatementSessionCommand['action'],notice:string)=>Promise<boolean>
@@ -228,6 +259,7 @@ function OpeningBox({opening,disabled,move}:{opening:LaterOpening;disabled:boole
 function CycleForm({view,disabled,confirm,cancel}:{view:ReviewView;disabled:boolean;confirm:Save;cancel?:()=>void}){
   const [checked,setChecked]=useState(false)
   const m=view.source.data.period
+  const [draft,setDraft]=useStatementDraft<Partial<Record<typeof cycleKeys[number],string>>>('cycle','dates',{})
   const action=(e:FormEvent<HTMLFormElement>)=>{
     e.preventDefault();if(disabled||!checked)return
     const data=new FormData(e.currentTarget)
@@ -239,7 +271,7 @@ function CycleForm({view,disabled,confirm,cancel}:{view:ReviewView;disabled:bool
     {m.statementDate&&<p className="caption">Source generation date: {day(m.statementDate)}. This is kept separately.</p>}
     <form onSubmit={action} className="review-cycle-form">
       <div className="review-date-grid">{cycleKeys.map((k,i)=><Field key={k} label={['Cycle starts','Cycle closes','Payment due date'][i]} hint={m[k]?m.yearDerived?.includes(k)?'Read from source; year derived':'Read from source':'Not read. Enter the issuer’s date.'}>
-        <input type="date" name={k} defaultValue={m[k]??view.review?.cycle[k]??''} readOnly={Boolean(m[k])} min="1900-01-01" max={k==='due'?'2199-12-31':today()} required disabled={disabled} onChange={()=>setChecked(false)}/>
+        <input type="date" name={k} value={m[k]??draft[k]??view.review?.cycle[k]??''} readOnly={Boolean(m[k])} min="1900-01-01" max={k==='due'?'2199-12-31':today()} required disabled={disabled} onChange={event=>{setDraft({...draft,[k]:event.target.value});setChecked(false)}}/>
       </Field>)}</div>
       <label className="check"><input type="checkbox" checked={checked} onChange={e=>setChecked(e.target.checked)} disabled={disabled}/> I checked the card and these billing dates against the issuer’s statement.</label>
       <div className="form-actions">{cancel&&<button type="button" className="button secondary" onClick={cancel}>Cancel</button>}<button className="button primary" disabled={!checked||disabled}>Confirm cycle</button></div>
@@ -248,10 +280,14 @@ function CycleForm({view,disabled,confirm,cancel}:{view:ReviewView;disabled:bool
 }
 function RowEditor({p,view,row,state,match,disabled,save,act,stale,manual}:{p:ScreenProps;view:ReviewView;row:StatementImportRow;state:ReviewRowProjection;match:ValidatedRow;disabled:boolean;save:Save;act:Session;stale:()=>void;manual:(kind:string)=>void}){
   const unsupported=unsupportedStatementType(row)
-  const [mode,setMode]=useState<'link'|'post'|'dismiss'>(unsupported?'dismiss':'link'),[candidates,setCandidates]=useState<ReviewCandidates>(),[problem,setProblem]=useState(''),[pick,setPick]=useState(match.status==='matched'||match.status==='possible'?match.entry?.id??'':'')
-  const [accept,setAccept]=useState(false),[loading,setLoading]=useState(true),[group,setGroup]=useState(false)
-  const [parts,setParts]=useState<Record<string,EmiPart>>({})
-  const [later,setLater]=useState<'defer'|'skip'>('defer'),[reason,setReason]=useState('')
+  const [mode,setMode]=useStatementDraft<'link'|'post'|'dismiss'>(row.id,'mode',unsupported?'dismiss':'link',false)
+  const [pick,setPick]=useStatementDraft(row.id,'link',match.status==='matched'||match.status==='possible'?match.entry?.id??'':'')
+  const [candidates,setCandidates]=useState<ReviewCandidates>(),[problem,setProblem]=useState('')
+  const [accept,setAccept]=useState(false),[loading,setLoading]=useState(true)
+  const [group,setGroup]=useStatementDraft(row.id,'group',false)
+  const [parts,setParts]=useStatementDraft<Record<string,EmiPart>>(row.id,'parts',{})
+  const [later,setLater]=useStatementDraft<'defer'|'skip'>(row.id,'later','defer')
+  const [reason,setReason]=useStatementDraft(row.id,'reason','')
   const r=view.review!,linked=state.decision&&isReviewLink(state.decision)?state.decision:undefined
   const issuerInstallment=installmentEvidence(view.source,row),issuerTax=hdfcLaterTax(view.source,row)
   const issuerRefs=issuerInstallment?installmentParts(view.source,row):[]
@@ -272,7 +308,7 @@ function RowEditor({p,view,row,state,match,disabled,save,act,stale,manual}:{p:Sc
   },[p.ledger,view.source.id,view.revision,key,group,mode,validGroup,linked?.movement.entry,disabled])
   const active=candidates?.items.find(c=>c.entry.id===pick&&!c.ownedBy&&!c.unavailable)
   const groupAmount=(issuerRefs.length>1||group&&validGroup)?sum(refs.map(x=>sourceRow(view.source,x.row).amount)):row.amount
-  const reset=(next:'link'|'post'|'dismiss')=>{setMode(next);setAccept(false);setPick('');setProblem('')}
+  const reset=(next:'link'|'post'|'dismiss')=>{setMode(next);setAccept(false);setProblem('')}
   const manualEntry=(kind:string)=>{manual(kind)}
   return <>
     <h4 className="review-edit-title" tabIndex={-1}>Source row {number(row.id)}</h4>
@@ -365,16 +401,26 @@ function PossibleCorrection({p,view,disabled,before,row,correct}:{p:ScreenProps;
 }
 type PurchaseChoice={e:Entry;claim:Claim}
 function PostForm({p,view,row,refs,types,grouped,disabled,save,manual,distinct}:{p:ScreenProps;view:ReviewView;row:StatementImportRow;refs:ReviewRowRef[];types:ReviewPosting['kind'][];grouped:boolean;disabled:boolean;save:Save;manual:(kind:string)=>void;distinct:boolean}){
-  const [kind,setKind]=useState<ReviewPosting['kind']|''>(''),[accept,setAccept]=useState(false),[error,setError]=useState('')
-  const [purchases,setPurchases]=useState<PurchaseChoice[]>([]),[purchase,setPurchase]=useState(''),[plan,setPlan]=useState('')
-  const [paidSources,setPaidSources]=useState(1),[paidFrom,setPaidFrom]=useState(''),[suggestedFrom,setSuggestedFrom]=useState('')
+  const scope='post:'+JSON.stringify(refs)
+  const [kind,setKind]=useStatementDraft<ReviewPosting['kind']|''>(row.id,scope+':kind','')
+  const [accept,setAccept]=useState(false),[error,setError]=useState('')
+  const [fields,setFields]=useStatementDraft<Record<string,string>>(row.id,scope+':fields',{})
+  const field=(name:string,fallback='')=>fields[name]??fallback
+  const updateField=(name:string,value:string)=>setFields(current=>({...current,[name]:value}))
+  const refundField=(name:string)=>'refund:'+purchase+':'+name
+  const [purchases,setPurchases]=useState<PurchaseChoice[]>([])
+  const [purchase,setPurchase]=useStatementDraft(row.id,scope+':purchase','')
+  const [plan,setPlan]=useStatementDraft(row.id,scope+':plan','')
+  const [paidSources,setPaidSources]=useStatementDraft(row.id,scope+':sources',1)
+  const [paidFrom,setPaidFrom]=useStatementDraft<string|undefined>(row.id,scope+':paid-from',undefined)
+  const [suggestedFrom,setSuggestedFrom]=useState('')
   const sourceRows=refs.map(x=>sourceRow(view.source,x.row))
   const shownDates=sourceRows.every(r=>r.day===row.day)?[row.day]:[]
-  const [pickedDate,setDate]=useState(shownDates.length===1?shownDates[0]:'')
+  const [pickedDate,setDate]=useStatementDraft(row.id,scope+':date',shownDates.length===1?shownDates[0]:'')
   const defaultTime=view.source.reviewed.defaultTime??view.validation?.preferences.missingTime??defaultStatementPreferences.missingTime
   const sourceTime=printedTime(row,view.source)
-  const [pickedTime,setTime]=useState(shownDates.length===1&&shownDates[0]===row.day?sourceTime??defaultTime:defaultTime)
-  const [timeFilled,setTimeFilled]=useState(!(shownDates.length===1&&shownDates[0]===row.day&&sourceTime))
+  const [pickedTime,setTime]=useStatementDraft(row.id,scope+':time',shownDates.length===1&&shownDates[0]===row.day?sourceTime??defaultTime:defaultTime)
+  const [timeFilled,setTimeFilled]=useStatementDraft(row.id,scope+':time-filled',!(shownDates.length===1&&shownDates[0]===row.day&&sourceTime))
   const availableDate=shownDates.includes(pickedDate)?pickedDate:shownDates.length===1?shownDates[0]:''
   const amount=sum(sourceRows.map(r=>r.amount))
   const options=p.data.accounts.filter(a=>!a.archived&&([...liquidKinds,'person'].includes(a.kind)))
@@ -391,7 +437,7 @@ function PostForm({p,view,row,refs,types,grouped,disabled,save,manual,distinct}:
       if(!current)return
       const previous=events.filter(e=>e.kind==='card-payment'&&!e.hidden&&!e.voided&&e.split?.length===1).sort((a,b)=>(b.day+(b.time??'')).localeCompare(a.day+(a.time??'')))[0]
       const from=previous?.split?.[0]?.account
-      if(from&&liquid.some(a=>a.id===from)){setSuggestedFrom(from);setPaidFrom(x=>x||from)}
+      if(from&&liquid.some(a=>a.id===from))setSuggestedFrom(from)
     }).catch(()=>{})
     Promise.all(liquid.map(async x=>(await p.ledger.movements(x.id,availableDate||row.day,today())).filter(e=>e.kind==='opening').map(e=>({name:x.name,day:e.day}))))
       .then(found=>{if(current)setAddedLater(found.flat())}).catch(()=>{})
@@ -444,24 +490,30 @@ function PostForm({p,view,row,refs,types,grouped,disabled,save,manual,distinct}:
     <p>{!types.length?'This row’s issuer type is not clear enough to create a new movement here. A credit is not automatically a payment.':'These lines do not share the same printed transaction date.'} Check the original, use the appropriate ledger flow, then link the actual posting.</p>
     <button type="button" className="button small secondary" disabled={disabled} onClick={()=>manual('')}>Open Activity</button></div>
   const accounts=new Map<string,Account>(p.data.accounts.map(a=>[a.id,a]))
-  return <form className="review-post-form" onSubmit={submit} onChange={e=>{if(!(e.target instanceof HTMLInputElement&&e.target.name==='confirm-post'))setAccept(false)}}>
+  return <form className="review-post-form" onSubmit={submit} onChange={event=>{
+    const target=event.target
+    if(!(target instanceof HTMLInputElement&&target.name==='confirm-post'))setAccept(false)
+    if((target instanceof HTMLInputElement||target instanceof HTMLSelectElement)&&target.hasAttribute('data-statement-draft')){
+      updateField(target.dataset.statementDraft||target.name,target.value)
+    }
+  }}>
     <div className="review-post-summary"><span>New {charge(row)?'charge':'credit'} on this card</span><strong>{fmt(amount)}</strong></div>
     <Field label="Posting type"><select required value={kind} disabled={disabled} onChange={e=>{setKind(e.target.value as ReviewPosting['kind']|'');setPurchase('');setError('')}}><option value="">Choose the confirmed type</option>{types.map(k=><option key={k} value={k}>{entryType[k]}</option>)}</select></Field>
     {kind&&<>
-      <Field label="Ledger description"><input name="label" maxLength={100} required defaultValue={row.description.slice(0,100)} disabled={disabled}/></Field>
+      <Field label="Ledger description"><input name="label" data-statement-draft maxLength={100} required defaultValue={field('label',row.description.slice(0,100))} disabled={disabled}/></Field>
       <div className="review-date-grid two">
         <Field label="Effective date"><select value={availableDate} required disabled={disabled} onChange={e=>{setDate(e.target.value);const time=e.target.value===row.day?sourceTime:undefined;setTime(time??defaultTime);setTimeFilled(time===undefined)}}><option value="">Choose the printed date</option>{shownDates.map(d=><option value={d} key={d}>{day(d)}</option>)}</select></Field>
         <Field label="Local transaction time" hint={timeFilled&&pickedTime?displayTime(pickedTime)+', filled in':availableDate===row.day&&sourceTime===pickedTime?'Read from the source. Verify before saving.':'Enter the time from your records.'}><input name="time" type="time" required disabled={disabled} value={pickedTime} onChange={e=>{setTime(e.target.value);setTimeFilled(false)}}/></Field>
       </div>
-      {kind==='purchase'&&<><Field label="Category"><select name="category" required disabled={disabled} defaultValue=""><option value="">Choose a category</option>{p.data.catalog.categories.filter(x=>!x.archived&&x.id!=='fees').map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
-        {!!p.data.projects.length&&<Field label="Trip or project"><select name="project" disabled={disabled}><option value="">None</option>{p.data.projects.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>}
+      {kind==='purchase'&&<><Field label="Category"><select name="category" data-statement-draft required disabled={disabled} defaultValue={field('category')}><option value="">Choose a category</option>{p.data.catalog.categories.filter(x=>!x.archived&&x.id!=='fees').map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
+        {!!p.data.projects.length&&<Field label="Trip or project"><select name="project" data-statement-draft disabled={disabled} defaultValue={field('project')}><option value="">None</option>{p.data.projects.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>}
         <p className="caption">This records only the printed card charge. Use manual entry first for split funding, friends’ shares or renewals, then link their card leg.</p></>}
       {kind==='fees'&&<p className="caption">Records a standalone expense in Interest &amp; fees. Do not use this for a component already included in a billed EMI.</p>}
       {kind==='payment'&&<div className="review-pay-sources">
         <p className="caption">Choose the actual sending accounts. A card payment is not another expense. This printed payment is inside this cycle, not a payment after its close.</p>
         {Array.from({length:paidSources},(_,i)=><div key={i} className="review-date-grid two">
-          <Field label={'Paid from '+(i+1)} hint={i===0&&suggestedFrom&&paidFrom===suggestedFrom?'Used for the previous card payment. Check this payment’s actual source.':undefined}><select name={'fund-account-'+i} required {...(i===0?{value:paidFrom,onChange:(e:React.ChangeEvent<HTMLSelectElement>)=>setPaidFrom(e.target.value)}:{defaultValue:''})} disabled={disabled}><option value="">Choose the source account</option>{options.map(x=><option value={x.id} key={x.id}>{x.name}</option>)}</select></Field>
-          <Field label={'Source amount '+(i+1)+' (₹)'}><input name={'fund-amount-'+i} defaultValue={i===0?(amount/100).toFixed(2):''} inputMode="decimal" required disabled={disabled}/></Field>
+          <Field label={'Paid from '+(i+1)} hint={i===0&&suggestedFrom&&(paidFrom??suggestedFrom)===suggestedFrom?'Used for the previous card payment. Check this payment’s actual source.':undefined}><select name={'fund-account-'+i} required {...(i===0?{value:paidFrom??suggestedFrom,onChange:(e:React.ChangeEvent<HTMLSelectElement>)=>setPaidFrom(e.target.value)}:{'data-statement-draft':true,defaultValue:field('fund-account-'+i)})} disabled={disabled}><option value="">Choose the source account</option>{options.map(x=><option value={x.id} key={x.id}>{x.name}</option>)}</select></Field>
+          <Field label={'Source amount '+(i+1)+' (₹)'}><input name={'fund-amount-'+i} data-statement-draft defaultValue={field('fund-amount-'+i,i===0?(amount/100).toFixed(2):'')} inputMode="decimal" required disabled={disabled}/></Field>
         </div>)}
         {!!addedLater.length&&<p className="caption">Added after this payment: {addedLater.map(x=>x.name+' ('+day(x.day)+')').join(', ')}. The opening balance there may already include it. If so, reconcile that account after posting.</p>}
         <div className="review-data-nav">{paidSources<Math.min(options.length,30)&&<button type="button" className="button small secondary" disabled={disabled} onClick={()=>{setPaidSources(n=>n+1);setAccept(false)}}>Add another source</button>}
@@ -471,22 +523,22 @@ function PostForm({p,view,row,refs,types,grouped,disabled,save,manual,distinct}:
         <select name="purchase" value={purchase} onChange={e=>setPurchase(e.target.value)} required={kind==='refund'} disabled={disabled}><option value="">{kind==='refund'?'Choose the original purchase':'None'}</option>
           {purchases.map(({e})=><option value={e.id} key={e.id}>{day(e.day)} · {e.label} · {fmt(e.amount)}</option>)}
         </select></Field>
-        {kind==='refund'&&!!pickedPurchase?.claim.shares.length&&<div className="review-date-grid two">
-          <Field label="Your refund share (₹)"><input name="own" required inputMode="decimal" disabled={disabled}/></Field>
-          {pickedPurchase.claim.shares.map(s=><Field key={s.person} label={'Refund for '+(accounts.get(s.person)?.name??'friend')+' (₹)'}><input name={s.person} required inputMode="decimal" disabled={disabled}/></Field>)}
+        {kind==='refund'&&!!pickedPurchase?.claim.shares.length&&<div className="review-date-grid two" key={purchase}>
+          <Field label="Your refund share (₹)"><input name="own" data-statement-draft={refundField('own')} defaultValue={field(refundField('own'))} required inputMode="decimal" disabled={disabled}/></Field>
+          {pickedPurchase.claim.shares.map(s=><Field key={s.person} label={'Refund for '+(accounts.get(s.person)?.name??'friend')+' (₹)'}><input name={s.person} data-statement-draft={refundField(s.person)} defaultValue={field(refundField(s.person))} required inputMode="decimal" disabled={disabled}/></Field>)}
         </div>}
       </>}
       {kind==='reward-credit'&&<>
-        <Field label="Actual points redeemed"><input type="number" name="points" min="1" max="10000000" step="1" inputMode="numeric" required disabled={disabled}/></Field>
+        <Field label="Actual points redeemed"><input type="number" name="points" data-statement-draft defaultValue={field('points')} min="1" max="10000000" step="1" inputMode="numeric" required disabled={disabled}/></Field>
         <p className="caption">The issuer credit must match the configured redemption rate, threshold and available points. A PDF line does not earn or expire points.</p>
       </>}
       {kind==='emi'&&<>
         <Field label="Converted card EMI"><select value={plan} onChange={e=>setPlan(e.target.value)} required disabled={disabled}><option value="">Choose the converted plan</option>{plans.map(x=><option value={x.id} key={x.id}>{x.name}</option>)}</select></Field>
-        <Field label="Installment to post"><select key={plan} name="installment" defaultValue="" required disabled={disabled}><option value="">Choose an unposted installment</option>{installments.map(x=><option value={x.id} key={x.id}>{day(x.due)}</option>)}</select></Field>
+        <Field label="Installment to post"><select key={plan} name="installment" data-statement-draft={'installment:'+plan} defaultValue={field('installment:'+plan)} required disabled={disabled}><option value="">Choose an unposted installment</option>{installments.map(x=><option value={x.id} key={x.id}>{day(x.due)}</option>)}</select></Field>
         {!grouped?<><p className="caption">Enter the actual split from the issuer. Leave a field blank only if that component was not charged.</p>
-          <div className="review-date-grid two">{emiParts.map(k=><Field key={k} label={names[k]+' (₹)'}><input name={k} inputMode="decimal" disabled={disabled} placeholder="0.00"/></Field>)}</div></>:
+          <div className="review-date-grid two">{emiParts.map(k=><Field key={k} label={names[k]+' (₹)'}><input name={k} data-statement-draft defaultValue={field(k)} inputMode="decimal" disabled={disabled} placeholder="0.00"/></Field>)}</div></>:
           <div className="review-group-totals">{refs.length<=24?(()=>{try{const {components}=rowBindings(view.source,refs,'emi');return components&&emiParts.filter(k=>components[k]!==0).map(k=><span key={k}>{names[k]} <b>{fmt(components[k])}</b></span>)}catch{return 'Check the selected components before posting.'}})():null}</div>}
-        <Field label="Issuer's remaining principal (₹), if known"><input name="remaining" inputMode="decimal" disabled={disabled}/></Field>
+        <Field label="Issuer's remaining principal (₹), if known"><input name="remaining" data-statement-draft defaultValue={field('remaining')} inputMode="decimal" disabled={disabled}/></Field>
       </>}
       <label className="check"><input type="checkbox" name="confirm-post" checked={accept} onChange={e=>setAccept(e.target.checked)} disabled={disabled}/> {distinct?'I checked the suggested match. This is a different transaction.':'I checked the type, date, time and amount. This is not already in the ledger.'} Post and link this movement.</label>
     </>}
