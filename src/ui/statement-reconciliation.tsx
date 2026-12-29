@@ -61,7 +61,7 @@ function StatementReview({p,item,cardName,close,initialNotice}:StatementReviewPr
   const [position,setPosition]=useState<ReviewPosition>({filter:'all',page:0})
   const [discard,setDiscard]=useState<{leave:()=>void}>()
   useStatementDraftWarning(useCallback(()=>drafts.dirty,[drafts]))
-  const [view,setView]=useState<ReviewView>(),[pending,setPending]=useState(false),[stale,setStale]=useState(false),[problem,setProblem]=useState('')
+  const [view,setView]=useState<ReviewView>(),[pending,setPending]=useState(false),[saving,setSaving]=useState(false),[stale,setStale]=useState(false),[problem,setProblem]=useState('')
   const [showSource,sourceOpen]=useState(false),[editCycle,setEditCycle]=useState(false)
   const [undoOpen,setUndoOpen]=useState(false)
   const [feedback,setFeedback]=useState(initialNotice?{message:initialNotice,offerUndo:false}:undefined)
@@ -79,7 +79,8 @@ function StatementReview({p,item,cardName,close,initialNotice}:StatementReviewPr
   useEffect(()=>{alive.current=true;void load();return()=>{alive.current=false}},[p.ledger,item.id])
   const revisionRead=useRead(view?item.id+':'+view.revision:undefined,p.rev,()=>p.ledger.adapter.revision())
   const revisionUnverified=revisionRead.loading||revisionRead.updating||Boolean(revisionRead.error)
-  const needsRefresh=stale||(!revisionUnverified&&revisionRead.value!==undefined&&revisionRead.value!==view?.revision)
+  // Its own save moves the ledger on before the refreshed review arrives.
+  const needsRefresh=stale||(!saving&&!revisionUnverified&&revisionRead.value!==undefined&&revisionRead.value!==view?.revision)
   const reviewDisabled=pending||needsRefresh||revisionUnverified
   async function session(action:StatementSessionCommand['action'],notice:string){
     if(!view||busy.current||reviewDisabled||showSource)return false
@@ -87,11 +88,11 @@ function StatementReview({p,item,cardName,close,initialNotice}:StatementReviewPr
     const earlier=actionId.current
     const next=earlier&&JSON.stringify(earlier.action)===JSON.stringify(action)?earlier:
       {type:'statement-session' as const,id:newId(),day:today(),label,importId:item.id,expectedRevision:view.revision,action}
-    actionId.current=next;busy.current=true;setPending(true);setProblem('');setFeedback(undefined)
+    actionId.current=next;busy.current=true;setPending(true);setSaving(true);setProblem('');setFeedback(undefined)
     try{
       await p.ledger.command(next)
     }catch(err){
-      if(alive.current){setProblem(errorText(err));if(blocked(err))setStale(true);setPending(false)}
+      if(alive.current){setProblem(errorText(err));if(blocked(err))setStale(true);setPending(false);setSaving(false)}
       busy.current=false;return false
     }
     if(alive.current){
@@ -106,7 +107,7 @@ function StatementReview({p,item,cardName,close,initialNotice}:StatementReviewPr
           setPosition(previous=>({...previous,active:undefined}))
         }
       }catch{if(alive.current){setStale(true);setProblem('Saved. Refresh this view before confirming another action.')}}
-      finally{if(alive.current){setFeedback({message:notice,offerUndo:action.type==='add'&&action.rows.length>0});setPending(false)}}
+      finally{if(alive.current){setFeedback({message:notice,offerUndo:action.type==='add'&&action.rows.length>0});setPending(false);setSaving(false)}}
     }
     busy.current=false
     return true
@@ -146,7 +147,7 @@ function StatementReview({p,item,cardName,close,initialNotice}:StatementReviewPr
         <button className={'button small '+(showSource?'primary':'secondary')} aria-pressed={showSource} onClick={()=>sourceOpen(true)}><FileText size={15}/> Source PDF evidence</button>
         {canUndo&&<button type="button" className="button small secondary validate-undo-link" disabled={reviewDisabled} onClick={()=>{sourceOpen(false);setUndoOpen(true)}}><Undo2 size={15}/> Undo this import</button>}
       </div>
-      {view&&revisionUnverified&&!needsRefresh&&<div role="group" aria-label="Statement review freshness">
+      {view&&revisionUnverified&&!needsRefresh&&!saving&&<div role="group" aria-label="Statement review freshness">
         <ReadNotice read={revisionRead} loading="Checking that this review is current…" updating="Checking that this review is current…"/>
         {revisionRead.error&&<p className="caption">The figures are from the last review. Check the current ledger before confirming any action.</p>}
       </div>}

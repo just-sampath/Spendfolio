@@ -90,6 +90,25 @@ async function post(d:Locator,i:number,kind:string,amount:string,time:string){
   await expect(row(d,i)).toContainText('Posted')
 }
 
+test('saving in the review never reports its own change as someone else’s',async({page})=>{
+  await prepare(page);await stage(page)
+  await page.evaluate(()=>{
+    const seen:string[]=[];Object.assign(window,{reviewWarnings:seen})
+    new MutationObserver(()=>document.querySelectorAll('.review-alert').forEach(x=>{
+      if(x.textContent?.includes('Another change'))seen.push(x.textContent)
+    })).observe(document.body,{subtree:true,childList:true})
+  })
+  const d=modal(page)
+  await cycle(page)
+  await row(d,2).click()
+  await d.getByRole('button',{name:'Set aside',exact:true}).click()
+  await d.getByLabel('Reason',{exact:true}).fill('Check with the shop')
+  await d.getByRole('button',{name:'Defer row',exact:true}).click()
+  await expect(row(d,2)).toContainText('Deferred')
+  await expect(d.locator('.statement-feedback')).toContainText('No money moved.')
+  expect(await page.evaluate(()=>(window as unknown as {reviewWarnings:string[]}).reviewWarnings)).toEqual([])
+})
+
 test('private offline PDF review links and posts explicitly, survives stale tab refresh, exact bill rounding, reporting and encrypted restore',async({page,context,baseURL},testInfo)=>{
   test.setTimeout(150_000)
   const errors:string[]=[],external:string[]=[]
