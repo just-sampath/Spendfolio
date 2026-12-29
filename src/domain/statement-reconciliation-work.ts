@@ -183,8 +183,9 @@ export interface LaterOpening {
   days:{day:Day;amount:Paise}[]
   /** Other balance corrections since then. They were measured against the old opening balance. */
   corrections:ReviewMovement[]
-  /** Balance to add on the day before the cycle. Absent when the statement prints no previous balance. */
-  before?:{day:Day;amount:Paise}
+  /** The balance on the day before the cycle, and the correction that sets it.
+   * Absent when the statement neither prints that balance nor proves it. */
+  before?:{day:Day;balance:Paise;amount:Paise;derived?:true}
 }
 export interface ReviewProjection {
   version:1; importId:Id; card:Id; cycle?:ReviewCycle
@@ -303,10 +304,11 @@ async function projection(r:Reader,source:StatementImport,review?:StatementRecon
     if(report.matched.rows!==source.data.rows.length)report.flags.push('unresolved-rows')
     if(unmatched.length)report.flags.push('unmatched-ledger')
     if(opening.days.length){
-      // Without a printed previous balance, the printed total less this cycle's rows gives it.
-      const printed=prev??(total===undefined?undefined:sum([total,-a.net]))
+      // Some issuers print no previous balance. Their total less this cycle's rows
+      // gives it, but only if every row was read and every printed figure agrees.
+      const proved=a.status==='figures-match'&&total!==undefined?sum([total,-a.net]):undefined,printed=prev??proved
       report.opening={days:opening.days,corrections:opening.corrections.map(e=>movementEvidence(e,source.card)),
-        ...(printed===undefined?{}:{before:{day:priorDay(review.cycle.start),amount:0-sum([printed,previousSigned])}})}
+        ...(printed===undefined?{}:{before:{day:priorDay(review.cycle.start),balance:0-printed,amount:0-sum([printed,previousSigned]),...(prev===undefined?{derived:true as const}:{})}})}
       report.flags.push('later-opening')
     }
     if(previousDifference)report.flags.push('prior-balance-difference')
@@ -323,12 +325,18 @@ async function projection(r:Reader,source:StatementImport,review?:StatementRecon
   report.rows=source.data.rows.map(row=>decisions.get(row.id)??{row:row.id,status:'open'})
   return report
 }
+/** An adjustment on a saved bill can be confirmed if the PDF shows the same one,
+ * or shows too little to tell. Printed figures that agree leave nothing to round. */
+const supportsRounding=(source:StatementImport,rounding:Paise)=>{
+  const {status,roundingCandidate}=assessStatementImport(source.data)
+  return roundingCandidate===undefined?status!=='figures-match':roundingCandidate===rounding
+}
 function billOption(source:StatementImport,review:StatementReconciliation,report:ReviewProjection,ctx:Context):NonNullable<ReviewView['billOption']>{
   if(ctx.overlap)return {state:'blocked',reasons:['cycle-overlap']}
   if(ctx.existing){
     if(!billAgrees(ctx.existing,source,review.cycle))return {state:'blocked',reasons:['bill-conflict']}
     const rounding=billRounding(ctx.existing)
-    return {state:'attach',id:ctx.existing.id,...(rounding!==undefined&&Math.abs(rounding)<=100&&rounding!==0?{rounding}:{}),reasons:[]}
+    return {state:'attach',id:ctx.existing.id,...(rounding!==undefined&&Math.abs(rounding)<=100&&rounding!==0&&supportsRounding(source,rounding)?{rounding}:{}),reasons:[]}
   }
   const diff=report.ledger!.closingDifference
   const candidate=diff!==undefined&&diff!==0&&Math.abs(diff)<=100&&report.ledger!.closingSigned<=0&&report.source.roundingCandidate===diff?diff:undefined
@@ -409,9 +417,9 @@ export async function verifyReviewBefore(r:Reader,source:StatementImport,previou
     if(attaching)must(!reviews.some(x=>x.source!==source.id&&x.bill?.id===a.bill),'Another source review is already attached to this bill. Detach it there first.')
     must(attaching?option.state==='attach'&&option.id===a.bill:option.state==='record',
       'This bill cannot be recorded or attached yet. Check the existing cycle, source figures and unresolved ledger rows.')
+    if(attaching&&a.rounding!==undefined)must(supportsRounding(source,a.rounding),'The existing adjustment does not match the printed rounding.')
     must(attaching?a.rounding===undefined||a.rounding===option.rounding:a.rounding===option.rounding,
       'Recheck the exact issuer rounding; it must be explicitly confirmed and match this ledger.')
-    if(attaching&&a.rounding!==undefined)must(report.source.roundingCandidate===undefined||a.rounding===report.source.roundingCandidate,'The existing adjustment does not match the printed rounding.')
     return
   }
   const as=a.type==='link'?a.as:a.posting.kind
@@ -426,8 +434,11 @@ export async function verifyReviewBefore(r:Reader,source:StatementImport,previou
   }
   const opening=await laterOpening(r,source.card,a.posting.day),balance=opening.days[0]
   if(balance)must(false,'This card’s opening balance of '+fmt(balance.amount)+' is dated '+dateName(balance.day,true)+' and may already include this row. Move the opening balance before this cycle first.')
-  const correction=opening.corrections.find(e=>Math.sign(cardDelta(e,source.card))===Math.sign(info.delta)&&Math.abs(cardDelta(e,source.card))>=Math.abs(info.delta))
-  if(correction)must(false,'A balance correction of '+fmt(cardDelta(correction,source.card))+' on '+dateName(correction.day,true)+' may already include this row. If it does, delete that correction in Activity, then record the row.')
+  // Corrections that cancel each other out hold nothing. What is left of them may be this row.
+  const corrected=sum(opening.corrections.map(e=>cardDelta(e,source.card))),last=opening.corrections.at(-1)
+  if(last&&Math.sign(corrected)===Math.sign(info.delta)&&Math.abs(corrected)>=Math.abs(info.delta))
+    must(false,(opening.corrections.length>1?'Later balance corrections, '+fmt(corrected)+' in all up to ':'A balance correction of '+fmt(corrected)+' on ')+dateName(last.day,true)+
+      ' may already include this row. If so, delete the correction in Activity and record the row here. If not, add the entry in Activity and link it here.')
   // Include wrong-type matches too: a pending typo is not grounds for another
   // debit or credit. Offset posting, legacy, and other uncertain cases stay manual.
   const candidates=await movementGuard(r,ctx,info.rows)

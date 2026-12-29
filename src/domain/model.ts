@@ -171,7 +171,8 @@ export type Command =
   | (Meta & { type:'requote'; plan:Id; installments:Installment[]; certainty:'exact'|'estimated' })
   | (Meta & { type:'receipt-add'|'receipt-remove'; entry:Id; attachment:Id })
   | (Meta & { type:'correct'; entry:Id; replacement?:SimpleCommand; reason?:string })
-  | (Meta & { type:'batch'; postings:SimpleCommand[] })
+  /** With a revision, the batch is saved only on the book that its preview showed. */
+  | (Meta & { type:'batch'; postings:SimpleCommand[]; expectedRevision?:number })
 export type SimpleCommand = Extract<Command,{type:'purchase'|'transfer'}> | (Meta & {type:'income';account:Id;amount:Paise}) | (Meta & {type:'valuation'|'adjustment';account:Id;amount:Paise;absolute?:boolean})
 
 

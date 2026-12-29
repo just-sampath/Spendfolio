@@ -888,10 +888,21 @@ test('an SBI Card statement on a card added later asks about the card number, mo
   await d.getByLabel('I checked this is the right card and statement.',{exact:false}).check()
   await expect(button(d,'Save for review')).toBeDisabled()
   await d.getByLabel('The numbers differ, but this statement is for Fictional card',{exact:false}).check()
-  await button(d,'Save for review').click();await confirmCycle(page)
+  await button(d,'Save for review').click()
+  // Reusing the PDF after a discard reads the card number from it again.
+  await button(saved(page),'Done').click()
+  await button(page.locator('.import-staged-list').getByRole('listitem').first(),'Discard unposted import').click()
+  await button(modal(page,'Discard unposted import?'),'Discard import').click()
+  await read(page,statement)
+  await expect(d.getByText('previously discarded on Fictional card',{exact:false})).toBeVisible()
+  await expect(d.getByRole('alert')).toContainText('printed for a card ending 42, and Fictional card ends 7799')
+  await d.getByLabel('I checked this is the right card and statement.',{exact:false}).check()
+  await d.getByLabel('The numbers differ, but this statement is for Fictional card',{exact:false}).check()
+  await button(d,'Reuse on this card').click();await confirmCycle(page)
 
   const s=saved(page)
   await expect(s.getByRole('heading',{name:'Move the opening balance first'})).toBeVisible()
+  await expect(s.getByText('The card will start at -₹500.00 on 16 Oct',{exact:false})).toBeVisible()
   await s.getByLabel('I checked the previous balance on the statement.').check();await button(s,'Move opening balance').click()
   await expect(s.getByRole('heading',{name:'Move the opening balance first'})).toHaveCount(0)
   for(const [index,kind,amount] of [[1,'payment','500.00'],[2,'purchase','1,000.00'],[3,'purchase','200.00']] as const){

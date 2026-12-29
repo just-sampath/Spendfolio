@@ -106,7 +106,7 @@ export class Ledger implements Reader {
         must(prev.fingerprint===fingerprint,'This retry identifier belongs to a different operation. Refresh the entry form.')
         return cmd.id
       }
-      if(cmd.type==='statement-review')must(cmd.expectedRevision===revision,staleReview)
+      if(cmd.type==='statement-review'||cmd.type==='batch'&&cmd.expectedRevision!==undefined)must(cmd.expectedRevision===revision,staleReview)
       let patch,expanded:Command[]=[]
       try{
         expanded=await expandedCommands(this,cmd)

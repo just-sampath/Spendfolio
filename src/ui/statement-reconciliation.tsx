@@ -97,18 +97,20 @@ export function StatementReviewDialog({p,item,cardName,close}:{p:ScreenProps;ite
     busy.current=false
     return true
   }
-  const openingMoveId=useRef('')
+  // A retry of the same preview reuses its identifier, so it cannot save twice.
+  const openingMoveId=useRef<{revision:number;id:string}|undefined>(undefined)
   async function moveOpening(opening:LaterOpening){
     if(!view||busy.current||stale)return
     busy.current=true;setPending(true);setProblem('')
-    const id=openingMoveId.current||=openingMove+newId(),changes=[...opening.days.map(x=>({day:x.day,amount:-x.amount})),...(opening.before?.amount?[opening.before]:[])]
+    if(openingMoveId.current?.revision!==view.revision)openingMoveId.current={revision:view.revision,id:openingMove+newId()}
+    const {id}=openingMoveId.current!,changes=[...opening.days.map(x=>({day:x.day,amount:-x.amount})),...(opening.before?.amount?[opening.before]:[])]
     try{
-      await p.ledger.command({type:'batch',id,day:today(),label:'Move card opening balance',
+      await p.ledger.command({type:'batch',id,expectedRevision:view.revision,day:today(),label:'Move card opening balance',
         postings:changes.map((x,i)=>({type:'adjustment' as const,id:id+':'+i,day:x.day,label:'Opening balance moved before the '+dateName(view.review!.cycle.close,true)+' statement',account:item.card,amount:x.amount}))} satisfies Command)
-      openingMoveId.current='';p.saved('Opening balance moved before this cycle')
-    }catch(err){if(alive.current)setProblem(errorText(err));busy.current=false;if(alive.current)setPending(false);return}
-    busy.current=false
+      p.saved('Opening balance moved before this cycle')
+    }catch(err){if(alive.current){setProblem(errorText(err));if(blocked(err))setStale(true);setPending(false)}busy.current=false;return}
     if(alive.current)await load(true)
+    busy.current=false
   }
   const closeIfIdle=()=>{if(!busy.current)close()}
   const r=view?.report,cycle=view?.review?.cycle,selectedState=r?.rows.find(row=>row.row===selected)
@@ -192,11 +194,11 @@ function OpeningBox({opening,disabled,move}:{opening:LaterOpening;disabled:boole
       <p>{opening.days.map(x=>fmt(x.amount)+' on '+day(x.day)).join(', ')}</p></div></header>
     <p>This card was added with its balance on that day, which may already include what this statement printed. Recording these rows as well would count them twice.</p>
     {before?<>
-      <p>{before.amount?'The card will start at '+fmt(before.amount)+' on '+day(before.day)+' instead, the balance before this statement.':'The card will start at ₹0.00 before this statement instead.'} Then record every row here, and add anything newer than the statement yourself.</p>
+      <p>The card will start at {fmt(before.balance)} on {day(before.day)} instead, the balance before this statement.{before.derived&&' The statement does not print that balance. It is the total due less every row on it.'} Then record every row here, and add anything newer than the statement yourself.</p>
       {!!opening.corrections.length&&<p className="caption">You also corrected this card’s balance on {opening.corrections.map(x=>day(x.day)+' ('+signed(x.delta)+')').join(', ')}. Delete that correction in Activity, because it was measured against the old opening balance.</p>}
-      <label className="check"><input type="checkbox" checked={checked} disabled={disabled} onChange={e=>setChecked(e.target.checked)}/> I checked the previous balance on the statement.</label>
+      <label className="check"><input type="checkbox" checked={checked} disabled={disabled} onChange={e=>setChecked(e.target.checked)}/> {before.derived?'I checked that this was the balance before the statement.':'I checked the previous balance on the statement.'}</label>
       <button type="button" className="button primary small" disabled={disabled||!checked} onClick={()=>void move(opening)}>Move opening balance</button>
-    </>:<p className="caption">This statement has no readable previous balance. In Activity, add two balance corrections: one that cancels the opening balance on its own date, and one dated the day before this cycle with the balance the bank shows.</p>}
+    </>:<p className="caption">The balance before this statement could not be read, or its figures do not add up. In Activity, add two balance corrections: one that cancels the opening balance on its own date, and one dated the day before this cycle with the balance the bank shows.</p>}
   </section>
 }
 function CycleForm({view,disabled,confirm,cancel}:{view:ReviewView;disabled:boolean;confirm:Save;cancel?:()=>void}){
@@ -336,13 +338,14 @@ function PostForm({p,view,row,refs,types,grouped,disabled,save,manual}:{p:Screen
     Promise.all(liquid.map(async x=>(await p.ledger.movements(x.id,availableDate||row.day,today())).filter(e=>e.kind==='opening').map(e=>({name:x.name,day:e.day}))))
       .then(found=>{if(current)setAddedLater(found.flat())}).catch(()=>{})
     return()=>{current=false}
-  },[p.ledger,kind,availableDate,row.day])
+  },[p.ledger,p.data.accounts,kind,availableDate,row.day])
   useEffect(()=>{
     if(!needsPurchase)return
     let current=true
     const day=availableDate||row.day
     p.ledger.movements(view.source.card,addMonths(day,-6),day).then(async entries=>{
-      const active=entries.filter(e=>e.kind==='purchase'&&!e.hidden&&!e.voided).slice(0,200)
+      const when=(e:Entry)=>e.day+(e.time??'')
+      const active=entries.filter(e=>e.kind==='purchase'&&!e.hidden&&!e.voided).sort((a,b)=>when(a)<when(b)?1:-1).slice(0,200)
       const choices=(await Promise.all(active.map(async e=>{
         const claim=await p.ledger.document<Claim>(e.id)
         return claim?.type==='claim'&&!claim.reversed?{e,claim}:undefined

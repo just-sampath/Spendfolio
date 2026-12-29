@@ -32,6 +32,11 @@ function source(rows:Omit<StatementImportRow,'id'>[],input:Partial<ParsedStateme
     rows:rows.map((r,i)=>({...r,id:'row:'+(i+1)})),printed:{previousBalance:0,totalDebits:charges,totalCredits:credits,financeCharges:0,totalDue:charges-credits,minimumDue:0,...printed}}
   return {type:'statement-import',id:statementImportId(sourceHash),card,sourceHash,stagedOn:on,data,reviewed:rounding===undefined?{}:{issuerRounding:rounding}}
 }
+/** Slice prints no previous balance, but its section totals prove the bill. */
+function sliceSource(amounts:[number,string][],spends=amounts.reduce((n,[x])=>n+x,0)){
+  const s=source(amounts.map(([n,day])=>charge(n,day,'FICTIONAL GROCER',{bucket:'spends'})),{issuer:'slice',printed:{spends,combinedCredits:0,cashback:0,emi:0,interest:0,surcharge:0,totalDue:spends}})
+  delete s.data.printed.previousBalance;return s
+}
 const stage=(b:Book,s:StatementImport)=>b.run({type:'statement-import',day:s.stagedOn,staged:s})
 const build=(b:Book,s:StatementImport,action:ReviewAction,expectedRevision?:number,id='review-'+ ++serial):Promise<StatementReviewCommand>=>
   Promise.resolve(expectedRevision??b.adapter.revision()).then(revision=>({type:'statement-review',id,day:on,label:'Synthetic review',importId:s.id,expectedRevision:revision,action}))
@@ -568,10 +573,10 @@ async function lateCard(opening:number,day='2026-12-20'){
   return b
 }
 /** What the review's Move opening balance button saves. */
-async function moveOpening(b:Book,s:StatementImport){
-  const o=(await check(b,s)).opening!,id=openingMove+(++serial)
+async function moveOpening(b:Book,s:StatementImport,view?:Awaited<ReturnType<Book['ledger']['statementReview']>>,id=openingMove+(++serial)){
+  const {report,revision}=view??await b.ledger.statementReview(s.id),o=report.opening!
   const changes=[...o.days.map(x=>({day:x.day,amount:-x.amount})),...(o.before?.amount?[o.before]:[])]
-  await b.run({type:'batch',id,day:on,postings:changes.map((x,i)=>({type:'adjustment' as const,id:id+':'+i,day:x.day,label:'Opening balance moved',account:'card',amount:x.amount}))})
+  await b.run({type:'batch',id,day:on,expectedRevision:revision,postings:changes.map((x,i)=>({type:'adjustment' as const,id:id+':'+i,day:x.day,label:'Opening balance moved',account:'card',amount:x.amount}))})
 }
 test('a card added with today’s dues cannot count its last statement twice; moving the opening balance settles both statements',async()=>{
   const b=await lateCard(800_00)
@@ -579,7 +584,7 @@ test('a card added with today’s dues cannot count its last statement twice; mo
   await stage(b,now);await cover(b,now)
   const before=await check(b,now)
   assert.equal(before.status,'needs-attention');assert.ok(before.flags.includes('later-opening'))
-  assert.deepEqual(before.opening,{days:[{day:'2026-12-20',amount:-800_00}],corrections:[],before:{day:'2026-10-31',amount:-200_00}})
+  assert.deepEqual(before.opening,{days:[{day:'2026-12-20',amount:-800_00}],corrections:[],before:{day:'2026-10-31',balance:-200_00,amount:-200_00}})
   await assert.rejects(post(b,now,1,expense()),/opening balance of -₹800\.00 is dated 20 Dec 2026/)
   assert.equal(await b.balance('card'),-800_00)
   await moveOpening(b,now)
@@ -598,15 +603,56 @@ test('a card added with today’s dues cannot count its last statement twice; mo
   assert.equal(await b.balance('card'),-800_00);assert.equal((await b.month('2026-11')).spend,800_00)
   await b.restorable()
 })
-test('a card added in the middle of a cycle, and one with no printed previous balance, start before it too',async()=>{
-  const b=await lateCard(500_00,'2026-11-15'),s=source([charge(500_00),charge(300_00,'2026-11-20')],{})
-  delete s.data.printed.previousBalance;await stage(b,s);await cover(b,s)
-  assert.deepEqual((await check(b,s)).opening?.before,{day:'2026-10-31',amount:0})
+test('a card added in the middle of a cycle, and one whose complete figures give the balance before it, start before it too',async()=>{
+  const b=await lateCard(500_00,'2026-11-15'),s=sliceSource([[500_00,'2026-11-05'],[300_00,'2026-11-20']])
+  await stage(b,s);await cover(b,s)
+  assert.deepEqual((await check(b,s)).opening?.before,{day:'2026-10-31',balance:0,amount:0,derived:true})
   await assert.rejects(post(b,s,1,expense()),/opening balance/);await post(b,s,2,expense('2026-11-20'))
   await moveOpening(b,s);await post(b,s,1,expense())
   const r=await check(b,s);assert.deepEqual([r.ledger?.unmatched.length,r.ledger?.closingDifference,r.opening],[0,0,undefined])
-  assert.deepEqual(r.flags,['source-unverified','bill-unlinked']);assert.equal(await b.balance('card'),-800_00)
+  assert.deepEqual(r.flags,['bill-unlinked']);assert.equal(await b.balance('card'),-800_00)
   await b.restorable()
+})
+test('a statement that was not read in full never works out its own previous balance',async()=>{
+  const b=await lateCard(800_00)
+  const partial=source([charge(500_00),charge(300_00,'2026-11-20')]);delete partial.data.printed.previousBalance
+  const missing=sliceSource([[500_00,'2026-11-05']],800_00)
+  for(const s of [partial,missing]){
+    await stage(b,s);await cover(b,s)
+    const {opening}=await check(b,s);assert.deepEqual([opening?.days.length,opening?.before],[1,undefined])
+    await b.run({type:'statement-import-discard',day:on,importId:s.id})
+  }
+})
+test('moving the opening balance shows the balance that results, and only one of two open tabs can save it',async()=>{
+  const b=await lateCard(800_00);await b.run(spend(50_00,{day:'2026-10-20'}))
+  const s=source([charge(500_00)],{printed:{previousBalance:250_00,totalDue:750_00}});await stage(b,s);await cover(b,s)
+  const first=await b.ledger.statementReview(s.id),second=await b.ledger.statementReview(s.id)
+  assert.deepEqual(first.report.opening?.before,{day:'2026-10-31',balance:-250_00,amount:-200_00})
+  await moveOpening(b,s,first,openingMove+'tab');await moveOpening(b,s,first,openingMove+'tab')
+  assert.equal(await b.balance('card'),-250_00,'the same tab trying again saves nothing new')
+  await assert.rejects(moveOpening(b,s,second),/changed/);assert.equal(await b.balance('card'),-250_00)
+  await b.restorable()
+})
+test('corrections that cancel out hold no row; one left over offers both ways on',async()=>{
+  const b=await cardBook(),s=source([charge(300_00)]);await stage(b,s);await cover(b,s)
+  await b.run({type:'adjustment',day:'2026-12-10',account:'card',amount:-300_00})
+  await assert.rejects(post(b,s,1,expense()),/delete the correction in Activity.*add the entry in Activity and link it here/)
+  await b.run({type:'adjustment',day:'2026-12-11',account:'card',amount:300_00});await post(b,s,1,expense())
+  assert.equal(await b.balance('card'),-300_00)
+  const other=await cardBook(),t=source([charge(300_00)]);await stage(other,t);await cover(other,t)
+  await other.run({type:'adjustment',day:'2026-12-10',account:'card',amount:-300_00})
+  await link(other,t,1,await other.run(spend(300_00,{day:'2026-11-05'})));assert.equal(await other.balance('card'),-600_00)
+  await b.restorable();await other.restorable()
+})
+test('a rounding saved on the bill is not confirmed by a statement whose figures already agree',async()=>{
+  const b=await cardBook(),s=sliceSource([[100_00,'2026-11-05']])
+  await stage(b,s);await cover(b,s);await post(b,s,1,expense())
+  await b.run({type:'statement',day:on,statement:{...cycle,id:'nov',name:'November',card:'card',minimum:0,total:100_00,rounding:true}})
+  const extra=await b.run(spend(20,{day:'2026-11-20'}))
+  await b.run({type:'statement',day:on,statement:{...cycle,id:'nov',name:'November',card:'card',minimum:0,total:100_00,rounding:true}})
+  assert.equal((await b.bill('nov')).roundingDelta,-20)
+  await assert.rejects(act(b,s,{type:'attach-bill',bill:'nov',rounding:-20}),/does not match the printed rounding/)
+  await b.run({type:'delete',day:on,entry:extra})
 })
 test('without any printed balance the two corrections can be typed in by hand',async()=>{
   const b=await lateCard(300_00),s=source([charge(300_00)]);delete s.data.printed.previousBalance;delete s.data.printed.totalDue

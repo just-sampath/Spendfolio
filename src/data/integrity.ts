@@ -600,7 +600,7 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
     const parent=parentCommands.get(p.parent);must(parent&&commandHistory.has(p.parent),fail('A batch or correction child is missing its parent operation.'))
     if(parent.type==='statement-review'){reviewAudit.addChild(p.parent,p.command,p.revision);continue}
     const children=childrenByParent.get(p.parent)??new Set<Id>();need(!children.has(p.child),'Duplicated child operation.');children.add(p.child);childrenByParent.set(p.parent,children)
-    if(parent.type==='batch')need(parent.postings.some(c=>c.id===p.child&&eq(c,p.command)),'Batch child differs from its canonical parent.')
+    if(parent.type==='batch')need((parent.expectedRevision===undefined||parent.expectedRevision+1===p.revision)&&parent.postings.some(c=>c.id===p.child&&eq(c,p.command)),'Batch child differs from its canonical parent.')
     else if(p.child===parent.id+':reversal'){
       const c=p.command,original=sourceMeta.get(parent.entry)
       need(parent.type!=='restore'&&c.type==='reversal'&&c.entry===parent.entry&&c.day===original?.day&&(parent.type==='correct'?c.note===correctionReason(parent)&&c.how!=='deleted':c.how==='deleted'),'Compensating child differs from the correction command.')
