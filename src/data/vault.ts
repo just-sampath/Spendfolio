@@ -1,7 +1,7 @@
 import type { Adapter, Page, Store, Write } from './repository'
 import type { Keys } from './crypto'
 import { b64, blind, decrypt, deriveVaultSeed, encrypt, keysFromVaultSeed, makeKeys, seal, un64, unseal } from './crypto'
-import { stores, digest } from './repository'
+import { stores, digest, Ledger } from './repository'
 import { receiptRecord, validateIntegrity, type RecordSource } from './integrity'
 import type { Entry } from '../domain/model'
 import type { Operation } from './repository'
@@ -9,6 +9,7 @@ import { referenceTerms } from './references'
 import { enrollQuickUnlock, quickEnvelopeMatches, quickUnlockSupported, unwrapQuickUnlock } from './quick-unlock'
 import type { QuickEnvelope } from './quick-unlock'
 import { must, newId, RuleError } from '../domain/math'
+import { rebuildRepaymentProjections } from './repayment-projection'
 
 export const FORMAT=1
 /** The longest line a backup may hold. The writer fills chunks against the same
@@ -21,8 +22,12 @@ const FRAME_ROWS=256
  * person can still choose to save it. */
 export class BackupCheckError extends RuleError { constructor(message:string,readonly file:Blob){super(message);this.name='BackupCheckError'} }
 export const DATABASE='spendfolio-money-book'
+// V2 readers cannot maintain the repaired projections. Bump the physical
+// version to close old tabs and prevent an old cached build writing them back.
+const DATABASE_VERSION=3
+const REPAYMENT_PROJECTION_VERSION=1
 interface Header { version: 1; salt:string; check:string }
-interface State { generation:string; revision:number; header:Header; indexed?:2; legacy?:boolean;lastBackup?:ArrayBuffer; quick?:QuickEnvelope; quickEpoch?:string }
+interface State { generation:string; revision:number; header:Header; indexed?:2; repaymentProjection?:typeof REPAYMENT_PROJECTION_VERSION; legacy?:boolean;lastBackup?:ArrayBuffer; quick?:QuickEnvelope; quickEpoch?:string }
 export interface WorkerAccess { generation:string; keys:Keys }
 interface Row { pk:string; g:string; id:string; b:string; o:string; data:ArrayBuffer; x?:string[] }
 interface PackedRow { id:string; b:string; o:string; data:string }
@@ -43,8 +48,10 @@ export interface RestoreOptions {signal?:AbortSignal;onPhase?:(phase:'checking'|
 const abortCheck=(signal?:AbortSignal)=>{if(signal?.aborted)throw new RuleError('Restore cancelled. The original vault remains intact.')}
 const validHash=(s:unknown)=>typeof s==='string' && /^[a-f0-9]{64}$/.test(s)
 export const database=():Promise<IDBDatabase>=>new Promise((resolve,reject)=>{
-  const request=indexedDB.open(DATABASE,2)
+  const request=indexedDB.open(DATABASE,DATABASE_VERSION)
+  let blocked=false
   request.onupgradeneeded=event=>{
+    if(event.oldVersion>=2)return
     const db=request.result,tx=request.transaction!
     if(event.oldVersion===0)db.createObjectStore('meta')
     for(const name of stores){
@@ -58,10 +65,11 @@ export const database=():Promise<IDBDatabase>=>new Promise((resolve,reject)=>{
   }
   request.onsuccess=()=>{
     const db=request.result
+    if(blocked){db.close();return}
     db.onversionchange=()=>db.close()
     resolve(db)
   }
-  request.onblocked=()=>reject(new RuleError('Close other Spendfolio tabs and try again.'))
+  request.onblocked=()=>{blocked=true;reject(new RuleError('Close other Spendfolio tabs and try again.'))}
   request.onerror=()=>reject(request.error)
 })
 export const request = <T>(r:IDBRequest<T>):Promise<T>=>new Promise((resolve,reject)=>{
@@ -81,6 +89,16 @@ const getState = (db:IDBDatabase):Promise<State|undefined> => request(db.transac
 export async function vaultExists(){const db=await database();try{return Boolean(await getState(db))}finally{db.close()}}
 const sameHeader=(a:Header,b:Header)=>a.version===b.version&&a.salt===b.salt&&a.check===b.check
 const deviceAbort=(signal?:AbortSignal)=>must(!signal?.aborted,'Device unlock was cancelled. Use your passphrase or try again.')
+async function encryptedWrites(generation:string,keys:Keys,writes:Write[],lookup=(text:string)=>blind(keys,text)){
+  return Promise.all(writes.map(async w=>{
+    const [id,b]=await Promise.all([blind(keys,w.store+'/id/'+w.id),w.bucket?lookup(w.store+'/bucket/'+w.bucket):''])
+    const o=w.store==='documents'?id:w.order??''
+    const ad=scope(w.store,id,b,o),terms=w.bucket&&!w.remove?referenceTerms(w.store,w.value):[]
+    const x=await Promise.all(terms.map(ref=>lookup(w.store+'/ref/'+w.bucket+'/'+ref).then(k=>generation+'|'+k+'|'+o)))
+    const data=w.remove?new ArrayBuffer(0):w.store==='receipts'?await encrypt(keys.data,w.value as Uint8Array,ad):await seal(keys.data,w.value,ad)
+    return {store:w.store,remove:w.remove,row:{pk:rowKey(generation,id),g:generation,id,b,o,data,x}}
+  }))
+}
 /** Status uses local metadata only: it neither prompts the OS nor reveals money.
  * Malformed/unavailable enrollment remains removable from an unlocked vault. */
 export async function quickUnlockStatus():Promise<{enrolled:boolean;available:boolean}> {
@@ -168,15 +186,7 @@ export class VaultAdapter implements Adapter {
   }
   async compareAndWrite(revision:number,writes:Write[]):Promise<boolean> {
     const keys=this.#keys()
-    const rows=await Promise.all(writes.map(async w=>{
-      const [id,b]=await Promise.all([blind(keys,w.store+'/id/'+w.id),w.bucket?this.#lookup(w.store+'/bucket/'+w.bucket):''])
-      const o=w.store==='documents'?id:w.order ?? ''
-      const ad=scope(w.store,id,b,o)
-      const terms=w.bucket&&!w.remove?referenceTerms(w.store,w.value):[]
-      const x=await Promise.all(terms.map(ref=>this.#lookup(w.store+'/ref/'+w.bucket+'/'+ref).then(k=>this.generation+'|'+k+'|'+o)))
-      const data=w.remove?new ArrayBuffer(0):w.store==='receipts' ? await encrypt(keys.data,w.value as Uint8Array,ad) : await seal(keys.data,w.value,ad)
-      return {store:w.store,remove:w.remove,row:{pk:rowKey(this.generation,id),g:this.generation,id,b,o,data,x}}
-    }))
+    const rows=await encryptedWrites(this.generation,keys,writes,text=>this.#lookup(text))
     this.#keys()
     const tx=writeTx(this.db,['meta',...new Set(writes.map(w=>w.store))])
     const done=transaction(tx)
@@ -334,7 +344,7 @@ export async function createVault(passphrase:string):Promise<VaultAdapter> {
     await maintenance(exclusive=>cleanupStages(db,exclusive))
     const tx=writeTx(db,['meta']); const done=transaction(tx)
     const store=tx.objectStore('meta'); let already=false
-    const rq=store.get(active); rq.onsuccess=()=>{ if(rq.result) already=true;else store.put({generation,revision:0,header,indexed:2} satisfies State,active) }
+    const rq=store.get(active); rq.onsuccess=()=>{ if(rq.result) already=true;else store.put({generation,revision:0,header,indexed:2,repaymentProjection:REPAYMENT_PROJECTION_VERSION} satisfies State,active) }
     await done; must(!already,'A vault already exists. Unlock it instead.')
     return new VaultAdapter(db,generation,keys)
   } catch(error){db.close();throw error}
@@ -361,9 +371,11 @@ export async function unlockVault(passphrase:string):Promise<VaultAdapter>{
       await cleanupStages(db,exclusive)
       let current=await getState(db);must(current,'There is no vault on this browser yet.')
       const keys=await verify(passphrase,current.header)
-      must((await getState(db))?.generation===current.generation,'The vault was replaced. Try unlocking it again.')
-      if(current.indexed!==2)current=await migrateStage(db,current,keys)
-      return new VaultAdapter(db,current.generation,keys)
+      const latest=await getState(db)
+      must(latest?.generation===current.generation&&sameHeader(latest.header,current.header),'The vault was replaced. Try unlocking it again.')
+      current=latest.indexed===2?latest:await migrateStage(db,latest,keys)
+      const ready=await ensureRepaymentProjection(db,current,keys)
+      return new VaultAdapter(db,ready.generation,keys)
     }catch(e){db.close();throw e}
   })
 }
@@ -382,12 +394,64 @@ export async function unlockVaultQuick(signal?:AbortSignal):Promise<VaultAdapter
     await verifyKeys(keys,before.header,'Device unlock could not decrypt this vault. Use your passphrase.')
     return await maintenance(async exclusive=>{
       deviceAbort(signal);await cleanupStages(db,exclusive);deviceAbort(signal)
-      const latest=await getState(db);deviceAbort(signal)
-      must(latest?.generation===before.generation&&sameHeader(latest.header,before.header)&&latest.quickEpoch===before.quickEpoch&&quickEnvelopeMatches(latest.quick,latest)&&JSON.stringify(latest.quick)===JSON.stringify(before.quick),'Device unlock was disabled or the vault was replaced. Use your passphrase.')
-      return new VaultAdapter(db,latest.generation,keys)
+      const verifyEnrollment=(latest:State|undefined)=>{
+        deviceAbort(signal)
+        must(latest?.generation===before.generation&&sameHeader(latest.header,before.header)&&latest.quickEpoch===before.quickEpoch&&quickEnvelopeMatches(latest.quick,latest)&&JSON.stringify(latest.quick)===JSON.stringify(before.quick),'Device unlock was disabled or the vault was replaced. Use your passphrase.')
+        return latest
+      }
+      const latest=verifyEnrollment(await getState(db))
+      const ready=await ensureRepaymentProjection(db,latest,keys,signal)
+      verifyEnrollment(await getState(db))
+      return new VaultAdapter(db,ready.generation,keys)
     })
   }catch(e){db.close();throw e}
   finally{seed?.fill(0)}
+}
+/** Publish version and encrypted projection rows atomically. The generation
+ * and canonical operation revision don't change: this is not a new posting.
+ * The revision check also covers browsers without the Web Locks API. */
+async function ensureRepaymentProjection(db:IDBDatabase,unlocked:State,keys:Keys,signal?:AbortSignal):Promise<State>{
+  const check=()=>deviceAbort(signal)
+  const sameVault=(s:State|undefined):s is State=>Boolean(s?.generation===unlocked.generation&&sameHeader(s.header,unlocked.header))
+  for(let attempt=0;attempt<5;attempt++){
+    check()
+    const before=await getState(db)
+    must(sameVault(before),'The vault was replaced. Try unlocking it again.')
+    if(before.repaymentProjection===REPAYMENT_PROJECTION_VERSION)return before
+    const book=new Ledger(new VaultAdapter(db,before.generation,keys,false))
+    let rows:Awaited<ReturnType<typeof encryptedWrites>>
+    try{
+      rows=await encryptedWrites(before.generation,keys,await rebuildRepaymentProjections(book,Boolean(before.legacy),check))
+    }catch(error){
+      check()
+      const current=await getState(db)
+      must(sameVault(current),'The vault was replaced. Try unlocking it again.')
+      if(current.revision!==before.revision||current.repaymentProjection!==before.repaymentProjection)continue
+      throw error
+    }
+    check()
+    const tx=writeTx(db,['meta',...new Set(rows.map(w=>w.store))]),done=transaction(tx)
+    const meta=tx.objectStore('meta'),read=meta.get(active)
+    let saved:State|undefined,failure:unknown
+    const cancel=()=>{try{tx.abort()}catch{/* Already committed. */}}
+    signal?.addEventListener('abort',cancel,{once:true})
+    read.onsuccess=()=>{
+      try{
+        check()
+        const actual=read.result as State|undefined
+        must(sameVault(actual),'The vault was replaced. Try unlocking it again.')
+        if(actual.repaymentProjection===REPAYMENT_PROJECTION_VERSION){saved=actual;return}
+        if(actual.revision!==before.revision)return
+        for(const w of rows)tx.objectStore(w.store).put(w.row)
+        saved={...actual,repaymentProjection:REPAYMENT_PROJECTION_VERSION}
+        meta.put(saved,active)
+      }catch(error){failure=error;tx.abort()}
+    }
+    try{await done;check();if(saved)return saved}
+    catch(error){throw failure??error}
+    finally{signal?.removeEventListener('abort',cancel)}
+  }
+  throw new RuleError('The vault kept changing while updating its local bill totals. Try unlocking again.')
 }
 const rawPage=(db:IDBDatabase,store:Store,generation:string,after='',limit=256):Promise<Row[]>=>{
   const range=IDBKeyRange.bound(rowKey(generation,after),rowKey(generation,'\uffff'),true)
@@ -531,7 +595,7 @@ async function migrateStage(db:IDBDatabase,before:State,keys:Keys){
       }
     }
     await validateStage(db,g,keys,true,before.revision,()=>{})
-    const next:State={...before,generation:g,indexed:2,legacy:true};delete next.quick;delete next.quickEpoch
+    const next:State={...before,generation:g,indexed:2,repaymentProjection:REPAYMENT_PROJECTION_VERSION,legacy:true};delete next.quick;delete next.quickEpoch
     await activateState(db,before,next);installed=true
     await removeGeneration(db,before.generation).catch(()=>{});return next
   }catch(error){if(!installed)await removeGeneration(db,g).catch(()=>{});throw error}
@@ -641,7 +705,7 @@ async function restoreStaged(file:Blob,passphrase:string,replace:boolean,onProgr
     await options.onPhase?.('rebuilding')
     await validateStage(db,g,keys,legacy,sourceRevision,()=>abortCheck(options.signal))
     abortCheck(options.signal);await options.onPhase?.('activating')
-    const next:State={generation:g,revision:sourceRevision,header,indexed:2,legacy}
+    const next:State={generation:g,revision:sourceRevision,header,indexed:2,repaymentProjection:REPAYMENT_PROJECTION_VERSION,legacy}
     if(prepared)next.lastBackup=await seal(keys.data,{prepared},'backup-date')
     await activateState(db,before,next,options.signal);installed=true
     if(before)await removeGeneration(db,before.generation).catch(()=>{})

@@ -161,6 +161,7 @@ const draftFields=(form:HTMLFormElement)=>Array.from(form.elements).filter((el):
   (el instanceof HTMLInputElement||el instanceof HTMLSelectElement||el instanceof HTMLTextAreaElement)&&Boolean(el.name)&&el.type!=='file'&&!('live' in el.dataset)&&!/^(fund|share)-/.test(el.name))
 const checkable=(el:Element):el is HTMLInputElement=>el instanceof HTMLInputElement&&(el.type==='checkbox'||el.type==='radio')
 /** A signed change or a full valuation is never the amount of another entry. */
+const inPrintedBill='in-printed-bill'
 const amountSlot=(mode:string)=>['valuation','adjustment'].includes(mode)?'amount of '+mode:'amount'
 const slot=(name:string,mode:string)=>name==='amount'?amountSlot(mode):name
 function keepDraft(form:HTMLFormElement,draft:Draft,mode:string){
@@ -286,6 +287,13 @@ function StandardForms({p,req,close,after}:Props) {
   const title=req.action==='correct'?'Correct posting':req.action==='duplicate'?'Duplicate posting':req.holding?'Record insurance premium':req.kind==='card-emi-post'?(postingTitles[req.entryKind??'']??forms[req.kind]):req.kind==='entry'?(req.subscription?'Record renewal':req.entryKind&&(mode==='amend'||mode==='reversal')?types[mode]:'New entry'):req.id&&settingForm?'Edit '+forms[req.kind].toLowerCase():forms[req.kind]
   const formDate=req.action==='correct'&&dup?dup.day:mode==='reversal'&&originalEntry?originalEntry.day:settlement||p.demo?p.day:(p.month>=p.day.slice(0,7)?p.day:p.month+'-01')
 
+  /** Only its owner knows which side of the close a closing-day payment fell on. */
+  const billChoice=(f:FormData,card:string,day:string)=>{
+    const choice=optional(f,'statement'),closed=data.statements.find(s=>s.card===card&&s.close===day)
+    if(choice===inPrintedBill)return closed?{beforeClose:true as const}:{}
+    if(closed&&!choice)throw new Error(closed.name+' closed on this date. Under Link statement, choose that bill if you paid after it closed, or “Already in the bill that closed that day”.')
+    return {statement:choice}
+  }
   async function submit(e:FormEvent<HTMLFormElement>) {
     e.preventDefault();if(sending.current)return
     sending.current=true;setBusy(true);setProblem('')
@@ -326,7 +334,7 @@ function StandardForms({p,req,close,after}:Props) {
             case 'valuation':case 'adjustment':
               command={...m,type:mode,account:select(f,'account'),amount:amount(f,'amount'),absolute:mode==='valuation'};break
             case 'card-payment':
-              command={...m,type:mode,card:select(f,'card'),funding:readFunding(f),statement:optional(f,'statement'),purchase:req.purchase??optional(f,'purchase-id')??optional(f,'purchase')};break
+              command={...m,type:mode,card:select(f,'card'),funding:readFunding(f),...billChoice(f,select(f,'card'),day),purchase:req.purchase??optional(f,'purchase-id')??optional(f,'purchase')};break
             case 'lend':case 'borrow':case 'settle-in':case 'settle-out':
               command={...m,type:mode,account:select(f,'account'),person:select(f,'person'),amount:amount(f,'amount'),obligation:req.obligation,purchase:mode.startsWith('settle')?(req.purchase??optional(f,'purchase-id')??optional(f,'purchase')):undefined};break
             case 'loan-draw':
@@ -398,7 +406,7 @@ function StandardForms({p,req,close,after}:Props) {
         }
         case 'installment':
           must(plan&&installment,'Choose an installment first.')
-          command={...meta,type:'emi-payment',plan:plan.id,installment:installment.id,funding:readFunding(f),statement:optional(f,'statement')};break
+          command={...meta,type:'emi-payment',plan:plan.id,installment:installment.id,funding:readFunding(f),...billChoice(f,plan.debt,day)};break
         case 'subscription':
           command={...meta,type:'save',record:{type:'subscription',id:recordId,name:value(f,'title'),amount:amount(f,'amount'),category:select(f,'category'),account:select(f,'account'),next:value(f,'next'),cadence:select(f,'cadence') as Subscription['cadence'],status:select(f,'status') as Subscription['status'],reminder:f.has('reminder')}};break
         case 'holding':
@@ -436,7 +444,7 @@ function StandardForms({p,req,close,after}:Props) {
   const category=(initial?:string)=><Field label="Category"><Picker name="category" initial={initial} items={categories}/></Field>
   const cashAccount=(initial?:string)=><Field label="Money account"><Picker name="account" initial={initial} items={accOpts(liquid)}/></Field>
   const project=(initial?:string)=><Field label="Trip or project"><Picker name="project" initial={initial} items={projectOpts} required={false}/></Field>
-  const paymentStatement=(card:string,initial?:string)=><Field label="Link statement (optional)" wide><Picker key={card} name="statement" initial={initial} items={data.statements.filter(s=>s.card===card).map(s=><option key={s.id} value={s.id}>{s.name} · {dateName(s.close)}</option>)} required={false}/></Field>
+  const paymentStatement=(card:string,initial?:string)=><Field label="Link statement (optional)" hint="On the day a bill closes, choose that bill if you paid after it closed." wide><Picker key={card} name="statement" initial={initial} items={<>{data.statements.filter(s=>s.card===card).map(s=><option key={s.id} value={s.id}>{s.name} · {dateName(s.close)}</option>)}{data.statements.some(s=>s.card===card)&&<option value={inPrintedBill}>Already in the bill that closed that day</option>}</>} required={false}/></Field>
   const fast=req.kind==='entry'
   const quickType=fast&&['purchase','income','transfer'].includes(mode)
   const useTemplates=quickType&&!req.action&&!req.holding&&!req.subscription&&mode==='purchase'
@@ -499,7 +507,7 @@ function StandardForms({p,req,close,after}:Props) {
         <Field label="Institution (optional)"><input name="institution" defaultValue={a?.institution} maxLength={100}/></Field>
         <Field label="Last four digits (optional)"><input name="lastfour" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} defaultValue={a?.lastFour}/></Field>
         {accountKind==='card'&&<><Amount label="Credit limit (₹)" name="limit" initial={a?.limit}/><Field label="Typical cycle day"><input name="cycle" type="number" min={1} max={31} defaultValue={a?.cycleDay}/></Field><Field label="Typical due day"><input name="due" type="number" min={1} max={31} defaultValue={a?.dueDay}/></Field></>}
-        {a&&<label className="check wide"><input type="checkbox" name="archived" defaultChecked={a.archived}/> Archive account (only when all balances and obligations are resolved)</label>}{!a&&<><Field label="Opening balance date"><input type="date" name="day" max={p.day} required defaultValue={formDate}/></Field><Field label="Time"><input type="time" name="time" required defaultValue={localTime()}/></Field></>}
+        {a&&<label className="check wide"><input type="checkbox" name="archived" defaultChecked={a.archived}/> Archive account (only when all balances and obligations are resolved)</label>}{!a&&<><Field label="Opening balance date" hint={accountKind==='card'?'To import statements for this card, use the day before the first one starts, with the balance on that day.':undefined}><input type="date" name="day" max={p.day} required defaultValue={formDate}/></Field><Field label="Time"><input type="time" name="time" required defaultValue={localTime()}/></Field></>}
       </>;break
     case 'project':
       body=<>{name(proj?.name)}<Field label="Type"><select name="project-kind" defaultValue={proj?.kind??'trip'}><option value="trip">Trip</option><option value="project">Project</option></select></Field>

@@ -8,19 +8,25 @@
   },
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "tsc --noEmit && vite build && node scripts/precache.mjs",
+    "build": "node scripts/statement-reader-assets.mjs && tsc --noEmit && vite build && node scripts/precache.mjs",
     "preview": "vite preview --host 0.0.0.0",
     "test": "node --import tsx --test tests/*.test.ts",
     "test:browser": "playwright test",
     "bench": "node --import tsx scripts/benchmark.mjs",
-    "screenshots": "node scripts/screenshots.mjs"
+    "screenshots": "node scripts/screenshots.mjs",
+    "predev": "node scripts/statement-reader-assets.mjs"
   },
   "dependencies": {
     "@fontsource-variable/reddit-sans": "6.0.1",
     "@fontsource-variable/reddit-sans-condensed": "6.0.1",
+    "@tesseract.js-data/eng": "1.0.0",
     "lucide-react": "0.468.0",
+    "pdfjs-dist": "6.5.438",
     "react": "19.1.1",
-    "react-dom": "19.1.1"
+    "react-dom": "19.1.1",
+    "tesseract.js": "7.0.0",
+    "tesseract.js-core": "7.0.0",
+    "wasm-feature-detect": "1.10.1"
   },
   "devDependencies": {
     "@playwright/test": "1.58.2",

@@ -3,6 +3,9 @@ import { defaultCatalog } from '../domain/model'
 import { expandedCommands, planOperation } from '../domain/journal-operations'
 import { referenceTerms, term } from './references'
 import { canonical, must, RuleError, validMonth } from '../domain/math'
+import { readReviewCandidates, readStatementReview } from '../domain/statement-reconciliation-work'
+import { latestStatementPlacement } from '../domain/statement-import'
+import type { ReviewKind, ReviewRowRef, StatementReviewCommand } from '../domain/statement-reconciliation'
 
 export type Store = 'documents' | 'entries' | 'months' | 'receipts' | 'operations'
 export const stores: Store[] = ['documents','entries','months','receipts','operations']
@@ -17,6 +20,7 @@ export interface Adapter {
   revision(): Promise<number>
   compareAndWrite(revision:number, writes:Write[]): Promise<boolean>
 }
+export const staleReview='The ledger changed after this review opened. Refresh this review and confirm again.'
 const encoder=new TextEncoder()
 const decoder=new TextDecoder('utf-8',{fatal:true})
 export function bytesHex(b: ArrayBuffer) { return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('') }
@@ -71,6 +75,22 @@ export class Ledger implements Reader {
     throw new RuleError('The vault changed repeatedly during this read. Retry the view.')
   }
   clearProjections(){this.#cached.clear();this.#cacheRev=-1}
+  /** Read-only, revision-pinned V3/V4 interface; never derives spending from a PDF. */
+  statementReview(importId:string){
+    return this.snapshot('statement-review:'+importId,async()=>readStatementReview(this,importId,await this.adapter.revision()))
+  }
+  statementPlacement(sourceHash:string){
+    return this.snapshot('statement-placement:'+sourceHash,()=>latestStatementPlacement(this,sourceHash))
+  }
+  async statementCandidates(importId:string,revision:number,rows:ReviewRowRef[],as?:ReviewKind){
+    must(revision===await this.adapter.revision(),staleReview)
+    const view=await this.statementReview(importId)
+    must(view.revision===revision,staleReview)
+    const result=await readReviewCandidates(this,view,rows,as)
+    must(revision===await this.adapter.revision(),staleReview)
+    return result
+  }
+  confirmStatement(cmd:StatementReviewCommand){return this.command(cmd)}
 
 
   async command(cmd:Command, attachment?:Attachment):Promise<string> {
@@ -86,6 +106,7 @@ export class Ledger implements Reader {
         must(prev.fingerprint===fingerprint,'This retry identifier belongs to a different operation. Refresh the entry form.')
         return cmd.id
       }
+      if(cmd.type==='statement-review'||cmd.type==='batch'&&cmd.expectedRevision!==undefined)must(cmd.expectedRevision===revision,staleReview)
       let patch,expanded:Command[]=[]
       try{
         expanded=await expandedCommands(this,cmd)

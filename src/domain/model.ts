@@ -1,3 +1,5 @@
+import type { StatementReconciliation, StatementReviewCommand } from './statement-reconciliation'
+import type { StatementImport } from './statement-import'
 /** Money is signed INR paise. Negative account balances denote liabilities. */
 export type Paise = number
 export type Id = string
@@ -95,7 +97,7 @@ export interface BillState { statement?:Id; statementCredit?:StatementCredit; ne
 export interface Deletion { type:'deletion'; id:Id; entry:Id; reversal:Id; day:Day; restored?:Id }
 export interface Amendment { type: 'amendment'; id: Id; entry: Id; day: Day; previous: Pick<Entry,'label'|'note'|'merchant'|'tags'|'time'> }
 export interface Reversed { type: 'reversed'; id: Id; by: Id }
-export type Document = BillLink | Deletion | Obligation | Reconciliation | Correction | ReceiptLink | ScheduleRevision | Amendment | Reversed | Account | Catalog | Project | Budget | Reserve | Statement | Rewards | RewardProgram | CashbackExpectation | CashbackLink | Subscription | Template | Plan | Holding | Claim
+export type Document = StatementReconciliation | StatementImport | BillLink | Deletion | Obligation | Reconciliation | Correction | ReceiptLink | ScheduleRevision | Amendment | Reversed | Account | Catalog | Project | Budget | Reserve | Statement | Rewards | RewardProgram | CashbackExpectation | CashbackLink | Subscription | Template | Plan | Holding | Claim
 export type Editable = Project | Budget | Reserve | Subscription | Template | Holding
 
 export interface Funding { account: Id; amount: Paise }
@@ -116,6 +118,8 @@ export interface Entry {
   /** A deleted entry or its cancelling posting: kept in the journal, left out of lists. */
   hidden?:true
   roundingUndo?:true
+  /** Delta from a prior rounding adjustment to a newly confirmed net amount. */
+  roundingRevision?:true
   income: Paise; spend: Paise; cashback: Paise; refund: Paise; cashIn: Paise; cashOut: Paise
 }
 export interface Slice { gross: Paise; own: Paise; recovered: Paise; refunded: Paise; expected: Paise }
@@ -128,6 +132,7 @@ export interface Rollup {
 export interface Attachment { id: Id; name: string; mime: string; bytes: Uint8Array }
 export interface Meta { id: Id; day: Day; time?:string; manual?:boolean; label: string; note?: string; merchant?: string; tags?: string[]; receipt?: Id }
 export type Command =
+  | (Meta & StatementReviewCommand)
   | (Meta & { type: 'account'; account: Account; opening: Paise })
   | (Meta & { type: 'catalog'; categories?: Category[]; merchant?: string; tag?: string })
   | (Meta & { type: 'save'; record: Editable; replaces?: Id })
@@ -135,8 +140,11 @@ export type Command =
   | (Meta & { type: 'income' | 'cashback' | 'refund'; account: Id; amount: Paise; purchase?: Id; allocation?: {own:Paise;shares:{person:Id;amount:Paise}[]}; category?:Id; statementCredit?:StatementCredit })
   | (Meta & { type: 'transfer'; from: Id; to: Id; amount: Paise })
   | (Meta & { type: 'adjustment' | 'valuation'; account: Id; amount: Paise; absolute?: boolean })
-  | (Meta & { type: 'card-payment'; funding: Funding[]; card: Id; statement?: Id; purchase?:Id })
+  | (Meta & { type: 'card-payment'; funding: Funding[]; card: Id; statement?: Id; purchase?:Id; beforeClose?:true })
   | (Meta & { type: 'statement'; statement: Omit<Statement,'type'|'paid'|'ledger'|'creditApplied'|'minimumCreditApplied'|'sameDayCredit'|'deferred'|'released'|'withdrawn'> })
+  | (Meta & { type:'statement-import'; staged:StatementImport })
+  | (Meta & { type:'statement-import-discard'; importId:Id })
+  | (Meta & { type:'statement-import-reactivate'; previous:Id; card:Id; issuerRounding?:Paise })
   | (Meta & { type:'statement-withdraw'; statement:Id })
   | (Meta & { type:'bill-link'; entry:Id; statement?:Id; amount?:Paise; minimum?:Paise; nextCycle?:Id[] })
   | (Meta & { type: 'reward'; card: Id; points: number; kind?:'earn'|'adjust'|'expire' })
@@ -149,7 +157,7 @@ export type Command =
   | (Meta & {type:'loan-revise';plan:Id;terms:LoanTerms})
   | (Meta & {type:'loan-contribution';plan:Id;account:Id;amount:Paise})
   | (Meta & { type: 'plan'; plan: Plan })
-  | (Meta & { type: 'emi-payment'; plan: Id; installment: Id; funding: Funding[]; statement?: Id; loanActual?:{principal:Paise;interest:Paise;fee:Paise;reserve:Paise;next:Day} })
+  | (Meta & { type: 'emi-payment'; plan: Id; installment: Id; funding: Funding[]; statement?: Id; beforeClose?:true; loanActual?:{principal:Paise;interest:Paise;fee:Paise;reserve:Paise;next:Day} })
   | (Meta & { type: 'emi-convert'; plan: Id })
   | (Meta & { type: 'emi-bill'; plan: Id; installment:Id; actual:ActualBill })
   | (Meta & { type: 'emi-offset'; plan: Id; account:Id; amount:Paise; clawback:boolean })
@@ -163,7 +171,8 @@ export type Command =
   | (Meta & { type:'requote'; plan:Id; installments:Installment[]; certainty:'exact'|'estimated' })
   | (Meta & { type:'receipt-add'|'receipt-remove'; entry:Id; attachment:Id })
   | (Meta & { type:'correct'; entry:Id; replacement?:SimpleCommand; reason?:string })
-  | (Meta & { type:'batch'; postings:SimpleCommand[] })
+  /** With a revision, the batch is saved only on the book that its preview showed. */
+  | (Meta & { type:'batch'; postings:SimpleCommand[]; expectedRevision?:number })
 export type SimpleCommand = Extract<Command,{type:'purchase'|'transfer'}> | (Meta & {type:'income';account:Id;amount:Paise}) | (Meta & {type:'valuation'|'adjustment';account:Id;amount:Paise;absolute?:boolean})
 
 

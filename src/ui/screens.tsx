@@ -1,6 +1,7 @@
+import { CardStatementImports } from './statement-import'
 import { useEffect, useMemo, useState } from 'react'
 import {
-  ArrowDownLeft, ArrowDownToLine, ArrowUpRight, CalendarDays, ChevronRight, CreditCard,
+  ArrowDownLeft, ArrowDownToLine, ArrowUpRight, BarChart3, CalendarDays, ChevronRight, CreditCard,
   FileText, Globe2, ListFilter, MapPin, Plus, Search, SlidersHorizontal, Wallet,
 } from 'lucide-react'
 import { balances, monthRolls, projectSlice } from '../data/queries'
@@ -15,7 +16,7 @@ import { addMonths, dateName, fmt, installmentDue, monthEnd, monthName, newId, p
 import { billTotal, cardQuote, expectedRow, offerNames } from '../domain/card-emi'
 import { balanceAt } from '../domain/ledger'
 import { openShare } from '../domain/obligations'
-import { closingLedger } from '../domain/statements'
+import { issuerClosingLedger, movedIssuerCharges } from '../domain/statement-attribution'
 import { AccountIcon, accountLabels, Badge, CategoryIcon, Empty, EntryList, entryNames, errorText, Field, LedgerSum, Money, Panel, Section, voidedAs, voidedNames } from './common'
 import { CheckRecord, ClosingDayPayments, Confirm, RecentlyDeleted, ReleasedFromBill } from './entry-parts'
 import { reminderState } from './reminders'
@@ -145,7 +146,7 @@ export function Cards(p:ScreenProps) {
   const billsDue=(id:string)=>remainingBill(p.data.statements.filter(b=>b.card===id).toSorted((a,b)=>b.close.localeCompare(a.close))[0]??{total:0,paid:0} as (typeof p.data.statements)[number])
   const cards=p.data.accounts.filter(a=>a.kind==='card'&&!a.archived).sort((a,b)=>billsDue(b.id)-billsDue(a.id)||a.name.localeCompare(b.name))
   // Paying or withdrawing a bill changes the order; the card on screen stays.
-  const [selection,setSelection]=useState(()=>cards[0]?.id??''),[snap,setSnap]=useState<Record<string,number>>({})
+  const [selection,setSelection]=useState(()=>p.initialFilters?.account??cards[0]?.id??''),[snap,setSnap]=useState<Record<string,number>>({})
   const [mode,setMode]=useState<'bill'|'calendar'>('bill')
   const card=cards.find(a=>a.id===selection)??cards[0]
   const bills=p.data.statements.filter(s=>s.card===card?.id)
@@ -153,9 +154,14 @@ export function Cards(p:ScreenProps) {
   const liveBills=useMemo(()=>bills.slice(0,8),[p.data.statements,card?.id]) // bounded live recalculation; historical snapshots remain preserved
   useEffect(()=>{
     let alive=true
-    if(card) Promise.all(liveBills.map(async s=>[s.id,closingLedger(await balanceAt(p.ledger,p.data.catalog.months,card.id,s.close),s)] as const)).then(r=>{if(alive)setSnap(Object.fromEntries(r))}).catch(()=>{})
+    if(card&&liveBills.length){
+      const id=card.id,known=new Map(p.data.statements.filter(s=>s.card===id).map(s=>[s.id,s]))
+      movedIssuerCharges(p.ledger,id,known,liveBills[0].close,liveBills.at(-1)!.close)
+        .then(moved=>Promise.all(liveBills.map(async s=>[s.id,issuerClosingLedger(await balanceAt(p.ledger,p.data.catalog.months,id,s.close),s,s,moved,known)] as const)))
+        .then(r=>{if(alive)setSnap(Object.fromEntries(r))}).catch(()=>{})
+    }
     return()=>{alive=false}
-  },[p.ledger,p.data.catalog.months,card?.id,liveBills,p.rev])
+  },[p.ledger,p.data.catalog.months,p.data.statements,card?.id,liveBills,p.rev])
   const now=Math.max(0,-(card?.balance??0)),limit=card?.limit??0
   const unbilled=sum(p.data.plans.filter(x=>x.debt===card?.id&&x.cardTerms&&x.emiAccount).map(principalLeft))
   const use=limit?Math.round((now+unbilled)/limit*100):0
@@ -182,17 +188,18 @@ export function Cards(p:ScreenProps) {
       </div>):null
   const cycle=card?<CardCycle key={'cycle:'+card.id} p={p} card={card.id} bills={bills} mode={mode} setMode={setMode}/>:null
   return <div className="cards-view">
-    <Section eyebrow="BILLING & CREDIT" title="Cards." description="Know the difference between what you’ve charged and what your issuer expects next." action={<Add label="New card" click={()=>p.open({kind:'account',entryKind:'card'})}/>}/>
+    <Section eyebrow="BILLING & CREDIT" title="Cards." description="Know the difference between what you’ve charged and what your issuer expects next." action={<div className="toolbar inline"><button type="button" className="button secondary" onClick={()=>p.navigate('card-analytics')}><BarChart3 size={17}/> Card analytics</button><Add label="New card" click={()=>p.open({kind:'account',entryKind:'card'})}/></div>}/>
     {!card?<Panel><Empty title="No credit cards" description="Add a card to track utilisation, billing cycles, points and repayments."/></Panel>:<>
       <div className="segmented" aria-label="Choose card">{cards.map(a=><button key={a.id} aria-pressed={a.id===card.id} onClick={()=>setSelection(a.id)}>{a.name}</button>)}</div>
       <div className="segmented" aria-label="Card activity period"><button type="button" aria-pressed={mode==='bill'} onClick={()=>setMode('bill')}>By bill</button><button type="button" aria-pressed={mode==='calendar'} onClick={()=>setMode('calendar')}>By month</button></div>
       {mode==='calendar'?[cycle,summary]:[summary,cycle]}
+      <CardStatementImports key={'statement-imports:'+card.id} p={p} card={card.id}/>
       <Panel title="Statement history" className="separate" eyebrow="ISSUER SNAPSHOTS">
         {bills.length?<ul className="statement-list">{bills.map(s=>{
           const checked={...s,ledger:snap[s.id]??s.ledger};const diff=statementDifference(checked)
           return <li key={s.id}><div><strong>{s.name}</strong><small>{dateName(s.start)} to {dateName(s.close)} · Due {dateName(s.due)}</small>
             <small>Recorded on close: {fmt(Math.max(0,-checked.ledger))} · Paid {fmt(s.paid)} · Issuer credit {fmt(s.creditApplied??0)}</small></div>
-            <Badge tone={diff===0||roundingAccepted(checked)?'green':'amber'}>{roundingAccepted(checked)?'Issuer rounding':diff===0?'Reconciled':s.rounding&&Math.abs(diff)<=100?'Rounding needs posting':fmt(Math.abs(diff))+' difference'}</Badge>
+            <Badge tone={diff===0||roundingAccepted(checked)?'green':'amber'}>{roundingAccepted(checked)?'Issuer rounding':diff===0?'Ledger total matches':s.rounding&&Math.abs(diff)<=100?'Rounding needs posting':fmt(Math.abs(diff))+' difference'}</Badge>
             <div className="right"><Money value={s.total}/><small>{fmt(remainingBill(s))} left</small></div>
             <button className="button small secondary" onClick={()=>p.open({kind:'statement',id:s.id,account:card.id})}>Review</button>
           </li>

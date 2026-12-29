@@ -20,21 +20,25 @@ async function build(files:Record<string,string>){
   for(const [name,text] of Object.entries(files))await writeFile(path.join(root,...name.split('/')),text)
   await promisify(execFile)(process.execPath,[fileURLToPath(script('precache.mjs')),root])
   const source=await readFile(path.join(root,'sw.js'),'utf8');await rm(parent,{recursive:true})
-  return {source,assets:JSON.parse(/ASSETS=(.*);/.exec(source)![1]) as string[]}
+  return {source,assets:JSON.parse(/ASSETS=(.*);/.exec(source)![1]) as string[],files}
 }
 interface Asked { url:string; cache:string }
+interface Stored { clone:()=>Stored; arrayBuffer:()=>Promise<ArrayBuffer>; text:string }
+const stored=(text:string):Stored=>({text,clone:()=>stored(text),arrayBuffer:async()=>new TextEncoder().encode(text).buffer})
 /** The generated worker with stand-ins for the browser's caches and messages. */
-function start(source:string){
-  const handlers:Record<string,(e:unknown)=>void>={},caches=new Map<string,Map<string,string>>(),asked:Asked[]=[]
+function start({source,files:site}:{source:string;files:Record<string,string>}){
+  const handlers:Record<string,(e:unknown)=>void>={},caches=new Map<string,Map<string,Stored>>(),asked:Asked[]=[]
+  const busy={now:0,most:0}
+  const served=(address:string)=>stored(site[decodeURIComponent(address.slice(origin.length))||'index.html'])
   class Request { cache:string; constructor(readonly url:string,init?:{cache?:string}){this.cache=init?.cache??'default'} }
   const url=(x:unknown)=>x instanceof Request?x.url:String(x)
   const open=async(name:string)=>{
-    const files=caches.get(name)??new Map<string,string>();caches.set(name,files)
-    return {addAll:async(list:unknown[])=>{for(const item of list){asked.push({url:url(item),cache:item instanceof Request?item.cache:'default'});files.set(new URL(url(item),origin).href,'file')}},match:async(x:unknown)=>files.get(url(x))}
+    const files=caches.get(name)??new Map<string,Stored>();caches.set(name,files)
+    return {addAll:async(list:unknown[])=>{busy.most=Math.max(busy.most,++busy.now);await new Promise(done=>setTimeout(done,1));busy.now--;for(const item of list){asked.push({url:url(item),cache:item instanceof Request?item.cache:'default'});files.set(url(item),served(url(item)))}},put:async(x:unknown,file:Stored)=>{files.set(url(x),file)},match:async(x:unknown)=>files.get(url(x))}
   }
-  runInNewContext(source,{self:{registration:{scope:origin},location:new URL(origin),addEventListener:(type:string,handler:(e:unknown)=>void)=>{handlers[type]=handler},clients:{claim:async()=>{}}},caches:{open,keys:async()=>[...caches.keys()],delete:async(k:string)=>caches.delete(k)},URL,Request,Promise,fetch:async()=>'network'})
+  runInNewContext(source,{self:{registration:{scope:origin},location:new URL(origin),addEventListener:(type:string,handler:(e:unknown)=>void)=>{handlers[type]=handler},clients:{claim:async()=>{}}},caches:{open,keys:async()=>[...caches.keys()],delete:async(k:string)=>caches.delete(k)},URL,Request,Promise,crypto,fetch:async()=>'network'})
   const run=async(type:string,event:Record<string,unknown>={})=>{let work:unknown;handlers[type]({...event,waitUntil:(p:unknown)=>{work=p},respondWith:(p:unknown)=>{work=p}});return await work}
-  return {run,caches,asked}
+  return {run,caches,asked,busy}
 }
 test('built files become web addresses on Windows and in folders with spaces',async()=>{
   assert.equal(assetPath('C:\\Users\\Me\\my app\\dist','C:\\Users\\Me\\my app\\dist\\assets\\app-1.js',path.win32),'assets/app-1.js')
@@ -46,13 +50,31 @@ test('built files become web addresses on Windows and in folders with spaces',as
 test('an update fetches every file past the browser cache and replaces the old version as a whole',async()=>{
   const first=await build({'index.html':'one','assets/app-1.js':'1'}),second=await build({'index.html':'two','assets/app-2.js':'2'})
   assert.notEqual(/CACHE="(.*)"/.exec(first.source)![1],/CACHE="(.*)"/.exec(second.source)![1])
-  const worker=start(second.source);worker.caches.set('spendfolio-shell-old',new Map());worker.caches.set('someone-else',new Map())
+  const worker=start(second);worker.caches.set('spendfolio-shell-old',new Map());worker.caches.set('someone-else',new Map())
   await worker.run('install');assert.equal(worker.asked.length,3);assert.ok(worker.asked.every(x=>x.cache==='reload'&&x.url.startsWith(origin)),JSON.stringify(worker.asked))
   await worker.run('activate');assert.ok(!worker.caches.has('spendfolio-shell-old'));assert.ok(worker.caches.has('someone-else'),'another app on the same address keeps its files')
-  assert.equal(await worker.run('fetch',{request:{url:origin,method:'GET',mode:'navigate'}}),'file')
+  assert.equal((await worker.run('fetch',{request:{url:origin,method:'GET',mode:'navigate'}}) as Stored).text,'two')
+})
+test('a large first download asks for a few files at a time and still saves every one',async()=>{
+  const site=Object.fromEntries(Array.from({length:40},(_,i)=>['assets/part-'+i+'.js','part '+i])),worker=start(await build({'index.html':'one',...site}))
+  await worker.run('install');assert.equal(worker.asked.length,42);assert.equal(worker.busy.most,6)
+})
+test('an update downloads only the files whose content changed, and never trusts a stored copy that differs',async()=>{
+  const site={'index.html':'one','assets/app-1.js':'1','assets/font.woff2':'letters','assets/reader.js':'reader'}
+  const old=await build(site),next=await build({...site,'index.html':'two','assets/reader.js':'reader fixed'})
+  const before=start(old);await before.run('install');assert.equal(before.asked.length,5)
+  const worker=start(next);for(const [name,files] of before.caches)worker.caches.set(name,new Map(files))
+  worker.caches.get(/CACHE="(.*)"/.exec(old.source)![1])!.set(origin+'assets/font.woff2',stored('damaged'))
+  await worker.run('install')
+  assert.deepEqual(worker.asked.map(x=>x.url.slice(origin.length)).sort(),['','assets/font.woff2','assets/reader.js','index.html'])
+  await worker.run('activate')
+  const kept=worker.caches.get(/CACHE="(.*)"/.exec(next.source)![1])!
+  assert.equal(worker.caches.size,1);assert.deepEqual([kept.get(origin+'assets/app-1.js')!.text,kept.get(origin+'assets/font.woff2')!.text,kept.get(origin+'assets/reader.js')!.text],['1','letters','reader fixed'])
+  const again=start(next);again.caches.set(/CACHE="(.*)"/.exec(next.source)![1],new Map([...kept].slice(0,3)))
+  await again.run('install');assert.equal(again.asked.length,2,'an interrupted download continues where it stopped')
 })
 test('the worker says whether every file is still stored',async()=>{
-  const {source}=await build({'index.html':'one','assets/app-1.js':'1'}),worker=start(source),answers:unknown[]=[],ports=[{postMessage:(x:unknown)=>answers.push(x)}]
+  const worker=start(await build({'index.html':'one','assets/app-1.js':'1'})),answers:unknown[]=[],ports=[{postMessage:(x:unknown)=>answers.push(x)}]
   await worker.run('message',{data:'offline-files',ports});await worker.run('install');await worker.run('message',{data:'offline-files',ports})
   worker.caches.values().next().value!.delete(origin+'assets/app-1.js');await worker.run('message',{data:'offline-files',ports})
   assert.deepEqual(answers,[false,true,false])

@@ -6,6 +6,9 @@ import { b64, un64 } from '../src/data/crypto'
 import { createVault,database,quickUnlockStatus,request,restoreVault,transaction,unlockVault,unlockVaultQuick,type VaultAdapter } from '../src/data/vault'
 import type { QuickEnvelope } from '../src/data/quick-unlock'
 import { Ledger } from '../src/data/repository'
+import { remainingBill, remainingMinimum } from '../src/domain/math'
+import type { Statement } from '../src/domain/model'
+import { installV1RepaymentVault, v1RepaymentVault } from './support/v1-repayment-vault'
 
 type Metadata={generation:string;revision:number;header:{version:1;salt:string;check:string};quick?:QuickEnvelope;quickEpoch?:string}
 const enc=new TextEncoder()
@@ -132,4 +135,35 @@ test('locking, revoking and replacing the vault invalidate pending verification 
     assert.equal((await new Ledger(c).entry('coffee'))!.amount,507)
     assert.equal(await c.revision(),before.revision)
   }finally{a.lock(false);b?.lock(false);c?.lock(false)}
+})
+
+test('device unlock finishes an installed repayment projection upgrade without replacing its enrollment',async()=>{
+  simulatedPlatform()
+  const fixture=await v1RepaymentVault()
+  await installV1RepaymentVault(fixture)
+  let a=await unlockVault(fixture.phrase)
+  try{
+    await a.enableQuickUnlock(fixture.phrase)
+    const enrolled=await state()
+    a.lock(false)
+    // Keep the valid installed enrollment but reinstate the original V1
+    // encrypted projections, as though no passphrase unlock upgraded them.
+    const db=await database()
+    try{
+      const tx=db.transaction(['meta','documents','months'],'readwrite'),done=transaction(tx)
+      tx.objectStore('meta').put({...enrolled,repaymentProjection:undefined},'active')
+      for(const store of ['documents','months'])for(const row of fixture.rows[store]){
+        tx.objectStore(store).put({...row,data:un64(row.data).buffer})
+      }
+      await done
+    }finally{db.close()}
+    a=await unlockVaultQuick()
+    const bill=(await new Ledger(a).document<Statement>('bill-close'))!
+    assert.deepEqual([bill.paid,remainingBill(bill),remainingMinimum(bill)],[500_00,500_00,50_00])
+    assert.equal(await a.revision(),fixture.state.revision)
+    const after=await state()
+    assert.equal(after.generation,enrolled.generation)
+    assert.equal(after.quickEpoch,enrolled.quickEpoch)
+    assert.deepEqual(after.quick,enrolled.quick)
+  }finally{a.lock(false)}
 })
