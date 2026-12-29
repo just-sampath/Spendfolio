@@ -139,7 +139,7 @@ export async function narrowest(book:Ledger,month:string,f:Filters){
   counts.sort((a,b)=>a.count-b.count||lex(a.key,b.key))
   return counts[0].key
 }
-export async function queryEvents(book:Ledger,f:Filters,cursor?:QueryCursor):Promise<QueryResult> {
+export async function queryEvents(book:Ledger,f:Filters,cursor?:QueryCursor,pageLimit=50):Promise<QueryResult> {
   const revision=await book.adapter.revision(),identity=book.adapter.identity(),filters=canonical(f)
   if(cursor)must(cursor.identity===identity&&cursor.revision===revision&&cursor.filters===filters,'This result changed. Restart the report from its first page.')
   const check=async()=>must(revision===await book.adapter.revision(),'The ledger changed; rerun this report.')
@@ -152,7 +152,9 @@ export async function queryEvents(book:Ledger,f:Filters,cursor?:QueryCursor):Pro
   const chronological=(a:EntryKey,b:EntryKey)=>lex(a.day,b.day)||lex(a.time??'',b.time??'')||lex(a.id,b.id)
   const compare=amount?(a:EntryKey,b:EntryKey)=>b.amount-a.amount||chronological(b,a):old?chronological:(a:EntryKey,b:EntryKey)=>chronological(b,a)
   const key=(e:Entry):EntryKey=>({id:e.id,day:e.day,amount:e.amount,time:e.time})
-  const pageLimit=50
+  // Regular pages remain 50 rows. A live refresh may reread its already
+  // visible window, issuing a cursor from the same new journal revision.
+  must(Number.isSafeInteger(pageLimit)&&pageLimit>0,'Enter a valid result limit.')
   const trim=()=>{hits.sort(compare);if(hits.length>pageLimit+1)hits.length=pageLimit+1}
   const result=():QueryResult=>{
     trim()

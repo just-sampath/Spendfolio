@@ -40,6 +40,13 @@ test('local clock ordering remains exact across storage boundaries, unknown time
     const compare=order==='old'?chrono:order==='new'?(a:Entry,b:Entry)=>chrono(b,a):(a:Entry,b:Entry)=>b.amount-a.amount||chrono(b,a)
     const rows=await all(l,{kind:'purchase',order})
     assert.deepEqual(rows.map(e=>e.id),[...expected].sort(compare).map(e=>e.id))
+    // Refresh an already-visible window through a single local read, then
+    // continue at the next ordinary 50-entry page from the new cursor.
+    const refreshed=await queryEvents(l,{kind:'purchase',order},undefined,113)
+    assert.equal(refreshed.items.length,113)
+    assert.ok(refreshed.next)
+    const continuation=await queryEvents(l,{kind:'purchase',order},refreshed.next)
+    assert.deepEqual([...refreshed.items,...continuation.items].map(entry=>entry.id),rows.map(entry=>entry.id))
     const filtered=await all(l,{account:'cash',kind:'purchase',order,from:day,through:day})
     assert.deepEqual(filtered.map(e=>e.id),expected.filter(e=>e.day===day&&e.legs.some(x=>x.account==='cash')).sort(compare).map(e=>e.id))
   }

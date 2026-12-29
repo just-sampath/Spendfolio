@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { ListFilter, Search, SlidersHorizontal, Wallet } from 'lucide-react'
 import type { Filters } from '../data/queries'
 import type { Entry } from '../domain/model'
@@ -14,10 +14,18 @@ export function Activity(p:ScreenProps) {
   const [initialAccounts,setInitialAccounts]=useState(init.accounts??[])
   const [merchant,setMerchant]=useState(init.merchant??''),[tag,setTag]=useState(init.tag??''),[linked,setLinked]=useState(init.linked??'')
   const [sort,setSort]=useState<Filters['order']>(init.order??'new')
-  const [all,setAll]=useState(Boolean(p.initialFilters&&!init.from&&!init.through))
-  const [range,setRange]=useState({from:init.from??p.month+'-01',through:init.through??monthEnd(p.month)})
+  const [savedPeriod,setPeriod]=useState(()=>({
+    headerMonth:p.month,all:Boolean(p.initialFilters&&!init.from&&!init.through),
+    range:{from:init.from??p.month+'-01',through:init.through??monthEnd(p.month)},
+  }))
+  // An incoming History/Insights filter is the opening scope, not a reason
+  // for later month navigation to show entries under the wrong header.
+  const period=savedPeriod.headerMonth===p.month?savedPeriod:{
+    headerMonth:p.month,all:false,range:{from:p.month+'-01',through:monthEnd(p.month)},
+  }
+  if(period!==savedPeriod)setPeriod(period)
+  const {all,range}=period
   const [totals,setTotals]=useState(Boolean(p.initialFilters))
-  useEffect(()=>{if(!p.initialFilters){setRange({from:p.month+'-01',through:monthEnd(p.month)})}},[p.month,p.initialFilters])
   return <>
     <Section eyebrow="JOURNAL" title="Activity." description="Every movement, in one dependable ledger." action={<div className="toolbar inline"><button className="button secondary" onClick={()=>p.open({kind:'batch'})}>Batch entry</button><Add label="New entry" click={()=>p.open({kind:'entry'})}/></div>}/>
     <Panel className="flush filter-panel">
@@ -29,10 +37,10 @@ export function Activity(p:ScreenProps) {
       </div>
       <details className="filter-options"><summary>Merchant, tag, dates and report scope</summary><div className="toolbar report-controls">
         <Field label="Merchant"><select value={merchant} onChange={e=>setMerchant(e.target.value)}><option value="">All merchants</option>{[...new Set([...p.data.catalog.merchants,...(merchant?[merchant]:[])])].sort((a,b)=>a.localeCompare(b)).map(name=><option key={name} value={name}>{name}</option>)}</select></Field><Field label="Exact tag"><input value={tag} onChange={e=>setTag(e.target.value)}/></Field>
-        {!all&&<><Field label="From"><input type="date" value={range.from} onChange={e=>setRange({...range,from:e.target.value})}/></Field><Field label="Through"><input type="date" value={range.through} onChange={e=>setRange({...range,through:e.target.value})}/></Field></>}
+        {!all&&<><Field label="From"><input type="date" value={range.from} onChange={e=>setPeriod({...period,range:{...range,from:e.target.value}})}/></Field><Field label="Through"><input type="date" value={range.through} onChange={e=>setPeriod({...period,range:{...range,through:e.target.value}})}/></Field></>}
         {linked&&<button className="button secondary" onClick={()=>setLinked('')}>Clear linked-history filter</button>}
       </div></details>
-      <div className="activity-control"><label className="check"><input type="checkbox" checked={all} onChange={e=>setAll(e.target.checked)}/> All months</label>
+      <div className="activity-control"><label className="check"><input type="checkbox" checked={all} onChange={e=>setPeriod({...period,all:e.target.checked})}/> All months</label>
         <label className="check"><input type="checkbox" checked={totals} onChange={e=>setTotals(e.target.checked)}/> Full matching totals</label>
         <select aria-label="Sort entries" value={sort} onChange={e=>setSort(e.target.value as Filters['order'])}><option value="new">Newest first</option><option value="old">Oldest first</option><option value="amount">Largest amount</option></select></div>
       {initialAccounts.length>0&&<div className="activity-control"><span>Accounts: {initialAccounts.map(id=>p.data.accounts.find(a=>a.id===id)?.name??id).join(', ')}</span><button className="text-button" onClick={()=>setInitialAccounts([])}>Clear account scope</button></div>}

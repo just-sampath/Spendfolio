@@ -1,57 +1,109 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { afterClose, onNextBill, type MovementCycle } from '../data/card-activity'
 import type { Filters, QueryCursor } from '../data/queries'
+import type { Ledger } from '../data/repository'
 import { work } from '../data/work'
 import type { Entry } from '../domain/model'
 import { dateName, fmt, sum } from '../domain/math'
-import { Empty, EntryList, entryNames, errorText, Money, ReadNotice, voidedAs, voidedNames } from './common'
+import { Empty, EntryList, entryNames, Money, ReadNotice, voidedAs, voidedNames } from './common'
 import type { ScreenProps } from './types'
 import { useRollupRead } from './rollup-read'
 
-export function QueryRows(props:{p:ScreenProps;filters:Filters;empty?:string;totals?:boolean;movementAccount?:string;movementCycle?:MovementCycle}){
-  const scope=JSON.stringify(props.filters)
+type QueryProps={p:ScreenProps;filters:Filters;empty?:string;totals?:boolean;movementAccount?:string;movementCycle?:MovementCycle}
+
+function useQuerySearch(scope:string,search:string|undefined){
+  const [settled,setSettled]=useState({scope,search})
+  // A new range/account/sort is a new scope and must not wait for search.
+  if(settled.scope!==scope)setSettled({scope,search})
+  const readySearch=settled.scope===scope?settled.search:search
+  const waiting=readySearch!==search
+  useEffect(()=>{
+    if(!waiting)return
+    const timer=setTimeout(()=>setSettled({scope,search}),160)
+    return()=>clearTimeout(timer)
+  },[scope,search,waiting])
+  return {readySearch,waiting}
+}
+
+export function QueryRows(props:QueryProps){
+  const {search,...selection}=props.filters
+  const scope=JSON.stringify(selection)
+  const {readySearch,waiting}=useQuerySearch(scope,search)
+  const filters={...selection,search:readySearch}
+  const queryKey=JSON.stringify(filters)
   return <>
-    {props.totals&&<QueryTotals p={props.p} filters={props.filters} scope={scope}/>}
-    <QueryPage key={scope+':'+props.p.rev} {...props}/>
+    {props.totals&&<QueryTotals p={props.p} filters={filters} scope={waiting?undefined:queryKey}/>}
+    <QueryPage {...props} scope={scope} queryKey={queryKey} waiting={waiting}/>
   </>
 }
-function QueryTotals({p,filters,scope}:{p:ScreenProps;filters:Filters;scope:string}){
+function QueryTotals({p,filters,scope}:{p:ScreenProps;filters:Filters;scope:string|undefined}){
   const read=useRollupRead(p.ledger,scope,p.rev,(filters.account||filters.accounts?.length)?{...filters,report:true}:filters)
   const aggregate=read.value
   return <>
-    <ReadNotice read={read} loading="Working out totals…" updating="Updating totals…"/>
+    <ReadNotice read={scope===undefined?{...read,updating:true}:read} loading="Working out totals…" updating="Updating totals…"/>
     {aggregate&&<div className="matched-summary" role="status"><strong>{sum(aggregate.map(row=>row.entries))} matched entries</strong><span>Own spending {fmt(sum(aggregate.map(row=>row.spend)))} · Income {fmt(sum(aggregate.map(row=>row.income)))} · Cash in {fmt(sum(aggregate.map(row=>row.cashIn)))} · Cash out {fmt(sum(aggregate.map(row=>row.cashOut)))}<small>All matches, not just the displayed page. Refunds reduce personal spending. Entries you corrected or took back on their own date stay listed, but are not counted.</small></span></div>}
   </>
 }
-function QueryPage({p,filters,empty='No matching entries',movementAccount,movementCycle}:{p:ScreenProps;filters:Filters;empty?:string;movementAccount?:string;movementCycle?:MovementCycle}) {
-  const key=JSON.stringify(filters)
-  const [rows,setRows]=useState<Entry[]>([])
-  const [next,setNext]=useState<QueryCursor>()
-  const [cursor,setCursor]=useState<QueryCursor>()
-  const [loading,setLoading]=useState(true)
-  const [failure,setFailure]=useState('')
-  useEffect(()=>{setRows([]);setNext(undefined);setCursor(undefined);setFailure('')},[key,p.rev])
-  useEffect(()=>{
-    setLoading(true);setFailure('')
-    let alive=true
+
+type PageRequest={cursor?:QueryCursor;limit?:number}
+type PageState={
+  ledger:Ledger;scope:string;queryKey:string;revision:number
+  rows:Entry[];resultKey?:string;next?:QueryCursor;request?:PageRequest;failure?:{request:PageRequest;message:string}
+}
+function restartPage(ledger:Ledger,scope:string,queryKey:string,revision:number,previous?:PageState):PageState{
+  const sameScope=previous?.ledger===ledger&&previous.scope===scope
+  const rows=sameScope?previous.rows:[]
+  const resultKey=sameScope?previous.resultKey:undefined
+  const limit=resultKey===queryKey&&rows.length>50?rows.length:undefined
+  return {ledger,scope,queryKey,revision,rows,resultKey,request:{limit}}
+}
+
+function QueryPage({p,scope,queryKey,waiting,empty='No matching entries',movementAccount,movementCycle}:QueryProps&{scope:string;queryKey:string;waiting:boolean}) {
+  const {ledger,rev}=p
+  const [saved,setPage]=useState(()=>restartPage(ledger,scope,queryKey,rev))
+  const page=saved.ledger===ledger&&saved.scope===scope&&saved.queryKey===queryKey&&saved.revision===rev
+    ?saved:restartPage(ledger,scope,queryKey,rev,saved)
+  if(page!==saved)setPage(page)
+  const {request,failure,next}=page
+  useLayoutEffect(()=>{
+    if(waiting||!request)return
+    let active=true
     let cancel:(()=>void)|undefined
-    const timer=setTimeout(()=>{
-      const operation=work(p.ledger,'events',JSON.parse(key) as Filters,cursor)
+    // Let a superseded render cancel before creating a worker. Handle failures
+    // thrown by worker creation the same way as failed ledger reads.
+    void Promise.resolve().then(async()=>{
+      if(!active)return
+      const operation=work(ledger,'events',JSON.parse(queryKey) as Filters,request.cursor,request.limit)
       cancel=operation.cancel
-      operation.promise.then(d=>{
-        if(!alive)return
-        setRows(prev=>cursor?[...prev,...d.items]:d.items);setNext(d.next);setLoading(false)
-      }).catch(e=>{if(alive){setFailure(errorText(e));setLoading(false)}})
-    },160)
-    return()=>{alive=false;clearTimeout(timer);cancel?.()}
-  },[key,p.ledger,p.rev,cursor])
+      const result=await operation.promise
+      cancel=undefined
+      if(active)setPage(previous=>previous.request===request?{...previous,
+        rows:request.cursor?[...previous.rows,...result.items]:result.items,
+        next:result.next,resultKey:queryKey,request:undefined,failure:undefined,
+      }:previous)
+    }).catch(error=>{
+      cancel=undefined
+      if(active)setPage(previous=>previous.request===request?{...previous,request:undefined,
+        failure:{request,message:error instanceof Error&&error.message?error.message:'Could not read the ledger.'},
+      }:previous)
+    })
+    return()=>{active=false;cancel?.()}
+  },[ledger,queryKey,request,waiting])
+  const retry=()=>setPage(previous=>previous.failure&&!previous.request?{...previous,request:{...previous.failure.request},failure:undefined}:previous)
+  const more=()=>setPage(previous=>previous.request||!previous.next?previous:{...previous,request:{cursor:previous.next},failure:undefined})
+  const rows=!waiting&&failure&&!failure.request.cursor?[]:page.rows
+  const updating=rows.length>0&&(waiting||Boolean(request&&!request.cursor))
+  const loading=Boolean(request)||waiting
+  const error=!waiting?failure?.message:undefined
   return <>
-    {failure&&<p className="notice error" role="alert">{failure}</p>}
-    {rows.length>0&&movementAccount&&<ul className="simple-list card-movements" aria-label={movementCycle?'Card statement movements':'Card account movements'}>{rows.map(e=>{const delta=sum(e.legs.filter(l=>l.account===movementAccount).map(l=>l.delta)),gone=voidedAs(e,p.data.voided);return <li key={e.id}><button className={'cycle-movement '+(gone?'voided':'')} onClick={()=>p.inspect(e)}><span><strong>{e.label}</strong><small>{dateName(e.day,true)}{e.time?' · '+e.time:''} · {entryNames[e.kind]}{afterClose(e,movementCycle?.after)?' · After statement close':onNextBill(e,movementAccount)?' · On the next bill':''}{gone?' · '+voidedNames[gone]:''}</small></span><Money value={delta} className={delta>0?'positive':''}/><ChevronRight size={15}/></button></li>})}</ul>}
-    {rows.length>0&&!movementAccount&&<EntryList items={rows} accounts={p.data.accounts} categories={p.data.catalog.categories} inspect={p.inspect} voided={p.data.voided}/>}
-    {!rows.length&&!loading&&!failure&&<Empty title={empty} description="Entries that match this view will appear here."/>}
-    <div className="query-foot" aria-live="polite">{loading?'Reading the ledger…':rows.length>0?rows.length+' entries shown':''}
-      {next&&!loading&&<button className="button secondary" onClick={()=>setCursor(next)}>Load more</button>}</div>
+    {error&&<div className="notice error"><span role="alert">{error}</span>{!failure?.request.cursor&&<> <button type="button" className="text-button" onClick={retry}>Try again</button></>}</div>}
+    {rows.length>0&&<div aria-busy={updating||undefined} style={updating?{opacity:0.75}:undefined}>
+      {movementAccount?<ul className="simple-list card-movements" aria-label={movementCycle?'Card statement movements':'Card account movements'}>{rows.map(entry=>{const delta=sum(entry.legs.filter(leg=>leg.account===movementAccount).map(leg=>leg.delta)),gone=voidedAs(entry,p.data.voided);return <li key={entry.id}><button className={'cycle-movement '+(gone?'voided':'')} onClick={()=>p.inspect(entry)}><span><strong>{entry.label}</strong><small>{dateName(entry.day,true)}{entry.time?' · '+entry.time:''} · {entryNames[entry.kind]}{afterClose(entry,movementCycle?.after)?' · After statement close':onNextBill(entry,movementAccount)?' · On the next bill':''}{gone?' · '+voidedNames[gone]:''}</small></span><Money value={delta} className={delta>0?'positive':''}/><ChevronRight size={15}/></button></li>})}</ul>
+        :<EntryList items={rows} accounts={p.data.accounts} categories={p.data.catalog.categories} inspect={p.inspect} voided={p.data.voided}/>}
+    </div>}
+    {!rows.length&&!loading&&!error&&<Empty title={empty} description="Entries that match this view will appear here."/>}
+    <div className="query-foot" aria-live="polite">{updating?'Updating entries…':loading?'Reading the ledger…':rows.length>0?rows.length+' entries shown':''}
+      {next&&<button type="button" className="button secondary" disabled={loading} onClick={more}>Load more</button>}</div>
   </>
 }
