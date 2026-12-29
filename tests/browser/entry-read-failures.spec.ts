@@ -64,8 +64,8 @@ async function openVault(page:Page,backup=archive){
       else setTimeout(fail,0)
       return failed
     }
-    IDBObjectStore.prototype.put=function(value,key){
-      const result=put.call(this,value,key)
+    IDBObjectStore.prototype.put=function(value){
+      const result=Reflect.apply(put,this,arguments) as IDBRequest<IDBValidKey>
       if(gate.afterEntryCommit&&this.name==='entries'){
         gate.afterEntryCommit=false
         const entryKey=String((value as {pk:string}).pk)
@@ -225,7 +225,7 @@ test('cashback reads, a linked entry, and recently deleted entries show failure 
 
 
 test('restored credit survives a failed post-commit bill-credit read without reporting a failed restore',async({page})=>{
-  const adapter=await createVault(phrase),ledger=new Ledger(adapter)
+  const adapter=await restoreVault(new Blob([new Uint8Array(archive)]),phrase,true),ledger=new Ledger(adapter)
   let backup:Buffer
   try{
     await ledger.command({type:'account',id:'add-card',day:'2026-12-01',label:'Fictional card',
