@@ -1,0 +1,96 @@
+{
+  "src/data/statement-pdf/pdf.ts": {
+    "spendfolio/no-empty-catch": {
+      "count": 6
+    }
+  },
+  "src/data/vault.ts": {
+    "spendfolio/no-empty-catch": {
+      "count": 10
+    }
+  },
+  "src/domain/statement-reconciliation-work.ts": {
+    "spendfolio/no-empty-catch": {
+      "count": 1
+    }
+  },
+  "src/main.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    }
+  },
+  "src/ui/app.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 4
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    },
+    "spendfolio/no-empty-catch": {
+      "count": 2
+    }
+  },
+  "src/ui/card-analytics.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 4
+    }
+  },
+  "src/ui/entry-parts.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    },
+    "spendfolio/no-empty-catch": {
+      "count": 5
+    }
+  },
+  "src/ui/forms.tsx": {
+    "spendfolio/no-empty-catch": {
+      "count": 3
+    }
+  },
+  "src/ui/screens.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 8
+    },
+    "spendfolio/no-empty-catch": {
+      "count": 7
+    }
+  },
+  "src/ui/statement-import.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 4
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    }
+  },
+  "src/ui/statement-issuer.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 3
+    }
+  },
+  "src/ui/statement-reconciliation.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 14
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 4
+    },
+    "spendfolio/no-empty-catch": {
+      "count": 3
+    }
+  },
+  "src/ui/statement-settings.tsx": {
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "spendfolio/no-empty-catch": {
+      "count": 1
+    }
+  },
+  "src/ui/statement-validate.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    }
+  }
+}

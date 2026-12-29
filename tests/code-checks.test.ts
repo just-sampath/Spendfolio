@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { ESLint } from 'eslint'
+
+const eslint = new ESLint({ cwd: fileURLToPath(new URL('..', import.meta.url)) })
+
+async function lint(filePath: string, code: string) {
+  const [result] = await eslint.lintText(code, { filePath })
+  assert.ok(result)
+  assert.equal(result.fatalErrorCount, 0, JSON.stringify(result.messages))
+  return result.messages.map(message => message.ruleId)
+}
+
+function count(rules: (string | null)[], rule: string) {
+  return rules.filter(ruleId => ruleId === rule).length
+}
+
+test('code checks reject wrong-layer dependencies, empty catches and unhandled promises', async () => {
+  const rules = await lint('src/domain/math.ts', `
+    import '../data/repository'
+    export * from '../ui/common'
+    type WrongLayer = import('../data/vault').VaultAdapter
+    void import('../ui/overview').catch(() => {})
+    try { throw new Error('synthetic') } catch {}
+    async function read() {}
+    read()
+    void read()
+    ;[1].forEach(async () => {})
+  `)
+  assert.equal(count(rules, 'spendfolio/layer-imports'), 4)
+  assert.equal(count(rules, 'spendfolio/no-empty-catch'), 2)
+  assert.equal(count(rules, '@typescript-eslint/no-floating-promises'), 2)
+  assert.equal(count(rules, '@typescript-eslint/no-misused-promises'), 1)
+  const dataRules = await lint('src/data/repository.ts', `export * from '../ui/common'`)
+  assert.equal(count(dataRules, 'spendfolio/layer-imports'), 1)
+})
+
+test('code checks accept documented fallbacks and allowed dependency directions', async () => {
+  const rules = await lint('src/data/repository.ts', `
+    import '../domain/math'
+    function useShort() {}
+    if (true) useShort()
+    try { throw new Error('synthetic') } catch {
+      // This optional probe has no effect on the ledger.
+    }
+    async function read() {}
+    void read().catch(() => {
+      // A separate refresh performs the authoritative read.
+    })
+  `)
+  assert.deepEqual(rules, [])
+})
+
+test('hook rules report violations in UI files', async () => {
+  const rules = await lint('src/ui/common.tsx', `
+    import { useEffect, useState } from 'react'
+    export function Example({ enabled }: { enabled: boolean }) {
+      if (enabled) useState(0)
+      return null
+    }
+    export function Parent() {
+      const Child = () => {
+        const [value] = useState(0)
+        return <span>{value}</span>
+      }
+      return <Child />
+    }
+    export function ReadEffect({ expected }: { expected: string }) {
+      useEffect(() => { String(expected) }, [])
+      return null
+    }
+  `)
+  for (const rule of ['rules-of-hooks', 'static-components', 'exhaustive-deps']) {
+    assert.ok(rules.includes('react-hooks/' + rule), JSON.stringify(rules))
+  }
+})
