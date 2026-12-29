@@ -305,6 +305,9 @@ test('a manually entered pre-close same-day card payment with no linked bill doe
   await expect(d.getByLabel('Link statement (optional)')).toHaveValue('')
   await d.getByLabel('Funding account').selectOption({label:'Fictional bank · Bank account'})
   await d.getByLabel('Funding amount 1').fill('50.00')
+  await button(d,'Save ₹50.00').click()
+  await expect(d.getByRole('alert')).toContainText('closed on this date')
+  await d.getByLabel('Link statement (optional)').selectOption({label:'Already in the bill that closed that day'})
   await button(d,'Save ₹50.00').click();await expect(d).toHaveCount(0)
   await nav(page,'Credit cards')
   await expect(latest(page)).toContainText('₹150.00')
@@ -850,4 +853,57 @@ test.describe('round 3 financial regressions',()=>{
     await expect(button(page,'Review import')).toHaveCount(1)
     await expect(position(page)).toContainText('₹0.00')
   })
+})
+
+test('an SBI Card statement on a card added later asks about the card number, moves the opening balance once, and settles offline',async({page,context})=>{
+  const statement=statementPdf('fictional-sbi',[
+    [30,802,'SBI CARD'],[300,802,'Monthly Statement'],[30,775,'XXXX XXXX XXXX XX42'],
+    [30,745,'Total Amount Due'],[230,745,'Minimum Amount Due'],[430,745,'Payment Due Date'],
+    [30,727,'1,200.00'],[230,727,'100.00'],[430,727,'05 Dec 2026'],
+    [430,700,'Statement Date'],[430,682,'16 Nov 2026'],
+    [20,640,'Previous Balance'],[130,640,'Payments, Credits'],[250,640,'Purchases, Debits'],[365,640,'Fee, Taxes'],[460,640,'Total Outstanding'],
+    [20,620,'500.00'],[130,620,'500.00'],[250,620,'1,200.00'],[365,620,'0.00'],[460,620,'1,200.00'],
+  ],[
+    [30,800,'Date'],[120,800,'Transaction Details'],[480,800,'Amount'],
+    [120,780,'for Statement Period: 17 Oct 26 to 16 Nov 26'],
+    [30,755,'18 Oct 26'],[120,755,'PAYMENT RECEIVED 000DP016291'],[480,755,'500.00 C'],
+    [30,730,'20 Oct 26'],[120,730,'FICTIONAL GROCER'],[480,730,'1,000.00 D'],
+    [30,705,'02 Nov 26'],[120,705,'FICTIONAL FUEL'],[480,705,'200.00 D'],
+  ])
+  await page.setViewportSize({width:390,height:844})
+  await page.goto('./');await unlock(page,true);await account(page,'Fictional bank','bank','3000',true)
+  await nav(page,'Credit cards');await button(page,'New card').click()
+  const form=modal(page,'Account')
+  await input(form,'Name').fill('Fictional card');await form.getByLabel('Account type').selectOption('card')
+  await form.getByLabel('Opening balance (₹)').fill('-1200');await form.getByLabel('Last four digits (optional)').fill('7799')
+  await form.getByLabel('Opening balance date').fill('2026-12-01');await input(form,'Time').fill('10:00')
+  await form.getByLabel('Credit limit (₹)').fill('15000');await button(form,'Save').click();await expect(form).toHaveCount(0)
+  await expect(position(page)).toContainText('₹1,200.00')
+  await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller));await context.setOffline(true)
+
+  await read(page,statement)
+  const d=preview(page)
+  await expect(d.getByText('SBI Card',{exact:true})).toBeVisible();await expect(d.getByText('Figures checked',{exact:true})).toBeVisible()
+  await expect(d.getByRole('alert')).toContainText('printed for a card ending 42, and Fictional card ends 7799')
+  await d.getByLabel('I checked this is the right card and statement.',{exact:false}).check()
+  await expect(button(d,'Save for review')).toBeDisabled()
+  await d.getByLabel('The numbers differ, but this statement is for Fictional card',{exact:false}).check()
+  await button(d,'Save for review').click();await confirmCycle(page)
+
+  const s=saved(page)
+  await expect(s.getByRole('heading',{name:'Move the opening balance first'})).toBeVisible()
+  await s.getByLabel('I checked the previous balance on the statement.').check();await button(s,'Move opening balance').click()
+  await expect(s.getByRole('heading',{name:'Move the opening balance first'})).toHaveCount(0)
+  for(const [index,kind,amount] of [[1,'payment','500.00'],[2,'purchase','1,000.00'],[3,'purchase','200.00']] as const){
+    const row=s.getByRole('button',{name:new RegExp('^Review row '+index+':')})
+    await row.click();await button(s,'Record new').click();await s.getByLabel('Posting type').selectOption(kind)
+    if(kind==='purchase')await input(s,'Category').selectOption('food')
+    else await input(s,'Paid from 1').selectOption({label:'Fictional bank'})
+    await s.getByLabel('Local transaction time').fill('12:00')
+    await s.getByLabel('I checked the type, date, time and amount.',{exact:false}).check()
+    await button(s,'Post ₹'+amount).click();await expect(row).toContainText('Posted')
+  }
+  await s.getByLabel('I checked the original figures and want to record this bill.').check();await button(s,'Record statement bill').click()
+  await expect(s.getByText('Reconciled',{exact:true})).toBeVisible();await button(s,'Done').click()
+  await expect(position(page)).toContainText('₹1,200.00');await expect(latest(page)).toContainText('₹1,200.00')
 })

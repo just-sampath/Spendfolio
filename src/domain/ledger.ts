@@ -263,8 +263,8 @@ export async function planWrite(r: Reader, cmd: Command, was?: Entry): Promise<P
   }
   const allocateBill = async (card: Id, id: Id | undefined, amount: number, day: string, e:Entry, beforeClose=false) => {
     if(id){const s=await requireDoc<Statement>(id,'statement');must(live(s)&&s.card===card&&day>=s.close,'Choose a statement for this card which has already closed.')}
-    // With no confirmed closing-day link, manual payments belong inside the
-    // current printed bill. A selected older bill is not confirmation that the
+    // A payment on the closing day counts towards that bill unless it was already
+    // in the printed total. A selected older bill is not confirmation that the
     // payment happened after a different bill's close.
     if(!amount){delete e.statement;return}
     const eligible=(await cardBills(card)).filter(s=>s.close<day||s.close===day&&(was?was.statementAllocations?.some(a=>a.id===s.id):!beforeClose&&(!id||id===s.id))).sort((a,b)=>b.close.localeCompare(a.close))
@@ -755,7 +755,7 @@ export async function planWrite(r: Reader, cmd: Command, was?: Entry): Promise<P
         must(q&&s&&q.funding.some(x=>x.account===cmd.card),'A friend-funded card payment must link their original card purchase.')
         await settle(a.id,f.amount,true,undefined,q.id,e);(e.shares??=[]).push({person:a.id,amount:f.amount});e.linked=q.id;e.project=q.project
       }
-      await allocateBill(cmd.card,cmd.statement,n,cmd.day,e,cmd.beforeClose??Boolean(cmd.manual&&!cmd.statement)); break
+      await allocateBill(cmd.card,cmd.statement,n,cmd.day,e,cmd.beforeClose); break
     }
     case 'reward-program': {
       await account(cmd.program.card,['card'])
@@ -931,7 +931,7 @@ export async function planWrite(r: Reader, cmd: Command, was?: Entry): Promise<P
       for(const f of friends)await settle(f.person,f.amount,true,undefined,p.purchase,e)
       e.linked=p.id
       e.spend=fee+interest; e.category='fees'; pay(e,cmd.funding); add(e,p.debt,principal); add(e,SPEND,fee+interest)
-      if(a.kind==='card')await allocateBill(a.id,cmd.statement,principal,cmd.day,e,Boolean(cmd.manual&&!cmd.statement));else must(!cmd.statement,'Only card EMIs can link to a card statement.')
+      if(a.kind==='card')await allocateBill(a.id,cmd.statement,principal,cmd.day,e,cmd.beforeClose);else must(!cmd.statement,'Only card EMIs can link to a card statement.')
       break
     }
     case 'emi-convert': {

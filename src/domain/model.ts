@@ -157,7 +157,7 @@ export type Command =
   | (Meta & {type:'loan-revise';plan:Id;terms:LoanTerms})
   | (Meta & {type:'loan-contribution';plan:Id;account:Id;amount:Paise})
   | (Meta & { type: 'plan'; plan: Plan })
-  | (Meta & { type: 'emi-payment'; plan: Id; installment: Id; funding: Funding[]; statement?: Id; loanActual?:{principal:Paise;interest:Paise;fee:Paise;reserve:Paise;next:Day} })
+  | (Meta & { type: 'emi-payment'; plan: Id; installment: Id; funding: Funding[]; statement?: Id; beforeClose?:true; loanActual?:{principal:Paise;interest:Paise;fee:Paise;reserve:Paise;next:Day} })
   | (Meta & { type: 'emi-convert'; plan: Id })
   | (Meta & { type: 'emi-bill'; plan: Id; installment:Id; actual:ActualBill })
   | (Meta & { type: 'emi-offset'; plan: Id; account:Id; amount:Paise; clawback:boolean })

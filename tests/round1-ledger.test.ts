@@ -91,7 +91,7 @@ test('restoring authenticated pre-fix gross EMI rollups repairs only derived tot
   await assert.rejects(b.restorable(),/Monthly summary differs/)
 })
 
-test('manual blank closing-day payment remains inside the printed bill, earlier bills settle, explicit same-day link pays the bill',async()=>{
+test('a closing-day payment said to be in the printed bill stays there, earlier bills settle, explicit same-day link pays the bill',async()=>{
   const b=await cardBook()
   await b.run(spend(100_00,{day:'2026-11-01'}))
   await b.run(bill(100_00,{id:'old-bill',name:'November',start:'2026-10-11',close:'2026-11-10',due:'2026-11-28'}))
@@ -115,5 +115,11 @@ test('manual blank closing-day payment remains inside the printed bill, earlier 
   assert.equal((await b.bill('old-bill')).paid,35_00)
   await b.run({type:'restore',day:'2026-12-20',entry:id})
   assert.equal(remainingBill(await b.bill()),120_00);assert.equal((await b.bill('old-bill')).paid,85_00)
+  await b.restorable()
+})
+test('a closing-day payment with nothing said counts towards the bill that closed, as an installment payment does',async()=>{
+  const b=await cardBook();await b.run(spend(100_00));await b.run(bill(100_00))
+  await b.run(pay(100_00,'2026-12-10',{manual:true,time:'21:00'}))
+  assert.equal(remainingBill(await b.bill()),0);assert.equal((await b.bill()).paid,100_00)
   await b.restorable()
 })
