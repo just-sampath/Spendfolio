@@ -20,7 +20,7 @@ const issueLabels:Record<ReviewFlag,string>={
   'source-difference':'Extracted figures differ from the print', 'source-summary-only':'Extra summary amounts have no confirmed transaction rows',
   'cycle-overlap':'Overlapping billing dates', 'row-date-outside-cycle':'Source row outside the confirmed cycle',
   'unresolved-rows':'Source rows still need review', 'unmatched-ledger':'Ledger movements not covered by the source',
-  'prior-balance-difference':'Opening balance differs', 'closing-difference':'Closing balance differs', 'bill-unlinked':'No bill is attached',
+  'later-opening':'Opening balance dated after this cycle began', 'prior-balance-difference':'Opening balance differs', 'closing-difference':'Closing balance differs', 'bill-unlinked':'No bill is attached',
   'bill-conflict':'Recorded bill figures or due date differ', 'bill-changed':'Bill changed or was withdrawn', 'bill-rounding-unconfirmed':'Issuer rounding not confirmed',
 }
 const readDay=(date?:string)=>date?dateName(date,true):'Not known'
@@ -44,7 +44,7 @@ function Chart({now,then,n,step,mode}:{now:AnalyticsSummary;then?:AnalyticsSumma
     title:(i*step+1)+'–'+Math.min((i+1)*step,n),current:now.trend.get(i)??0,previous:then?.trend.get(i)??0,
   }))
   if(now.trend.has(-1)||then?.trend.has(-1))groups.unshift({title:'Carried',current:now.trend.get(-1)??0,previous:then?.trend.get(-1)??0})
-  return <Panel className="ca-panel ca-chart" title="Spending over the period" eyebrow="YOUR SPENDING, LESS YOUR REFUNDS">
+  return <Panel className="ca-panel ca-chart" title="Spending over the period" eyebrow="AFTER REFUNDS">
     {!groups.length||!now.trend.size&&!then?.trend.size?<p className="ca-inline-empty">No recorded spending to plot for this view.</p>:<>
       <div className="ca-chart-legend"><span><i/> Selected period</span>{then&&<span><i/> Previous period</span>}</div>
       <div className="ca-plot" aria-hidden="true" style={{gridTemplateColumns:'repeat('+groups.length+',minmax(0,1fr))'}}>
@@ -68,7 +68,7 @@ function Distribution({summary,name}:{summary:AnalyticsSummary;name:(kind:Breakd
   const [kind,setKind]=useState<Breakdown>('category'),[more,setMore]=useState(false)
   const labels:Record<Breakdown,string>={category:'Categories',merchant:'Merchants',card:'Cards',project:'Trips & projects'}
   const rows=summary.groups[kind],scale=Math.max(1,Math.abs(rows[0]?.amount??0))
-  return <Panel className="ca-panel ca-breakdown" title="Where it went" eyebrow="NET PERSONAL SPENDING">
+  return <Panel className="ca-panel ca-breakdown" title="Where it went" eyebrow="AFTER REFUNDS">
     <div className="ca-tabs compact" role="group" aria-label="Spending breakdown">{(Object.keys(labels) as Breakdown[]).map(x=><button type="button" key={x} aria-pressed={kind===x} onClick={()=>{setKind(x);setMore(false)}}>{labels[x]}</button>)}</div>
     {!rows.length?<p className="ca-inline-empty">No net personal spending in this breakdown.</p>:<>
       <ul className="ca-breakdown-list">{(more?rows:rows.slice(0,5)).map(r=><li key={r.id}><div><span>{name(kind,r.id)}</span><Amount n={r.amount}/></div>
@@ -148,7 +148,7 @@ function SourceShelf({data,names,open}:{data:CardAnalyticsData;names:Map<string,
   const [all,setAll]=useState(false)
   const relevant=data.sources.filter(s=>s.inFocus||s.undated||data.scopes.current.some(w=>w.cycle?.importId===s.id))
   const list=all?data.sources:relevant
-  return <Panel className="ca-panel ca-evidence" title="Statement evidence" eyebrow="THE SOURCE IS NOT THE LEDGER">
+  return <Panel className="ca-panel ca-evidence" title="Statement evidence" eyebrow="IMPORTED STATEMENTS">
     <p className="ca-detail-text">Staged figures and unresolved lines never add to actuals. A linked line is evidence for one card movement; only a fully reconciled review establishes the source and bill together.</p>
     {list.length?<div className="ca-source-list">{list.map(item=><EvidenceCard key={item.id} item={item} name={names.get(item.card)??'Card'} open={()=>open(item.id)}/>)}</div>:
       <p className="ca-inline-empty">No source PDFs for this view. Ledger postings can still be tracked without a PDF.</p>}
@@ -157,7 +157,7 @@ function SourceShelf({data,names,open}:{data:CardAnalyticsData;names:Map<string,
 }
 
 function Benefits({t,mode,available}:{t:CardTotals;mode:CardPeriodMode;available:boolean}){
-  return <Panel className="ca-panel" title="Rewards & cashback" eyebrow="THREE DIFFERENT BENEFITS">
+  return <Panel className="ca-panel" title="Rewards & cashback" eyebrow="CASHBACK AND POINTS">
     <AmountRows rows={[
       {label:'Direct statement cashback',value:available?t.cashback:undefined,note:'Actual credit posted to your card'},
       {label:'Checkout points discount',value:available&&mode==='calendar'?t.checkoutValue:undefined,note:mode==='calendar'?`${number(t.checkoutPoints)} points net used at checkout; already taken off the price`:'See Calendar month. There is no issuer posting for a checkout discount.'},
@@ -169,7 +169,7 @@ function Benefits({t,mode,available}:{t:CardTotals;mode:CardPeriodMode;available
   </Panel>
 }
 function SharedMoney({t,mode,single,available}:{t:CardTotals;mode:CardPeriodMode;single:boolean;available:boolean}){
-  return <Panel className="ca-panel" title="The shared part" eyebrow="NOT YOUR SPENDING OR INCOME">
+  return <Panel className="ca-panel" title="The shared part" eyebrow="FRIENDS">
     <AmountRows rows={[
       {label:'Other people’s share charged',value:available?t.friendShares:undefined,note:'Net of reversals; excludes your share'},
       {label:'Their share of refunds',value:available?t.friendRefunds:undefined},
@@ -183,7 +183,7 @@ function SharedMoney({t,mode,single,available}:{t:CardTotals;mode:CardPeriodMode
 
 function Installments({summary,available}:{summary:AnalyticsSummary;available:boolean}){
   const t=summary.totals,s=summary.planned
-  return <Panel className="ca-panel ca-installments" title="EMIs & finance costs" eyebrow="PRINCIPAL IS NOT SPENDING">
+  return <Panel className="ca-panel ca-installments" title="EMIs & finance costs" eyebrow="INSTALLMENTS">
     <div className="ca-two">
       <section><h3>Actually posted</h3>
         {!available?<p className="ca-inline-empty">No actual posting dates in this view.</p>:<AmountRows rows={[
@@ -306,7 +306,7 @@ function AnalyticsResult({data,p,filters,setFilters,openSource}:{data:CardAnalyt
       <p>{hasCurrent?`This view includes ${analyticsMoney(t.debits)} of card debits and ${analyticsMoney(t.credits)} of credits. `:''}Card balance changes include more than spending. Bill balances below are live settlement figures, not activity-period totals.</p>
     </details>
     <div className="ca-grid-pair"><Chart now={now} then={prior} n={n} step={step} mode={request.mode}/><Distribution summary={now} name={name}/></div>
-    <Panel className="ca-panel ca-positions" title="Bills and card position" eyebrow="LIVE SETTLEMENT, NOT PERIOD SPENDING">
+    <Panel className="ca-panel ca-positions" title="Bills and card position" eyebrow="TODAY">
       <p className="ca-detail-text">Current ledger position as of {readDay(request.today)}. The latest bill’s paid and remaining amounts reflect later payments and credits. Unbilled activity isn’t a second amount due.</p>
       <div className="ca-position-list">{data.positions.map(c=><CurrentCard key={c.card} c={c} name={names.get(c.card)??'Card'}/>)}</div>
     </Panel>

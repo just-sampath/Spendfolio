@@ -1,6 +1,6 @@
 import type { Account, ActualBill, Catalog, Command, Correction, Day, Deletion, Entry, Id, Paise, Plan, Reader, Reversed, Statement } from './model'
 import { balanceAt } from './ledger'
-import { canonical, must, remainingBill, remainingMinimum, sum, today } from './math'
+import { canonical, dateName, fmt, must, remainingBill, remainingMinimum, sum, today } from './math'
 import { assessStatementImport, displayedStatementKind, sameImportPeriod } from './statement-import'
 import type { StatementImport, StatementImportRow, StatementRowKind } from './statement-import'
 import { billTotals, cardDelta, isPayment, live, paidCard } from './statements'
@@ -178,7 +178,14 @@ async function ranked(r:Reader,c:Context,source:StatementImport,refs:ReviewRowRe
 }
 export type ReviewRowState='open'|'deferred'|'skipped'|'linked'|'posted'|'movement-changed'
 export interface ReviewRowProjection { row:Id; status:ReviewRowState; decision?:ReviewDecision; movement?:ReviewMovement; changed?:'cancelled'|'replaced'|'cycle'|'evidence'|'unsupported-type' }
-export type ReviewFlag='source-gaps'|'source-unverified'|'source-difference'|'source-summary-only'|'cycle-overlap'|'row-date-outside-cycle'|'unresolved-rows'|'unmatched-ledger'|'prior-balance-difference'|'closing-difference'|'bill-unlinked'|'bill-conflict'|'bill-changed'|'bill-rounding-unconfirmed'
+export type ReviewFlag='source-gaps'|'source-unverified'|'source-difference'|'source-summary-only'|'cycle-overlap'|'row-date-outside-cycle'|'unresolved-rows'|'unmatched-ledger'|'later-opening'|'prior-balance-difference'|'closing-difference'|'bill-unlinked'|'bill-conflict'|'bill-changed'|'bill-rounding-unconfirmed'
+export interface LaterOpening {
+  days:{day:Day;amount:Paise}[]
+  /** Other balance corrections since then. They were measured against the old opening balance. */
+  corrections:ReviewMovement[]
+  /** Balance to add on the day before the cycle. Absent when the statement prints no previous balance. */
+  before?:{day:Day;amount:Paise}
+}
 export interface ReviewProjection {
   version:1; importId:Id; card:Id; cycle?:ReviewCycle
   status:'staged'|'in-review'|'needs-attention'|'reconciled'
@@ -186,6 +193,8 @@ export interface ReviewProjection {
   source:{printed:StatementImport['data']['printed']; charges:Paise; credits:Paise; netCharge:Paise; roundingCandidate?:Paise; roundingNoted?:Paise}
   rows:ReviewRowProjection[]
   matched:{rows:number;movements:number;charges:Paise;credits:Paise}
+  /** An opening balance dated after this cycle began, and the two corrections that move it before the cycle. */
+  opening?:LaterOpening
   ledger?:{previousSigned:Paise;closingSigned:Paise;previousDifference?:Paise;closingDifference?:Paise;unmatched:ReviewMovement[]}
   bill?:{id:Id;status:'attached'|'changed'|'withdrawn';printedTotal:Paise;printedMinimum:Paise;paid?:Paise;creditsApplied?:Paise;remaining?:Paise;minimumRemaining?:Paise;roundingApplied?:Paise}
 }
@@ -193,6 +202,23 @@ export interface ReviewView {
   revision:number; source:StatementImport; review?:StatementReconciliation
   report:ReviewProjection
   billOption?:{state:'attach'|'record'|'blocked';id?:Id;rounding?:Paise;reasons:ReviewFlag[]}
+}
+/** Commands with this prefix move a card's opening balance to an earlier day. */
+export const openingMove='opening-move:'
+/** A card added with what is owed today already includes every older statement
+ * row. Once a matching correction on the same day cancels it, it counts no more. */
+async function laterOpening(r:Reader,card:Id,from:Day){
+  const found=await r.movements(card,from,today()),undone=new Set(found.flatMap(e=>e.kind==='reversal'&&e.linked?[e.linked]:[]))
+  const live=found.filter(e=>!e.voided&&!e.hidden&&!undone.has(e.id)&&(e.kind==='opening'||e.kind==='adjustment')),days=new Map<Day,Paise>()
+  const starts=live.filter(e=>e.kind==='opening'||e.id.startsWith(openingMove))
+  for(const e of starts)days.set(e.day,sum([days.get(e.day)??0,cardDelta(e,card)]))
+  // A correction typed in by hand also moves it, if it cancels the balance exactly.
+  for(const [day,amount] of days){
+    const own=amount===0?undefined:live.find(e=>e.day===day&&!starts.includes(e)&&cardDelta(e,card)===-amount)
+    if(own){starts.push(own);days.set(day,0)}
+  }
+  return {days:[...days].filter(([,amount])=>amount!==0).map(([day,amount])=>({day,amount})).sort((a,b)=>compare(a.day,b.day)),
+    moved:new Set(starts.filter(e=>days.get(e.day)===0).map(e=>e.id)),corrections:live.filter(e=>!starts.includes(e)&&cardDelta(e,card)!==0)}
 }
 const sourceGate=(source:StatementImport,rounding?:Paise):ReviewFlag[]=>{
   const a=assessStatementImport(source.data),p=source.data.printed
@@ -254,11 +280,12 @@ async function projection(r:Reader,source:StatementImport,review?:StatementRecon
     const previousSigned=issuerClosing(rawPrevious,ctx,priorDay(review.cycle.start),ctx.previous)
     const rawClose=await balanceAt(r,months,source.card,review.cycle.close)
     const closingSigned=issuerClosing(rawClose,ctx,review.cycle.close,{...review.cycle,card:source.card,id:ctx.existing?.id??''})
+    const opening=await laterOpening(r,source.card,review.cycle.start)
     const unmatched:ReviewMovement[]=netIssuerRounding(ctx.period,source.card,ctx.bills)
       .filter(e=>!ctx.existing||e.id!==ctx.existing.roundingEntry||e.day!==ctx.existing.close||cardDelta(e,source.card)!==-ctx.existing.roundingDelta!)
       .map(e=>movementEvidence(e,source.card))
     for(const e of ctx.period){
-      if(matched.has(e.id)||e.kind==='statement-rounding')continue
+      if(matched.has(e.id)||e.kind==='statement-rounding'||opening.moved.has(e.id))continue
       if(e.kind==='reversal'){
         const original=e.linked?(ctx.entryMap.get(e.linked)??await r.entry(e.linked)):undefined
         if(original?.day===e.day)continue
@@ -275,6 +302,13 @@ async function projection(r:Reader,source:StatementImport,review?:StatementRecon
     report.ledger={previousSigned,closingSigned,previousDifference,closingDifference,unmatched}
     if(report.matched.rows!==source.data.rows.length)report.flags.push('unresolved-rows')
     if(unmatched.length)report.flags.push('unmatched-ledger')
+    if(opening.days.length){
+      // Without a printed previous balance, the printed total less this cycle's rows gives it.
+      const printed=prev??(total===undefined?undefined:sum([total,-a.net]))
+      report.opening={days:opening.days,corrections:opening.corrections.map(e=>movementEvidence(e,source.card)),
+        ...(printed===undefined?{}:{before:{day:priorDay(review.cycle.start),amount:0-sum([printed,previousSigned])}})}
+      report.flags.push('later-opening')
+    }
     if(previousDifference)report.flags.push('prior-balance-difference')
     if(closingDifference)report.flags.push('closing-difference')
     if(review.bill){
@@ -390,6 +424,10 @@ export async function verifyReviewBefore(r:Reader,source:StatementImport,previou
     must(!owned.has(e.id),'This card movement is already used by a different source row. Inspect the existing link instead.')
     validateMovement(source,a.rows,as,e,await reviewEmiActual(r,e,source.card));return
   }
+  const opening=await laterOpening(r,source.card,a.posting.day),balance=opening.days[0]
+  if(balance)must(false,'This card’s opening balance of '+fmt(balance.amount)+' is dated '+dateName(balance.day,true)+' and may already include this row. Move the opening balance before this cycle first.')
+  const correction=opening.corrections.find(e=>Math.sign(cardDelta(e,source.card))===Math.sign(info.delta)&&Math.abs(cardDelta(e,source.card))>=Math.abs(info.delta))
+  if(correction)must(false,'A balance correction of '+fmt(cardDelta(correction,source.card))+' on '+dateName(correction.day,true)+' may already include this row. If it does, delete that correction in Activity, then record the row.')
   // Include wrong-type matches too: a pending typo is not grounds for another
   // debit or credit. Offset posting, legacy, and other uncertain cases stay manual.
   const candidates=await movementGuard(r,ctx,info.rows)
@@ -402,9 +440,9 @@ export async function verifyReviewBefore(r:Reader,source:StatementImport,previou
       must(false,'This amount matches a same-day EMI repayment including finance costs. Only the exact card credit can be matched; check the statement before posting.')
   }
   // A different source may not borrow a confirmed row and counter it with a
-  // duplicate. An already-owned equal movement is safe only when the source
-  // itself shows the separate row(s) in this same verified cycle.
-  for(const e of possible)if(owned.has(e.id))must(owned.get(e.id)?.source===source.id,'A matching movement belongs to another statement. Check the cycle and source before posting.')
+  // duplicate. A movement that another statement already accounts for is a
+  // separate one, unless this row is dated on that very day.
+  for(const e of possible)if(owned.has(e.id))must(owned.get(e.id)?.source===source.id||!info.rows.some(row=>row.day===e.day||row.postedDay===e.day),'A matching movement belongs to another statement. Check the cycle and source before posting.')
   if(info.rows.some(possibleEmiRow))for(const e of candidates){
     if(owned.get(e.id)?.source===source.id)continue
     const actual=await reviewEmiActual(r,e,source.card)

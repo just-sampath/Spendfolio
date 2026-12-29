@@ -265,7 +265,8 @@ async function buildCardAnalytics(book:Ledger,request:CardAnalyticsRequest,revis
       }
       if(!inNow&&!inThen)continue
       const plan=e.linked?plans.get(e.linked):undefined
-      const origin=e.linked&&['reversal','refund','cashback','card-payment'].includes(e.kind)?await entry(e.linked):plan?.purchase?await entry(plan.purchase):undefined
+      // Cashback keeps its own labels, as it does under Activity's filters.
+      const origin=e.linked&&['reversal','refund','card-payment'].includes(e.kind)?await entry(e.linked):plan?.purchase?await entry(plan.purchase):undefined
       const actual=plan?.debt===card?(e.kind==='emi-close'?plan.closeBill:plan.installments.find(i=>i.id===e.installment)?.actual):undefined
       const backing:Evidence=backedRounding.has(e.id)?'reconciled':proof.get(card)?.get(e.id)??'ledger'
       const f=projectCardLeg(e,card,backing,origin,plan,actual)

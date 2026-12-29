@@ -129,14 +129,13 @@ function recordedInlineKinds(row:StatementImportRow):ReviewPosting['kind'][]{
     if(isSpecialCharge(row.description))return []
     if(row.kind==='emi'||isEmiText(row.description))return ['emi']
     if(row.kind==='fees')return /\b(?:GST|IGST|CGST|SGST)\b/i.test(row.description)?['emi']:['fees','emi']
-    return row.kind==='purchase'?['purchase']:[]
+    return row.kind!=='purchase'?[]:/\b(?:fees?|charges?|interest)\b/i.test(row.description)?['purchase','fees']:['purchase']
   }
   if(isRewardCreditText(row.description))return ['reward-credit']
   if(/\b(?:EMI|conversion|clawback|chargeback)\b/i.test(row.description))return []
   if(row.kind==='payment'||row.kind==='refund'||row.kind==='cashback')return [row.kind]
-  // Combined refunds/repayments and other unclassified credits can be linked
-  // to an independently recorded movement; never post one from a guess.
-  return []
+  // The line does not say what this credit is, so the person chooses.
+  return row.kind==='other-credit'?['payment','refund','cashback']:[]
 }
 export function movementKind(e:Entry,card:Id):ReviewKind|undefined{
   switch(e.kind){

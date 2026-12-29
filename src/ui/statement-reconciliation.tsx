@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ArrowDownLeft, ArrowUpRight, Check, ChevronDown, CircleAlert, FileText, Link2, ListChecks, RefreshCw } from 'lucide-react'
-import type { ReviewCandidates, ReviewFlag, ReviewRowProjection, ReviewView } from '../domain/statement-reconciliation-work'
-import type { Account, CardComponents, Claim, Entry } from '../domain/model'
+import { openingMove } from '../domain/statement-reconciliation-work'
+import type { LaterOpening, ReviewCandidates, ReviewFlag, ReviewRowProjection, ReviewView } from '../domain/statement-reconciliation-work'
+import type { Account, CardComponents, Claim, Command, Entry } from '../domain/model'
 import { liquidKinds } from '../domain/model'
 import { addMonths, dateName, fmt, newId, parseMoney, sum, today } from '../domain/math'
 import {
@@ -27,6 +28,7 @@ const flags:Record<ReviewFlag,string>={
   'row-date-outside-cycle':'One or more source rows are dated outside the confirmed cycle.',
   'unresolved-rows':'Some source rows are not linked to active movements.',
   'unmatched-ledger':'Some card movements in this cycle are not in the reviewed source.',
+  'later-opening':'This card’s opening balance is dated after this cycle began, so it may already include these rows.',
   'prior-balance-difference':'The opening ledger balance differs from the previous balance printed by the issuer.',
   'closing-difference':'The live closing balance differs from the printed total due.',
   'bill-unlinked':'No bill is attached to this review.',
@@ -95,6 +97,19 @@ export function StatementReviewDialog({p,item,cardName,close}:{p:ScreenProps;ite
     busy.current=false
     return true
   }
+  const openingMoveId=useRef('')
+  async function moveOpening(opening:LaterOpening){
+    if(!view||busy.current||stale)return
+    busy.current=true;setPending(true);setProblem('')
+    const id=openingMoveId.current||=openingMove+newId(),changes=[...opening.days.map(x=>({day:x.day,amount:-x.amount})),...(opening.before?.amount?[opening.before]:[])]
+    try{
+      await p.ledger.command({type:'batch',id,day:today(),label:'Move card opening balance',
+        postings:changes.map((x,i)=>({type:'adjustment' as const,id:id+':'+i,day:x.day,label:'Opening balance moved before the '+dateName(view.review!.cycle.close,true)+' statement',account:item.card,amount:x.amount}))} satisfies Command)
+      openingMoveId.current='';p.saved('Opening balance moved before this cycle')
+    }catch(err){if(alive.current)setProblem(errorText(err));busy.current=false;if(alive.current)setPending(false);return}
+    busy.current=false
+    if(alive.current)await load(true)
+  }
   const closeIfIdle=()=>{if(!busy.current)close()}
   const r=view?.report,cycle=view?.review?.cycle,selectedState=r?.rows.find(row=>row.row===selected)
   const rows=(r?.rows??[]).filter(x=>filter==='all'||['open','movement-changed','deferred','skipped'].includes(x.status))
@@ -130,6 +145,7 @@ export function StatementReviewDialog({p,item,cardName,close}:{p:ScreenProps;ite
               <button className="button small secondary" onClick={()=>setEditCycle(true)} disabled={pending||stale}>Edit dates</button>}
           </section>}
         {cycle&&!editCycle&&<>
+          {r!.opening&&<OpeningBox key={view.revision} opening={r!.opening} disabled={pending||stale} move={moveOpening}/>}
           <section className="review-section" aria-labelledby="review-transactions">
             <header className="review-section-head"><span className="review-step">02</span><div><h3 tabIndex={-1} id="review-transactions">Review transactions</h3>
               <p aria-live="polite">{r!.matched.rows} of {item.data.rows.length} source rows linked to {r!.matched.movements} active movements</p></div></header>
@@ -169,6 +185,20 @@ export function StatementReviewDialog({p,item,cardName,close}:{p:ScreenProps;ite
   </Modal>
 }
 type Save=(a:ReviewAction,notice:string)=>Promise<boolean>
+function OpeningBox({opening,disabled,move}:{opening:LaterOpening;disabled:boolean;move:(opening:LaterOpening)=>Promise<void>}){
+  const [checked,setChecked]=useState(false),{before}=opening
+  return <section className="review-section review-opening" aria-labelledby="review-opening-title">
+    <header className="review-section-head"><CircleAlert size={18} aria-hidden="true"/><div><h3 id="review-opening-title">Move the opening balance first</h3>
+      <p>{opening.days.map(x=>fmt(x.amount)+' on '+day(x.day)).join(', ')}</p></div></header>
+    <p>This card was added with its balance on that day, which may already include what this statement printed. Recording these rows as well would count them twice.</p>
+    {before?<>
+      <p>{before.amount?'The card will start at '+fmt(before.amount)+' on '+day(before.day)+' instead, the balance before this statement.':'The card will start at ₹0.00 before this statement instead.'} Then record every row here, and add anything newer than the statement yourself.</p>
+      {!!opening.corrections.length&&<p className="caption">You also corrected this card’s balance on {opening.corrections.map(x=>day(x.day)+' ('+signed(x.delta)+')').join(', ')}. Delete that correction in Activity, because it was measured against the old opening balance.</p>}
+      <label className="check"><input type="checkbox" checked={checked} disabled={disabled} onChange={e=>setChecked(e.target.checked)}/> I checked the previous balance on the statement.</label>
+      <button type="button" className="button primary small" disabled={disabled||!checked} onClick={()=>void move(opening)}>Move opening balance</button>
+    </>:<p className="caption">This statement has no readable previous balance. In Activity, add two balance corrections: one that cancels the opening balance on its own date, and one dated the day before this cycle with the balance the bank shows.</p>}
+  </section>
+}
 function CycleForm({view,disabled,confirm,cancel}:{view:ReviewView;disabled:boolean;confirm:Save;cancel?:()=>void}){
   const [checked,setChecked]=useState(false)
   const m=view.source.data.period
@@ -299,6 +329,14 @@ function PostForm({p,view,row,refs,types,grouped,disabled,save,manual}:{p:Screen
   const installments=plans.find(x=>x.id===plan)?.installments.filter(x=>!x.actual)??[]
   const pickedPurchase=purchases.find(x=>x.e.id===purchase)
   const needsPurchase=kind==='refund'||kind==='cashback'||kind==='payment'
+  const [addedLater,setAddedLater]=useState<{name:string;day:string}[]>([]),liquid=options.filter(x=>x.kind!=='person')
+  useEffect(()=>{
+    if(kind!=='payment')return
+    let current=true
+    Promise.all(liquid.map(async x=>(await p.ledger.movements(x.id,availableDate||row.day,today())).filter(e=>e.kind==='opening').map(e=>({name:x.name,day:e.day}))))
+      .then(found=>{if(current)setAddedLater(found.flat())}).catch(()=>{})
+    return()=>{current=false}
+  },[p.ledger,kind,availableDate,row.day])
   useEffect(()=>{
     if(!needsPurchase)return
     let current=true
@@ -361,6 +399,7 @@ function PostForm({p,view,row,refs,types,grouped,disabled,save,manual}:{p:Screen
           <Field label={'Paid from '+(i+1)}><select name={'fund-account-'+i} required defaultValue="" disabled={disabled}><option value="">Choose the source account</option>{options.map(x=><option value={x.id} key={x.id}>{x.name}</option>)}</select></Field>
           <Field label={'Source amount '+(i+1)+' (₹)'}><input name={'fund-amount-'+i} defaultValue={i===0?(amount/100).toFixed(2):''} inputMode="decimal" required disabled={disabled}/></Field>
         </div>)}
+        {!!addedLater.length&&<p className="caption">Added after this payment: {addedLater.map(x=>x.name+' ('+day(x.day)+')').join(', ')}. The opening balance there may already include it. If so, reconcile that account after posting.</p>}
         <div className="review-data-nav">{paidSources<Math.min(options.length,30)&&<button type="button" className="button small secondary" disabled={disabled} onClick={()=>{setPaidSources(n=>n+1);setAccept(false)}}>Add another source</button>}
           {paidSources>1&&<button className="button small secondary" type="button" disabled={disabled} onClick={()=>{setPaidSources(n=>n-1);setAccept(false)}}>Remove last source</button>}</div>
       </div>}

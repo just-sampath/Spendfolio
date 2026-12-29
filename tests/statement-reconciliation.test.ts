@@ -9,6 +9,7 @@ import { canonical } from '../src/domain/math'
 import { statementImportId } from '../src/domain/statement-import'
 import type { ParsedStatement, StatementImport, StatementImportRow } from '../src/domain/statement-import'
 import { reviewId } from '../src/domain/statement-reconciliation'
+import { openingMove } from '../src/domain/statement-reconciliation-work'
 import type { ReviewAction, ReviewCycle, StatementReconciliation, StatementReviewCommand } from '../src/domain/statement-reconciliation'
 import type { Operation, Write } from '../src/data/repository'
 import { Book, RecordedAdapter, cardBook, emi, pay, posting, spend } from './support/book'
@@ -182,14 +183,14 @@ test('existing allocations, closing-day credits, and a purchaser moved to next c
   await b.restorable()
 })
 
-test('unknown credits remain unposted; existing refund, real cashback, standalone fee and exact reward redemption stay separate',async()=>{
+test('an unclear credit with a matching entry is linked, not posted; existing refund, real cashback, standalone fee and exact reward redemption stay separate',async()=>{
   const b=await cardBook(),purchase=await b.run(spend(120_00,{day:'2026-11-05'}))
   const refunded=await b.run({type:'refund',account:'card',purchase,amount:20_00,day:'2026-11-12'})
   const reward=base('other-credit',10_00,'2026-11-15','REWARD POINTS REDEEMED')
   const s=source([charge(120_00),credit(20_00,'2026-11-12','other-credit'),credit(5_00,'2026-11-13','cashback'),fees(3_00),reward])
   await stage(b,s);await cover(b,s)
   await link(b,s,1,purchase)
-  await assert.rejects(post(b,s,2,{...item('2026-11-12'),kind:'payment',funding:[{account:'bank',amount:20_00}]}),/does not support/)
+  await assert.rejects(post(b,s,2,{...item('2026-11-12'),kind:'payment',funding:[{account:'bank',amount:20_00}]}),/could be this row/)
   await assert.rejects(link(b,s,2,refunded,'payment'),/classification/)
   await link(b,s,2,refunded,'refund')
   await post(b,s,3,{...item('2026-11-13'),kind:'cashback'})
@@ -541,5 +542,99 @@ test('canceled rounding stays auditable but does not block a corrected PDF on th
   await act(b,s,{type:'record-bill'})
   assert.equal((await check(b,s)).status,'reconciled')
   assert.equal(await b.balance('card'),-100_00)
+  await b.restorable()
+})
+
+test('an unclear credit is recorded as what its owner says it is, but never an EMI conversion or a reversed benefit',async()=>{
+  const b=await cardBook(),purchase=await b.run(spend(500_00,{day:'2026-11-05'}))
+  const s=source([charge(500_00),credit(200_00,'2026-11-10','other-credit'),credit(50_00,'2026-11-12','other-credit'),credit(25_00,'2026-11-14','other-credit'),
+    base('purchase',90_00,'2026-11-16','PLATFORM FEE'),base('other-credit',10_00,'2026-11-18','EMI CONVERSION CREDIT'),base('other-credit',11_00,'2026-11-19','CASHBACK REVERSAL')])
+  await stage(b,s);await cover(b,s);await link(b,s,1,purchase)
+  await post(b,s,2,{...item('2026-11-10'),kind:'payment',funding:[{account:'bank',amount:200_00}]})
+  await post(b,s,3,{...item('2026-11-12'),kind:'refund',purchase})
+  await post(b,s,4,{...item('2026-11-14'),kind:'cashback'})
+  await post(b,s,5,{...item('2026-11-16'),kind:'fees'})
+  await assert.rejects(post(b,s,6,{...item('2026-11-18'),kind:'cashback'}),/does not support/)
+  await assert.rejects(post(b,s,7,{...item('2026-11-19'),kind:'cashback'}))
+  const roll=await b.month('2026-11')
+  assert.deepEqual([roll.spend,roll.refund,roll.cashback,roll.income],[540_00,50_00,25_00,0])
+  assert.equal(await b.balance('card'),-315_00);assert.equal(await b.balance('bank'),99_800_00)
+  await b.restorable()
+})
+/** A card added late, with the balance the bank shows that day. */
+async function lateCard(opening:number,day='2026-12-20'){
+  const b=new Book();await b.account('bank','bank',100_000_00)
+  await b.run({type:'account',day,account:{type:'account',id:'card',name:'Fictional card',kind:'card',balance:0,limit:500_000_00},opening:-opening})
+  return b
+}
+/** What the review's Move opening balance button saves. */
+async function moveOpening(b:Book,s:StatementImport){
+  const o=(await check(b,s)).opening!,id=openingMove+(++serial)
+  const changes=[...o.days.map(x=>({day:x.day,amount:-x.amount})),...(o.before?.amount?[o.before]:[])]
+  await b.run({type:'batch',id,day:on,postings:changes.map((x,i)=>({type:'adjustment' as const,id:id+':'+i,day:x.day,label:'Opening balance moved',account:'card',amount:x.amount}))})
+}
+test('a card added with today’s dues cannot count its last statement twice; moving the opening balance settles both statements',async()=>{
+  const b=await lateCard(800_00)
+  const now=source([charge(500_00),charge(300_00,'2026-11-20'),credit(200_00,'2026-11-10')],{printed:{previousBalance:200_00,totalDue:800_00}})
+  await stage(b,now);await cover(b,now)
+  const before=await check(b,now)
+  assert.equal(before.status,'needs-attention');assert.ok(before.flags.includes('later-opening'))
+  assert.deepEqual(before.opening,{days:[{day:'2026-12-20',amount:-800_00}],corrections:[],before:{day:'2026-10-31',amount:-200_00}})
+  await assert.rejects(post(b,now,1,expense()),/opening balance of -₹800\.00 is dated 20 Dec 2026/)
+  assert.equal(await b.balance('card'),-800_00)
+  await moveOpening(b,now)
+  assert.equal((await check(b,now)).opening,undefined);assert.equal(await b.balance('card'),-200_00)
+  await post(b,now,1,expense());await post(b,now,2,{...expense('2026-11-20')})
+  await post(b,now,3,{...item('2026-11-10'),kind:'payment',funding:[{account:'bank',amount:200_00}]})
+  await act(b,now,{type:'record-bill'})
+  assert.equal(await b.balance('card'),-800_00,'the bank’s figure, once');assert.equal((await check(b,now)).status,'reconciled')
+  // The statement before it moves the same balance one cycle further back.
+  const earlier={start:'2026-10-01',close:'2026-10-31',due:'2026-11-19'}
+  const old=source([charge(200_00,'2026-10-12')],{period:earlier,printed:{previousBalance:0,totalDue:200_00}})
+  await stage(b,old);await cover(b,old,earlier)
+  await assert.rejects(post(b,old,1,expense('2026-10-12')),/opening balance/)
+  await moveOpening(b,old);await post(b,old,1,expense('2026-10-12'));await act(b,old,{type:'record-bill'})
+  assert.equal((await check(b,old)).status,'reconciled');assert.equal((await check(b,now)).status,'reconciled')
+  assert.equal(await b.balance('card'),-800_00);assert.equal((await b.month('2026-11')).spend,800_00)
+  await b.restorable()
+})
+test('a card added in the middle of a cycle, and one with no printed previous balance, start before it too',async()=>{
+  const b=await lateCard(500_00,'2026-11-15'),s=source([charge(500_00),charge(300_00,'2026-11-20')],{})
+  delete s.data.printed.previousBalance;await stage(b,s);await cover(b,s)
+  assert.deepEqual((await check(b,s)).opening?.before,{day:'2026-10-31',amount:0})
+  await assert.rejects(post(b,s,1,expense()),/opening balance/);await post(b,s,2,expense('2026-11-20'))
+  await moveOpening(b,s);await post(b,s,1,expense())
+  const r=await check(b,s);assert.deepEqual([r.ledger?.unmatched.length,r.ledger?.closingDifference,r.opening],[0,0,undefined])
+  assert.deepEqual(r.flags,['source-unverified','bill-unlinked']);assert.equal(await b.balance('card'),-800_00)
+  await b.restorable()
+})
+test('without any printed balance the two corrections can be typed in by hand',async()=>{
+  const b=await lateCard(300_00),s=source([charge(300_00)]);delete s.data.printed.previousBalance;delete s.data.printed.totalDue
+  await stage(b,s);await cover(b,s)
+  const {opening}=await check(b,s);assert.equal(opening?.before,undefined);assert.equal(opening?.days.length,1)
+  await b.run({type:'adjustment',day:'2026-12-20',account:'card',amount:300_00});await b.run({type:'adjustment',day:'2026-10-31',account:'card',amount:-50_00})
+  assert.equal((await check(b,s)).opening,undefined);await post(b,s,1,expense());assert.equal(await b.balance('card'),-350_00)
+  await b.restorable()
+})
+test('a later balance correction that may already hold a row stops it; a small unrelated one does not',async()=>{
+  const b=await cardBook(),first=await b.run(spend(500_00,{day:'2026-11-05'}))
+  await b.run({type:'reconcile',day:'2026-12-10',account:'card',reported:-800_00})
+  const s=source([charge(500_00),charge(300_00,'2026-11-20')]);await stage(b,s);await cover(b,s);await link(b,s,1,first)
+  await assert.rejects(post(b,s,2,expense('2026-11-20')),/balance correction of -₹300\.00 on 10 Dec 2026/)
+  const wrong=(await b.ledger.movements('card','2026-12-10','2026-12-10'))[0]
+  await b.run({type:'delete',day:on,entry:wrong.id});await post(b,s,2,expense('2026-11-20'))
+  await act(b,s,{type:'record-bill'});assert.equal(await b.balance('card'),-800_00);assert.equal((await check(b,s)).status,'reconciled')
+  await b.run({type:'adjustment',day:'2026-12-12',account:'card',amount:-5_00})
+  const next=source([charge(80_00,'2026-12-03')],{period:{start:'2026-12-01',close:'2026-12-20',due:'2026-12-30'},printed:{previousBalance:800_00,totalDue:880_00}})
+  await stage(b,next);await cover(b,next,{start:'2026-12-01',close:'2026-12-20',due:'2026-12-30'});await post(b,next,1,expense('2026-12-03'))
+  await b.restorable()
+})
+test('the same small amount on two bills a few days apart is two charges, but not on the same day',async()=>{
+  const b=await cardBook(),a=source([charge(20_00,'2026-11-29')]);await stage(b,a);await cover(b,a);await post(b,a,1,expense('2026-11-29'))
+  const december={start:'2026-12-01',close:'2026-12-20',due:'2026-12-30'}
+  const s=source([charge(20_00,'2026-12-02'),charge(20_00,'2026-11-29','SAME DAY SHOP',{postedDay:'2026-12-01'})],{period:december,printed:{previousBalance:20_00,totalDue:60_00}})
+  await stage(b,s);await cover(b,s,december)
+  await post(b,s,1,expense('2026-12-02'));assert.equal(await b.balance('card'),-40_00)
+  await assert.rejects(post(b,s,2,expense('2026-12-01')),/belongs to another statement/)
   await b.restorable()
 })
