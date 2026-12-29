@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { balances } from '../data/queries'
 import type { Account, Reconciliation } from '../domain/model'
 import { holdingKinds, liquidKinds } from '../domain/model'
 import { dateName, fmt } from '../domain/math'
-import { Add, AccountIcon, accountLabels, Badge, Empty, Field, Money, Panel, Section } from './common'
+import { Add, AccountIcon, accountLabels, Badge, Empty, Field, Money, Panel, ReadNotice, Section, useRead } from './common'
 import { CheckRecord } from './entry-parts'
 import type { ScreenProps } from './types'
 
@@ -18,8 +18,11 @@ function AccountRows({p,accounts,actions=true}:{p:ScreenProps;accounts:Account[]
 }
 export function Accounts(p:ScreenProps) {
   const active=p.data.accounts.filter(a=>!a.archived)
-  const [auditAccount,setAuditAccount]=useState(''),[audit,setAudit]=useState<Reconciliation[]>([])
-  useEffect(()=>{if(!auditAccount){setAudit([]);return}let alive=true;p.ledger.related<Reconciliation>('reconciliation','account',auditAccount).then(r=>{if(alive)setAudit(r.sort((a,b)=>b.day.localeCompare(a.day)))}).catch(()=>{});return()=>{alive=false}},[auditAccount,p.ledger,p.rev])
+  const [auditAccount,setAuditAccount]=useState('')
+  const auditRead=useRead(auditAccount||undefined,p.rev,async()=>{
+    const records=await p.ledger.related<Reconciliation>('reconciliation','account',auditAccount)
+    return records.toSorted((first,second)=>second.day.localeCompare(first.day))
+  })
   const b=balances(active)
   const groups=[{title:'Money you can use',items:active.filter(a=>liquidKinds.includes(a.kind))},{title:'Credit cards',items:active.filter(a=>a.kind==='card'),route:'cards' as const},{title:'Loans',items:active.filter(a=>a.kind==='loan'),route:'plans' as const},{title:'Savings and property',items:active.filter(a=>holdingKinds.includes(a.kind)),route:'holdings' as const},{title:'Archived accounts',items:p.data.accounts.filter(a=>a.archived&&a.kind!=='person')}]
   return <>
@@ -29,7 +32,9 @@ export function Accounts(p:ScreenProps) {
       {g.items.length?<AccountRows p={p} accounts={g.items}/>:<Empty title={'No '+g.title.toLowerCase()+' yet'} description="Add the accounts you want to include in your money book."/>}
     </Panel>)}</div>
     <Panel className="separate" title="Reconciliation history" action={<Field label="Account"><select value={auditAccount} onChange={e=>setAuditAccount(e.target.value)}><option value="">Choose account…</option>{p.data.accounts.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></Field>}>
-      {audit.length?<ul className="simple-list">{audit.map(a=><CheckRecord key={a.id} p={p} record={a} title={dateName(a.day,true)+' · Confirmed '+fmt(a.reported)} detail={a.note} open="Adjustment"/>)}</ul>:<p className="muted">Select an account to see recorded checks, including checks with no difference.</p>}
+      <ReadNotice read={auditRead} loading="Reading reconciliation history…" updating="Updating reconciliation history…"/>
+      {!auditAccount&&<p className="muted">Select an account to see recorded checks, including checks with no difference.</p>}
+      {auditRead.value&&(auditRead.value.length?<ul className="simple-list" aria-busy={auditRead.updating||undefined}>{auditRead.value.map(record=><CheckRecord key={record.id} p={p} record={record} title={dateName(record.day,true)+' · Confirmed '+fmt(record.reported)} detail={record.note} open="Adjustment"/>)}</ul>:!auditRead.updating&&<p className="muted">No recorded checks for this account.</p>)}
     </Panel>
   </>
 }

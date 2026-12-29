@@ -4,7 +4,7 @@ import type { Claim, ScheduleRevision } from '../domain/model'
 import { dateName, fmt, installmentDue, newId, principalLeft, remainingBill, sum } from '../domain/math'
 import { billTotal, cardQuote, expectedRow, offerNames } from '../domain/card-emi'
 import { openShare } from '../domain/obligations'
-import { Add, Badge, Empty, LedgerSum, Money, Panel, Section } from './common'
+import { Add, Badge, Empty, LedgerSum, Money, Panel, ReadNotice, Section, useRead } from './common'
 import { Confirm } from './entry-parts'
 import type { ScreenProps } from './types'
 
@@ -49,8 +49,8 @@ function CardPlan({ p, plan }: {p:ScreenProps;plan:ScreenProps['data']['plans'][
   const terms=p.data.statements.filter(s=>s.card===card?.id).toSorted((a,b)=>b.close.localeCompare(a.close))
   const last=terms[0]
   const unbilled=plan.emiAccount?principalLeft(plan):0
-  const [history,setHistory]=useState<ScheduleRevision[]>([])
-  useEffect(()=>{let alive=true;p.ledger.related<ScheduleRevision>('schedule-revision','plan',plan.id).then(r=>{if(alive)setHistory(r)}).catch(()=>{});return()=>{alive=false}},[p.ledger,plan.id,p.rev])
+  const historyRead=useRead(plan.id,p.rev,()=>p.ledger.related<ScheduleRevision>('schedule-revision','plan',plan.id))
+  const history=historyRead.value
   const show=(mode:string,schedule?:string)=>p.open({kind:'card-emi-post',id:plan.id,entryKind:mode,schedule})
   return <>
     <Panel title={plan.name} eyebrow="INDIAN CREDIT CARD EMI" action={<Badge tone={plan.staleQuote||plan.certainty!=='exact'?'amber':'green'}>{plan.staleQuote?'Needs updated lender rows':plan.certainty==='exact'?'Exact · entered manually':'Estimated offer'}</Badge>}>
@@ -96,7 +96,8 @@ function CardPlan({ p, plan }: {p:ScreenProps;plan:ScreenProps['data']['plans'][
           </div>
         })}
       </div>
-      {history.length>0&&<details className="form-details schedule-history"><summary>Previous lender schedules ({history.length})</summary>{history.toSorted((a,b)=>b.day.localeCompare(a.day)).map(h=><details key={h.id} className="schedule-history-item"><summary>{dateName(h.day,true)} · {h.previous.length} prior rows</summary><ul className="simple-list">{h.previous.map(i=><li key={i.id}><span>{dateName(i.due,true)} · {i.actual?'Posted':'Forecast at revision'}</span><span>Principal {fmt((i.actual??expectedRow(i)).principal)} · Total {fmt(billTotal(i.actual??expectedRow(i)))}</span></li>)}</ul></details>)}</details>}
+      <ReadNotice read={historyRead} loading="Reading previous lender schedules…" updating="Updating previous lender schedules…"/>
+      {history&&history.length>0&&<details className="form-details schedule-history" aria-busy={historyRead.updating||undefined}><summary>Previous lender schedules ({history.length})</summary>{history.toSorted((a,b)=>b.day.localeCompare(a.day)).map(h=><details key={h.id} className="schedule-history-item"><summary>{dateName(h.day,true)} · {h.previous.length} prior rows</summary><ul className="simple-list">{h.previous.map(i=><li key={i.id}><span>{dateName(i.due,true)} · {i.actual?'Posted':'Forecast at revision'}</span><span>Principal {fmt((i.actual??expectedRow(i)).principal)} · Total {fmt(billTotal(i.actual??expectedRow(i)))}</span></li>)}</ul></details>)}</details>}
       <p className="caption">Statements and actual lender amounts supersede any forecast. A separate bank-to-card payment clears the card balance, not this plan’s unbilled principal.</p>
     </Panel>
   </>
