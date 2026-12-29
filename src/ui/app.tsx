@@ -209,8 +209,8 @@ function useBookCalendar(demo:boolean){
     return {day,month:demo?DEMO_MONTH:day.slice(0,7)}
   })
   const timer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined)
-  const refresh=useCallback(function refresh(){
-    if(demo)return
+  const refresh=useCallback(function refresh():string{
+    if(demo)return DEMO_DATE
     const now=new Date(),day=today(now)
     setCalendar(previous=>previous.day===day?previous:{
       day,month:previous.month===previous.day.slice(0,7)?day.slice(0,7):previous.month,
@@ -218,6 +218,7 @@ function useBookCalendar(demo:boolean){
     clearTimeout(timer.current)
     const midnight=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1)
     timer.current=setTimeout(refresh,midnight.getTime()-now.getTime())
+    return day
   },[demo])
   useEffect(()=>{
     if(demo)return
@@ -439,7 +440,7 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
     if(editor.current?.id===id)dismissEditor()
     reportSaved(text)
   }
-  const props:ScreenProps|undefined=data?{data,ledger,month,day,demo,rev,workspaceRead,initialFilters,remindersFailed,navigate,open,inspect,saved:reportSaved}:undefined
+  const props:ScreenProps|undefined=data?{data,ledger,month,day,demo,rev,todayForAction:refreshCalendar,workspaceRead,initialFilters,remindersFailed,navigate,open,inspect,saved:reportSaved}:undefined
   const current=nav.find(i=>i.id===route)!
   const active=routeGroup(route)
   const mainRef=useRef<HTMLElement>(null)

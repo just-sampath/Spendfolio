@@ -33,7 +33,7 @@ async function props():Promise<ScreenProps>{
   const data:Workspace=arrange({accounts:await ledger.accounts(),catalog:await ledger.book(),recent:(await queryEvents(ledger,{})).items.slice(0,10),statements:await ledger.list<Statement>('statement'),rewards:await ledger.list<Rewards>('reward'),rewardPrograms:await ledger.list<RewardProgram>('reward-program'),
     plans:await ledger.list<Plan>('plan'),projects:await ledger.list<Project>('project'),holdings:await ledger.list<Holding>('holding'),subscriptions:await ledger.list<Subscription>('subscription'),reserves:await ledger.list<Reserve>('reserve'),budgets:await ledger.list<Budget>('budget'),templates:await ledger.list<Template>('template'),months:[],
     voided:new Map(),deletions:await ledger.list<Deletion>('deletion')})
-  return {data,ledger,month:DEMO_MONTH,day:DEMO_DATE,demo:true,rev:0,remindersFailed:false,navigate:noop,open:noop,inspect:noop,saved:noop}
+  return {data,ledger,month:DEMO_MONTH,day:DEMO_DATE,demo:true,rev:0,todayForAction:()=>DEMO_DATE,remindersFailed:false,navigate:noop,open:noop,inspect:noop,saved:noop}
 }
 const p=await props(),entry=async(id:string)=>(await ledger.entry(id))!
 const form=(req:FormRequest)=>renderToStaticMarkup(createElement(Forms,{p,req,close:noop,after:noop,beginSave:()=>noop}))
