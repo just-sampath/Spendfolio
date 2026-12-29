@@ -145,7 +145,7 @@ export function StatementReviewDialog({p,item,cardName,close}:{p:ScreenProps;ite
               <button className="button small secondary" onClick={()=>setEditCycle(true)} disabled={pending||stale}>Edit dates</button>}
           </section>}
         {cycle&&!editCycle&&<>
-          {r!.opening&&<OpeningBox key={view.revision} opening={r!.opening} disabled={pending||stale} move={moveOpening}/>}
+          {r!.opening&&<OpeningBox key={'opening:'+view.revision} opening={r!.opening} disabled={pending||stale} move={moveOpening}/>}
           <section className="review-section" aria-labelledby="review-transactions">
             <header className="review-section-head"><span className="review-step">02</span><div><h3 tabIndex={-1} id="review-transactions">Review transactions</h3>
               <p aria-live="polite">{r!.matched.rows} of {item.data.rows.length} source rows linked to {r!.matched.movements} active movements</p></div></header>
