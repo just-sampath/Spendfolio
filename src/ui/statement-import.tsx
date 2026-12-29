@@ -14,6 +14,7 @@ import { defaultStatementPreferences } from '../domain/statement-validation'
 import type { StatementPreferences } from '../domain/statement-validation'
 import { StatementEvidence } from './statement-evidence'
 import type { StatementReconciliation } from '../domain/statement-reconciliation'
+import { loadView } from './recovery-boundary'
 
 const errors:Record<StatementPdfCode,string>={
   'password':'This issuer PDF needs a password. Enter it to open the file on this device.',
@@ -34,7 +35,7 @@ const signed=(paise:number)=>paise>0?'+'+fmt(paise):fmt(paise)
 const nice=(p:unknown)=>p instanceof StatementPdfError?errors[p.code]:'Could not read this PDF on this device. Nothing was saved.'
 const pageSize=6
 type ImportBadge={label:string;tone:'soft'|'amber'|'green';canDiscard:boolean;phase?:string}
-const StatementReviewDialog=lazy(()=>import('./statement-reconciliation').then(m=>({default:m.StatementReviewDialog})))
+const StatementReviewDialog=lazy(()=>loadView(async()=>({default:(await import('./statement-reconciliation')).StatementReviewDialog})))
 
 export function CardStatementImports({p,card}:{p:ScreenProps;card:string}){
   const [open,setOpen]=useState(false),[saved,setSaved]=useState<{item:StatementImport;notice?:string}>()
