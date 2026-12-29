@@ -33,12 +33,13 @@ import { People } from './people'
 import { Plans } from './plans'
 import { Projects } from './projects'
 import { Reports } from './reports'
+import { loadView, RecoveryBoundary } from './recovery-boundary'
 import { Subscriptions } from './subscriptions'
 import type { FormRequest, Route, ScreenProps, Workspace } from './types'
 
-const CardAnalytics=lazy(()=>import('./card-analytics'))
-const Forms=lazy(()=>import('./forms'))
-const Detail=lazy(async()=>({default:(await import('./forms')).Detail}))
+const CardAnalytics=lazy(()=>loadView(()=>import('./card-analytics')))
+const Forms=lazy(()=>loadView(()=>import('./forms')))
+const Detail=lazy(()=>loadView(async()=>({default:(await import('./forms')).Detail})))
 const nav=[
   {id:'overview',name:'Today',Icon:LayoutGrid},{id:'activity',name:'Activity',Icon:BookOpen},
   {id:'accounts',name:'Accounts',Icon:Wallet},{id:'cards',name:'Credit cards',Icon:CreditCard},
@@ -61,16 +62,19 @@ const deviceErrorText=(e:unknown)=>e instanceof DOMException?'Device verificatio
 
 export function App(){
   const [session,setSession]=useState<Session>(),[existing,setExisting]=useState<boolean>(),[gateError,setGateError]=useState('')
-  const serial=useRef(0)
+  const serial=useRef(0), openedVault=useRef<VaultAdapter|undefined>(undefined)
+  // A whole-app fault unmounts the owning session. Release its local key too.
+  useEffect(()=>()=>openedVault.current?.lock(false),[])
   const appearance=useAppearance()
   useVisualViewport()
   const consult=()=>vaultExists().then(setExisting).catch(e=>{setGateError(errorText(e));setExisting(false)})
   useEffect(()=>{void consult()},[])
   function activate(adapter:VaultAdapter){
-    if(session?.ledger.adapter instanceof VaultAdapter) session.ledger.adapter.lock(false)
+    openedVault.current?.lock(false)
+    openedVault.current=adapter
     setExisting(true);setSession({ledger:new Ledger(adapter),demo:false,key:++serial.current})
   }
-  const leave=()=>{setSession(undefined);void consult()}
+  const leave=()=>{openedVault.current=undefined;setSession(undefined);void consult()}
   if(session)return <MoneyBook key={session.key} session={session} leave={leave} activate={activate} appearance={appearance}/>
   if(existing===undefined)return <Message>Opening your money book…</Message>
   return <Gate exists={existing} initialProblem={gateError} activate={activate} sample={async()=>{const ledger=await demoBook();setSession({ledger,demo:true,key:++serial.current})}}/>
@@ -225,6 +229,7 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
   // A failure after a posting cannot present the earlier revision as current.
   const priorRevisionUnavailable=(workspaceRead.loading||!!workspaceRead.error)&&lastVersion!==rev
   const [form,setForm]=useState<{id:number;request:FormRequest}>(),[selected,setSelected]=useState<Entry>(),[more,setMore]=useState(false)
+  const [failedFormId,setFailedFormId]=useState<number>()
   const formIndex=useRef(0),notified=useRef(new Set<string>()),[remindersFailed,setRemindersFailed]=useState(false)
   const discardGuard=useRef<(()=>boolean)|undefined>(undefined), formActive=useRef(false), leavingFormHistory=useRef(false)
   const [discard,setDiscard]=useState<(()=>void)|null>(null)
@@ -307,7 +312,8 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
   useLayoutEffect(()=>{if(previousRoute.current!==route){previousRoute.current=route;mainRef.current?.focus({preventScroll:true})}},[route])
   const Current=route!=='settings'?screens[route]:null
   const auxiliary=()=>setMore(true)
-  return <div className={'app-shell '+(form?.request.kind==='entry'?'has-entry-desk':'')}>
+  const viewKey=route+JSON.stringify(initialFilters??{})
+  return <div className={'app-shell '+(form?.request.kind==='entry'&&form.id!==failedFormId?'has-entry-desk':'')}>
     <a className="skip-link" href="#book-content">Skip to content</a>
     <aside className="sidebar">
       <button className="app-brand" onClick={()=>navigate('overview')} aria-label="Spendfolio, Today"><Mark/><span>Spendfolio<small>MONEY BOOK</small></span></button>
@@ -327,10 +333,20 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
       </header>
       <main id="book-content" ref={mainRef} className={'content screen-'+route} tabIndex={-1}>
         {!props&&!workspaceRead.error?<Message>Reading your ledger…</Message>:<ReadNotice read={workspaceRead} loading="Working out totals…" updating="Updating ledger figures…"/>}
-        {props&&<div className="workspace-view" data-read-unavailable={priorRevisionUnavailable||undefined}>
-          {Current&&<Suspense fallback={<Message>Opening this view…</Message>}><Current key={route+JSON.stringify(initialFilters??{})} {...props}/></Suspense>}
-          {route==='settings'&&<Settings p={props} lock={lock} activate={activate} appearance={appearance}/>}
-        </div>}
+        {props&&(form||selected)&&<RecoveryBoundary scope="editor" key={form?'form:'+form.id:'detail:'+selected?.id}
+          onClose={()=>form?beforeExit(dismissForm):setSelected(undefined)}
+          onFailure={form?()=>setFailedFormId(form.id):undefined} onRetry={()=>setFailedFormId(undefined)}>
+          <Suspense fallback={null}>
+            {form&&<Forms req={form.request} p={props} close={()=>beforeExit(dismissForm)} after={after} discardGuard={discardGuard}/>}
+            {selected&&!form&&<Detail p={props} entry={selected} close={()=>setSelected(undefined)}/>}
+          </Suspense>
+        </RecoveryBoundary>}
+        {props&&<RecoveryBoundary scope="screen" key={viewKey} onToday={route==='overview'?undefined:()=>navigate('overview')}>
+          <div className="workspace-view" data-read-unavailable={priorRevisionUnavailable||undefined}>
+            {Current&&<Suspense fallback={<Message>Opening this view…</Message>}><Current {...props}/></Suspense>}
+            {route==='settings'&&<Settings p={props} lock={lock} activate={activate} appearance={appearance}/>}
+          </div>
+        </RecoveryBoundary>}
         <footer className="book-footer"><span><Mark/> Spendfolio</span><span>{demo?'Sample figures only.':'Private by design. Stored on this device.'}</span></footer>
       </main>
     </div>
@@ -340,10 +356,6 @@ function MoneyBook({session,leave,activate,appearance}:{session:Session;leave:()
     </nav>
     {more&&<Modal close={()=>setMore(false)} title="All tools" className="more-modal"><div className="more-list">{menuGroups.map(({name,items})=><section key={name}><h3>{name}</h3>{items.map(({id,name,Icon})=><button className="button secondary" key={id} onClick={()=>navigate(id)}><Icon size={17}/>{name}</button>)}</section>)}
       <button className="button secondary" onClick={lock}><LockKeyhole size={17}/>{demo?'Exit sample':'Lock vault'}</button></div></Modal>}
-    {props&&<Suspense fallback={null}>
-      {form&&<Forms key={form.id} req={form.request} p={props} close={()=>beforeExit(dismissForm)} after={after} discardGuard={discardGuard}/>}
-      {selected&&!form&&<Detail key={selected.id} p={props} entry={selected} close={()=>setSelected(undefined)}/>}
-    </Suspense>}
     {discard&&<Modal title="Discard this draft?" role="alertdialog" describedBy="discard-draft-message" className="discard-dialog" close={()=>setDiscard(null)}>
       <div className="discard-body">
         <p id="discard-draft-message">Your unsaved changes will be lost.</p>
