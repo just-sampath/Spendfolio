@@ -203,8 +203,8 @@ function StandardForms({p,req,close,after,beginSave,saving}:Props) {
     return entry
   })
   const originalEntry=original??originalRead.value
-  const [linkedChoice,setLinkedChoice]=useState(''),[linkedReference,setLinkedReference]=useState('')
-  const refundPurchase=req.kind==='entry'&&mode==='refund'?(req.purchase??(linkedReference.trim()||linkedChoice||undefined)):undefined
+  const [linkedPurchase,setLinkedPurchase]=useState<Entry>(),[linkedReference,setLinkedReference]=useState('')
+  const refundPurchase=req.kind==='entry'&&mode==='refund'?(req.purchase??(linkedReference.trim()||linkedPurchase?.id)):undefined
   const refundRead=useRead(refundPurchase,p.rev,async()=>{
     const claim=await p.ledger.document<Claim>(refundPurchase!)
     must(claim?.type==='claim'&&!claim.reversed,'A refund must link to an active original purchase.')
@@ -291,7 +291,10 @@ function StandardForms({p,req,close,after,beginSave,saving}:Props) {
     const input=amountInput.current
     if(req.kind==='entry'&&input)input.setCustomValidity(entryAmountError(input.value,mode))
   },[mode,req.kind])
-  const refOptions=data.recent.filter(e=>e.kind==='purchase'&&!voidedAs(e,data.voided)).map(e=><option value={e.id} key={e.id}>{dateName(e.day)} · {e.label} · {fmt(e.amount)}</option>)
+  // Recent entries follow the header's month, which can turn while the form is open. The purchase already chosen stays.
+  const recentPurchases=data.recent.filter(e=>e.kind==='purchase')
+  const linkable=(linkedPurchase&&!recentPurchases.some(e=>e.id===linkedPurchase.id)?[linkedPurchase,...recentPurchases]:recentPurchases).filter(e=>!voidedAs(e,data.voided))
+  const refOptions=linkable.map(e=><option value={e.id} key={e.id}>{dateName(e.day)} · {e.label} · {fmt(e.amount)}</option>)
   const projectOpts=data.projects.map(s=><option value={s.id} key={s.id}>{s.name}</option>)
   const settingForm=req.kind!=='entry'&&req.kind!=='installment'
   const [entryDay,setEntryDay]=useState<string>()
@@ -456,7 +459,7 @@ function StandardForms({p,req,close,after,beginSave,saving}:Props) {
   }
   function name(initial?:string,caption='Name') { return <Field label={caption} wide><input name="title" autoComplete="off" list={req.kind==='entry'&&mode==='purchase'?'entry-description-suggestions':undefined} placeholder={req.kind==='entry'?'Merchant or description':'Give it a name'} maxLength={100} defaultValue={initial} required/></Field> }
   const showReference=(mandatory=false)=><>
-    {!req.purchase?<><Field label={mandatory?'Original purchase':'Linked purchase (optional)'} wide><Picker name="purchase" items={refOptions} required={false} selected={linkedChoice} onPick={setLinkedChoice}/></Field>
+    {!req.purchase?<><Field label={mandatory?'Original purchase':'Linked purchase (optional)'} wide><Picker name="purchase" items={refOptions} required={false} selected={linkedPurchase?.id??''} onPick={id=>setLinkedPurchase(linkable.find(e=>e.id===id))}/></Field>
       <details className="wide form-details"><summary>Use an older entry’s reference <ChevronDown size={15}/></summary><Field label="Entry reference" hint="Copy it from the original entry’s detail view."><input name="purchase-id" data-live="" placeholder="Paste entry reference" value={linkedReference} onChange={event=>setLinkedReference(event.target.value)}/></Field></details></>:
       <p className="notice wide"><Link2 size={16}/> Linked to the selected purchase.</p>}
   </>
