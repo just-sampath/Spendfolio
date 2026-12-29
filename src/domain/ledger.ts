@@ -261,6 +261,7 @@ export async function planWrite(r: Reader, cmd: Command, was?: Entry): Promise<P
     must(purchase&&purchase.kind==='purchase'&&day>=purchase.day&&!q.reversed&&n<=q.total-q.cashback,'Linked cashback must follow an active purchase and cannot exceed its remaining paid amount.')
     q.cashback=sum([q.cashback,n]);put(q)
   }
+  const oneSide=(cmd:{beforeClose?:true;statement?:Id})=>must(cmd.beforeClose===undefined||cmd.beforeClose===true&&(!cmd.statement||Boolean(was)),'A before-close payment cannot also be applied explicitly to the closing bill.')
   const allocateBill = async (card: Id, id: Id | undefined, amount: number, day: string, e:Entry, beforeClose=false) => {
     if(id){const s=await requireDoc<Statement>(id,'statement');must(live(s)&&s.card===card&&day>=s.close,'Choose a statement for this card which has already closed.')}
     // A payment on the closing day counts towards that bill unless it was already
@@ -744,7 +745,7 @@ export async function planWrite(r: Reader, cmd: Command, was?: Entry): Promise<P
       put({type:'bill-link',id:cmd.id,entry:entry.id,day:cmd.day,previous});break
     }
     case 'card-payment': {
-      must(cmd.beforeClose===undefined||cmd.beforeClose===true&&(!cmd.statement||Boolean(was)),'A before-close payment cannot also be applied explicitly to the closing bill.')
+      oneSide(cmd)
       const n=await funding(cmd.funding,[...liquidKinds,'person']); await account(cmd.card,['card'])
       e=recorded('card-payment',n);e.cardPaymentTo=cmd.card; add(e,cmd.card,n); pay(e,cmd.funding); e.statement=cmd.statement
       const q=cmd.purchase ? await requireDoc<Claim>(cmd.purchase,'claim') : undefined
@@ -889,7 +890,7 @@ export async function planWrite(r: Reader, cmd: Command, was?: Entry): Promise<P
       const p=await requireDoc<Plan>(cmd.plan,'plan')
       must(!p.cancelled,'This plan was cancelled.')
       must(!p.cardTerms,'Use actual issuer statement postings and a separate card payment for this plan.')
-      const a=await account(p.debt,['loan','card'])
+      const a=await account(p.debt,['loan','card']);oneSide(cmd)
       if(cmd.loanActual){
         const t=p.loanTerms,x=cmd.loanActual;must(t&&a.kind==='loan'&&!p.cardTerms&&!cmd.statement,'Configure the loan forecast before recording a lender payment.')
         must(cmd.day>=(t.asOf??t.effective)&&cmd.installment===cmd.id+':actual','Record payments chronologically with a unique actual row.')
@@ -931,7 +932,7 @@ export async function planWrite(r: Reader, cmd: Command, was?: Entry): Promise<P
       for(const f of friends)await settle(f.person,f.amount,true,undefined,p.purchase,e)
       e.linked=p.id
       e.spend=fee+interest; e.category='fees'; pay(e,cmd.funding); add(e,p.debt,principal); add(e,SPEND,fee+interest)
-      if(a.kind==='card')await allocateBill(a.id,cmd.statement,principal,cmd.day,e,cmd.beforeClose);else must(!cmd.statement,'Only card EMIs can link to a card statement.')
+      if(a.kind==='card')await allocateBill(a.id,cmd.statement,principal,cmd.day,e,cmd.beforeClose);else must(!cmd.statement&&!cmd.beforeClose,'Only card EMIs can link to a card statement.')
       break
     }
     case 'emi-convert': {

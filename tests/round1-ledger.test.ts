@@ -91,6 +91,19 @@ test('restoring authenticated pre-fix gross EMI rollups repairs only derived tot
   await assert.rejects(b.restorable(),/Monthly summary differs/)
 })
 
+test('an EMI payment is either in the printed bill or paid towards it, and a loan has no closing day',async()=>{
+  const b=await cardBook();await repayment(b)
+  const emi=(extra:Record<string,unknown>)=>b.run({type:'emi-payment',day:'2026-12-10',plan:'direct',installment:'first',funding:[{account:'bank',amount:600_00}],...extra})
+  await assert.rejects(emi({beforeClose:true,statement:'bill'}),/before-close payment cannot also/)
+  assert.equal((await b.bill()).paid,0);assert.equal(await b.balance('card'),-1000_00)
+  await emi({beforeClose:true});assert.equal((await b.bill()).paid,0);assert.equal(await b.balance('card'),-500_00)
+  await b.account('loan','loan',-100_00)
+  await b.run({type:'plan',day:'2026-12-02',plan:{type:'plan',id:'loan-plan',name:'Loan',debt:'loan',certainty:'exact',noCost:false,subsidy:0,installments:[{id:'loan-1',due:'2026-12-10',principal:100_00,interest:0,fee:0,paidPrincipal:0,paidInterest:0,paidFee:0}]}})
+  const loan=(extra:Record<string,unknown>)=>b.run({type:'emi-payment',day:'2026-12-10',plan:'loan-plan',installment:'loan-1',funding:[{account:'bank',amount:100_00}],...extra})
+  await assert.rejects(loan({beforeClose:true}),/Only card EMIs/);await loan({})
+  await b.restorable()
+})
+
 test('a closing-day payment said to be in the printed bill stays there, earlier bills settle, explicit same-day link pays the bill',async()=>{
   const b=await cardBook()
   await b.run(spend(100_00,{day:'2026-11-01'}))
