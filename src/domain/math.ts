@@ -71,11 +71,18 @@ export function dayInUse(due:Day,schedule:readonly Day[]):number {
   for(let day=first+1;day<=31&&addMonths(due,0,day)===due;day++)if(fits(day)>fits(best))best=day
   return best
 }
+const monthWithYearFormatter = new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+const monthWithoutYearFormatter = new Intl.DateTimeFormat('en-IN', { month: 'long', timeZone: 'UTC' })
+const dateWithYearFormatter = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+const dateWithoutYearFormatter = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+
 export function monthName(month: string, year = true) {
-  return new Intl.DateTimeFormat('en-IN', { month: 'long', ...(year ? { year: 'numeric' as const } : {}), timeZone: 'UTC' }).format(new Date(month + '-01T12:00:00Z'))
+  const formatter = year ? monthWithYearFormatter : monthWithoutYearFormatter
+  return formatter.format(new Date(month + '-01T12:00:00Z'))
 }
 export function dateName(day: Day, withYear = false) {
-  return new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', ...(withYear ? { year: 'numeric' as const } : {}), timeZone: 'UTC' }).format(new Date(day + 'T12:00:00Z'))
+  const formatter = withYear ? dateWithYearFormatter : dateWithoutYearFormatter
+  return formatter.format(new Date(day + 'T12:00:00Z'))
 }
 export const monthEnd = (month: string): Day => new Date(+new Date(addMonths(month + '-01', 1) + 'T00:00:00Z') - 86_400_000).toISOString().slice(0,10)
 
