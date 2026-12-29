@@ -77,6 +77,20 @@ const retry=(page:Page)=>page.getByRole('button',{name:'Try again',exact:true})
 const obligations=(page:Page)=>page.locator('.obligation-list li')
 const friendsOwe=(page:Page)=>page.locator('.number-band > div').filter({hasText:'Friends owe you'})
 const more=(page:Page)=>page.getByRole('button',{name:'More obligations',exact:true})
+async function expectMapleRows(page:Page,count:number){
+  await expect(obligations(page)).toHaveCount(count)
+  const labels=await obligations(page).locator('strong').allTextContents()
+  const amounts=await obligations(page).locator('.money').allTextContents()
+  const expected=Array.from({length:43},(_,index)=>({
+    label:'Maple advance '+String(index+1).padStart(2,'0'),amount:'₹'+((101+index)/100).toFixed(2),
+  })).filter(row=>labels.includes(row.label))
+  // The vault pages documents by opaque keyed ID, so the first 40 can be
+  // any 40 of the 43. The screen sorts the loaded rows by date and label.
+  // Compare exact distinct labels and paired amounts, not a fixed first page.
+  expect(labels).toEqual(expected.map(row=>row.label))
+  expect(amounts).toEqual(expected.map(row=>row.amount))
+  return labels
+}
 
 test('failed friend obligations show retry without hiding the debt totals',async({page})=>{
   await page.setViewportSize({width:390,height:844})
@@ -87,8 +101,10 @@ test('failed friend obligations show retry without hiding the debt totals',async
   await expect(friendsOwe(page)).toContainText('₹62.45')
   await expect(page.getByRole('alert').filter({hasText:'Synthetic documents read failed.'})).toBeVisible({timeout:2500})
   await retry(page).click()
-  await expect(obligations(page)).toHaveCount(40)
-  await expect(obligations(page).filter({hasText:'Maple advance 43'})).toContainText('₹1.43')
+  await expectMapleRows(page,40)
+  await more(page).click()
+  await expectMapleRows(page,43)
+  await expect(more(page)).toHaveCount(0)
   await expect(friendsOwe(page)).toContainText('₹62.45')
   await page.getByRole('button',{name:/Zara Cedar/}).click()
   await expect(obligations(page)).toHaveCount(1)
@@ -101,22 +117,18 @@ test('failed more obligations retries the same cursor once, with all original am
   page.on('pageerror',error=>errors.push(error))
   await restore(page)
   await nav(page,'Shared money')
-  await expect(obligations(page)).toHaveCount(40)
+  const firstPage=await expectMapleRows(page,40)
   await arm(page,'documents')
   await more(page).click()
   await readAttempt(page)
   await expect(page.getByRole('alert').filter({hasText:'Synthetic documents read failed.'})).toBeVisible({timeout:2500})
-  await expect(obligations(page)).toHaveCount(40)
+  expect(await expectMapleRows(page,40)).toEqual(firstPage)
   await arm(page,'documents','count')
   await retry(page).evaluate(button=>{if(button instanceof HTMLButtonElement){button.click();button.click()}})
-  await expect(obligations(page)).toHaveCount(43)
+  await expectMapleRows(page,43)
   expect(await page.evaluate(()=>window.screenReadFault?.hits)).toBe(1)
   await expect(more(page)).toHaveCount(0)
   await expect(friendsOwe(page)).toContainText('₹62.45')
-  const labels=await obligations(page).locator('strong').allTextContents()
-  expect(labels).toEqual(Array.from({length:43},(_,index)=>'Maple advance '+String(index+1).padStart(2,'0')))
-  const amounts=await obligations(page).locator('.money').allTextContents()
-  expect(amounts).toEqual(Array.from({length:43},(_,index)=>'₹'+((101+index)/100).toFixed(2)))
   expect(errors).toEqual([])
 })
 
