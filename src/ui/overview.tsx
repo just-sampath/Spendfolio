@@ -1,5 +1,5 @@
 import { ArrowDownLeft, ArrowRight, ArrowUpRight, CalendarDays, ChevronDown, ChevronRight, CirclePlus, CreditCard, PiggyBank, Plus, Users, Wallet } from 'lucide-react'
-import { addMonths, dateName, fmt, installmentDue, monthName, remainingBill, sum } from '../domain/math'
+import { addMonths, dateName, FIRST_MONTH, fmt, installmentDue, monthName, remainingBill, sum, trailingSixMonths } from '../domain/math'
 import { billTotal, expectedRow } from '../domain/card-emi'
 import { balances } from '../data/queries'
 import type { Rollup } from '../domain/model'
@@ -7,25 +7,38 @@ import type { ScreenProps } from './types'
 import { chartAxis } from './chart'
 import { Badge, Empty, EntryList, LedgerSum, Money, Panel, Section } from './common'
 
-export function Bars({rolls,month,large=false}:{rolls:Rollup[];month:string;large?:boolean}) {
-  const months=Array.from({length:6},(_,i)=>addMonths(month+'-01',i-5).slice(0,7))
-  const items=months.map(m=>({m,roll:rolls.find(r=>r.month===m)}))
-  const {top,marks}=chartAxis(Math.max(0,...items.flatMap(({roll})=>[roll?.cashIn??0,roll?.cashOut??0])))
-  return <div className={'bar-view '+(large?'expanded':'')} aria-label="Six months of cash in and cash out">
-    <div className="chart-axis">
-      {marks.map(m=><span key={m.value}>{m.label}</span>)}
+export function Bars({rolls,month,fromMonth,large=false}:{rolls?:Rollup[];month:string;fromMonth?:string;large?:boolean}) {
+  const items=trailingSixMonths(month).filter(chartMonth=>!fromMonth||chartMonth>=fromMonth).map(chartMonth=>{
+    const roll=rolls?.find(row=>row.month===chartMonth)
+    return {month:chartMonth,cashIn:roll?.cashIn??0,cashOut:roll?.cashOut??0}
+  })
+  const {top,marks}=chartAxis(Math.max(0,...items.flatMap(({cashIn,cashOut})=>[cashIn,cashOut])))
+  return <>
+    <div className={'bar-view '+(large?'expanded':'')} role="img" aria-label="Monthly cash in and cash out" aria-hidden={!rolls||undefined}>
+      <div className="chart-axis">
+        {rolls&&marks.map(mark=><span key={mark.value}>{mark.label}</span>)}
+      </div>
+      <div className="bar-plot">
+        {rolls&&<div className="gridlines"><i/><i/><i/><i/></div>}
+        {items.map(({month:chartMonth,cashIn,cashOut})=><div className={'bar-set '+(chartMonth===month?'current':'')} key={chartMonth}>
+          <div className="bars">{rolls&&<>
+            <span className="bar one" style={{height:String(Math.max(0,cashIn/top*100))+'%'}} title={'In: '+fmt(cashIn)}/>
+            <span className="bar two" style={{height:String(Math.max(0,cashOut/top*100))+'%'}} title={'Out: '+fmt(cashOut)}/>
+          </>}</div>
+          <span className="bar-label">{monthName(chartMonth,false).slice(0,3)}</span>
+        </div>)}
+      </div>
     </div>
-    <div className="bar-plot">
-      <div className="gridlines"><i/><i/><i/><i/></div>
-      {items.map(({m,roll},i)=><div className={'bar-set '+(i===5?'current':'')} key={m}>
-        <div className="bars">
-          <span className="bar one" style={{height:String(Math.max(0,(roll?.cashIn??0)/top*100))+'%'}} title={'In: '+fmt(roll?.cashIn??0)}/>
-          <span className="bar two" style={{height:String(Math.max(0,(roll?.cashOut??0)/top*100))+'%'}} title={'Out: '+fmt(roll?.cashOut??0)}/>
-        </div>
-        <span className="bar-label">{monthName(m,false).slice(0,3)}</span>
-      </div>)}
-    </div>
-  </div>
+    {rolls&&items.length>0&&<details className="cash-chart-values">
+      <summary>See chart values <ChevronDown size={15} aria-hidden="true"/></summary>
+      <table className="cash-chart-table" aria-label="Monthly cash flow values">
+        <thead><tr><th scope="col">Month</th><th scope="col">Cash in</th><th scope="col">Cash out</th></tr></thead>
+        <tbody>{items.map(({month:chartMonth,cashIn,cashOut})=><tr key={chartMonth}>
+          <th scope="row">{monthName(chartMonth)}</th><td>{fmt(cashIn)}</td><td>{fmt(cashOut)}</td>
+        </tr>)}</tbody>
+      </table>
+    </details>}
+  </>
 }
 export function upcoming(p:ScreenProps) {
   const latest=new Map<string,ScreenProps['data']['statements'][number]>()
@@ -38,9 +51,12 @@ export function upcoming(p:ScreenProps) {
   ].sort((a,b)=>a.day.localeCompare(b.day)||a.label.localeCompare(b.label))
 }
 export function Overview(p:ScreenProps) {
-  const {data,month,navigate,open,inspect}=p
+  const {data,month,navigate,open,inspect,workspaceRead}=p
+  const missingMonth=workspaceRead?.loading||!!workspaceRead?.error
+  const showAmount=(value:number)=>missingMonth?'—':<Money value={value}/>
   const b=balances(data.accounts); const held=sum(data.reserves.map(r=>r.amount))
-  const roll=data.months.find(r=>r.month===month), old=data.months.find(r=>r.month===addMonths(month+'-01',-1).slice(0,7))
+  const previousMonth=month>FIRST_MONTH?addMonths(month+'-01',-1).slice(0,7):undefined
+  const roll=data.months.find(r=>r.month===month), old=data.months.find(r=>r.month===previousMonth)
   const queue=upcoming(p), nextBill=queue.find(item=>item.route==='cards')
   const first=queue.slice(0,1)
   const next=nextBill&&!first.includes(nextBill)?nextBill:queue[1]
@@ -81,19 +97,19 @@ export function Overview(p:ScreenProps) {
       {featured.length?<>{dueRows(featured)}{other.length>0&&<details className="today-more"><summary>More upcoming <ChevronDown size={14}/></summary>{dueRows(other)}</details>}</>:<Empty title="All clear" description="Bills, repayments and renewals will appear here."/>}
     </Panel>
     <Panel className="today-list ledger-panel" title="Recently logged" action={<button className="text-button" onClick={()=>navigate('activity')}>All activity <ArrowRight size={15}/></button>}>
-      {data.recent.length?<EntryList items={data.recent.slice(0,3)} accounts={data.accounts} categories={data.catalog.categories} inspect={inspect} voided={data.voided}/>:<Empty title="Nothing recorded this month" description="Add an entry whenever money moves."/>}
+      {missingMonth?<p className="muted">{workspaceRead?.error?'This month could not be read.':'Reading entries for this month…'}</p>:data.recent.length?<EntryList items={data.recent.slice(0,3)} accounts={data.accounts} categories={data.catalog.categories} inspect={inspect} voided={data.voided}/>:<Empty title="Nothing recorded this month" description="Add an entry whenever money moves."/>}
     </Panel>
     <div className="today-trends">
       <div className="today-metrics">
         <div className="today-section-head"><h2>Month in review</h2><button className="text-button" onClick={()=>navigate('reports')}>See insights <ArrowRight size={15}/></button></div>
         <p className="muted">{monthName(month)} · personal spending and income</p>
-        <div className="summary-rail"><div><span>Personal spending</span><strong><Money value={roll?.spend??0}/></strong>{compare!==null&&<small>{compare===0?'Flat vs prior month':(compare>0?'+':'')+compare+'% vs prior month'}</small>}</div>
-          <div><span>Income</span><strong><Money value={roll?.income??0}/></strong><small>Excludes reimbursements</small></div>
-          <div><span>Refunds &amp; cashback</span><strong><Money value={sum([roll?.refund??0,roll?.cashback??0])}/></strong><small>Tracked separately</small></div></div>
+        <div className="summary-rail"><div><span>Personal spending</span><strong>{showAmount(roll?.spend??0)}</strong>{compare!==null&&<small>{compare===0?'Flat vs prior month':(compare>0?'+':'')+compare+'% vs prior month'}</small>}</div>
+          <div><span>Income</span><strong>{showAmount(roll?.income??0)}</strong><small>Excludes reimbursements</small></div>
+          <div><span>Refunds &amp; cashback</span><strong>{showAmount(sum([roll?.refund??0,roll?.cashback??0]))}</strong><small>Tracked separately</small></div></div>
       </div>
       <Panel className="chart-panel today-list" title="Cash flow" eyebrow="MONEY IN MOTION" action={<button className="icon-button plain" aria-label="Open reports" onClick={()=>navigate('reports')}><ArrowUpRight size={20}/></button>}>
-        <div className="flow-totals"><div><small><ArrowDownLeft size={14}/> In</small><strong><Money value={roll?.cashIn??0}/></strong></div><div><small><ArrowUpRight size={14}/> Out</small><strong><Money value={roll?.cashOut??0}/></strong></div></div>
-        <Bars rolls={data.months} month={month}/>
+        <div className="flow-totals"><div><small><ArrowDownLeft size={14}/> In</small><strong>{showAmount(roll?.cashIn??0)}</strong></div><div><small><ArrowUpRight size={14}/> Out</small><strong>{showAmount(roll?.cashOut??0)}</strong></div></div>
+        <Bars rolls={missingMonth?undefined:data.months} month={month}/>
         <div className="chart-foot"><span><span className="dot green-dot"/> Cash in</span><span><span className="dot violet-dot"/> Cash out</span><small>{monthName(month)}</small></div>
       </Panel>
     </div>

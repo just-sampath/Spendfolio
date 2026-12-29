@@ -1,14 +1,15 @@
-import { cloneElement, isValidElement, useEffect, useId, useRef } from 'react'
+import { cloneElement, isValidElement, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Banknote, BriefcaseBusiness, ChevronRight,
   CircleDollarSign, CreditCard, FolderOpen, Heart, Landmark,
-  ShieldCheck, Wallet, X,
+  Plus, ShieldCheck, Wallet, X,
 } from 'lucide-react'
 import type { Account, Entry } from '../domain/model'
 import { dateName, fmt } from '../domain/math'
 import { iconStyle } from './tint'
 import { CategoryIcon } from './category-icon'
+import type { ReadStatus } from './types'
 export { CategoryIcon } from './category-icon'
 
 export function Mark({className=''}:{className?:string}) {
@@ -71,12 +72,17 @@ export function EntryList({items,accounts,categories,inspect,voided,dates=true}:
       const account=accounts.find(a=>a.id===outgoing)
       const direct=e.kind==='purchase'?-e.own:e.kind==='income'||e.kind==='cashback'||e.kind==='reward-credit'||e.kind==='refund'||e.kind==='settle-in'?e.amount:e.kind==='emi-payment'?-e.amount:0
       const gone=voidedAs(e,voided)
+      const displayedDay=e.issuerDay??e.day
       return <li key={e.id}><button className={'entry-row '+(gone?'voided':'')} onClick={()=>inspect(e)}>
         <span className="entry-icon" style={iconStyle(category?.tint)}>
           {e.kind==='income'?<ArrowDownLeft size={19}/>:e.kind==='transfer'?<ArrowLeftRight size={17}/>:e.kind==='refund'||e.kind==='cashback'||e.kind==='reward-credit'?<ArrowUpRight size={18}/>:<CategoryIcon name={category?.icon}/>}
         </span>
         <span className="row-title"><strong>{e.label}</strong><small>{gone&&<Badge>{voidedNames[gone]}</Badge>} {category?.name??entryNames[e.kind]}{e.timeFilled?' · time filled in':''}{e.shares?.length?' · Shared':''}<span className="compact-account"> · {account?.name??'Ledger'}</span></small></span>
-        {dates&&<span className="row-date">{dateName(e.issuerDay??e.day)}{e.time?' · '+e.time:''}{e.issuerDay&&e.issuerDay!==e.day&&<small className="entry-accounting-day"> Counts on {dateName(e.day)}</small>}</span>}
+        {dates&&<span className="row-date">
+          <time className="row-day" dateTime={displayedDay}>{dateName(displayedDay)}</time>
+          {e.time&&<time className="row-time" dateTime={e.time}>{e.time}</time>}
+          {displayedDay!==e.day&&<small className="entry-accounting-day"><span>Counts on</span>{' '}<time dateTime={e.day}>{dateName(e.day)}</time></small>}
+        </span>}
         <span className="row-account">{account?.name??'—'}</span>
         <span className="row-amount"><Money value={e.kind==='purchase'?direct:direct===0?e.amount:direct} className={direct>0&&!gone?'positive':''}/><small>{e.shares?.length && e.kind==='purchase' ? 'Your share' : entryNames[e.kind]}</small></span>
         <ChevronRight className="row-chevron" size={14}/>
@@ -84,16 +90,37 @@ export function EntryList({items,accounts,categories,inspect,voided,dates=true}:
     })}
   </ul>
 }
-export function Modal({title,close,children,className='',role,describedBy}:{title:string;close:()=>void;children:ReactNode;className?:string;role?:'alertdialog';describedBy?:string}) {
-  const ref=useRef<HTMLDialogElement>(null)
-  useEffect(()=>{
-    const d=ref.current;d?.showModal()
-    d?.querySelector<HTMLElement>('[data-dialog-initial-focus]')?.focus()
-    return()=>d?.close()
+function showDialog(dialog:HTMLDialogElement){
+  dialog.showModal()
+  dialog.querySelector<HTMLElement>('[data-dialog-initial-focus]')?.focus()
+}
+export function Modal({title,close,children,className='',role,describedBy,headerFeedback,saving}:{title:string;close:()=>void;children:ReactNode;className?:string;role?:'alertdialog';describedBy?:string;headerFeedback?:ReactNode;saving?:boolean}) {
+  const dialogRef=useRef<HTMLDialogElement>(null),unmounting=useRef(false)
+  useLayoutEffect(()=>{
+    const dialog=dialogRef.current
+    if(!dialog)return
+    unmounting.current=false
+    showDialog(dialog)
+    // Close while still connected so the browser can restore the opener's focus.
+    return()=>{unmounting.current=true;dialog.close()}
   },[])
-  return <dialog className={'modal '+className} ref={ref} aria-label={title} role={role} aria-describedby={describedBy} onCancel={e=>{e.preventDefault();close()}}>
+  return <dialog className={'modal '+className} ref={dialogRef} aria-label={title} role={role} aria-describedby={describedBy}
+    onCancel={event=>{
+      // An input picker or a nested dialog can report its own cancellation.
+      if(event.target!==event.currentTarget||!event.cancelable)return
+      event.preventDefault()
+      close()
+    }}
+    onClose={event=>{
+      const dialog=event.currentTarget
+      if(event.target!==dialog||unmounting.current||!dialog.isConnected||dialog.open)return
+      // Repeated platform close requests can be non-cancelable. Restore the
+      // surface before asking React whether the user's work may be discarded.
+      showDialog(dialog)
+      close()
+    }}>
     <div className="modal-inner">
-      <header className="modal-head"><div><span className="eyebrow">Spendfolio</span><h2>{title}</h2></div><button type="button" className="icon-button" onClick={close} aria-label="Close dialog"><X size={21}/></button></header>
+      <header className="modal-head"><div><span className="eyebrow">Spendfolio</span><h2>{title}</h2>{headerFeedback}{saving!==undefined&&<span className="caption" role="status">{saving?'Saving… Please wait.':''}</span>}</div><button type="button" className="icon-button" disabled={saving} onClick={close} aria-label="Close dialog"><X size={21}/></button></header>
       {children}
     </div>
   </dialog>
@@ -105,4 +132,43 @@ export function download(blob:Blob,filename:string) {
 export function errorText(error:unknown) {
   if(error instanceof DOMException&&error.name==='QuotaExceededError')return 'This browser is out of storage. Nothing was saved. Make room and retry the same entry.'
   return error instanceof Error?error.message:'Something went wrong. Nothing was saved.'
+}
+
+/** A read can only answer for its selection and request. Keep a prior successful
+ * answer for the same selection during refresh, never after a failed refresh. */
+export function useRead<T>(id:string|undefined,version:unknown,read:(signal:AbortSignal)=>Promise<T>){
+  const [attempt,setAttempt]=useState(0)
+  const request=useMemo(()=>({id,version,attempt}),[id,version,attempt])
+  const [last,setLast]=useState<{request:typeof request;value:T}>()
+  const [failed,setFailed]=useState<{request:typeof request;message:string}>()
+  const reader=useRef(read)
+  useLayoutEffect(()=>{reader.current=read},[read])
+  useLayoutEffect(()=>{
+    if(request.id===undefined)return
+    const controller=new AbortController(), run=reader.current
+    void Promise.resolve().then(async()=>{
+      if(controller.signal.aborted)return
+      const value=await run(controller.signal)
+      if(!controller.signal.aborted){setLast({request,value});setFailed(undefined)}
+    }).catch(error=>{
+      if(!controller.signal.aborted)setFailed({request,message:error instanceof Error&&error.message?error.message:'Could not read the ledger.'})
+    })
+    // Some readers cannot be cancelled; their late result is still ignored.
+    return()=>controller.abort()
+  },[request])
+  const again=useCallback(()=>setAttempt(value=>value+1),[])
+  const error=failed?.request===request?failed.message:undefined
+  const available=id!==undefined&&last?.request.id===id&&failed?.request.id!==id?last:undefined
+  return {value:available?.value,error,loading:id!==undefined&&!available&&!error,updating:!!available&&available.request!==request,again,
+    lastValue:last?.value,lastVersion:last?.request.version}
+}
+
+export function ReadNotice({read,loading='Reading…',updating='Updating…'}:{read:ReadStatus;loading?:string;updating?:string}){
+  if(read.error)return <div className="notice error"><span role="alert">{read.error}</span>{' '}<button type="button" className="text-button" onClick={read.again}>Try again</button></div>
+  if(read.loading||read.updating)return <p className="muted" role="status">{read.loading?loading:updating}</p>
+  return null
+}
+
+export function Add({label,click}:{label:string;click:()=>void}) {
+  return <button className="button primary" onClick={click}><Plus size={18}/>{label}</button>
 }

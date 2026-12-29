@@ -9,6 +9,9 @@ import './ui/statement-import.css'
 import './ui/statement-reconciliation.css'
 import { App } from './ui/app'
 import { startOffline } from './ui/offline'
+import { RecoveryBoundary } from './ui/recovery-boundary'
 const mount=document.getElementById('root')
-if(mount)createRoot(mount).render(<App/>)
+if(mount)createRoot(mount,{
+  onCaughtError:()=>{ /* Recovery keeps private exception details out of the console. */ },
+}).render(<RecoveryBoundary scope="app"><App/></RecoveryBoundary>)
 window.addEventListener('load',()=>{void startOffline()})

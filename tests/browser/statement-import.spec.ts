@@ -21,7 +21,16 @@ const preview=(page:Page)=>page.getByRole('dialog',{name:'Review statement PDF'}
 test('reviewing, staging and reopening a PDF leaves the card and statement ledger unchanged',async({page})=>{
   await page.setViewportSize({width:360,height:800});await cards(page)
   const before=await page.getByRole('article',{name:'Latest card bill'}).innerText()
-  await open(page,'native')
+  await page.getByRole('button',{name:'Import PDF',exact:true}).click()
+  await upload(page,'native')
+  const picker=page.getByLabel('Credit card statement PDF')
+  // Chromium reports selecting the same file as a non-cancelable input cancel event.
+  await picker.evaluate(input=>{
+    input.dispatchEvent(new Event('cancel',{bubbles:true,cancelable:false}))
+    return new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())))
+  })
+  await expect(page.getByRole('dialog',{name:'Import credit card PDF'})).toBeVisible()
+  await page.getByRole('button',{name:'Read PDF',exact:true}).click()
   const d=preview(page)
   await expect(d.getByRole('cell',{name:'Charge ₹100.25',exact:true})).toBeVisible()
   await expect(d.getByRole('cell',{name:'Credit ₹20.00',exact:true})).toBeVisible()
@@ -55,7 +64,11 @@ test('wrong PDF password is rejected and cleared; the correct password opens wit
   await expect(preview(page).getByRole('cell',{name:'Charge ₹100.25',exact:true})).toBeVisible()
   await expect(page.getByLabel('PDF password',{exact:true})).toHaveCount(0)
   await preview(page).getByRole('button',{name:'Close dialog'}).click()
-  await expect(page.getByRole('button',{name:'Review import'})).toHaveCount(0)
+  const discard=page.getByRole('alertdialog',{name:'Discard this draft?'})
+  await expect(discard).toBeVisible()
+  await discard.getByRole('button',{name:'Discard',exact:true}).click()
+  await expect(preview(page)).toHaveCount(0)
+  await expect(page.getByRole('button',{name:'Review import',includeHidden:true})).toHaveCount(0)
 })
 
 test('installed assets read a scanned statement offline without sending document contents',async({page,context,baseURL})=>{

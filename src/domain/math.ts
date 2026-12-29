@@ -25,11 +25,17 @@ const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR',
 /** Every amount shows its paise, so two figures always compare at a glance. */
 export const fmt = (n: Paise) => inr.format((n + 0) / 100)
 export const newId = (): Id => crypto.randomUUID()
-export function validDay(date: Day) {
-  must(/^\d{4}-\d{2}-\d{2}$/.test(date) && date >= '1900-01-01' && date <= '2199-12-31', 'Choose a valid date.')
+export const FIRST_DAY = '1900-01-01', LAST_DAY = '2199-12-31'
+export const FIRST_MONTH = FIRST_DAY.slice(0, 7), LAST_MONTH = LAST_DAY.slice(0, 7)
+export function dayInRange(date: Day): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < FIRST_DAY || date > LAST_DAY) return false
   const value = new Date(date + 'T12:00:00Z')
-  must(!Number.isNaN(+value) && value.toISOString().startsWith(date), 'Choose a valid date.'); return date
+  return !Number.isNaN(+value) && value.toISOString().startsWith(date)
 }
+export function validDay(date: Day) {
+  must(dayInRange(date), 'Choose a valid date.'); return date
+}
+export const monthInRange = (month: string): boolean => /^\d{4}-(0[1-9]|1[0-2])$/.test(month) && month >= FIRST_MONTH && month <= LAST_MONTH
 export function validTime(time:string) {
   must(typeof time==='string'&&/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(time),'Enter a valid local time (HH:mm).');return time
 }
@@ -44,6 +50,15 @@ export function addMonths(day: Day, by: number, anchor = Number(day.slice(-2))):
   const end = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate()
   d.setUTCDate(Math.min(anchor, end)); return d.toISOString().slice(0, 10)
 }
+/** Up to six supported months, oldest first, ending with the selected month. */
+export function trailingSixMonths(month: string): string[] {
+  const latest = validMonth(month)
+  const months = [latest]
+  while (months.length < 6 && months[0] > FIRST_MONTH) {
+    months.unshift(addMonths(months[0] + '-01', -1).slice(0, 7))
+  }
+  return months
+}
 /** The day of the month that a schedule keeps. A short month brings a due date
  * forward, so 28 February can stand for the 31st. A date that the known day does
  * not lead to was chosen by hand, and sets the day itself. */
@@ -56,11 +71,18 @@ export function dayInUse(due:Day,schedule:readonly Day[]):number {
   for(let day=first+1;day<=31&&addMonths(due,0,day)===due;day++)if(fits(day)>fits(best))best=day
   return best
 }
+const monthWithYearFormatter = new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+const monthWithoutYearFormatter = new Intl.DateTimeFormat('en-IN', { month: 'long', timeZone: 'UTC' })
+const dateWithYearFormatter = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+const dateWithoutYearFormatter = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+
 export function monthName(month: string, year = true) {
-  return new Intl.DateTimeFormat('en-IN', { month: 'long', ...(year ? { year: 'numeric' as const } : {}), timeZone: 'UTC' }).format(new Date(month + '-01T12:00:00Z'))
+  const formatter = year ? monthWithYearFormatter : monthWithoutYearFormatter
+  return formatter.format(new Date(month + '-01T12:00:00Z'))
 }
 export function dateName(day: Day, withYear = false) {
-  return new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', ...(withYear ? { year: 'numeric' as const } : {}), timeZone: 'UTC' }).format(new Date(day + 'T12:00:00Z'))
+  const formatter = withYear ? dateWithYearFormatter : dateWithoutYearFormatter
+  return formatter.format(new Date(day + 'T12:00:00Z'))
 }
 export const monthEnd = (month: string): Day => new Date(+new Date(addMonths(month + '-01', 1) + 'T00:00:00Z') - 86_400_000).toISOString().slice(0,10)
 

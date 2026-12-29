@@ -9,7 +9,16 @@ import { arrange, ownAccounts } from '../src/ui/arrange'
 import { EntryList } from '../src/ui/common'
 import Forms, { Detail } from '../src/ui/forms'
 import type { FormMode, FormRequest, ScreenProps, Workspace } from '../src/ui/types'
-import * as screens from '../src/ui/screens'
+import { Accounts } from '../src/ui/accounts'
+import { Activity } from '../src/ui/activity'
+import { Budgets } from '../src/ui/budgets'
+import { Cards } from '../src/ui/cards'
+import { Holdings } from '../src/ui/holdings'
+import { People } from '../src/ui/people'
+import { Plans } from '../src/ui/plans'
+import { Projects } from '../src/ui/projects'
+import { Reports } from '../src/ui/reports'
+import { Subscriptions } from '../src/ui/subscriptions'
 import { LoanPaymentDates } from '../src/ui/loan-fields'
 import { OwedAfter, OwedCheck } from '../src/ui/owed-check'
 import { Overview } from '../src/ui/overview'
@@ -24,15 +33,15 @@ async function props():Promise<ScreenProps>{
   const data:Workspace=arrange({accounts:await ledger.accounts(),catalog:await ledger.book(),recent:(await queryEvents(ledger,{})).items.slice(0,10),statements:await ledger.list<Statement>('statement'),rewards:await ledger.list<Rewards>('reward'),rewardPrograms:await ledger.list<RewardProgram>('reward-program'),
     plans:await ledger.list<Plan>('plan'),projects:await ledger.list<Project>('project'),holdings:await ledger.list<Holding>('holding'),subscriptions:await ledger.list<Subscription>('subscription'),reserves:await ledger.list<Reserve>('reserve'),budgets:await ledger.list<Budget>('budget'),templates:await ledger.list<Template>('template'),months:[],
     voided:new Map(),deletions:await ledger.list<Deletion>('deletion')})
-  return {data,ledger,month:DEMO_MONTH,day:DEMO_DATE,demo:true,rev:0,remindersFailed:false,navigate:noop,open:noop,inspect:noop,saved:noop}
+  return {data,ledger,month:DEMO_MONTH,day:DEMO_DATE,demo:true,rev:0,todayForAction:()=>DEMO_DATE,remindersFailed:false,navigate:noop,open:noop,inspect:noop,saved:noop}
 }
 const p=await props(),entry=async(id:string)=>(await ledger.entry(id))!
-const form=(req:FormRequest)=>renderToStaticMarkup(createElement(Forms,{p,req,close:noop,after:noop}))
-const detail=(e:Entry)=>renderToStaticMarkup(createElement(Detail,{p,entry:e,close:noop}))
+const form=(req:FormRequest)=>renderToStaticMarkup(createElement(Forms,{p,req,close:noop,after:noop,beginSave:()=>noop,saving:false}))
+const detail=(e:Entry)=>renderToStaticMarkup(createElement(Detail,{p,entry:e,close:noop,beginSave:()=>noop,saving:false}))
 const find=(label:string)=>p.data.recent.find(e=>e.label===label)
 
 test('every screen and form draws with paise on each amount',()=>{
-  const pages=[Overview,screens.Activity,screens.Accounts,screens.Cards,screens.People,screens.Projects,screens.Plans,screens.Subscriptions,screens.Holdings,screens.Budgets,screens.Reports].map(screen=>renderToStaticMarkup(createElement(screen,p)))
+  const pages=[Overview,Activity,Accounts,Cards,People,Projects,Plans,Subscriptions,Holdings,Budgets,Reports].map(screen=>renderToStaticMarkup(createElement(screen,p)))
   const kinds:FormMode[]=['account','project','plan','statement','rewards','subscription','holding','budget','reserve','catalog','template','reconcile','batch','reward-program','reward-credit','link-cashback']
   const entries=['purchase','income','transfer','refund','cashback','card-payment','adjustment','lend','borrow','settle-in','settle-out','loan-draw','valuation']
   const drawn=[...pages,...kinds.map(kind=>form({kind})),...entries.map(entryKind=>form({kind:'entry',entryKind})),form({kind:'statement',id:'dec-hdfc',account:'card'}),form({kind:'requote',id:'display-emi'}),form({kind:'budget',id:'budget:2026-12:food'})]
@@ -70,7 +79,7 @@ test('a copy of a purchase paid partly with points starts from the full price, a
   const rate={points:4,value:100},value=2_00,points=8
   await run({type:'reward-program',program:{type:'reward-program',id:'reward-program:card',card:'card',name:'Points',checkout:rate}});await run({type:'reward',card:'card',points:5000,kind:'earn'})
   await run({id:'points',type:'purchase',funding:[{account:'card',amount:900_00}],category:'food',shares:[],checkout:900_00+value,redemption:{card:'card',points}})
-  const source=await entry('points'),now=await props(),draw=(action:'duplicate'|'correct',at=now)=>renderToStaticMarkup(createElement(Forms,{p:at,req:{kind:'entry',entryKind:'purchase',source,action},close:noop,after:noop}))
+  const source=await entry('points'),now=await props(),draw=(action:'duplicate'|'correct',at=now)=>renderToStaticMarkup(createElement(Forms,{p:at,req:{kind:'entry',entryKind:'purchase',source,action},close:noop,after:noop,beginSave:()=>noop,saving:false}))
   const copy=draw('duplicate'),correct=draw('correct'),full='value="902.00"'
   assert.ok(field(copy,'amount')!.includes(full));assert.ok(!copy.includes('Net to pay'));assert.ok(field(correct,'amount')!.includes(full));assert.match(correct,/Net to pay<\/small><strong>₹900\.00/);assert.ok(correct.includes('The points it used are filled in again'))
   // A rate that has changed since would change what was paid, so it is chosen again.
@@ -94,4 +103,16 @@ test('a loan payment suggests the next date, and asks when it cannot tell an ear
   assert.deepEqual(draw('2026-12-05'),['2027-01-05','not asked']);assert.deepEqual(draw('2026-12-09'),['2027-01-05','not asked'])
   assert.deepEqual(draw('2026-12-04'),['','--']);assert.deepEqual(draw('2026-12-04','13258','7500'),['2027-01-05','x-']);assert.deepEqual(draw('2026-12-04','20758','0'),['2026-12-05','-x'])
   assert.deepEqual(draw('2026-12-04','','','r0'),['2027-01-05','x-'],'opened from the instalment itself');assert.deepEqual(draw('2026-12-04','','','r1'),['','--'])
+})
+
+test('loan date drafts do not calculate a forecast for an unfinished year',()=>{
+  const plan={...p.data.plans.find(plan=>plan.id==='edu-emi')!,installments:[]}
+  const nextForecast=(opened:string)=>{
+    const html=renderToStaticMarkup(createElement(LoanPaymentDates,{plan,opened,amounts:{principal:'',interest:''},time:null}))
+    return field(html,'first')?.match(/value="([^"]*)"/)?.[1]
+  }
+  for(const day of ['0002-12-22','0020-12-22','0202-12-22','2026-02-30','2199-12-31']){
+    assert.equal(nextForecast(day),'',day)
+  }
+  assert.equal(nextForecast('2025-12-22'),'2026-01-22')
 })

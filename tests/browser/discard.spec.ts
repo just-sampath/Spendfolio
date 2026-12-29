@@ -17,7 +17,17 @@ test('themed discard protects drafts through cancel, escape, replacement and bro
     await page.screenshot({path:'docs/screenshots/install-review-phone-discard.jpg',type:'jpeg',quality:86,animations:'disabled'})
   }
   await keep();await expect(d.getByLabel('Description')).toHaveValue('Keep draft')
-  await page.keyboard.press('Escape');await expect(warning).toBeVisible();await page.keyboard.press('Escape');await expect(warning).toHaveCount(0);await expect(d).toBeVisible()
+  await d.getByLabel('Full amount (₹)').fill('450')
+  await page.keyboard.press('Escape');await expect(warning).toBeVisible()
+  await page.keyboard.press('Escape');await expect(warning).toHaveCount(0);await expect(d).toBeVisible()
+  await page.keyboard.press('Escape');await keep()
+  await expect(d.getByLabel('Full amount (₹)')).toHaveValue('450')
+  await expect(d.getByLabel('Description')).toHaveValue('Keep draft')
+  // Model a browser that has already closed the dialog despite an unpreventable request.
+  await d.evaluate(node=>{(node as HTMLDialogElement).close()})
+  await keep()
+  await expect(d.getByLabel('Full amount (₹)')).toHaveValue('450')
+  await expect(d.getByLabel('Description')).toHaveValue('Keep draft')
   await d.getByRole('button',{name:'Filter coffee',exact:true}).click();await keep();await expect(d.getByLabel('Description')).toHaveValue('Keep draft')
   await page.evaluate(()=>history.back());await keep();await expect(d.getByLabel('Description')).toHaveValue('Keep draft');await expect.poll(()=>page.evaluate(()=>history.state?.spendfolioForm)).toBe(true)
   await page.evaluate(()=>history.back());await discard();await expect(d).toHaveCount(0);await expect.poll(()=>page.evaluate(()=>!!history.state?.spendfolioForm)).toBe(false)

@@ -9,6 +9,19 @@ Spendfolio is a local-only money book. Read [Financial invariants](docs/financia
 - **Checkpoint before review and after each repair milestone.** Commit the work and verify a remote feature ref or a durable private backup contains the exact revision. A local commit on a temporary machine is not a checkpoint. Include pending regression cases, not private inputs. Never push to `main`, merge, or deploy on the owner’s behalf.
 - Keep real statements, credentials, receipts, and vault contents on-device. Only invented data belongs in test fixtures, logs, screenshots, or a PR.
 
+## Writing code
+
+1. **A figure on screen is read, still being read, or failed.** Never show a missing figure as zero. Offer Try again after a failure.
+2. **An answer belongs to one selection.** Never show it under another account, month, card or plan.
+3. **No silent failure.** Handle every failed read, or write down why it is safe to ignore.
+4. **Saved and refreshed are two results.** If the save worked and the refresh failed, say both.
+5. **Money rules live in `src/domain`,** in a named function with a test. Screens only show the result.
+6. **Ask for today's date when the user acts,** not when the screen was drawn. The sample book keeps its own date.
+7. **Read shared data once per action.** No storage read inside a loop when one read serves every step.
+8. **One screen or form per file,** and no component defined inside another. Give a new family of commands its own file.
+9. **Use full names in code you add or change:** `account`, not `a`. Don't rename code you aren't changing.
+10. **A branch moves code or changes what it does,** never both.
+
 ## Review and verify
 
 1. **Start with known defects.** Give a reviewer the exact revision, approved scope, relevant invariants, and the previous findings and reproductions. Map each finding to evidence that it passes or reproduce it and fix it. Run targeted regressions during repair.

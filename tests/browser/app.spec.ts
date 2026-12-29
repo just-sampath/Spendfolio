@@ -9,10 +9,12 @@ async function sample(page:Page){
   await expect(page.getByRole('heading',{name:'Today'})).toBeVisible()
 }
 
-test('real encrypted vault records offline and restores a disk-backed backup',async({page,context},testInfo)=>{
+test('real encrypted vault records offline and restores a disk-backed backup',async({page,context,baseURL},testInfo)=>{
+  if(!baseURL)throw new Error('Playwright baseURL must be configured')
+  const origin=new URL(baseURL).origin
   const errors:string[]=[];const external:string[]=[]
   page.on('pageerror',e=>errors.push(e.message))
-  page.on('request',r=>{if(r.url().startsWith('http')&&!r.url().startsWith('http://127.0.0.1:4167/'))external.push(r.url())})
+  page.on('request',request=>{const url=request.url();if(/^https?:/.test(url)&&new URL(url).origin!==origin)external.push(url)})
   await page.goto('./')
   await page.getByLabel('Vault passphrase',{exact:true}).fill(phrase)
   await page.getByLabel('Confirm passphrase').fill(phrase)

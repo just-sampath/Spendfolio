@@ -1,0 +1,108 @@
+import { dirname, relative, resolve, sep } from 'node:path'
+import reactHooks from 'eslint-plugin-react-hooks'
+import typescript from 'typescript-eslint'
+
+// After fixing an inherited violation, run npm run lint -- --prune-suppressions.
+// Do not add unrelated allowances to eslint-suppressions.json.
+const sourceDirectory = resolve(import.meta.dirname, 'src')
+const sourceFiles = ['src/**/*.{ts,tsx}']
+const forbiddenLayers = {
+  domain: ['data', 'ui'],
+  data: ['ui'],
+}
+
+function memberName(member) {
+  if (member?.type !== 'MemberExpression') return
+  if (!member.computed && member.property.type === 'Identifier') return member.property.name
+  if (member.computed && member.property.type === 'Literal') return member.property.value
+}
+
+function sourceName(node) {
+  if (node?.type === 'Literal' && typeof node.value === 'string') return node.value
+  if (node?.type === 'TemplateLiteral' && node.expressions.length === 0) return node.quasis[0].value.cooked
+}
+
+const checks = {
+  rules: {
+    'no-empty-catch': {
+      meta: {
+        type: 'problem',
+        schema: [],
+        messages: { empty: 'Handle the failure, or document why it is safe to ignore.' },
+      },
+      create(context) {
+        function check(block) {
+          if (block?.type !== 'BlockStatement' || block.body.length || context.sourceCode.getCommentsInside(block).length) return
+          context.report({ node: block, messageId: 'empty' })
+        }
+        return {
+          CatchClause(node) { check(node.body) },
+          CallExpression(node) {
+            if (memberName(node.callee) !== 'catch') return
+            const handler = node.arguments[0]
+            if (handler?.type === 'ArrowFunctionExpression' || handler?.type === 'FunctionExpression') check(handler.body)
+          },
+        }
+      },
+    },
+    'layer-imports': {
+      meta: {
+        type: 'problem',
+        schema: [],
+        messages: { layer: '{{layer}} must not import {{dependency}}.' },
+      },
+      create(context) {
+        const layer = relative(sourceDirectory, context.filename).split(sep)[0]
+        const forbidden = forbiddenLayers[layer]
+        if (!forbidden) return {}
+        function check(node) {
+          const name = sourceName(node)
+          if (!name) return
+          let destination
+          if (name.startsWith('./') || name.startsWith('../')) destination = resolve(dirname(context.filename), name)
+          else if (name.startsWith('/src/')) destination = resolve(sourceDirectory, name.slice('/src/'.length))
+          else return
+          const dependency = relative(sourceDirectory, destination).split(sep)[0]
+          if (forbidden.includes(dependency)) context.report({ node, messageId: 'layer', data: { layer, dependency } })
+        }
+        return {
+          ImportDeclaration(node) { check(node.source) },
+          ExportNamedDeclaration(node) { check(node.source) },
+          ExportAllDeclaration(node) { check(node.source) },
+          ImportExpression(node) { check(node.source) },
+          TSImportType(node) { check(node.source ?? node.argument?.literal) },
+          TSExternalModuleReference(node) { check(node.expression) },
+          CallExpression(node) {
+            if (node.callee.type === 'Identifier' && node.callee.name === 'require') check(node.arguments[0])
+          },
+        }
+      },
+    },
+  },
+}
+
+export default [
+  {
+    files: sourceFiles,
+    languageOptions: {
+      parser: typescript.parser,
+      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
+    },
+    plugins: { '@typescript-eslint': typescript.plugin, spendfolio: checks },
+    rules: {
+      'spendfolio/no-empty-catch': 'error',
+      'spendfolio/layer-imports': 'error',
+      '@typescript-eslint/no-floating-promises': ['error', { ignoreVoid: false }],
+      '@typescript-eslint/no-misused-promises': ['error', { checksVoidReturn: { attributes: false } }],
+    },
+  },
+  {
+    files: ['src/ui/**/*.{ts,tsx}'],
+    plugins: { 'react-hooks': reactHooks },
+    rules: {
+      'react-hooks/rules-of-hooks': 'error',
+      'react-hooks/exhaustive-deps': 'error',
+      'react-hooks/static-components': 'error',
+    },
+  },
+]

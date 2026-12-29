@@ -8,16 +8,16 @@ import { MAX_RECEIPT, receiptTypes } from '../data/repository'
 import { ownAccounts } from './arrange'
 import { Field, Modal, errorText } from './common'
 import { OwedCheck, owes, signHint, typedMoney } from './owed-check'
-import type { FormRequest, ScreenProps } from './types'
+import type { BeginEditorSave, FormRequest, ScreenProps } from './types'
 
-interface Props {p:ScreenProps;req:FormRequest;close:()=>void;after:(s:string)=>void}
+interface Props {p:ScreenProps;req:FormRequest;close:()=>void;after:(s:string)=>void;beginSave:BeginEditorSave;saving:boolean}
 const text=(f:FormData,k:string)=>String(f.get(k)??'').trim()
 const val=(f:FormData,k:string)=>parseMoney(text(f,k))
 const finance=(label:string,name:string,initial?:number)=><Field label={label}><input required name={name} inputMode="decimal" defaultValue={initial===undefined?'':rupees(initial)}/></Field>
 const powerTitles:Record<string,string>={reconcile:'Reconcile account',batch:'Batch manual entry','receipt-add':'Attach a receipt',requote:'Change remaining instalments'}
-export default function PowerForms({p,req,close,after}:Props){
+export default function PowerForms({p,req,close,after,beginSave,saving}:Props){
   const day=p.day,[operation]=useState(newId),[problem,setProblem]=useState(''),[busy,setBusy]=useState(false)
-  const pending=useRef(false),next=useRef(2),[rows,setRows]=useState([0,1])
+  const next=useRef(2),[rows,setRows]=useState([0,1])
   const account=p.data.accounts.find(a=>a.id===req.account),plan=p.data.plans.find(a=>a.id===req.id)
   const [reported,setReported]=useState(account?rupees(account.balance):'')
   const [pendingRows,setPendingRows]=useState<Installment[]>(()=>plan?.installments.filter(r=>!r.actual)??[])
@@ -25,9 +25,12 @@ export default function PowerForms({p,req,close,after}:Props){
   const categories=p.data.catalog.categories.filter(c=>!c.archived)
   const validAccounts=ownAccounts(p.data).filter(a=>!a.archived&&[...liquidKinds,'card','loan',...holdingKinds].includes(a.kind))
   async function submit(event:FormEvent<HTMLFormElement>){
-    event.preventDefault();if(pending.current)return;pending.current=true;setBusy(true);setProblem('')
-    const f=new FormData(event.currentTarget)
+    event.preventDefault()
+    const release=beginSave()
+    if(!release)return
+    setBusy(true);setProblem('')
     try{
+      const f=new FormData(event.currentTarget)
       let attachment:Attachment|undefined,command:Command
       const meta={id:operation,label:powerTitles[req.kind],day:text(f,'day')||day,...(req.kind==='reconcile'?{time:text(f,'time'),manual:true}:{}),note:text(f,'note')||undefined}
       if(req.kind==='reconcile'){
@@ -54,13 +57,15 @@ export default function PowerForms({p,req,close,after}:Props){
         })
         command={...meta,type:'batch',postings}
       }
-      await p.ledger.command(command,attachment);after(req.kind==='batch'?'All batch entries saved together':req.kind==='receipt-add'?'Encrypted attachment saved':'Saved to your audit history')
-    }catch(e){setProblem(errorText(e));setBusy(false);pending.current=false}
+      await p.ledger.command(command,attachment)
+    }catch(e){setProblem(errorText(e));setBusy(false);return}
+    finally{release()}
+    after(req.kind==='batch'?'All batch entries saved together':req.kind==='receipt-add'?'Encrypted attachment saved':'Saved to your audit history')
   }
   const accountOptions=validAccounts.map(a=><option value={a.id} key={a.id}>{a.name}</option>)
-  return <Modal title={powerTitles[req.kind]} close={()=>{if(!pending.current)close()}}>
-    <form className="entry-form" onSubmit={submit}>
-      <div className="form-grid">
+  return <Modal title={powerTitles[req.kind]} close={close} saving={saving}>
+    <form autoComplete="off" className="entry-form" onSubmit={submit}>
+      <fieldset className="form-grid editor-fields" disabled={saving}>
         {req.kind==='reconcile'&&<>
           <p className="notice wide">{account?.name} · Current recorded balance {fmt(account?.balance??0)}. Enter the actual confirmed balance; Spendfolio records only the difference as a separate audited adjustment.</p>
           <Field label="Confirmed balance (₹)" hint={owes(account?.kind)?signHint:undefined}><input required name="reported" inputMode="decimal" value={reported} onChange={e=>setReported(e.target.value)}/></Field>
@@ -91,9 +96,11 @@ export default function PowerForms({p,req,close,after}:Props){
           {rows.map((id,i)=><BatchRow key={id} id={id} number={i+1} day={day} options={accountOptions} categories={categories} remove={()=>setRows(rows.filter(x=>x!==id))} removable={rows.length>1}/>)}
           {rows.length<25&&<button className="button secondary wide" type="button" onClick={()=>setRows([...rows,next.current++])}>Add another row</button>}
         </>}
+      </fieldset>
+      <div className="modal-foot form-feedback">
+        {problem&&<div className="notice error" role="alert">{problem}</div>}
+        <div className="save-actions"><p>Only confirmed, on-device records</p><button type="button" className="button secondary" disabled={saving||busy} onClick={close}>Cancel</button><button className="button primary" disabled={saving||busy}>{busy?'Saving…':req.kind==='batch'?'Save batch':req.kind==='reconcile'?'Confirm reconciliation':'Save'}</button></div>
       </div>
-      {problem&&<p className="notice error" role="alert">{problem}</p>}
-      <div className="modal-foot"><p>Only confirmed, on-device records</p><button type="button" className="button secondary" disabled={busy} onClick={close}>Cancel</button><button className="button primary" disabled={busy}>{busy?'Saving…':req.kind==='batch'?'Save batch':req.kind==='reconcile'?'Confirm reconciliation':'Save'}</button></div>
     </form>
   </Modal>
 }

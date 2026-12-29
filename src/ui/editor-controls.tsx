@@ -108,19 +108,21 @@ export function EntryTypeMenu({types,selected,pick}:{types:Record<string,string>
 
 /** In-app shortcuts for common values, with a native field for exact editing,
  * calendar navigation, validation and the user's usual keyboard and input. */
-export function EntryWhen({label,name,type,initial,required,hint,max,bookDay,onValue}:{label:string;name:string;type:'date'|'time';initial:string;required:boolean;hint?:string;max?:string;bookDay?:string;onValue?:(s:string)=>void}){
+export function EntryWhen({label,name,type,initial,required,hint,max,onToday,onValue}:{label:string;name:string;type:'date'|'time';initial:string;required:boolean;hint?:string;max?:string;onToday?:()=>string;onValue?:(s:string)=>void}){
   const id=useId(),ref=useRef<HTMLInputElement>(null)
   const Icon=type==='date'?CalendarDays:Clock3
-  function choose(value:string){
-    const el=ref.current
-    if(!el)return
-    el.value=value
-    el.dispatchEvent(new Event('input',{bubbles:true}))
+  function choose(value:string,updateMax=false){
+    const input=ref.current
+    if(!input)return
+    // Keep native validation in sync even before the calendar state re-renders.
+    if(updateMax)input.max=value
+    input.value=value
+    input.dispatchEvent(new Event('input',{bubbles:true}))
   }
   return <div className="field temporal-field">
     <div className="temporal-heading"><label htmlFor={id}><Icon size={16} aria-hidden="true"/>{label}</label>
       {type==='time'?<button type="button" className="temporal-shortcut" onClick={()=>choose(localTime())}>Now</button>:
-        bookDay&&<button type="button" className="temporal-shortcut" onClick={()=>choose(bookDay)}>Today</button>}</div>
+        onToday&&<button type="button" className="temporal-shortcut" onClick={()=>choose(onToday(),true)}>Today</button>}</div>
     <input ref={ref} id={id} name={name} type={type} defaultValue={initial} max={max} required={required} aria-describedby={hint?id+'-hint':undefined} onInput={e=>onValue?.(e.currentTarget.value)}/>
     {hint&&<small id={id+'-hint'}>{hint}</small>}
   </div>
