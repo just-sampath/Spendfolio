@@ -92,8 +92,10 @@ export default function PowerForms({p,req,close,after}:Props){
           {rows.length<25&&<button className="button secondary wide" type="button" onClick={()=>setRows([...rows,next.current++])}>Add another row</button>}
         </>}
       </div>
-      {problem&&<p className="notice error" role="alert">{problem}</p>}
-      <div className="modal-foot"><p>Only confirmed, on-device records</p><button type="button" className="button secondary" disabled={busy} onClick={close}>Cancel</button><button className="button primary" disabled={busy}>{busy?'Saving…':req.kind==='batch'?'Save batch':req.kind==='reconcile'?'Confirm reconciliation':'Save'}</button></div>
+      <div className="modal-foot form-feedback">
+        {problem&&<div className="notice error" role="alert">{problem}</div>}
+        <div className="save-actions"><p>Only confirmed, on-device records</p><button type="button" className="button secondary" disabled={busy} onClick={close}>Cancel</button><button className="button primary" disabled={busy}>{busy?'Saving…':req.kind==='batch'?'Save batch':req.kind==='reconcile'?'Confirm reconciliation':'Save'}</button></div>
+      </div>
     </form>
   </Modal>
 }
