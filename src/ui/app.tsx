@@ -564,7 +564,7 @@ function Settings({p,lock,activate,appearance}:{p:ScreenProps;lock:()=>void;acti
         </div>}
       </Panel>
       <Panel title="Appearance & device" eyebrow="BROWSER CONTROLS">
-        <fieldset className="appearance-setting"><legend>Appearance</legend><div className="segmented" aria-label="Appearance">{appearanceModes.map((mode,i)=>{const Icon=[Monitor,Sun,Moon][i];return <button key={mode} type="button" aria-pressed={appearance.mode===mode} onClick={()=>appearance.setMode(mode)}><Icon size={16}/>{mode.charAt(0).toUpperCase()+mode.slice(1)}</button>})}</div><p className="caption">System follows this device. This preference does not change your vault or backup.</p></fieldset>
+        <fieldset className="appearance-setting"><legend>Appearance</legend><div className="segmented" role="group" aria-label="Appearance mode">{appearanceModes.map((mode,i)=>{const Icon=[Monitor,Sun,Moon][i];return <button key={mode} type="button" aria-pressed={appearance.mode===mode} onClick={()=>appearance.setMode(mode)}><Icon size={16}/>{mode.charAt(0).toUpperCase()+mode.slice(1)}</button>})}</div><p className="caption">System follows this device. This preference does not change your vault or backup.</p></fieldset>
         <OfflineStatus/>
         {!installed&&<p className="muted">To install it, use your browser’s Install app or Add to Home Screen menu.</p>}
         <div className="toolbar inline"><button disabled={p.demo} className="button secondary" onClick={storage}><Database size={16}/> Keep storage</button>

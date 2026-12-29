@@ -41,8 +41,8 @@ const accOpts=(a:Account[])=>a.filter(a=>!a.archived).map(a=><option value={a.id
 const peopleOpts=(a:Account[])=>a.filter(a=>!a.archived&&a.kind==='person').map(a=><option value={a.id} key={a.id}>{a.name}</option>)
 const optionBlank=<option value="">Choose…</option>
 
-function Picker({items,name,initial='',selected,required=true,onPick,...access}:{items:ReactNode;name:string;initial?:string;selected?:string;required?:boolean;onPick?:(value:string)=>void;id?:string;'aria-labelledby'?:string;'aria-describedby'?:string}){
-  return <select {...access} aria-label={name==='fund-account'?'Funding account':name==='share-person'?'Friend':undefined} name={name} {...(selected===undefined?{defaultValue:initial}:{value:selected,'data-live':''})} required={required} onChange={onPick&&(e=>onPick(e.target.value))}>{required?optionBlank:<option value="">None</option>}{items}</select>
+function Picker({items,name,initial='',selected,required=true,onPick,...access}:{items:ReactNode;name:string;initial?:string;selected?:string;required?:boolean;onPick?:(value:string)=>void;id?:string;'aria-labelledby'?:string;'aria-describedby'?:string;'aria-label'?:string}){
+  return <select {...access} name={name} {...(selected===undefined?{defaultValue:initial}:{value:selected,'data-live':''})} required={required} onChange={onPick&&(e=>onPick(e.target.value))}>{required?optionBlank:<option value="">None</option>}{items}</select>
 }
 function amountSum(raw:string[]):number|undefined {
   try { const parsed=raw.map(typedMoney);return parsed.some(n=>n===undefined||n<=0)?undefined:sum(parsed as number[]) } catch { return undefined }
@@ -78,7 +78,7 @@ function FundingRows({p,mode,initial,permitted,firstAmount,prefill,gross,day,nex
   return <div className={'form-set wide '+(mode==='purchase'?'fast-funding':'')}><div className="form-set-head"><span><Wallet size={17}/> {mode==='purchase'?'Paid with':'Payment sources'}</span>
     {rows.length<12&&<button type="button" className="text-button" onClick={()=>setRows([...rows,next.current++])}><Plus size={15}/> Split funding</button>}</div>
     {rows.map((id,i)=><div className={'repeat-row '+(!showAmounts?'single-fund':'')} key={id}>
-      <Picker name="fund-account" initial={prefill?.[id]?.account??(i===0?initial:'')} items={accOpts(ownAccounts(p.data).filter(a=>permitted.includes(a.kind)))} onPick={account=>setSources(s=>({...s,[id]:account}))}/>
+      <Picker name="fund-account" aria-label={'Funding account '+(i+1)} initial={prefill?.[id]?.account??(i===0?initial:'')} items={accOpts(ownAccounts(p.data).filter(a=>permitted.includes(a.kind)))} onPick={account=>setSources(s=>({...s,[id]:account}))}/>
       {showAmounts?<input aria-label={'Funding amount '+(i+1)} name="fund-value" {...moneyProps} value={amounts[id]??''} onChange={e=>setAmounts(a=>({...a,[id]:e.target.value}))} required/>:<input type="hidden" name="fund-value" value=""/>}
       {i>0&&<button type="button" aria-label={'Remove funding source '+(i+1)} className="icon-button" onClick={()=>setRows(rows.filter(x=>x!==id))}><Trash2 size={16}/></button>}
     </div>)}
@@ -96,7 +96,7 @@ function ShareRows({p,person,prefill,gross}:{p:ScreenProps;person?:string;prefil
   if(!p.data.accounts.some(a=>a.kind==='person'&&!a.archived))return <div className="form-set wide"><div className="form-set-head"><span><Users size={17}/> Shared cost</span></div><small>Add someone under Shared money before assigning a share.</small></div>
   return <div className="form-set wide"><div className="form-set-head"><span><Users size={17}/> Who will repay you?</span>
     {rows.length<20&&<button type="button" className="text-button" onClick={()=>setRows([...rows,next.current++])}><Plus size={15}/> Add a friend</button>}</div>
-    {rows.map((id,i)=><div className="repeat-row" key={id}><Picker name="share-person" initial={prefill?.[id]?.account??(i===0?person:'')} items={peopleOpts(p.data.accounts)}/>
+    {rows.map((id,i)=><div className="repeat-row" key={id}><Picker name="share-person" aria-label={'Friend '+(i+1)} initial={prefill?.[id]?.account??(i===0?person:'')} items={peopleOpts(p.data.accounts)}/>
       <input aria-label={'Friend share '+(i+1)} name="share-value" value={amounts[id]??''} onChange={e=>setAmounts(a=>({...a,[id]:e.target.value}))} required {...moneyProps}/><button aria-label={'Remove friend '+(i+1)} type="button" className="icon-button" onClick={()=>setRows(rows.filter(x=>x!==id))}><Trash2 size={16}/></button></div>)}
     {rows.length>0&&own!==undefined?<p className={'allocation-hint '+(own<0?'allocation-warn':'')} role="status">{own<0?fmt(-own)+' over the expense amount':<>Your share <strong>{fmt(own)}</strong> · Requested repayment {fmt(total!)}</>}</p>:<small>Enter the amount each friend will actually repay (any amount or ratio). Any unrequested amount stays part of your personal expense.</small>}
   </div>
@@ -471,7 +471,7 @@ function StandardForms({p,req,close,after}:Props) {
       const amt=<Amount key={amountSlot(mode)} label={mode==='purchase'?'Full amount (₹)':mode==='valuation'?'Absolute holding value (₹)':mode==='adjustment'?'Signed change (₹)':'Amount (₹)'} name="amount" initial={entryDefault} prominent onValue={changeAmount} inputRef={amountInput} error={amountProblem} suffix={mode==='valuation'?'Enter the confirmed value; only its difference is posted.':mode==='adjustment'?owes(adjusting?.kind)?'Use a minus sign to add to what you owe.':'Use a minus sign to reduce this balance.':undefined}/>
       body=<>
         {!req.subscription&&!req.holding&&!req.action&&!settlement&&!['amend','reversal'].includes(mode)&&<div className="entry-type wide">
-          <div className="segmented" aria-label="Common entry types">{['purchase','income','transfer'].map(k=><button type="button" key={k} aria-pressed={mode===k} onClick={()=>selectMode(k)}>{types[k]}</button>)}</div>
+          <div className="segmented" role="group" aria-label="Common entry types">{['purchase','income','transfer'].map(k=><button type="button" key={k} aria-pressed={mode===k} onClick={()=>selectMode(k)}>{types[k]}</button>)}</div>
           <EntryTypeMenu types={types} selected={mode} pick={selectMode}/>
         </div>}
         {mode==='reversal'?<p className="notice wide">This adds a separate reversing entry for <strong>{originalEntry?.label??'the selected posting'}</strong>. The original stays visible, marked as reversed. Keep its own date if it never happened. Use the day the money came back if it did.</p>:null}

@@ -83,8 +83,8 @@ export function Cards(p:ScreenProps) {
   return <div className="cards-view">
     <Section eyebrow="BILLING & CREDIT" title="Cards." description="Know the difference between what you’ve charged and what your issuer expects next." action={<div className="toolbar inline"><button type="button" className="button secondary" onClick={()=>p.navigate('card-analytics')}><BarChart3 size={17}/> Card analytics</button><Add label="New card" click={()=>p.open({kind:'account',entryKind:'card'})}/></div>}/>
     {!card?<Panel><Empty title="No credit cards" description="Add a card to track utilisation, billing cycles, points and repayments."/></Panel>:<>
-      <div className="segmented" aria-label="Choose card">{cards.map(a=><button key={a.id} aria-pressed={a.id===card.id} onClick={()=>setSelection(a.id)}>{a.name}</button>)}</div>
-      <div className="segmented" aria-label="Card activity period"><button type="button" aria-pressed={mode==='bill'} onClick={()=>setMode('bill')}>By bill</button><button type="button" aria-pressed={mode==='calendar'} onClick={()=>setMode('calendar')}>By month</button></div>
+      <div className="segmented" role="group" aria-label="Choose card">{cards.map(a=><button key={a.id} aria-pressed={a.id===card.id} onClick={()=>setSelection(a.id)}>{a.name}</button>)}</div>
+      <div className="segmented" role="group" aria-label="Card activity period"><button type="button" aria-pressed={mode==='bill'} onClick={()=>setMode('bill')}>By bill</button><button type="button" aria-pressed={mode==='calendar'} onClick={()=>setMode('calendar')}>By month</button></div>
       {mode==='calendar'?[cycle,summary]:[summary,cycle]}
       <CardStatementImports key={'statement-imports:'+card.id} p={p} card={card.id}/>
       <CardClosingPreference key={'card-closing:'+card.id} p={p} card={card}/>

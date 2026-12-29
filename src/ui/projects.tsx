@@ -18,7 +18,7 @@ export function Projects(p:ScreenProps) {
   return <>
     <Section eyebrow="MONEY WITH A PURPOSE" title="Trips & projects." description="See the complete cost of something, not just the individual transactions." action={<Add label="New trip or project" click={()=>p.open({kind:'project'})}/>}/>
     {!project?<Panel><Empty title="No projects yet" description="Give a trip or purchase goal a place of its own, then link relevant entries and EMIs."/></Panel>:<>
-      <div className="segmented" aria-label="Select project">{projects.map(x=><button key={x.id} aria-pressed={x.id===project.id} onClick={()=>setProjectId(x.id)}>{x.name}</button>)}</div>
+      <div className="segmented" role="group" aria-label="Select project">{projects.map(x=><button key={x.id} aria-pressed={x.id===project.id} onClick={()=>setProjectId(x.id)}>{x.name}</button>)}</div>
       <div className="project-banner" style={{'--project':project.color} as React.CSSProperties}><div><span className="eyebrow"><MapPin size={15}/> {project.kind==='trip'?'TRIP':'PROJECT'} · {dateName(project.start)}{project.end?' – '+dateName(project.end):''}</span><h2>{project.name}</h2>
         <p>{project.notes??(project.people.length?project.people.length+' people linked':'Personal project')}</p><div className="avatar-stack">{project.people.map(id=><span className="avatar" key={id} title={p.data.accounts.find(a=>a.id===id)?.name}>{p.data.accounts.find(a=>a.id===id)?.name.slice(0,1)}</span>)}</div></div>
         <div className="project-banner-amount"><span>Total net cost</span>{totals?<Money value={totals.gross-totals.refunded}/>:<strong>—</strong>}</div>

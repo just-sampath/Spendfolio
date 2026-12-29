@@ -153,6 +153,14 @@ dl,dd,dt {margin:0}
 .chart-foot {display:flex;align-items:center;gap:12px;padding-top:9px;border-top:1px solid var(--line);margin-top:9px;font-size:.68rem;color:var(--muted);white-space:normal}
 .chart-foot small {font-size:.65rem;margin-left:auto;text-align:right}
 .chart-foot .dot {margin-right:4px}
+.cash-chart-values {border-top:1px solid var(--line);margin-top:9px}
+.cash-chart-values summary {display:flex;align-items:center;justify-content:space-between;gap:8px;list-style:none;cursor:pointer;min-height:44px;color:var(--link);font-size:.79rem;font-weight:725}
+.cash-chart-values summary::-webkit-details-marker {display:none}
+.cash-chart-values[open]>summary svg {rotate:180deg}
+.cash-chart-table {width:100%;border-collapse:collapse;font-size:.76rem}
+.cash-chart-table :is(th,td) {padding:6px 4px;border-bottom:1px solid var(--line);text-align:right;overflow-wrap:anywhere}
+.cash-chart-table :is(th,td):first-child {text-align:left}
+.cash-chart-table td {font-variant-numeric:tabular-nums}
 .summary-rail,.number-band {margin:17px 0 20px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--line);border-radius:16px;background:var(--paper)}
 .summary-rail>div,.number-band>div {padding:12px 14px 11px;min-width:0}
 .summary-rail>div+div,.number-band>div+div {border-left:1px solid var(--line)}
