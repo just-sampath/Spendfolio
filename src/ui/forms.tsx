@@ -17,7 +17,7 @@ import { occurrencePaid, renewalDue, undoable } from '../domain/ledger'
 import { entryReceipts } from '../domain/journal-operations'
 import { MAX_RECEIPT, receiptTypes } from '../data/repository'
 import { ownAccounts } from './arrange'
-import { accountLabels, Badge, download, entryNames, errorText, Field, Modal, Money, voidedAs } from './common'
+import { accountLabels, Badge, download, entryNames, errorText, Field, Modal, Money, ReadNotice, useRead, voidedAs } from './common'
 import { BillPosition, ClosingDateEffect, Confirm, DeleteEntry, ReleasedFromBill, VoidedNote } from './entry-parts'
 import type { FormRequest, ScreenProps } from './types'
 import { EntryTypeMenu, EntryWhen, IconPicker, TintPicker } from './editor-controls'
@@ -41,8 +41,8 @@ const accOpts=(a:Account[])=>a.filter(a=>!a.archived).map(a=><option value={a.id
 const peopleOpts=(a:Account[])=>a.filter(a=>!a.archived&&a.kind==='person').map(a=><option value={a.id} key={a.id}>{a.name}</option>)
 const optionBlank=<option value="">Choose…</option>
 
-function Picker({items,name,initial='',required=true,onPick,...access}:{items:ReactNode;name:string;initial?:string;required?:boolean;onPick?:(value:string)=>void;id?:string;'aria-labelledby'?:string;'aria-describedby'?:string}){
-  return <select {...access} aria-label={name==='fund-account'?'Funding account':name==='share-person'?'Friend':undefined} name={name} defaultValue={initial} required={required} onChange={onPick&&(e=>onPick(e.target.value))}>{required?optionBlank:<option value="">None</option>}{items}</select>
+function Picker({items,name,initial='',selected,required=true,onPick,...access}:{items:ReactNode;name:string;initial?:string;selected?:string;required?:boolean;onPick?:(value:string)=>void;id?:string;'aria-labelledby'?:string;'aria-describedby'?:string}){
+  return <select {...access} aria-label={name==='fund-account'?'Funding account':name==='share-person'?'Friend':undefined} name={name} {...(selected===undefined?{defaultValue:initial}:{value:selected,'data-live':''})} required={required} onChange={onPick&&(e=>onPick(e.target.value))}>{required?optionBlank:<option value="">None</option>}{items}</select>
 }
 function amountSum(raw:string[]):number|undefined {
   try { const parsed=raw.map(typedMoney);return parsed.some(n=>n===undefined||n<=0)?undefined:sum(parsed as number[]) } catch { return undefined }
@@ -194,17 +194,28 @@ function RemoveBudget({p,budget,after}:{p:ScreenProps;budget:{id:string};after:P
 }
 function StandardForms({p,req,close,after}:Props) {
   const {data}=p;const [operation]=useState(newId),[recordId]=useState(()=>req.id??newId())
-  const original=req.source??data.recent.find(e=>e.id===(req.entryKind==='amend'||req.entryKind==='reversal'?req.purchase:undefined))
-  const [originalEntry,setOriginalEntry]=useState<Entry|undefined>(original)
-  useEffect(()=>{
-    if(original||!req.purchase||!['amend','reversal'].includes(req.entryKind??'')) return
-    let alive=true
-    p.ledger.entry(req.purchase).then(e=>{if(alive)setOriginalEntry(e)}).catch(()=>{})
-    return()=>{alive=false}
-  },[original,p.ledger,req.purchase,req.entryKind])
-  const [claim,setClaim]=useState<Claim>(),[manualRefund,setManualRefund]=useState(false)
-  useEffect(()=>{if(req.purchase&&req.entryKind==='refund')p.ledger.document<Claim>(req.purchase).then(setClaim).catch(()=>{})},[req.purchase,req.entryKind,p.ledger])
   const [mode,setMode]=useState(req.entryKind??'purchase')
+  const needsOriginal=req.kind==='entry'&&(mode==='amend'||mode==='reversal')
+  const original=req.source??(needsOriginal?data.recent.find(entry=>entry.id===req.purchase):undefined)
+  const originalRead=useRead(needsOriginal&&!original?req.purchase:undefined,p.rev,async()=>{
+    const entry=await p.ledger.entry(req.purchase!)
+    must(entry,'The original entry could not be found.')
+    return entry
+  })
+  const originalEntry=original??originalRead.value
+  const [linkedChoice,setLinkedChoice]=useState(''),[linkedReference,setLinkedReference]=useState('')
+  const refundPurchase=req.kind==='entry'&&mode==='refund'?(req.purchase??(linkedReference.trim()||linkedChoice||undefined)):undefined
+  const refundRead=useRead(refundPurchase,p.rev,async()=>{
+    const claim=await p.ledger.document<Claim>(refundPurchase!)
+    must(claim?.type==='claim'&&!claim.reversed,'A refund must link to an active original purchase.')
+    return claim
+  })
+  const claim=refundRead.value
+  const displayedClaim=claim??(refundRead.lastValue?.id===refundPurchase?refundRead.lastValue:undefined)
+  const [refundOwner,setRefundOwner]=useState<{purchase:string;manual:boolean}>()
+  const manualRefund=refundOwner?.purchase===refundPurchase&&Boolean(refundOwner?.manual)
+  const refundReady=Boolean(claim&&!refundRead.error&&!refundRead.loading&&!refundRead.updating)
+  const sourceBlocked=(needsOriginal&&!originalEntry)||(req.kind==='entry'&&mode==='refund'&&!refundReady)
   const [accountKind,setAccountKind]=useState<Kind>((data.accounts.find(a=>a.id===req.id)?.kind??req.entryKind??'bank') as Kind)
   const [cardMode,setCardMode]=useState(false)
   const [certainty,setCertainty]=useState<'estimated'|'exact'>('exact')
@@ -295,7 +306,7 @@ function StandardForms({p,req,close,after}:Props) {
     return {statement:choice}
   }
   async function submit(e:FormEvent<HTMLFormElement>) {
-    e.preventDefault();if(sending.current)return
+    e.preventDefault();if(sending.current||sourceBlocked)return
     sending.current=true;setBusy(true);setProblem('')
     try{
       const f=new FormData(e.currentTarget)
@@ -326,9 +337,12 @@ function StandardForms({p,req,close,after}:Props) {
               command={...m,type:'purchase',funding,...(useReward?{checkout:gross,redemption:{card:rewardCard,points:Number(rewardPoints)}}:{}),category:select(f,'category'),project:optional(f,'project'),shares:f.getAll('share-person').map((x,i)=>({person:String(x),amount:parseMoney(String(portions[i]))})),
                 ...(sub?{subscription:sub.id,subscriptionDue:due}:insurance?{holding:insurance.id,holdingDue:due}:{}),...(renewed&&schedule&&!again?{pastRenewal:true as const}:{}),...(nextCycle.length?{nextCycle}:{})};break
             }
-            case 'income': case 'refund':case 'cashback':
-              command={...m,type:mode,account:select(f,'account'),amount:amount(f,'amount'),purchase:req.purchase??optional(f,'purchase-id')??optional(f,'purchase'),
-                statementCredit:mode==='cashback'?readStatementCredit(f):undefined,category:optional(f,'refund-category'),allocation:mode==='refund'&&manualRefund?{own:amount(f,'own-refund'),shares:(claim?.shares??[]).map(x=>({person:x.person,amount:amount(f,'refund-'+x.person)}))}:undefined};break
+            case 'income': case 'refund':case 'cashback': {
+              const purchase=req.purchase??optional(f,'purchase-id')??optional(f,'purchase')
+              if(mode==='refund')must(claim&&refundReady&&claim.id===purchase,'Read the original purchase before recording this refund.')
+              command={...m,type:mode,account:select(f,'account'),amount:amount(f,'amount'),purchase,
+                statementCredit:mode==='cashback'?readStatementCredit(f):undefined,category:optional(f,'refund-category'),allocation:mode==='refund'&&manualRefund?{own:amount(f,'own-refund'),shares:(claim?.shares??[]).map(share=>({person:share.person,amount:amount(f,'refund-'+share.person)}))}:undefined};break
+            }
             case 'transfer':
               command={...m,type:'transfer',from:select(f,'from'),to:select(f,'to'),amount:amount(f,'amount')};break
             case 'valuation':case 'adjustment':
@@ -437,8 +451,8 @@ function StandardForms({p,req,close,after}:Props) {
   }
   function name(initial?:string,caption='Name') { return <Field label={caption} wide><input name="title" autoComplete="off" list={req.kind==='entry'&&mode==='purchase'?'entry-description-suggestions':undefined} placeholder={req.kind==='entry'?'Merchant or description':'Give it a name'} maxLength={100} defaultValue={initial} required/></Field> }
   const showReference=(mandatory=false)=><>
-    {!req.purchase?<><Field label={mandatory?'Original purchase':'Linked purchase (optional)'} wide><Picker name="purchase" items={refOptions} required={false}/></Field>
-      <details className="wide form-details"><summary>Use an older entry’s reference <ChevronDown size={15}/></summary><Field label="Entry reference" hint="Copy it from the original entry’s detail view."><input name="purchase-id" placeholder="Paste entry reference"/></Field></details></>:
+    {!req.purchase?<><Field label={mandatory?'Original purchase':'Linked purchase (optional)'} wide><Picker name="purchase" items={refOptions} required={false} selected={linkedChoice} onPick={setLinkedChoice}/></Field>
+      <details className="wide form-details"><summary>Use an older entry’s reference <ChevronDown size={15}/></summary><Field label="Entry reference" hint="Copy it from the original entry’s detail view."><input name="purchase-id" data-live="" placeholder="Paste entry reference" value={linkedReference} onChange={event=>setLinkedReference(event.target.value)}/></Field></details></>:
       <p className="notice wide"><Link2 size={16}/> Linked to the selected purchase.</p>}
   </>
   const note=(initial?:string)=><Field label="Note (optional)" wide><textarea name="note" rows={2} placeholder="Anything worth remembering" maxLength={2000} defaultValue={initial}/></Field>
@@ -480,10 +494,15 @@ function StandardForms({p,req,close,after}:Props) {
           {mode==='purchase'&&<>{category(dup?.category??sub?.category??template?.category??(insurance?'other':undefined))}{data.rewardPrograms.some(x=>x.checkout)&&<details className="wide form-details" open={Boolean(samePoints)||undefined}><summary>Points used at checkout <ChevronDown size={15}/></summary><Field label="Redeem from"><select value={rewardCard} onChange={e=>{setRewardCard(e.target.value);setRewardPoints('')}}><option value="">No points redeemed</option>{data.rewardPrograms.filter(x=>x.checkout&&data.accounts.some(a=>a.id===x.card&&!a.archived)).map(x=><option key={x.id} value={x.card}>{x.name} · {data.accounts.find(a=>a.id===x.card)?.name}</option>)}</select></Field>{useReward&&<><p className="caption">{sum(data.rewards.filter(r=>r.card===rewardCard).map(r=>r.points)).toLocaleString('en-IN')} points recorded · {checkoutProgram?.checkout?.points} points = {fmt(checkoutProgram?.checkout?.value??0)}</p><Field label="Points used"><input type="number" min={1} step={1} required value={rewardPoints} onChange={e=>setRewardPoints(e.target.value)}/></Field><div className="notice checkout-breakdown"><div><small>Gross checkout</small><strong>{fmt(visibleAmount??0)}</strong></div><div><small>Points discount</small><strong>{discount===undefined?'—':fmt(discount)}</strong></div><div><small>Net to pay</small><strong>{discount===undefined||fundedAmount===undefined||fundedAmount<0?'Check amounts':fmt(fundedAmount)}</strong></div><small className="checkout-explainer">Split funding and friend shares apply only to this net actual expense.</small></div></>}</details>}{fundedAmount===0&&useReward?<p className="notice wide">Fully covered by points; no payment-account movement.</p>:<FundingRows p={p} mode="purchase" initial={paidBy} prefill={rows.current.purchase??asDraft(sourceFunds)} permitted={[...liquidKinds,'card','loan']} gross={fundedAmount} day={entryDay??formDate} nextBill={req.action==='correct'?dup?.nextCycle:undefined}/>}<details className="wide form-details fast-details" open={req.project||dup?.project||req.person||dup?.shares?.length||rows.current.shares?.length||draft.current.get('project')?.[0]?true:undefined}><summary>Share with friends or link a trip / project <ChevronDown size={15}/></summary><div className="form-grid">{project(req.project??dup?.project)}<ShareRows p={p} person={req.person} prefill={rows.current.shares??asDraft(dup?.shares?.map(s=>({account:s.person,amount:s.amount})))} gross={fundedAmount}/></div></details></>}
           {mode==='transfer'&&<><Field label="From"><Picker name="from" initial={req.account??dup?.legs.find(l=>l.delta<0)?.account} items={accOpts([...liquid,...holders])}/></Field><Field label="To"><Picker name="to" initial={dup?.legs.find(l=>l.delta>0)?.account} items={accOpts([...liquid,...holders])}/></Field></>}
           {mode==='income'&&cashAccount(req.account??dup?.legs.find(l=>!l.account.startsWith('@')&&l.delta>0)?.account)}
-          {(mode==='refund'||mode==='cashback')&&<><Field label="Credited to"><select name="account" data-live="" value={cashbackAccount} required onChange={e=>setCashbackAccount(e.target.value)}>{optionBlank}{accOpts([...liquid,...cards])}</select></Field>{showReference(mode==='refund')}{mode==='cashback'&&cards.some(c=>c.id===cashbackAccount)&&<CreditApplication key={cashbackAccount} p={p} card={cashbackAccount}/>}{mode==='refund'&&<p className="notice wide">The default refund is allocated across remaining original shares. To choose ownership, open the original purchase from Activity.</p>}{mode==='refund'&&claim&&<><label className="check wide"><input type="checkbox" checked={manualRefund} onChange={e=>setManualRefund(e.target.checked)}/> Allocate the credit to specific owners</label>
-          {manualRefund&&<div className="form-set wide"><Amount label={'Your refund (remaining '+fmt(claim.own-claim.ownRefunded)+')'} name="own-refund" initial={0}/>
-          {claim.shares.map(x=><Amount key={x.person} label={(data.accounts.find(a=>a.id===x.person)?.name??'Friend')+' refundable (₹) · '+fmt(x.amount-x.refunded)} name={'refund-'+x.person} initial={0}/>)}</div>}
-          <Field label="Refund category" hint="Blank uses the original category." wide><Picker name="refund-category" required={false} items={categories}/></Field></>}</>}
+          {(mode==='refund'||mode==='cashback')&&<><Field label="Credited to"><select name="account" data-live="" value={cashbackAccount} required onChange={e=>setCashbackAccount(e.target.value)}>{optionBlank}{accOpts([...liquid,...cards])}</select></Field>{showReference(mode==='refund')}{mode==='cashback'&&cards.some(c=>c.id===cashbackAccount)&&<CreditApplication key={cashbackAccount} p={p} card={cashbackAccount}/>}{mode==='refund'&&<>
+            {refundPurchase?<div className="wide"><ReadNotice read={refundRead} loading="Reading original purchase shares…" updating="Updating original purchase shares…"/></div>:<p className="caption wide">Choose an original purchase or enter its reference.</p>}
+            {displayedClaim&&<><p className="notice wide">The default refund is allocated across remaining original shares. Choose specific owners to change that.</p>
+              <label className="check wide"><input type="checkbox" checked={manualRefund} onChange={event=>setRefundOwner({purchase:displayedClaim.id,manual:event.target.checked})}/> Allocate the credit to specific owners</label>
+              {manualRefund&&<div className="form-set wide" key={displayedClaim.id}><Amount label={'Your refund'+(claim?' (remaining '+fmt(claim.own-claim.ownRefunded)+')':' (₹)')} name="own-refund" initial={0}/>
+                {displayedClaim.shares.map(share=><Amount key={share.person} label={(data.accounts.find(account=>account.id===share.person)?.name??'Friend')+' refundable (₹)'+(claim?' · '+fmt(share.amount-share.refunded):'')} name={'refund-'+share.person} initial={0}/>)}</div>}
+              <Field label="Refund category" hint="Blank uses the original category." wide><Picker name="refund-category" required={false} items={categories}/></Field>
+            </>}
+          </>}</>}
           {mode==='card-payment'&&<><Field label="Credit card"><select name="card" data-live="" value={selectedCard} required onChange={e=>setCard(e.target.value)}>{optionBlank}{accOpts(cards)}</select></Field>{paymentStatement(selectedCard,req.statement)}<FundingRows p={p} mode="payment" permitted={[...liquidKinds,'person']} firstAmount={typedAmount===undefined?undefined:typedMoney(typedAmount)} prefill={rows.current.payment} onTotal={setPaymentTotal}/><details className="wide form-details"><summary>Paid directly by a friend? <ChevronDown size={15}/></summary>{showReference(true)}</details><p className="notice wide">A card payment moves money. It is not another expense.</p></>}
           {(mode==='lend'||mode==='borrow'||mode==='settle-in'||mode==='settle-out')&&<>{settlement?<input type="hidden" name="person" value={settlement.person}/>:<Field label="Person"><Picker name="person" initial={req.person} items={peopleOpts(data.accounts)}/></Field>}{cashAccount(req.account)}{mode.startsWith('settle')&&!settlement&&showReference()}</>}
           {mode==='loan-draw'&&<><Field label="Loan"><Picker name="loan" initial={req.account} items={accOpts(own.filter(a=>a.kind==='loan'))}/></Field>{cashAccount()}</>}
@@ -496,7 +515,7 @@ function StandardForms({p,req,close,after}:Props) {
             {mode!=='amend'&&req.action!=='correct'&&<label className="receipt-file wide"><Paperclip size={17}/><span>{receiptName||'Attach a local receipt'}<small>JPEG, PNG, WebP, PDF · up to 5 MiB</small></span><input type="file" name="receipt" accept={receiptTypes.join(',')} onChange={e=>setReceiptName(e.target.files?.[0]?.name??'')}/></label>}
           </div></details>}
         </div>
-        {mode==='amend'&&!originalEntry&&<p role="status">Reading original entry…</p>}
+        {needsOriginal&&!original&&<div className="wide"><ReadNotice read={originalRead} loading="Reading original entry…"/></div>}
       </>;break
     }
     case 'account':
@@ -617,44 +636,78 @@ function StandardForms({p,req,close,after}:Props) {
         {hasKeypad&&<button type="button" className="button secondary keypad-toggle" aria-expanded={keypadOpen} aria-controls={keypadId} onClick={()=>setKeypadOpen(!keypadOpen)}><Keyboard size={17} aria-hidden="true"/>{keypadOpen?'Hide keypad':'Show keypad'}</button>}
         {hasKeypad&&<div className="calculator-keys" id={keypadId} role="group" aria-label="Amount keypad">{['1','2','3','4','5','6','7','8','9','.', '0',mode==='adjustment'?'sign':'00','backspace'].map(key=><button key={key} className={'button secondary key-'+(key==='backspace'?'backspace':'digit')} aria-label={key==='backspace'?'Erase last digit':key==='sign'?'Toggle minus sign':key==='.'?'Decimal point':'Digit '+key} type="button" disabled={busy} onClick={()=>amountKey(key)}>{key==='backspace'?<Delete size={19}/>:key==='sign'?'±':key}</button>)}</div>}
         <div className="save-actions"><p><ShieldCheck size={15}/> Stays on this device</p><button type="button" className="button secondary" disabled={busy} onClick={close}>Cancel</button>
-        <button type="submit" className="button primary" disabled={busy||(mode==='amend'&&!originalEntry)||(useReward&&(discount===undefined||visibleAmount===undefined||discount>visibleAmount))}>{busy?'Saving…':<><Check size={17}/> {req.action==='correct'?'Save correction':fast&&mode!=='amend'&&mode!=='reversal'?showsSaveAmount?'Save '+fmt(fundedAmount):'Record entry':mode==='reversal'?'Record reversal':'Save'}</>}</button></div>
+        <button type="submit" className="button primary" disabled={busy||sourceBlocked||(useReward&&(discount===undefined||visibleAmount===undefined||discount>visibleAmount))}>{busy?'Saving…':<><Check size={17}/> {req.action==='correct'?'Save correction':fast&&mode!=='amend'&&mode!=='reversal'?showsSaveAmount?'Save '+fmt(fundedAmount):'Record entry':mode==='reversal'?'Record reversal':'Save'}</>}</button></div>
       </div>
     </form>
   </Modal>
 }
 
 export function Detail({p,entry,close}:{p:ScreenProps;entry:Entry;close:()=>void}) {
-  const [problem,setProblem]=useState(''),[copied,setCopied]=useState(false),[current,setCurrent]=useState(entry),[busy,setBusy]=useState(false)
-  const [links,setLinks]=useState<ReceiptLink[]>([]),[amends,setAmends]=useState<Amendment[]>([]),[corrections,setCorrections]=useState<Correction[]>([])
-  const [expectation,setExpectation]=useState<CashbackExpectation>(),[actualCredits,setActualCredits]=useState<Entry[]>([])
-  useEffect(()=>{if(entry.kind!=='purchase')return;let alive=true;Promise.all([p.ledger.document<CashbackExpectation>('cashback-expectation:'+entry.id),queryEvents(p.ledger,{kind:'cashback',linked:entry.id})]).then(([x,y])=>{if(alive){setExpectation(x);setActualCredits(y.items)}}).catch(()=>{});return()=>{alive=false}},[p.ledger,entry.id,entry.kind,p.rev])
-  const [preview,setPreview]=useState<string>(),[remove,setRemove]=useState<string>(),revisionId=useRef(newId())
-  const original=entry
-  useEffect(()=>{
-    let alive=true
-    Promise.all([p.ledger.entry(original.id),p.ledger.related<ReceiptLink>('receipt-link','entry',original.id),p.ledger.related<Amendment>('amendment','entry',original.id),
-      p.ledger.related<Correction>('correction','original',original.id),p.ledger.related<Correction>('correction','replacement',original.id),p.ledger.related<Correction>('correction','reversal',original.id)])
-      .then(([e,l,a,o,r,v])=>{if(alive){setCurrent(e??original);setLinks(l);setAmends(a);setCorrections([...o,...r,...v])}}).catch(e=>{if(alive)setProblem(errorText(e))})
-    return()=>{alive=false}
-  },[original,p.ledger,p.rev])
-  useEffect(()=>()=>{if(preview)URL.revokeObjectURL(preview)},[preview])
+  const [problem,setProblem]=useState(''),[copied,setCopied]=useState(false),[busy,setBusy]=useState(false)
+  const [removedReceipts,setRemovedReceipts]=useState<string[]>([])
+  const cashbackRead=useRead(entry.kind==='purchase'?entry.id:undefined,p.rev,async()=>{
+    const [expectation,credits]=await Promise.all([p.ledger.document<CashbackExpectation>('cashback-expectation:'+entry.id),queryEvents(p.ledger,{kind:'cashback',linked:entry.id})])
+    return {expectation,actualCredits:credits.items}
+  })
+  const {expectation,actualCredits=[]}=cashbackRead.value??{}
+  const detailRead=useRead(entry.id,p.rev,async()=>{
+    const [current,links,amendments,originals,replacements,reversals]=await Promise.all([
+      p.ledger.entry(entry.id),p.ledger.related<ReceiptLink>('receipt-link','entry',entry.id),p.ledger.related<Amendment>('amendment','entry',entry.id),
+      p.ledger.related<Correction>('correction','original',entry.id),p.ledger.related<Correction>('correction','replacement',entry.id),p.ledger.related<Correction>('correction','reversal',entry.id),
+    ])
+    must(current,'The entry could not be found.')
+    return {current,links,amendments,corrections:[...originals,...replacements,...reversals]}
+  })
+  // Keep the already open entry on a failed refresh, but never show a receipt
+  // whose removal this dialog knows committed.
+  const detail=detailRead.value??detailRead.lastValue
+  const loadedEntry=detail?.current??entry
+  const activeReceipts=entryReceipts(loadedEntry).filter(id=>!removedReceipts.includes(id))
+  const current={...loadedEntry,receipt:activeReceipts[0],receipts:activeReceipts}
+  const {links=[],amendments=[],corrections=[]}=detail??{}
+  const unrefreshedRemoval=removedReceipts.some(id=>!links.some(link=>link.receipt===id&&link.removed))
+  const [preview,setPreview]=useState<{id:string;url:string}>(),[remove,setRemove]=useState<string>()
+  const removalOperation=useRef<{id:string;attachment:string;day:string}|undefined>(undefined)
+  const removing=useRef(false)
+  const [linkedEntry,setLinkedEntry]=useState<{id:string;error?:string}>()
+  const linkRequest=useRef<AbortController|undefined>(undefined)
+  useEffect(()=>()=>linkRequest.current?.abort(),[])
+  useEffect(()=>()=>{if(preview)URL.revokeObjectURL(preview.url)},[preview])
   const receipt=async(id:string,wantPreview:boolean)=>{
     setProblem('')
     try{
-      const r=await p.ledger.receipt(id);must(r,'No attached receipt could be found.')
-      if(wantPreview&&r.mime.startsWith('image/'))setPreview(URL.createObjectURL(new Blob([r.bytes],{type:r.mime})))
-      else download(new Blob([r.bytes],{type:r.mime}),r.name)
-    }catch(e){setProblem(errorText(e))}
+      const attachment=await p.ledger.receipt(id);must(attachment,'No attached receipt could be found.')
+      if(wantPreview&&attachment.mime.startsWith('image/'))setPreview({id,url:URL.createObjectURL(new Blob([attachment.bytes],{type:attachment.mime}))})
+      else download(new Blob([attachment.bytes],{type:attachment.mime}),attachment.name)
+    }catch(error){setProblem(errorText(error))}
   }
   async function removeAttachment(){
-    if(!remove||busy)return;setBusy(true);setProblem('')
+    if(!remove||removing.current)return
+    const attachment=remove
+    removing.current=true;setBusy(true);setProblem('')
+    if(removalOperation.current?.attachment!==attachment)removalOperation.current={id:newId(),attachment,day:p.day}
+    const operation=removalOperation.current
     try{
-      await p.ledger.command({id:revisionId.current,type:'receipt-remove',entry:current.id,attachment:remove,day:p.day,label:'Remove receipt'})
-      const updated=await p.ledger.entry(current.id);if(updated)setCurrent(updated)
-      setLinks(await p.ledger.related<ReceiptLink>('receipt-link','entry',current.id));revisionId.current=newId();setPreview(undefined);setRemove(undefined)
-    }catch(e){setProblem(errorText(e))}finally{setBusy(false)}
+      await p.ledger.command({id:operation.id,type:'receipt-remove',entry:current.id,attachment,day:operation.day,label:'Remove receipt'})
+    }catch(error){
+      setProblem(errorText(error));return
+    }finally{removing.current=false;setBusy(false)}
+    removalOperation.current=undefined
+    setRemovedReceipts(ids=>[...ids,attachment]);setPreview(undefined);setRemove(undefined)
+    // A local read failure cannot undo the successful removal or reuse its id.
+    detailRead.again()
   }
-  const openEntry=async(id:string)=>{const e=await p.ledger.entry(id);if(e)p.inspect(e)}
+  const openEntry=async(id:string)=>{
+    linkRequest.current?.abort()
+    const request=new AbortController()
+    linkRequest.current=request;setLinkedEntry({id})
+    try{
+      const found=await p.ledger.entry(id);must(found,'The linked entry could not be found.')
+      if(!request.signal.aborted){setLinkedEntry(undefined);p.inspect(found)}
+    }catch(error){
+      if(!request.signal.aborted)setLinkedEntry({id,error:error instanceof Error?error.message:'Could not read the linked entry.'})
+    }
+  }
   const copy=async()=>{try{await navigator.clipboard.writeText(current.id);setCopied(true)}catch{setProblem('Copy the reference shown below.')}}
   const simple=['purchase','transfer','income','adjustment','valuation'].includes(current.kind)
   const how=voidedAs(current,p.data.voided),active=!how&&current.kind!=='reversal',[deleting,setDeleting]=useState(false)
@@ -667,26 +720,28 @@ export function Detail({p,entry,close}:{p:ScreenProps;entry:Entry;close:()=>void
     {current.kind==='emi-payment'&&p.data.plans.some(x=>x.id===current.linked&&x.loanTerms)&&(()=>{const plan=p.data.plans.find(x=>x.id===current.linked);const row=current.installment===current.id+':actual'?plan?.installments.find(x=>x.id===current.installment):undefined;return <div className="notice"><strong>Actual loan repayment · {plan?.name}</strong><p>Principal {fmt(current.amount-current.spend)} · Interest and fees {fmt(current.spend)}{row?' ('+fmt(row.paidInterest)+' interest / '+fmt(row.paidFee)+' fees)':''}</p>{current.loanReserve&&<p>Principal funded from earmarked contributions: {fmt(current.loanReserve.amount)}</p>}</div>})()}
     {current.statementCredit&&<p className="notice">Issuer-confirmed application {fmt(current.statementCredit.amount)} to {p.data.statements.find(s=>s.id===current.statementCredit?.id)?.name??'linked statement'}; separate from payment.</p>}
     {current.kind==='cashback'&&current.linked&&<button className="text-button" onClick={()=>openEntry(current.linked!)}>View original purchase</button>}
-    {current.kind==='purchase'&&<section className="receipt-section"><h3>Cashback tracking</h3><p className="caption">{expectation?.rateBps!==undefined||expectation?.amount!==undefined?('Expected (not posted): '+(expectation.rateBps!==undefined?expectation.rateBps/100+'% ':'')+(expectation.amount!==undefined?fmt(expectation.amount):expectation.rateBps!==undefined?' (approximately '+fmt(Number((BigInt(current.amount)*BigInt(expectation.rateBps)+5000n)/10000n))+')':'')):'No expectation recorded'}</p><h4 className="reward-history-heading">Actual posted cashback</h4>{actualCredits.length===0&&<p className="muted">No actual cashback linked.</p>}{actualCredits.length>0&&<ul className="simple-list">{actualCredits.map(c=><li key={c.id}><button className="text-button" onClick={()=>openEntry(c.id)}>{c.label} · {dateName(c.day,true)} · {fmt(c.amount)}</button></li>)}</ul>}<div className="toolbar inline"><button className="button secondary" onClick={()=>p.open({kind:'cashback-expectation',purchase:current.id})}>Expected cashback</button><button className="button secondary" onClick={()=>p.open({kind:'link-cashback',purchase:current.id})}>Link existing cashback</button></div>{actualCredits.length>=50&&<button className="text-button" onClick={()=>p.navigate('activity',{kind:'cashback',linked:current.id})}>All linked credits</button>}</section>}
+    {linkedEntry&&<ReadNotice read={{loading:!linkedEntry.error,updating:false,error:linkedEntry.error,again:()=>{if(linkedEntry)openEntry(linkedEntry.id).catch(error=>setProblem(errorText(error)))}}} loading="Reading linked entry…"/>}
+    {current.kind==='purchase'&&<section className="receipt-section"><h3>Cashback tracking</h3><ReadNotice read={cashbackRead} loading="Reading cashback tracking…" updating="Updating cashback tracking…"/>{cashbackRead.value&&<><p className="caption">{expectation?.rateBps!==undefined||expectation?.amount!==undefined?('Expected (not posted): '+(expectation.rateBps!==undefined?expectation.rateBps/100+'% ':'')+(expectation.amount!==undefined?fmt(expectation.amount):expectation.rateBps!==undefined?' (approximately '+fmt(Number((BigInt(current.amount)*BigInt(expectation.rateBps)+5000n)/10000n))+')':'')):'No expectation recorded'}</p><h4 className="reward-history-heading">Actual posted cashback</h4>{actualCredits.length===0&&<p className="muted">No actual cashback linked.</p>}{actualCredits.length>0&&<ul className="simple-list">{actualCredits.map(credit=><li key={credit.id}><button className="text-button" onClick={()=>openEntry(credit.id)}>{credit.label} · {dateName(credit.day,true)} · {fmt(credit.amount)}</button></li>)}</ul>}</>}<div className="toolbar inline"><button className="button secondary" onClick={()=>p.open({kind:'cashback-expectation',purchase:current.id})}>Expected cashback</button><button className="button secondary" onClick={()=>p.open({kind:'link-cashback',purchase:current.id})}>Link existing cashback</button></div>{actualCredits.length>=50&&<button className="text-button" onClick={()=>p.navigate('activity',{kind:'cashback',linked:current.id})}>All linked credits</button>}</section>}
     {(current.merchant||current.tags?.length)?<div className="inline-actions">{current.merchant&&<Badge>{current.merchant}</Badge>}{current.tags?.map(t=><Badge key={t}>#{t}</Badge>)}</div>:null}
     <ul className="simple-list"><li><strong>Account movements</strong></li>{current.legs.filter(l=>!l.account.startsWith('@')).map(l=><li key={l.account}><span>{p.data.accounts.find(a=>a.id===l.account)?.name??l.account}</span><Money value={l.delta}/></li>)}
       {current.kind==='purchase'&&<li><strong>Your expense</strong><Money value={current.own}/></li>}</ul>
     {active&&<BillPosition p={p} entry={current}/>}
     <section className="receipt-section"><div className="form-set-head"><strong>Encrypted receipts</strong><button className="text-button" onClick={()=>p.open({kind:'receipt-add',source:current})}><Plus size={16}/> Add receipt</button></div>
-      {entryReceipts(current).map((id,i)=>{
+      <ReadNotice read={{...detailRead,error:detailRead.error&&unrefreshedRemoval?'The receipt was removed, but this page could not refresh.':detailRead.error}} loading="Reading entry details…" updating="Updating entry details…"/>
+      {activeReceipts.map((id,i)=>{
         const l=links.find(x=>x.receipt===id)
         return <div className="receipt-row" key={id}><Paperclip size={16}/><span>{l?.name??'Receipt '+(i+1)}<small>{l?.size?Math.ceil(l.size/1024)+' KiB · ':''}Encrypted local file</small></span>
-          <button className="button small secondary" onClick={()=>receipt(id,true)}>{l?.mime==='application/pdf'?'Download':'View'}</button>
-          <button className="text-button" onClick={()=>receipt(id,false)}>Save file</button>
-          <button className="icon-button" aria-label={'Remove receipt '+(i+1)} onClick={()=>setRemove(id)}><Trash2 size={16}/></button>
+          <button className="button small secondary" disabled={busy} onClick={()=>receipt(id,true)}>{l?.mime==='application/pdf'?'Download':'View'}</button>
+          <button className="text-button" disabled={busy} onClick={()=>receipt(id,false)}>Save file</button>
+          <button className="icon-button" disabled={busy} aria-label={'Remove receipt '+(i+1)} onClick={()=>setRemove(id)}><Trash2 size={16}/></button>
         </div>
       })}
-      {!entryReceipts(current).length&&<p className="muted">No active attachments.</p>}
+      {!activeReceipts.length&&<p className="muted">No active attachments.</p>}
       {links.filter(l=>l.removed).map(l=><p className="caption" key={l.id}>Removed {l.name??'attachment'} on {dateName(l.removed!,true)}. Encrypted bytes were deleted; the audit record remains.</p>)}
       {remove&&<div className="notice"><div>Remove this attachment from the vault? Its bytes are deleted, and its history stays. <div className="toolbar inline">
-        <button className="button small secondary" onClick={()=>setRemove(undefined)}>Cancel</button><button className="button small primary" disabled={busy} onClick={removeAttachment}>Remove attachment permanently</button>
+        <button className="button small secondary" disabled={busy} onClick={()=>setRemove(undefined)}>Cancel</button><button className="button small primary" disabled={busy} onClick={removeAttachment}>Remove attachment permanently</button>
       </div></div></div>}
-      {preview&&<div className="receipt-preview"><button type="button" className="text-button" onClick={()=>setPreview(undefined)}>Close preview</button><img src={preview} alt="Locally decrypted receipt preview"/></div>}
+      {preview&&activeReceipts.includes(preview.id)&&<div className="receipt-preview"><button type="button" className="text-button" onClick={()=>setPreview(undefined)}>Close preview</button><img src={preview.url} alt="Locally decrypted receipt preview"/></div>}
     </section>
     <div className="toolbar detail-actions">
       {how!=='deleted'&&<button className="button secondary" onClick={()=>p.open({kind:'entry',entryKind:'amend',purchase:current.id,source:current})}>Edit details</button>}
@@ -699,10 +754,10 @@ export function Detail({p,entry,close}:{p:ScreenProps;entry:Entry;close:()=>void
       {active&&undoable.has(current.kind)&&<button className="button secondary" onClick={()=>setDeleting(true)}><Trash2 size={16}/> Delete</button>}
       <button className="text-button" onClick={copy}>{copied?'Reference copied':'Copy reference'}</button>
     </div>
-    {(corrections.length>0||amends.length>0)&&<div className="receipt-section"><h3>Audit history</h3>
+    {(corrections.length>0||amendments.length>0)&&<div className="receipt-section"><h3>Audit history</h3>
       {corrections.map(c=><div key={c.id} className="audit-item"><strong>{dateName(c.day,true)}</strong><small>{c.reason}</small><div className="toolbar inline">
         <button className="text-button" onClick={()=>openEntry(c.original)}>Original</button><button className="text-button" onClick={()=>openEntry(c.reversal)}>Compensating entry</button>{c.replacement&&<button className="text-button" onClick={()=>openEntry(c.replacement!)}>Corrected entry</button>}</div></div>)}
-      {amends.map(a=><p key={a.id} className="caption">{dateName(a.day,true)} · Previous description: {a.previous.label}</p>)}
+      {amendments.map(a=><p key={a.id} className="caption">{dateName(a.day,true)} · Previous description: {a.previous.label}</p>)}
     </div>}
     <small className="entry-reference">Ref. <code>{current.id}</code></small>
     {problem&&<p className="notice error" role="alert">{problem}</p>}</div>

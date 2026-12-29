@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { ChevronDown, ChevronRight, RotateCcw, Trash2 } from 'lucide-react'
 import type { Command, Entry, Reconciliation, Statement } from '../domain/model'
@@ -8,7 +8,7 @@ import { dateName, fmt, newId, parseMoney, remainingBill, remainingMinimum, toda
 import { restorableUntil } from '../domain/journal-operations'
 import { canCreditBill, canPostNextCycle, cardDelta, isPayment, paidCard } from '../domain/statements'
 import { onNextBill } from '../data/card-activity'
-import { Badge, errorText, Field, Modal, Money, voidedAs, voidedNames } from './common'
+import { Badge, errorText, Field, Modal, Money, ReadNotice, useRead, voidedAs, voidedNames } from './common'
 import type { ScreenProps } from './types'
 
 /** Ask before an action, then keep the dialog open if the ledger refuses it. */
@@ -34,17 +34,17 @@ export function RestoreEntry({p,entry,small=false}:{p:ScreenProps;entry:Entry;sm
 }
 /** The last row of Activity: what was deleted and can still come back. */
 export function RecentlyDeleted({p}:{p:ScreenProps}){
-  const [entries,setEntries]=useState<Entry[]>([]),[open,setOpen]=useState(false),deletions=p.data.deletions
-  useEffect(()=>{
-    if(!open)return
-    let alive=true
-    Promise.all(deletions.map(d=>p.ledger.entry(d.entry))).then(rows=>{if(alive)setEntries(rows.flatMap(e=>e?[e]:[]))}).catch(()=>{})
-    return()=>{alive=false}
-  },[open,deletions,p.ledger])
+  const [open,setOpen]=useState(false),deletions=p.data.deletions
+  const read=useRead(open&&deletions.length?JSON.stringify(deletions.map(deletion=>deletion.entry)):undefined,p.rev,async()=>{
+    const entries=await Promise.all(deletions.map(deletion=>p.ledger.entry(deletion.entry)))
+    return entries.flatMap(entry=>entry?[entry]:[])
+  })
+  const entries=read.value??[]
   return <section className="deleted-entries">
     <button type="button" className="deleted-toggle" aria-expanded={open} onClick={()=>setOpen(!open)}><Trash2 size={17}/><span><strong>Recently deleted</strong><small>{deletions.length===0?'Deleted entries stay here for 30 days':deletions.length===1?'You can still restore it':'You can still restore them'}</small></span><span>{deletions.length===1?'1 entry':deletions.length+' entries'}</span><ChevronDown size={16}/></button>
     {open&&(deletions.length===0?<p className="muted">Nothing deleted lately</p>:<>
       <p className="caption">Not counted in any balance or total. Each one can be restored for 30 days after you deleted it.</p>
+      <ReadNotice read={read} loading="Reading deleted entries…" updating="Updating deleted entries…"/>
       <ul className="simple-list" aria-label="Recently deleted entries">{deletions.map(d=>{const e=entries.find(x=>x.id===d.entry);return e&&<li key={d.id}><button className="deleted-entry" onClick={()=>p.inspect(e)}><strong>{e.label}</strong><small>{dateName(e.day,true)} · Kept until {dateName(restorableUntil(d.day))}</small></button><Money value={e.amount}/><RestoreEntry p={p} entry={e} small/></li>})}</ul></>)}
   </section>
 }
@@ -104,47 +104,49 @@ export function BillPosition({p,entry}:{p:ScreenProps;entry:Entry}){
 }
 /** Payments made on the day a bill closed count only once confirmed. */
 export function ClosingDayPayments({p,bill}:{p:ScreenProps;bill:Statement}){
-  const [found,setFound]=useState<Entry[]>([])
-  useEffect(()=>{
-    let alive=true;setFound([])
-    p.ledger.movements(bill.card,bill.close,bill.close).then(rows=>{if(alive)setFound(rows.filter(e=>e.kind!=='reversal'&&!e.voided&&!p.data.voided.has(e.id)&&isPayment(e)&&!e.statementAllocations?.some(a=>a.id===bill.id)))}).catch(()=>{})
-    return()=>{alive=false}
-  },[p.ledger,p.rev,bill.id,bill.card,bill.close,p.data.voided])
-  if(!found.length||remainingBill(bill)===0)return null
-  return <div className="notice closing-payments"><p>{found.length===1?'A payment':'These payments'} on the closing day {found.length===1?'is':'are'} not counted towards this bill yet.</p>{found.map(e=><button key={e.id} className="text-button" onClick={()=>p.inspect(e)}>{e.label} · {fmt(e.amount)} <ChevronRight size={14}/></button>)}</div>
+  const read=useRead(remainingBill(bill)>0?JSON.stringify([bill.id,bill.card,bill.close]):undefined,p.rev,async()=>{
+    const entries=await p.ledger.movements(bill.card,bill.close,bill.close)
+    return entries.filter(entry=>entry.kind!=='reversal'&&!entry.voided&&!p.data.voided.has(entry.id)&&isPayment(entry)&&!entry.statementAllocations?.some(allocation=>allocation.id===bill.id))
+  })
+  if(read.loading||read.error)return <ReadNotice read={read} loading="Reading closing-day payments…"/>
+  const found=read.value??[]
+  if(!found.length)return null
+  return <div className="notice closing-payments"><ReadNotice read={read} updating="Updating closing-day payments…"/><p>{found.length===1?'A payment':'These payments'} on the closing day {found.length===1?'is':'are'} not counted towards this bill yet.</p>{found.map(e=><button key={e.id} className="text-button" onClick={()=>p.inspect(e)}>{e.label} · {fmt(e.amount)} <ChevronRight size={14}/></button>)}</div>
 }
 const EntryLinks=({p,entries}:{p:ScreenProps;entries:Entry[]})=>entries.map(e=><button type="button" key={e.id} className="text-button" onClick={()=>p.inspect(e)}>{e.label} · {fmt(e.amount)} · {dateName(e.day)} <ChevronRight size={14}/></button>)
 /** Payments and credits that a changed closing date took off this bill. */
 export function ReleasedFromBill({p,bill}:{p:ScreenProps;bill:Statement}){
-  const [found,setFound]=useState<Entry[]>([]),ids=(bill.released??[]).map(x=>x.entry).join(' ')
-  useEffect(()=>{
-    let alive=true;setFound([])
-    if(ids)Promise.all(ids.split(' ').map(id=>entryNow(p.ledger,id))).then(rows=>{if(alive)setFound(rows.flatMap(e=>e&&!voidedAs(e,p.data.voided)&&!e.statementCredit&&!canPostNextCycle(e.kind)&&!(isPayment(e)&&e.day>bill.close)?[e]:[]))}).catch(()=>{})
-    return()=>{alive=false}
-  },[p.ledger,p.rev,ids,bill.close,p.data.voided])
-  if(!found.length||remainingBill(bill)===0)return null
+  const ids=(bill.released??[]).map(record=>record.entry)
+  const read=useRead(ids.length&&remainingBill(bill)>0?JSON.stringify([bill.id,bill.close,ids]):undefined,p.rev,async()=>{
+    const entries=await Promise.all(ids.map(id=>entryNow(p.ledger,id)))
+    return entries.flatMap(entry=>entry&&!voidedAs(entry,p.data.voided)&&!entry.statementCredit&&!canPostNextCycle(entry.kind)&&!(isPayment(entry)&&entry.day>bill.close)?[entry]:[])
+  })
+  if(read.loading||read.error)return <div className="wide"><ReadNotice read={read} loading="Reading entries taken off this bill…"/></div>
+  const found=read.value??[]
+  if(!found.length)return null
   const inside=found.filter(e=>e.day<bill.close),left=found.filter(e=>e.day>=bill.close)
   return <div className="notice wide closing-payments">
+    <ReadNotice read={read} updating="Updating entries taken off this bill…"/>
     {inside.length>0&&<><p>{inside.length===1?'This':'These'} came off the bill when its dates changed. With the closing date of {dateName(bill.close,true)}, the bank’s total should already include {inside.length===1?'it':'them'}. If that date is wrong, correct it and {inside.length===1?'it counts':'they count'} again.</p><EntryLinks p={p} entries={inside}/></>}
     {left.length>0&&<><p>{left.length===1?'This':'These'} came off the bill when it was changed. Open {left.length===1?'it':'each one'} to count it towards the bill again.</p><EntryLinks p={p} entries={left}/></>}</div>
 }
 /** Before a changed closing date is saved: what will no longer count towards the bill. */
 export function ClosingDateEffect({p,bill,closing}:{p:ScreenProps;bill:Statement;closing:string}){
-  const [found,setFound]=useState<Entry[]>([])
-  useEffect(()=>{
-    let alive=true;setFound([])
-    if(closing>bill.close)p.ledger.movements(bill.card,bill.close,closing).then(rows=>{if(alive)setFound(rows.filter(e=>!voidedAs(e,p.data.voided)&&offBill(e,bill,closing)))}).catch(()=>{})
-    return()=>{alive=false}
-  },[p.ledger,bill,closing,p.data.voided])
+  const read=useRead(closing>bill.close?JSON.stringify([bill.id,bill.card,bill.close,closing]):undefined,p.rev,async()=>{
+    const entries=await p.ledger.movements(bill.card,bill.close,closing)
+    return entries.filter(entry=>!voidedAs(entry,p.data.voided)&&offBill(entry,bill,closing))
+  })
+  if(read.loading||read.error)return <div className="wide"><ReadNotice read={read} loading="Reading the effect of this closing date…"/></div>
+  const found=read.value??[]
   if(!found.length)return null
-  return <div className="notice wide closing-payments" role="status"><p>With this closing date, {found.length===1?'this no longer counts':'these no longer count'} towards the bill, because the bank’s total should already include {found.length===1?'it':'them'}. Putting the date back counts {found.length===1?'it':'them'} again.</p><ul>{found.map(e=><li key={e.id}>{e.label} · {fmt(e.amount)} · {dateName(e.day)}</li>)}</ul></div>
+  return <div className="notice wide closing-payments" role="status"><ReadNotice read={read} updating="Updating the effect of this closing date…"/><p>With this closing date, {found.length===1?'this no longer counts':'these no longer count'} towards the bill, because the bank’s total should already include {found.length===1?'it':'them'}. Putting the date back counts {found.length===1?'it':'them'} again.</p><ul>{found.map(e=><li key={e.id}>{e.label} · {fmt(e.amount)} · {dateName(e.day)}</li>)}</ul></div>
 }
 /** A saved balance check or valuation, marked when its posting no longer counts. */
 export function CheckRecord({p,record,title,detail,open}:{p:ScreenProps;record:Reconciliation;title:string;detail:string;open:string}){
-  const [entry,setEntry]=useState<Entry>()
-  useEffect(()=>{let alive=true;setEntry(undefined);if(record.entry)entryNow(p.ledger,record.entry).then(e=>{if(alive)setEntry(e)}).catch(()=>{});return()=>{alive=false}},[p.ledger,p.rev,record.entry])
+  const read=useRead(record.entry,p.rev,()=>entryNow(p.ledger,record.entry!))
+  const entry=read.value
   const gone=entry&&voidedAs(entry,p.data.voided)
-  return <li className={gone?'voided':undefined}><div><strong>{title}</strong><small>{gone&&<Badge>{voidedNames[gone]}</Badge>} {detail}</small></div><Money value={record.change}/>{entry&&<button className="text-button" onClick={()=>p.inspect(entry)}>{open}</button>}</li>
+  return <li className={gone?'voided':undefined}><div><strong>{title}</strong><small>{gone&&<Badge>{voidedNames[gone]}</Badge>} {detail}</small><ReadNotice read={read} loading="Reading the balance check…" updating="Updating the balance check…"/></div><Money value={record.change}/>{entry&&<button className="text-button" onClick={()=>p.inspect(entry)}>{open}</button>}</li>
 }
 export function VoidedNote({p,entry,how,openEntry}:{p:ScreenProps;entry:Entry;how:'corrected'|'reversed'|'deleted';openEntry:(id:string)=>void}){
   const deletion=p.data.deletions.find(d=>d.entry===entry.id)
