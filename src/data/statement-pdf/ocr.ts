@@ -3,7 +3,7 @@ import type { Page as OCRPage, Worker as OCRWorker } from 'tesseract.js'
 import { simd } from 'wasm-feature-detect'
 import { hdfcColumns, hdfcDueDates, hdfcDuePanel, hdfcHeader, hdfcTableEnd, leadingDate, MAX_PAGE_WORDS, pageLines, readAmount, scapiaCycleDates, scapiaCyclePanel, scapiaMinimumLabel, within } from './layout'
 import type { OcrRowAmount, StatementPage, Word } from './layout'
-import { numeralsPrefix, observeOcrAmount, resolveOcrAmount } from './ocr-amount'
+import { balanceSign, numeralsPrefix, observeOcrAmount, resolveOcrAmount } from './ocr-amount'
 import type { ParsedStatement, StatementField } from '../../domain/statement-import'
 
 /** OCR engines and language data are files of this build, never URLs from a PDF. */
@@ -119,14 +119,12 @@ async function summary(source:HTMLCanvasElement,worker:OCRWorker,issuer:'hdfc'|'
       // Read an independently printed sign for a balance. When no usual sign
       // fits, leave the field unknown rather than assuming a credit or charge.
       const raw=(await recognize(c,worker,PSM.SINGLE_LINE)).text.trim()
-      const direct=readAmount(raw,true)
-      const signed=k==='previousBalance'||k==='totalDue'
-      const prefix=!hdfc&&operators.includes(k)?2:1
+      const signed=k==='previousBalance'||k==='totalDue',balance=balanceSign(raw)
+      const prefix=signed?balance.prefix:!hdfc&&operators.includes(k)?2:1
       const value=await recognizeDigits(worker,c,prefix)
       if(value===undefined)continue
-      const neg=signed&&(direct?.mark==='minus'||direct?.mark==='cr'||/^(?:[₹%¥=]\s*)?-/.test(raw))
-      if(signed&&/[(]/.test(raw))continue
-      out[k]=neg?-value:value
+      if(signed&&(/[(]/.test(raw)||!balance.agrees(value)))continue
+      out[k]=signed&&balance.negative?-value:value
     }finally{free(c)}
   }
   return out

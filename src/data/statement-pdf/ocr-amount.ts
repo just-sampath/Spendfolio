@@ -29,6 +29,13 @@ export function observeOcrAmount(raw:string){
   return {amount,marks,unclear,prefixGlyphs,unmarkedShape}
 }
 type Observation=ReturnType<typeof observeOcrAmount>
+/** A balance can be printed as a credit. Then a sign stands before the digits
+ * too, and the digit-only pass must start after it and agree with the full
+ * reading. Otherwise the balance stays unread. */
+export function balanceSign(raw:string){
+  const seen=observeOcrAmount(raw),negative=seen.marks.includes('minus')||seen.marks.includes('cr')
+  return {negative,prefix:negative?seen.prefixGlyphs??1:1,agrees:(digits:number)=>!negative||seen.amount===digits}
+}
 export function numeralsPrefix(isolated:Observation,coarse:Observation){
   return Math.max(isolated.prefixGlyphs??0,coarse.prefixGlyphs??0)||undefined
 }

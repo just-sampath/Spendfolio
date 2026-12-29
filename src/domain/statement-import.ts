@@ -185,6 +185,11 @@ export function assessStatementImport(d:ParsedStatement):ImportAssessment {
   return {charges,credits,net:sum([charges,-credits]),checks,periodValid,
     completeness:gaps?'review-needed':'no-known-gaps',status:gaps||difference.length?'needs-review':missing?'unverified':'figures-match',roundingCandidate}
 }
+/** Open imports before discarded ones, the latest statement first. */
+export const newestImports=<T extends Pick<StatementImport,'id'|'stagedOn'|'discarded'>&{data:Pick<ParsedStatement,'period'>}>(items:readonly T[])=>{
+  const order=(x:T)=>(x.discarded?'0':'1')+(x.data.period.close??x.data.period.statementDate??x.stagedOn)+x.stagedOn+x.id
+  return [...items].sort((a,b)=>order(a)<order(b)?1:-1)
+}
 export function validateStatementImport(d:StatementImport) {
   exactFields(d,['type','id','card','sourceHash','stagedOn','data','reviewed','discarded','reactivated'])
   if(d.reactivated!==undefined){

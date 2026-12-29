@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ArrowUpFromLine, FileCheck2, FileText, LockKeyhole } from 'lucide-react'
 import { dateName, fmt, newId, today } from '../domain/math'
-import { assessStatementImport, issuerNames, MAX_IMPORT_BYTES, reactivateStatementImport, statementImportId } from '../domain/statement-import'
+import { assessStatementImport, issuerNames, MAX_IMPORT_BYTES, newestImports, reactivateStatementImport, statementImportId } from '../domain/statement-import'
 import type { ParsedStatement, StatementImport } from '../domain/statement-import'
 import { readStatementFile, StatementPdfError } from '../data/statement-pdf/protocol'
 import type { ReadProgress, StatementPdfCode } from '../data/statement-pdf/protocol'
@@ -37,18 +37,18 @@ export function CardStatementImports({p,card}:{p:ScreenProps;card:string}){
   const [open,setOpen]=useState(false),[saved,setSaved]=useState<StatementImport>()
   const [discard,setDiscard]=useState<StatementImport>(),[discarding,setDiscarding]=useState(false),[discardError,setDiscardError]=useState('')
   const discardRequest=useRef(false)
-  const [items,setItems]=useState<StatementImport[]>([]),[next,setNext]=useState<string>(),[problem,setProblem]=useState('')
+  const [items,setItems]=useState<StatementImport[]>([]),[next,setNext]=useState<number>(),[problem,setProblem]=useState('')
   const [reviewedItems,setReviewedItems]=useState<ReadonlyMap<string,'dates'|'review'>>(new Map())
   const [loading,setLoading]=useState(true),[listRevision,setListRevision]=useState(0)
   const requestId=useRef(0)
   const cardName=p.data.accounts.find(a=>a.id===card)?.name??'Selected card'
-  const readMore=async(after?:string)=>{
+  const readMore=async(after=0)=>{
     const n=++requestId.current
     setLoading(true);setProblem('')
     try{
-      const result=await p.ledger.relatedPage<StatementImport>('statement-import','card',card,pageSize,after)
+      const all=newestImports(await p.ledger.related<StatementImport>('statement-import','card',card)),shown=all.slice(after,after+pageSize)
       let bills:Promise<Statement[]>|undefined
-      const reviewed=await Promise.all(result.items.map(async (x):Promise<[string,'dates'|'review'][]>=>{
+      const reviewed=await Promise.all(shown.map(async (x):Promise<[string,'dates'|'review'][]>=>{
         if(x.discarded)return []
         const d=await p.ledger.document<StatementReconciliation>(reviewId(x.id))
         if(!d)return []
@@ -58,8 +58,8 @@ export function CardStatementImports({p,card}:{p:ScreenProps;card:string}){
       }))
       if(requestId.current!==n)return
       setReviewedItems(xs=>new Map([...(after?xs:[]),...reviewed.flat()]))
-      setItems(xs=>after?[...xs,...result.items]:result.items)
-      setNext(result.next)
+      setItems(xs=>after?[...xs,...shown]:shown)
+      setNext(all.length>after+pageSize?after+pageSize:undefined)
     }catch(e){if(requestId.current===n)setProblem(errorText(e))}
     finally{if(requestId.current===n)setLoading(false)}
   }
@@ -140,7 +140,12 @@ function ImportDialog({p,card,cardName,close,stored}:{p:ScreenProps;card:string;
       const existing=await p.ledger.statementPlacement(sourceHash)
       if(signal.aborted||live.current!==controller)return
       if(existing){
-        if(existing.discarded){setPreview({data:existing.data,sourceHash,previous:existing});setFile(undefined)}
+        if(existing.discarded){
+          // Its figures are saved, but not its card number. Read that again.
+          const {readCardEnding}=await import('../data/statement-pdf/pdf'),cardEnding=await readCardEnding(bytes,phrase,signal)
+          if(signal.aborted||live.current!==controller)return
+          setPreview({data:existing.data,cardEnding,sourceHash,previous:existing});setFile(undefined)
+        }
         else if(existing.card===card){stored(existing);p.saved('This PDF is already saved. Opened its existing review.')}
         else setProblem('This exact PDF is already saved under a different card. It cannot be saved twice.')
         return
@@ -194,6 +199,7 @@ function ImportDialog({p,card,cardName,close,stored}:{p:ScreenProps;card:string;
       </form>:<>
         {preview.previous&&<p className="notice">This is the same PDF previously discarded on {p.data.accounts.find(a=>a.id===preview.previous!.card)?.name??'the earlier card'}. Reuse its saved figures on <strong>{cardName}</strong> in a fresh review. The earlier placement and dates stay in history. No money will move.</p>}
         {mismatch?<div className="notice error" role="alert"><strong>This statement may belong to another card.</strong> It is printed for a card ending {ending}, and {cardName} ends {chosen}.{likely.length===1&&' '+likely[0].name+' ends '+likely[0].lastFour+'. Close this and import the PDF from that card.'}</div>:
+          !ending&&preview.previous&&chosen?<p className="caption">The card number could not be read again from this PDF, so it was not compared with {cardName}. Check it yourself.</p>:
           ending&&!chosen&&<p className="caption">This statement is printed for a card ending {ending}. Add the last four digits to {cardName} and the app will compare them next time.</p>}
         <StatementEvidence data={preview.data}/>
         {effective?.roundingCandidate!==undefined&&<label className="check"><input type="checkbox" checked={rounding} onChange={e=>setRounding(e.target.checked)} disabled={saving}/> The issuer explicitly rounded the printed bill by {signed(effective.roundingCandidate)}. Keep the difference in the review.</label>}

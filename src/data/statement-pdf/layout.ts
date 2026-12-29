@@ -488,10 +488,11 @@ const hdfcRupee=(text:string)=>text.replace(/(^|[+\-−\s])C(?=\s*\d)/g,'$1₹')
 const lastAmount=/(?:[+\-−]\s*)?₹\s*[\d,]+\.\d{2}(?:\s*(?:CR|DR))?$/i
 /** A figure printed in its own cell, directly under the words of its label. */
 function stacked(c:Context,label:readonly RegExp[],key:StatementField,clean=(text:string)=>text){
-  if(c.data.printed[key]!==undefined)return
   const page=c.p[0],lines=c.lines[0]
   for(const [at,line] of lines.entries())for(let i=0;i+label.length<=line.words.length;i++){
     if(!label.every((re,k)=>re.test(line.words[i+k].t)))continue
+    // A figure beside the label was already read, and what is below it is another's.
+    if(/^\W*(?:₹|INR|C)?\s*[\d,]+\.\d{2}\b/i.test(line.words.slice(i+label.length).map(w=>w.t).join(' ').replace(/^\([^)]*\)\s*/,'')))continue
     const left=line.words[i].x0-page.width*.02,right=line.words[i+label.length-1].x1+page.width*.02
     for(const below of lines.slice(at+1)){
       if(below.y-line.y>page.height*.06)break
@@ -511,13 +512,16 @@ function hdfc(c:Context){
     financeCharges:[/^finance$/i,/^charges$/i],totalDue:[/^total$/i,/^amount$/i,/^due$/i],minimumDue:[/^minimum$/i,/^due$/i],
   } satisfies Partial<Record<StatementField,RegExp[]>>))stacked(c,label,key as StatementField,hdfcRupee)
   const rows:IssuerRow[]=[]
+  let foreign=false
   for(let i=0;i<c.lines.length;i++){
     const p=c.p[i],ls=c.lines[i]
     for(const [at,h] of ls.entries()){
       if(!hdfcHeader.test(h.text))continue
       // Foreign tables are never treated as INR by reusing the preceding layout.
       const section=ls.slice(Math.max(0,at-5),at).findLast(l=>/^(domestic|international)\s+transactions/i.test(l.text))
-      if(section&&/^international/i.test(section.text)||isForeign.test(h.text)){c.issue('unsupported-section',i+1);continue}
+      // A table that goes on to the next page repeats only its column headings.
+      if(section)foreign=/^international/i.test(section.text)
+      if(foreign||isForeign.test(h.text)){c.issue('unsupported-section',i+1);continue}
       const cols=hdfcColumns(p,h)
       if(!cols){c.issue('unsupported-section',i+1);continue}
       const {xDate,xDesc,xRewards,xAmount,xPI}=cols
@@ -606,11 +610,14 @@ const sbiHeader=/\bdate\b.*\btransaction details\b.*\bamount\b/i
 const sbiEnd=/^(?:savings and benefits|transactions highlighted|important (?:information|messages|notes)|schedule of charges|shop\s*&\s*smile|reward (?:points )?summary)/i
 /** Billed lines end in C or D. M marks a purchase that moved to an EMI: it is
  * printed for information and is not in the totals. */
-const sbiRow=/^(.*?)\s*([\d,]+\.\d{2})\s*(CR|DR|[CDM])?$/i
+const sbiRow=/^(.*?)\s*([+\-−–]\s*)?(?:₹\s*)?([\d,]+\.\d{2})\s*(CR|DR|[CDM])?$/i
 /** Taxes and markup can follow a purchase without a date of their own. */
 const sbiUndatedFee=/^(?:FORGN|FOREIGN|IGST|CGST|SGST|UTGST|DCC|FINANCE|LATE|ANNUAL|RENEWAL|FEE|INTEREST)\b/i
+const sbiCell=/([-−–]\s*)?(?:₹\s*)?(?:(\d[\d,]*\.\d{2})|(?<![\d.,])(?:0|NIL)(?![\d.,]))(\s*CR?\b)?/gi
 /** SBI Card prints purchases and its own charges as two subtotals, and lists
- * both as rows, so their sum is the total to check the charges against. */
+ * both as rows, so their sum is the total to check the charges against. The
+ * figures are used only when they add up to the printed outstanding balance,
+ * which also settles what an empty cell or a sign between two cells means. */
 function sbiSummary(c:Context){
   const lines=c.lines[0]
   for(const [at,line] of lines.entries()){
@@ -618,11 +625,14 @@ function sbiSummary(c:Context){
     const labels=lines.slice(Math.max(0,at-2),at+3).map(l=>l.text).join(' ')
     if(!/payments/i.test(labels)||!/purchases/i.test(labels)||!/outstanding/i.test(labels))continue
     for(const below of lines.slice(at+1,at+6)){
-      const values=[...below.text.matchAll(/(-\s*)?([\d,]+\.\d{2})(\s*CR?\b)?/gi)].map(m=>signedSummary((m[1]?'-':'')+m[2]+(m[3]?' CR':''),'previousBalance'))
-      if(values.length<4||values.length>5||values.some(v=>v===undefined))continue
-      const [before,credits,purchases]=values as number[],fees=values.length===5?values[3]!:0
-      if(credits<0||purchases<0||fees<0)return
-      c.put('previousBalance',before);c.put('totalCredits',credits);c.put('totalDebits',sum([purchases,fees]))
+      const cells=[...below.text.matchAll(sbiCell)].map(m=>({amount:m[2]?readAmount(m[2])?.amount:0,minus:Boolean(m[1]),cr:Boolean(m[3])}))
+      if(cells.length<4||cells.length>5||cells.some(x=>x.amount===undefined))continue
+      const amounts=cells.map(x=>x.amount!),middle=amounts.slice(1,-1),first=cells[0],last=cells.at(-1)!
+      const before=first.minus||first.cr?-amounts[0]:amounts[0],total=last.minus||last.cr?-amounts.at(-1)!:amounts.at(-1)!
+      const fits=(credits:number,debits:number)=>sum([before,-credits,debits])===total?{credits,debits}:undefined
+      const found=fits(middle[0],sum(middle.slice(1)))??(middle.length===2?fits(0,sum(middle)):undefined)
+      if(!found){c.issue('summary-relationship',1);return}
+      c.put('previousBalance',before);c.put('totalCredits',found.credits);c.put('totalDebits',found.debits)
       return
     }
   }
@@ -642,31 +652,39 @@ function sbi(c:Context){
   printed(c,sbiLabels,c.lines[0],c.p[0].method==='ocr')
   stacked(c,[/^\**total$/i,/^amount$/i,/^due$/i],'totalDue')
   stacked(c,[/^\**minimum$/i,/^amount$/i,/^due$/i],'minimumDue')
-  const close=sbiPeriods(c)[0]?.close
-  let bounds:{left:number;right:number}|undefined
+  // Undated lines need the close. Two different ones settle nothing.
+  const closes=new Set(sbiPeriods(c).map(x=>x.close)),close=closes.size===1?[...closes][0]:undefined
+  let bounds:{left:number;right:number}|undefined,foreign=false
   for(const [i,ls] of c.lines.entries()){
     const p=c.p[i]
     let before=''
     for(const l of ls){
+      const section=/^(domestic|international)\s+transactions?\b/i.exec(l.text)
+      if(section)foreign=/^i/i.test(section[1])
       if(sbiHeader.test(l.text)){
-        const date=l.words.find(w=>/^date$/i.test(w.t))!,amount=l.words.findLast(w=>/^amount$/i.test(w.t))!
-        bounds={left:date.x0-p.width*.03,right:amount.x1+p.width*.16};before='';continue
+        const date=l.words.find(w=>/\bdate\b/i.test(w.t)),amount=l.words.findLast(w=>/\bamount\b/i.test(w.t))
+        before='';bounds=undefined
+        if(!date||!amount||isForeign.test(l.text)||foreign&&!isInr.test(l.text)){c.issue('unsupported-section',i+1);continue}
+        bounds={left:date.x0-p.width*.03,right:amount.x1+p.width*.16};continue
       }
       if(!bounds)continue
       const text=l.words.filter(w=>w.x0>=bounds!.left&&w.x1<=bounds!.right).map(w=>w.t).join(' ').trim()
       if(sbiEnd.test(text)){bounds=undefined;continue}
       if(!text||/statement\s+period/i.test(text)||/^transactions for\b/i.test(text)){before='';continue}
       const d=leadingDate(text),row=sbiRow.exec(d?.rest??text)
-      if(!d&&(!row||!sbiUndatedFee.test(text))){if(candidateDate.test(text)&&row)c.issue('missing-date',i+1);before=text;continue}
+      // The name of an undated charge can stand on the line above its amount.
+      const undated=!d&&row&&(sbiUndatedFee.test(text)||!row[1].trim()&&sbiUndatedFee.test(before))
+      if(!d&&!undated){if(candidateDate.test(text)&&row)c.issue('missing-date',i+1);before=text;continue}
       if(!row){c.issue('unreadable-row',i+1);before='';continue}
-      const [,own,figure,letter]=row,side=letter?.toUpperCase()[0]
+      const [,own,sign,figure,letter]=row,side=letter?.toUpperCase()[0]
       if(side==='M'){before='';continue}
       const on=d??(close?{day:close,rest:''}:undefined),desc=own.trim()||before,amount=readAmount(figure)
       before=''
       if(!on){c.issue('missing-date',i+1);continue}
       if(!amount||!desc){c.issue('unreadable-row',i+1);continue}
-      // Older layouts leave the letter off a charge. Never off a credit.
-      if(!side&&(creditWording.test(desc)||likelyCredit.test(desc))){c.issue('ambiguous-direction',i+1);continue}
+      // Older layouts leave the letter off a charge. Never off a credit, and a
+      // scan can lose any letter. A sign beside the figure is not this layout's.
+      if(sign||!side&&(p.method==='ocr'||creditWording.test(desc)||likelyCredit.test(desc))){c.issue('ambiguous-direction',i+1);continue}
       const credit=side==='C'
       c.row(on,desc,amount.amount,specialKind(desc,credit)??(credit?creditKind(desc):!d?'fees':chargeKind(desc)),'transactions',i+1)
     }

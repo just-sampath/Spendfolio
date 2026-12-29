@@ -3,7 +3,7 @@ import type { PDFPageProxy, PageViewport, RenderTask } from 'pdfjs-dist'
 import pdfWorker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import rendererWorker from 'pdfjs-dist/legacy/build/pdf.renderer.min.mjs?url'
 import { MAX_IMPORT_PAGES } from '../../domain/statement-import'
-import { MAX_PAGE_WORDS } from './layout'
+import { MAX_PAGE_WORDS, printedCardEnding } from './layout'
 import type { StatementPage, Word } from './layout'
 import { abort, normalizePdfPages, StatementPdfError } from './protocol'
 import type { PdfReadOptions } from './protocol'
@@ -63,13 +63,33 @@ function bounded<T>(promise:Promise<T>,signal:AbortSignal):Promise<T>{
   })
 }
 
+function openPdf(bytes:Uint8Array,password:string){
+  GlobalWorkerOptions.workerSrc=absolute(pdfWorker)
+  GlobalWorkerOptions.rendererSrc=absolute(rendererWorker)
+  const assets=absolute('./statement-reader-v1/')
+  return getDocument({data:bytes,password,verbosity:VerbosityLevel.ERRORS,enableXfa:false,
+    disableFontFace:true,useSystemFonts:false,stopAtErrors:true,maxImageSize:MAX_EMBEDDED_PIXELS,
+    canvasMaxAreaInBytes:MAX_PIXELS*4,cMapUrl:assets+'cmaps/',cMapPacked:true,
+    standardFontDataUrl:assets+'standard_fonts/',iccUrl:assets+'iccs/',wasmUrl:assets+'wasm/',
+  })
+}
+/** Only the masked card number of a text PDF that was read before. A locked or
+ * scanned file gives nothing, and the person is told that it was not compared. */
+export async function readCardEnding(bytes:Uint8Array,password:string,outer?:AbortSignal){
+  const ended=new AbortController(),{signal}=ended,cancel=()=>ended.abort(),timer=setTimeout(cancel,15_000),loader=openPdf(bytes,password)
+  outer?.addEventListener('abort',cancel,{once:true})
+  if(outer?.aborted)cancel()
+  try{
+    const page=await bounded((await bounded(loader.promise,signal)).getPage(1),signal),v=page.getViewport({scale:1})
+    return printedCardEnding([{width:v.width,height:v.height,method:'text',words:await bounded(textPage(page,v,()=>{}),signal)}])
+  }catch{return undefined}
+  finally{clearTimeout(timer);outer?.removeEventListener('abort',cancel);await loader.destroy().catch(()=>{})}
+}
+
 /** PDF parsing and rendering use PDF.js workers. OCR and the layout pass run
  * in additional dedicated workers. No document URL, scripts, forms, external
  * links, embedded attachments or password leave this page's installed build. */
 export async function decodeStatementPdf(bytes:Uint8Array,password:string,options:PdfReadOptions={}){
-  GlobalWorkerOptions.workerSrc=absolute(pdfWorker)
-  GlobalWorkerOptions.rendererSrc=absolute(rendererWorker)
-  const assets=absolute('./statement-reader-v1/')
   const ended=new AbortController(),signal=ended.signal,outer=options.signal
   const cancel=()=>ended.abort()
   outer?.addEventListener('abort',cancel,{once:true})
@@ -79,11 +99,7 @@ export async function decodeStatementPdf(bytes:Uint8Array,password:string,option
   const check=()=>{if(signal.aborted)throw abort()}
   let activeRender:RenderTask|undefined,ocr:OCRWorker|undefined
   const report=options.progress??(()=>{})
-  const loader=getDocument({data:bytes,password,verbosity:VerbosityLevel.ERRORS,enableXfa:false,
-    disableFontFace:true,useSystemFonts:false,stopAtErrors:true,maxImageSize:MAX_EMBEDDED_PIXELS,
-    canvasMaxAreaInBytes:MAX_PIXELS*4,cMapUrl:assets+'cmaps/',cMapPacked:true,
-    standardFontDataUrl:assets+'standard_fonts/',iccUrl:assets+'iccs/',wasmUrl:assets+'wasm/',
-  })
+  const loader=openPdf(bytes,password)
   let destroying:Promise<void>|undefined
   const free=()=>{
     activeRender?.cancel()

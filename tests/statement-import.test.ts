@@ -4,8 +4,8 @@ import { IDBFactory } from 'fake-indexeddb'
 import 'fake-indexeddb/auto'
 import { parseStatementPages, printedCardEnding, readAmount, leadingDate } from '../src/data/statement-pdf/layout'
 import type { StatementPage } from '../src/data/statement-pdf/layout'
-import { numeralsPrefix, observeOcrAmount, resolveOcrAmount } from '../src/data/statement-pdf/ocr-amount'
-import { assessStatementImport, statementImportId, validateParsedStatement } from '../src/domain/statement-import'
+import { balanceSign, numeralsPrefix, observeOcrAmount, resolveOcrAmount } from '../src/data/statement-pdf/ocr-amount'
+import { assessStatementImport, newestImports, statementImportId, validateParsedStatement } from '../src/domain/statement-import'
 import type { ParsedStatement, StatementImport } from '../src/domain/statement-import'
 import { cardBook } from './support/book'
 import { Ledger } from '../src/data/repository'
@@ -443,4 +443,57 @@ test('a layout without its own reader never turns an unsigned payment into a pur
   const column=generic([[['05/11/2026',20],['PAYMENT RECEIVED',120],['CR',370],['5,000.00',420]],[['06/11/2026',20],['FICTIONAL SHOP',120],['DR',370],['100.00',420]]])
   assert.deepEqual(column.rows.map(x=>[x.direction,x.kind,x.amount]),[['credit','payment',5000_00],['charge','purchase',100_00]])
   assert.deepEqual(column.issues,[])
+})
+test('SBI Card headings with attached units, equation signs, credit marks and empty cells keep every figure in its place',()=>{
+  const summary=(values:string[],due='1,618.50')=>{const head=sbiHead(due);return page([...head.slice(0,-1),values.map((v,i):[string,number]=>[v,[20,130,250,360,470][i]])])}
+  const good=parseStatementPages([page(sbiHead()),page(sbiRows)])
+  for(const [date,amount] of [['Date:','Amount(₹)'],['Txn.Date','Amount(Rs.)']])
+    assert.deepEqual(parseStatementPages([page(sbiHead()),page([[[date,20],['Transaction Details',110],[amount,470]],...sbiRows.slice(1)])]),good)
+  for(const values of [['2,000.00','- 2,100.00','+ 1,600.00','+ 118.50','= 1,618.50'],['2,000.00','2,100.00 CR','1,600.00','118.50','1,618.50'],['2,000.00','2,100.00 C','1,600.00','118.50','1,618.50']])
+    assert.deepEqual(parseStatementPages([summary(values),page(sbiRows)]).printed,good.printed)
+  for(const none of ['0','-','NIL'])
+    assert.deepEqual(parseStatementPages([summary(['2,000.00',none,'1,600.00','118.50','3,718.50'],'3,718.50'),page(sbiRows)]).printed,{previousBalance:2000_00,totalCredits:0,totalDebits:1718_50,totalDue:3718_50,minimumDue:200_00})
+  assert.equal(parseStatementPages([summary(['500.00 CR','100.00','1,600.00','118.50','1,118.50'],'1,118.50'),page(sbiRows)]).printed.previousBalance,-500_00)
+  const wrong=parseStatementPages([summary(['2,000.00','2,100.00','1,600.00','118.50','1,700.00']),page(sbiRows)])
+  assert.deepEqual([wrong.printed.previousBalance,wrong.printed.totalDebits,wrong.issues],[undefined,undefined,[{code:'summary-relationship',page:1}]])
+})
+test('SBI Card lines that are unsigned in a scan, negative, foreign or without one clear close are left out with a warning',()=>{
+  const read=(rows:[string,number][][],extra:Partial<StatementPage>={},more:StatementPage[]=[])=>parseStatementPages([page(sbiHead()),page([...sbiRows.slice(0,2),...rows],extra),...more])
+  const wallet:[string,number][][]=[[['18 Oct 26',20],['FICTIONAL WALLET',110],['2,000.00',480]],[['20 Oct 26',20],['FICTIONAL GROCER',110],['1,200.00 D',480]]]
+  assert.deepEqual(read(wallet).rows.map(x=>x.direction),['charge','charge'],'a text statement leaves the letter off charges only')
+  const scan=read(wallet,{method:'ocr'});assert.deepEqual([scan.rows.length,scan.issues],[1,[{code:'ambiguous-direction',page:2}]])
+  const minus=read([[['20 Oct 26',20],['FICTIONAL GROCER',110],['1,200.00 D',480]],[['21 Oct 26',20],['FICTIONAL ADJUSTMENT',110],['- 50.00 D',480]]])
+  assert.deepEqual([minus.rows.map(x=>x.description),minus.issues],[['FICTIONAL GROCER'],[{code:'ambiguous-direction',page:2}]])
+  const wrapped=read([[['10 Nov 26',20],['ANNUAL FEE',110],['100.00 D',480]],[['IGST DB @ 18.00%',110]],[['18.50 D',480]]])
+  assert.deepEqual([wrapped.rows.map(x=>[x.day,x.kind,x.amount]),wrapped.issues],[[['2026-11-10','fees',100_00],['2026-11-16','fees',18_50]],[]])
+  const foreign=page([[['International Transactions',20]],[['Date',20],['Transaction Details',110],['Amount (USD)',470]],[['05 Nov 26',20],['FICTIONAL SHOP',110],['25.00 D',480]]])
+  const abroad=read(wallet.slice(1),{},[foreign]);assert.deepEqual([abroad.rows.length,abroad.issues],[1,[{code:'unsupported-section',page:3}]])
+  const other=page([...sbiRows.slice(0,1),[['for Statement Period: 17 Nov 26 to 16 Dec 26',110]],[['IGST DB @ 18.00%',110],['18.50 D',480]]])
+  const two=read([...wallet.slice(1),[['IGST DB @ 18.00%',110],['9.00 D',480]]],{},[other])
+  assert.equal(two.rows.length,1);assert.ok(two.issues.some(x=>x.code==='missing-date'));assert.ok(two.issues.some(x=>x.code==='period-conflict'))
+})
+test('an HDFC international table stays unread when it goes on to the next page with only its column headings',()=>{
+  const head:[string,number][]=[['DATE & TIME',28],['TRANSACTION DESCRIPTION',154],['REWARDS',377],['AMOUNT',463],['PI',570]]
+  const row=(day:string,desc:string,amount:string):[string,number][]=>[[day+'| 10:00',28],[desc,154],['1',385],['₹ '+amount,448],['l',572]]
+  const d=parseStatementPages([page([[['HDFC Bank',30]],[['Domestic Transactions',28]],head,row('01/11/2026','FICTIONAL SHOP','100.00')]),
+    page([[['Continued',28]],head,row('02/11/2026','FICTIONAL SHOP TWO','40.00')]),
+    page([[['International Transactions',28]],head,row('03/11/2026','SHOP ABROAD','25.00')]),page([[['Continued',28]],head,row('04/11/2026','SHOP ABROAD TWO','30.00')]),
+    page([[['Domestic Transactions',28]],head,row('05/11/2026','FICTIONAL SHOP THREE','50.00')])])
+  assert.deepEqual(d.rows.map(x=>x.description),['FICTIONAL SHOP','FICTIONAL SHOP TWO','FICTIONAL SHOP THREE'])
+  assert.deepEqual(d.issues.map(x=>[x.code,x.page]),[['unsupported-section',3],['unsupported-section',4]])
+})
+test('a summary box that contradicts the figure beside its label leaves that figure open',()=>{
+  const make=(box:string)=>parseStatementPages([page([...sbiHead(),[['Total Amount Due 1,618.50',20]]]),page(sbiRows)].map((p,i)=>i?p:{...p,words:p.words.map(w=>w.t==='200.00'?w:w.t==='1,618.50'&&w.y===20+3*16?{...w,t:box}:w)}))
+  assert.deepEqual([make('1,618.50').printed.totalDue,make('1,618.50').issues],[1618_50,[]])
+  const d=make('1,818.50');assert.equal(d.printed.totalDue,undefined);assert.deepEqual(d.issues,[{code:'conflicting-summary',page:1}])
+})
+test('a scanned credit balance needs its digits to agree with the full reading',()=>{
+  for(const raw of ['- ₹ 500.00','₹ -500.00','−₹500.00','– X 500.00','€ -500.00'])assert.deepEqual([balanceSign(raw).negative,balanceSign(raw).prefix],[true,2],raw)
+  for(const raw of ['₹ 500.00 CR','@ 500.00 C R'])assert.deepEqual([balanceSign(raw).negative,balanceSign(raw).prefix],[true,1],raw)
+  assert.equal(balanceSign('- 500.00').agrees(7500_00),false);assert.equal(balanceSign('- ₹ 500.00').agrees(500_00),true)
+  assert.equal(balanceSign('2500.00').agrees(500_00),true,'a rupee sign read as a digit does not decide an ordinary balance')
+})
+test('open imports come before discarded ones, the latest statement first',()=>{
+  const item=(id:string,close?:string,discarded=false,stagedOn='2026-12-01')=>({id,stagedOn,data:{period:close?{close}:{}},...(discarded?{discarded:{day:stagedOn,operation:'x'}}:{})})
+  assert.deepEqual(newestImports([item('a','2026-09-30'),item('b','2026-11-30',true),item('c','2026-11-30'),item('d',undefined,false,'2026-12-20'),item('e','2026-10-31')]).map(x=>x.id),['d','c','e','a','b'])
 })
