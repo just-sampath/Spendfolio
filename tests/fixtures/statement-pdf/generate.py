@@ -64,7 +64,7 @@ def build_date_fixtures():
     for x, text in [(30, 'DATE & TIME'), (170, 'TRANSACTION DESCRIPTION'),
                     (385, 'REWARDS'), (467, 'AMOUNT'), (567, 'PI')]:
         scan_text(x, 379, text)
-    for x, text in [(30, '05/11/2026'), (171, 'FICTIONAL SHOP'), (393, '0'), (459, 'INR 125.00')]:
+    for x, text in [(30, '05/11/2026'), (171, 'FICTIONAL SHOP'), (393, '0'), (459, 'INR 125.00 DR')]:
         scan_text(x, 409, text)
     buffer = BytesIO()
     image.save(buffer, format='PNG')
@@ -87,6 +87,89 @@ def build_date_fixtures():
     page([(30, 162, 'Your Transactions'), (70, 192, '19-11-2026'), (180, 192, 'FICTIONAL SHOP'), (435, 192, 'INR 100.00')])
     page([(509, 70, 'Billing Cycle'), (425, 86, '01 Nov 2026 - 30 Nov 2026'),
           (30, 162, 'Your EMI transactions'), (70, 192, '01-12-2026'), (180, 192, 'FICTIONAL PLAN'), (435, 192, 'INR 25.00')])
+    scapia.save()
+
+
+def build_sign_fixtures():
+    # Entirely made-up amounts and labels. The realistic layout exercises the
+    # raster OCR, including when the summary is embedded text and rows are not.
+    def raster(sheet, rows):
+        scale = 3
+        im = Image.new('RGB', (595 * scale, 842 * scale), 'white')
+        draw = ImageDraw.Draw(im)
+        font = ImageFont.truetype('DejaVuSans.ttf', 11 * scale)
+        for x, y, text, color in rows:
+            draw.text((x * scale, y * scale), text, font=font, fill=color)
+        b = BytesIO()
+        im.save(b, format='PNG')
+        sheet.drawImage(ImageReader(b), 0, 0, 595, 842)
+        sheet.showPage()
+
+    def hdfc(name, charges, credits, due, movements):
+        sheet = canvas.Canvas(str(root / (name + '.pdf')), pagesize=(595, 842), invariant=True)
+        sheet.setTitle('Fictional HDFC scan for sign recognition')
+        lines = [
+            (30, 37, 'HDFC Bank - fictional test statement'),
+            (30, 70, 'Statement period: 01/11/2026 to 30/11/2026'),
+            (30, 97, 'Payment due date: 19/12/2026'),
+            (30, 124, 'Total amount due INR ' + due),
+            (30, 147, 'Minimum amount due INR 10.00'),
+            (30, 170, 'Previous balance INR 0.00'),
+            (30, 193, 'Total debits INR ' + charges),
+            (30, 216, 'Total credits INR ' + credits),
+            (30, 239, 'Finance charges INR 0.00'),
+            (30, 316, 'Domestic Transactions'),
+            (30, 344, 'DATE & TIME'), (170, 344, 'TRANSACTION DESCRIPTION'),
+            (385, 344, 'REWARDS'), (467, 344, 'AMOUNT'), (567, 344, 'PI'),
+        ]
+        rows = [(x, y, text, 'black') for x, y, text in lines]
+        for i, (merchant, amount, color) in enumerate(movements):
+            y = 383 + i * 37
+            rows += [(30, y, f'{5+i:02d}/11/2026 12:00', 'black'),
+                     (170, y, merchant, 'black'), (395, y, '0', 'black'),
+                     (459, y, amount, color)]
+        raster(sheet, rows)
+        sheet.save()
+
+    hdfc('hdfc-signed-scan', '190.00', '159.80', '30.20', [
+        ('FICTIONAL DEPOT', '₹ 100.00 DR', 'black'),
+        ('CASHBACK', '₹ 50.00 CR', 'black'),
+        ('NACH RETURN', '₹ 40.15 CR', 'black'),
+        ('NACH RETURN', '+₹ 38.03', 'black'),
+        ('NACH RETURN', '₹ 30.17 DR', 'black'),
+        ('CASHBACK', '+₹ 31.62', '#008020'),
+        ('FICTIONAL STALL', '₹ 59.83', 'black'),
+    ])
+    hdfc('hdfc-ambiguous-scan', '205.85', '12.40', '193.45', [
+        ('FICTIONAL VERIFIED SHOP', '₹ 88.00 DR', 'black'),
+        ('COLOR CONFLICT', '₹ 50.00 DR', '#008020'),
+        ('UNVERIFIED SHOP', '₹ 20.00', 'black'),
+        ('OBSCURED MARK', '₹ 27.00 CZ', 'black'),
+        ('DOUBLE SIGN CONFLICT', '+₹ 13.00 DR', 'black'),
+        ('UNVERIFIED MINUS', '-₹ 7.85', 'black'),
+        ('CASHBACK', '₹ 12.40', '#008020'),
+    ])
+
+    scapia = canvas.Canvas(str(root / 'scapia-signed-scan.pdf'), pagesize=(595,842), invariant=True)
+    scapia.setTitle('Fictional Scapia mixed text and scan')
+    scapia.setFont('Helvetica',11)
+    for x,y,text in [
+        (25, 45, 'Scapia Federal Bank - fictional'), (310, 76, 'Account summary'),
+        (30, 115, 'Statement period: 01/11/2026 to 30/11/2026'),
+        (30, 130, 'Payment due date: 19/12/2026'), (30, 145, 'Minimum amount due INR 10.00'),
+        (292, 163, 'Previous balance INR 0.00'), (292, 185, 'Payments and refunds INR 87.25'),
+        (292, 207, 'Transactions INR 100.01'), (292, 230, 'Cash withdrawal INR 0.00'),
+        (292, 252, 'Fees and interest INR 0.00'), (292, 274, 'New balance INR 12.76'),
+    ]:
+        scapia.drawString(x,842-y,text)
+    scapia.showPage()
+    rows = [(26, 156, 'Your Transactions', 'black')]
+    for i, (merchant, amount) in enumerate([
+        ('FICTIONAL SHOP', '₹ 100.00'), ('CASHBACK', '₹ 50.00 CR'), ('NACH RETURN', '+₹ 37.25'),
+    ]):
+        y = 190 + i * 37
+        rows += [(73, y, f'{5+i:02d}/11/2026', 'black'), (178, y, merchant, 'black'), (420, y, amount, 'black')]
+    raster(scapia, rows)
     scapia.save()
 
 
@@ -121,3 +204,4 @@ if __name__=='__main__':
             review.drawString(x,y,text)
     review.save()
     build_date_fixtures()
+    build_sign_fixtures()

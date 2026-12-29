@@ -1,8 +1,9 @@
 import { createWorker, OEM, PSM } from 'tesseract.js'
 import type { Page as OCRPage, Worker as OCRWorker } from 'tesseract.js'
 import { simd } from 'wasm-feature-detect'
-import { hdfcColumns, hdfcDueDates, hdfcDuePanel, hdfcHeader, leadingDate, MAX_PAGE_WORDS, pageLines, readAmount, scapiaCycleDates, scapiaCyclePanel, scapiaMinimumLabel, within } from './layout'
-import type { StatementPage, Word } from './layout'
+import { hdfcColumns, hdfcDueDates, hdfcDuePanel, hdfcHeader, hdfcTableEnd, leadingDate, MAX_PAGE_WORDS, pageLines, readAmount, scapiaCycleDates, scapiaCyclePanel, scapiaMinimumLabel, within } from './layout'
+import type { OcrRowAmount, StatementPage, Word } from './layout'
+import { numeralsPrefix, observeOcrAmount, resolveOcrAmount } from './ocr-amount'
 import type { ParsedStatement, StatementField } from '../../domain/statement-import'
 
 /** OCR engines and language data are files of this build, never URLs from a PDF. */
@@ -130,14 +131,27 @@ async function summary(source:HTMLCanvasElement,worker:OCRWorker,issuer:'hdfc'|'
   }
   return out
 }
-async function rowCell(source:HTMLCanvasElement,worker:OCRWorker,box:number[]){
+async function rowCell(source:HTMLCanvasElement,worker:OCRWorker,box:number[],coarseText:string,check:()=>void){
   const c=crop(source,box[0],box[1],box[2],box[3])
   if(!c)return
   try{
-    const {green}=ink(c,(r,g,b)=>Math.min(r,g,b)<145&&Math.max(r,g,b)<248)
-    const amount=await recognizeDigits(worker,c,green?2:1,true)
-    return amount===undefined?undefined:{green,amount}
+    const {green,runs}=ink(c,(r,g,b)=>Math.min(r,g,b)<145&&Math.max(r,g,b)<248)
+    if(!runs.length)return
+    // The narrow OCR read keeps signs. The original digit-only crop
+    // recovers the magnitude independently and cannot decide direction.
+    const legacyPrefix=green?2:1
+    const legacy=await recognizeDigits(worker,c,legacyPrefix,true)
+    check()
+    const cell=observeOcrAmount((await recognize(c,worker,PSM.SINGLE_LINE)).text)
+    check()
+    const coarse=observeOcrAmount(coarseText)
+    const prefix=numeralsPrefix(cell,coarse)
+    const framed=prefix===legacyPrefix?legacy:prefix?await recognizeDigits(worker,c,prefix,true):undefined
+    return resolveOcrAmount(cell,coarse,green,legacy,framed)
   }finally{free(c)}
+}
+function wordWithAmount(amount:OcrRowAmount,x0:number,x1:number,y:number,h:number):Word{
+  return {t:typeof amount==='string'?'?':(amount.amount/100).toFixed(2),ocrAmount:amount,x0,x1,y,h}
 }
 async function refineScapia(source:HTMLCanvasElement,p:StatementPage,worker:OCRWorker,scale:number,check:()=>void){
   for(const l of pageLines(p)){
@@ -149,23 +163,30 @@ async function refineScapia(source:HTMLCanvasElement,p:StatementPage,worker:OCRW
       const desc=words.map(w=>w.t).join(' ').trim()
       if(desc)p.words.push({t:desc,x0:p.width*.30,x1:p.width*.59,y:date.y,h:date.h})
     }
-    const cell=await rowCell(source,worker,[p.width*.69*scale,(date.y-date.h*1.25)*scale,p.width*.82*scale,(date.y+date.h*.35)*scale])
+    const left=p.width*.69,right=p.width*.82
+    const cell=await rowCell(source,worker,[left*scale,(date.y-date.h*1.25)*scale,right*scale,(date.y+date.h*.35)*scale],within(l.words,left,right),check)
     if(!cell)continue
-    p.words=p.words.filter(w=>!(Math.abs(w.y-date.y)<=Math.max(3,date.h*.7)&&w.x0>=p.width*.69&&w.x0<p.width*.82))
-    p.words.push({t:(cell.green?'+':'')+(cell.amount/100).toFixed(2),x0:p.width*.74,x1:p.width*.81,y:date.y,h:date.h})
+    p.words=p.words.filter(w=>!(Math.abs(w.y-date.y)<=Math.max(3,date.h*.7)&&w.x0>=left&&w.x0<right))
+    p.words.push(wordWithAmount(cell,p.width*.74,p.width*.81,date.y,date.h))
   }
 }
 async function refineHdfc(source:HTMLCanvasElement,p:StatementPage,worker:OCRWorker,scale:number,check:()=>void){
-  const ls=pageLines(p),header=ls.find(l=>hdfcHeader.test(l.text)),cols=header&&hdfcColumns(p,header)
-  if(!header||!cols)return
-  const {xAmount,xPI,xDate,xDesc}=cols
-  const dates=ls.filter(l=>l.y>header.y&&leadingDate(within(l.words,xDate-p.width*.008,xDesc)))
-  for(const l of dates){
-    check()
-    const cell=await rowCell(source,worker,[(xAmount-p.width*.075)*scale,(l.y-l.h*1.15)*scale,(xPI-p.width*.003)*scale,(l.y+l.h*.3)*scale])
-    if(!cell)continue
-    p.words=p.words.filter(w=>!(Math.abs(w.y-l.y)<=Math.max(2,Math.min(l.h,w.h)*.45)&&w.x0>=xAmount-p.width*.075&&w.x0<xPI-p.width*.003))
-    p.words.push({t:(cell.green?'+':'')+(cell.amount/100).toFixed(2),x0:xAmount,x1:xPI-2,y:l.y,h:l.h})
+  const ls=pageLines(p)
+  for(const [at,header] of ls.entries()){
+    if(!hdfcHeader.test(header.text))continue
+    const cols=hdfcColumns(p,header)
+    if(!cols)continue
+    const {xAmount,xPI,xDate,xDesc}=cols
+    const ending=ls.findIndex((l,j)=>j>at&&hdfcTableEnd(l.text))
+    for(const l of ls.slice(at+1,ending<0?undefined:ending)){
+      if(!leadingDate(within(l.words,xDate-p.width*.008,xDesc)))continue
+      check()
+      const left=xAmount-p.width*.075,right=xPI-p.width*.003
+      const cell=await rowCell(source,worker,[left*scale,(l.y-l.h*1.15)*scale,right*scale,(l.y+l.h*.3)*scale],within(l.words,left,right),check)
+      if(!cell)continue
+      p.words=p.words.filter(w=>!(Math.abs(w.y-l.y)<=Math.max(2,Math.min(l.h,w.h)*.45)&&w.x0>=left&&w.x0<right))
+      p.words.push(wordWithAmount(cell,xAmount,xPI-2,l.y,l.h))
+    }
   }
 }
 export async function readImagePage(source:HTMLCanvasElement,worker:OCRWorker,p:StatementPage,scale:number,first:StatementPage|undefined,check:()=>void){

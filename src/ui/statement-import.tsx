@@ -23,7 +23,7 @@ const errors:Record<StatementPdfCode,string>={
   limit:'This PDF is too complex to process safely on this device. Try a smaller statement or enter its figures manually.',
   engine:'The local reader could not read this file. If the app is still preparing offline files, wait until it is ready and try again.',
   unsupported:'This statement layout was not recognised. Try the original issuer PDF or add the bill manually.',
-  'no-rows':'No usable dated transactions were found. Check that this is a complete credit card statement.',
+  'no-rows':'No dated transactions with a readable amount and direction were found. Try the issuer PDF or record verified entries manually.',
   cancelled:'Import canceled. Nothing was saved.',
 }
 const checksText=(p:ReadProgress)=>p.phase==='opening'?'Opening PDF on this device…':p.phase==='checking'?'Checking statement figures…':p.phase==='recognizer'?'Starting the offline text reader…':(p.phase==='scan'?'Scanning page ':'Reading page ')+p.page+' of '+p.pages+'…'

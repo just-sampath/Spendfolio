@@ -4,6 +4,7 @@ import { IDBFactory } from 'fake-indexeddb'
 import 'fake-indexeddb/auto'
 import { parseStatementPages, readAmount, leadingDate } from '../src/data/statement-pdf/layout'
 import type { StatementPage } from '../src/data/statement-pdf/layout'
+import { numeralsPrefix, observeOcrAmount, resolveOcrAmount } from '../src/data/statement-pdf/ocr-amount'
 import { assessStatementImport, statementImportId, validateParsedStatement } from '../src/domain/statement-import'
 import type { ParsedStatement, StatementImport } from '../src/domain/statement-import'
 import { cardBook } from './support/book'
@@ -35,6 +36,88 @@ test('dates are local, complete and validated; exact INR must not repair a digit
   assert.deepEqual(readAmount('+₹1,23,456.78'),{amount:12_345_678,mark:'plus'})
   for(const bad of ['1,2,34.56','1,000.001','USD 123.00','+ INR 1.00 CR','₹ 1OO.00','- +100.00','1 234.00'])assert.equal(readAmount(bad),undefined,bad)
   assert.equal(readAmount('% 1,234.56'),undefined);assert.equal(readAmount('%1,234 .56',true)?.amount,123456)
+})
+
+test('issuer OCR joins explicit sign readings independently from numeral refinement and color',()=>{
+  const resolve=(isolated:string,coarse='',green=false,legacy?:number,framed?:number)=>
+    resolveOcrAmount(observeOcrAmount(isolated),observeOcrAmount(coarse),green,legacy,framed)
+  assert.deepEqual(resolve('X 50.00 CR','X 50.00'),{amount:50_00,mark:'cr'})
+  assert.deepEqual(resolve('+X 38.03','+3 38.03'),{amount:38_03,mark:'plus'})
+  assert.deepEqual(resolve('X30.17 D R','X 30.17'),{amount:30_17,mark:'dr'})
+  assert.deepEqual(resolve('−₹ 7.85','₹ 7.85'),{amount:7_85,mark:'minus'})
+  assert.deepEqual(resolve('₹ 12.40','₹ 12.40',true,2_40,12_40),{amount:2_40,mark:'plus',alternate:12_40})
+  assert.deepEqual(resolve('42.25','42.25',false,2_25),{amount:2_25,mark:''},'an unsigned candidate still needs exact source subtotal proof')
+  assert.deepEqual(resolve('+42.25','+42.25',true,2_25),{amount:2_25,mark:'plus',alternate:42_25},'a competing intact number needs the printed-credit check')
+  assert.deepEqual(resolve('X 50.O0 CR','X 50.O0',false,50_00,50_00),{amount:50_00,mark:'cr'})
+  assert.deepEqual(resolve('+₹ 50.00 CR','',true),{amount:50_00,mark:'cr'})
+  assert.equal(resolve('X 50.00 DR','X 50.00',true,50_00),'ambiguous')
+  assert.equal(resolve('X 50.00 CR','X 50.00 DR'),'ambiguous')
+  assert.equal(resolve('+X 50.00 DR'),'ambiguous')
+  assert.equal(resolve('X 50.00 CZ','X 50.00',false,50_00),'ambiguous')
+  assert.equal(resolve('₹ (50.00)','X 50.00'),'ambiguous')
+  assert.equal(resolve('','X 50.00',false,50_00),'ambiguous','digits cannot attest an absent sign')
+  assert.deepEqual(resolve('X 26.675','X 26.675',false,26_67),{amount:26_67,mark:''})
+  assert.equal(resolve('X 50.00 CR','X 51.00 CR'),'unreadable')
+  assert.deepEqual(resolve('X 50.00 CR','X 51.00 CR',false,52_00,52_00),{amount:52_00,mark:'cr'})
+  assert.deepEqual(resolve('F 19.64','119.64',false,19_64),{amount:19_64,mark:''})
+  assert.equal(resolve('F 19.64','119.64'),'ambiguous')
+  assert.deepEqual(resolve('+ 44.16','+ 144.16',true,44_16),{amount:44_16,mark:'plus'})
+  assert.deepEqual(resolve('52,001.02','52,001.02',false,2_001_02),{amount:2_001_02,mark:''})
+  assert.equal(numeralsPrefix(observeOcrAmount('F 19.64'),observeOcrAmount('119.64')),1)
+  assert.equal(numeralsPrefix(observeOcrAmount('X 2,001.02'),observeOcrAmount('X 2,001.02')),1)
+  assert.equal(numeralsPrefix(observeOcrAmount('2,001.02'),observeOcrAmount('2,001.02')),undefined)
+})
+
+test('scanned HDFC unsigned amounts require a complete, independently checked credit subtotal and debit cross-check',()=>{
+  const draft=(printed:Partial<ParsedStatement['printed']>={},conflict=false)=>{
+    const p=sampleHdfc(printed)
+    p.method='ocr'
+    const values:NonNullable<StatementPage['words'][number]['ocrAmount']>[]=[
+      {amount:10_00,mark:''},{amount:100_00,mark:'plus'},conflict?'ambiguous':{amount:200_00,mark:''},
+    ]
+    for(const [i,w] of p.words.filter(w=>w.t==='INR'&&w.x0>=505).entries())w.ocrAmount=values[i]
+    return parseStatementPages([p])
+  }
+  const d=draft()
+  assert.deepEqual(d.rows.map(r=>[r.direction,r.amount]),[['charge',10_00],['credit',100_00],['charge',200_00]])
+  assert.equal(assessStatementImport(d).status,'figures-match')
+  for(const absentOrUnmatched of [{totalCredits:undefined},{totalCredits:100_01},{totalDebits:210_01},{totalDebits:209_99}]){
+    const unknown=draft(absentOrUnmatched)
+    assert.deepEqual(unknown.rows.map(r=>r.direction),['credit'])
+    assert.deepEqual(unknown.issues,[{code:'ambiguous-direction',page:1}])
+    assert.equal(assessStatementImport(unknown).roundingCandidate,undefined)
+  }
+  const shapeConflict=draft({},true)
+  assert.deepEqual(shapeConflict.rows.map(r=>r.direction),['credit'])
+  assert.deepEqual(shapeConflict.issues,[{code:'ambiguous-direction',page:1}])
+  assert.equal(assessStatementImport(shapeConflict).status,'needs-review')
+})
+
+test('disputed scan credit magnitudes need exactly one complete reading to agree with the printed credit subtotal',()=>{
+  const draft=(printedCredit:number|undefined,second?:[number,number])=>{
+    const p=sampleHdfc({totalCredits:printedCredit})
+    p.method='ocr'
+    const [,credit]=p.words.filter(w=>w.t==='INR'&&w.x0>=505)
+    for(const [i,w] of p.words.filter(w=>w.t==='INR'&&w.x0>=505).entries()){
+      w.ocrAmount=i===1?{amount:30_00,mark:'plus',alternate:100_00}:{amount:i===0?10_00:200_00,mark:'dr'}
+    }
+    if(second){
+      const line=p.words.filter(w=>w.y===credit.y).map(w=>({...w,y:w.y+32,t:w.t.replace('02/11/2026','04/11/2026')}))
+      line.find(w=>w.t==='INR')!.ocrAmount={amount:second[0],mark:'plus',alternate:second[1]}
+      p.words.push(...line)
+    }
+    return parseStatementPages([p])
+  }
+  const conventional=draft(30_00)
+  const colorOnly=draft(100_00)
+  assert.deepEqual(conventional.rows.filter(r=>r.direction==='credit').map(r=>r.amount),[30_00])
+  assert.deepEqual(colorOnly.rows.filter(r=>r.direction==='credit').map(r=>r.amount),[100_00])
+  assert.ok(colorOnly.rows.every(r=>!('alternate' in r)),'only the supported magnitude enters immutable evidence')
+  for(const unknown of [draft(undefined),draft(75_00),draft(130_00,[100_00,30_00])]){
+    assert.deepEqual(unknown.rows.map(r=>r.amount),[10_00,200_00])
+    assert.deepEqual(unknown.issues,[{code:'unreadable-row',page:1}])
+    assert.equal(assessStatementImport(unknown).status,'needs-review')
+  }
 })
 
 test('HDFC excludes rewards, preserves charge/credit directions and uses printed summary only',()=>{

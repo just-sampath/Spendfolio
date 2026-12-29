@@ -8,7 +8,7 @@ const issueLabels:Record<ImportIssueCode,string>={
   'unreadable-page':'No text could be read on this page.',
   'unreadable-row':'Some transaction text or amounts could not be read.',
   'missing-date':'A transaction is missing a readable date.',
-  'ambiguous-direction':'A charge or credit could not be identified safely.',
+  'ambiguous-direction':'A charge or credit could not be identified safely. Check the original before recording it manually.',
   'conflicting-summary':'The PDF shows conflicting figures for a printed total.',
   'unsupported-section':'A transaction section could not be safely interpreted.',
   'period-conflict':'The printed billing dates conflict.',

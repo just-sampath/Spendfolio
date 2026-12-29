@@ -1,8 +1,14 @@
-import { parseMoney, validDay } from '../../domain/math'
+import { parseMoney, sum, validDay } from '../../domain/math'
 import { MAX_IMPORT_ISSUES, MAX_IMPORT_ROWS, specialStatementRow, validateParsedStatement } from '../../domain/statement-import'
 import type { ImportIssueCode, ParsedStatement, StatementBucket, StatementField, StatementIssuer, StatementRowKind } from '../../domain/statement-import'
 
-export interface Word { t:string; x0:number; x1:number; y:number; h:number }
+export type ReadAmount={amount:number;mark:''|'plus'|'minus'|'cr'|'dr';alternate?:number}
+export type OcrRowAmount=ReadAmount|'ambiguous'|'unreadable'
+export interface Word {
+  t:string; x0:number; x1:number; y:number; h:number
+  /** An isolated issuer amount cell's evidence. Never stored in the vault. */
+  ocrAmount?:OcrRowAmount
+}
 interface Line { words:Word[]; y:number; h:number; text:string }
 export interface StatementPage {
   width:number; height:number; words:Word[]; method:'text'|'ocr'|'unreadable'
@@ -60,7 +66,7 @@ const shortDate=/^(\d{1,2})\s+([A-Z]{3})(?![A-Z])/i
 const exactShortDate=/^\d{1,2}\s+[A-Z]{3}$/i
 const dayMillis=86_400_000
 const distance=(a:string,b:string)=>(Date.parse(b)-Date.parse(a))/dayMillis
-export function readAmount(raw:string,ocr=false):{amount:number;mark:''|'plus'|'minus'|'cr'|'dr'}|undefined{
+export function readAmount(raw:string,ocr=false):ReadAmount|undefined{
   const symbol=ocr?'(?:₹|INR|Rs\\.?|[%¥=@€])':'(?:₹|INR|Rs\\.?)'
   // Grouping is validated by parseMoney; never delete or replace a recognized digit.
   const text=raw.trim().replace(/(\d)\s+(\.\d{1,2})(?!\d)/g,'$1$2').replace(/−/g,'-')
@@ -348,11 +354,69 @@ function scapiaMinimum(c:Context){
       c.put('minimumDue',signedSummary(within(next.words,labelStart-4,labelStart+page.width*.19),'minimumDue',page.method==='ocr'))
   }
 }
+type IssuerRow={
+  date:NonNullable<ReturnType<typeof leadingDate>>; desc:string; amount:number
+  kind:StatementRowKind; bucket:'transactions'|'emi'; page:number
+  unsignedScan:boolean;alternate?:number
+}
+function issuerAmount(c:Context,p:StatementPage,l:Line,left:number,right:number,page:number){
+  const cells=l.words.filter(w=>w.x0>=left&&w.x0<right)
+  const refined=cells.filter(w=>w.ocrAmount!==undefined)
+  const evidence=refined[0]?.ocrAmount
+  if(refined.length>1||evidence==='ambiguous'){c.issue('ambiguous-direction',page);return}
+  const value=evidence==='unreadable'?undefined:evidence??readAmount(cells.map(w=>w.t).join(' '),p.method==='ocr')
+  if(!value||value.amount<=0){c.issue('unreadable-row',page);return}
+  // OCR outside an isolated cell can corroborate an explicit mark but cannot
+  // establish that the row really had no sign to begin with.
+  if(p.method==='ocr'&&!evidence&&!value.mark){c.issue('ambiguous-direction',page);return}
+  return value
+}
+const likelyCredit=/\b(?:cash\s*back|(?:card|bill|statement|merchant|reward) credit|reward(?:s| points)? redemption)\b/i
+function collectIssuerRow(c:Context,rows:IssuerRow[],row:IssuerRow){
+  const desc=safeDescription(row.desc)
+  if(!desc||desc.length>280){c.issue('unreadable-row',row.page);return}
+  if(rows.length>=MAX_IMPORT_ROWS)throw new LayoutError('too-many-rows')
+  rows.push({...row,desc})
+}
+function finishIssuerRows(c:Context,rows:IssuerRow[]){
+  const {totalCredits,totalDebits}=c.data.printed
+  const isCredit=(r:IssuerRow)=>['payment','refund','cashback','other-credit'].includes(r.kind)
+  const credits=rows.filter(isCredit)
+  if(credits.some(r=>r.alternate!==undefined)){
+    // The established green crop expects a printed plus and currency glyph.
+    // A full or adjusted-crop reading can also recognize a color-only credit.
+    // Never choose an unverified mixture of the two magnitude readings.
+    const usualMatches=totalCredits!==undefined&&sum(credits.map(r=>r.amount))===totalCredits
+    const alternateMatches=totalCredits!==undefined&&sum(credits.map(r=>r.alternate??r.amount))===totalCredits
+    if(usualMatches===alternateMatches){
+      rows=rows.filter(r=>{
+        if(r.alternate===undefined)return true
+        c.issue('unreadable-row',r.page);return false
+      })
+    }else if(alternateMatches)rows=rows.map(r=>r.alternate===undefined?r:{...r,amount:r.alternate})
+  }
+  // Black is not a debit sign in a scan. A complete set of independently
+  // signed credits must exhaust the printed credit subtotal before otherwise
+  // unmarked positive rows can be debits. The printed debit subtotal is a
+  // separate cross-check; Scapia can leave one printed paise unexplained.
+  // No amount is adjusted and that difference still blocks bill proof.
+  const hasUnsigned=rows.some(r=>r.unsignedScan)
+  const charges=hasUnsigned?sum(rows.filter(r=>!isCredit(r)).map(r=>r.amount)):0
+  const creditTotalExhausted=hasUnsigned&&totalCredits!==undefined&&totalCredits===sum(rows.filter(isCredit).map(r=>r.amount))
+  const remaining=totalDebits===undefined?Infinity:totalDebits-charges
+  const supportsUnsigned=creditTotalExhausted&&!c.data.issues.length&&remaining>=0&&remaining<=(c.data.issuer==='scapia'?1:0)
+  for(const r of rows){
+    if(r.unsignedScan&&!supportsUnsigned){c.issue('ambiguous-direction',r.page);continue}
+    c.row(r.date,r.desc,r.amount,r.kind,r.bucket,r.page)
+  }
+}
+
 function scapia(c:Context){
   for(const [key,v] of Object.entries(c.p[0].summary??{}))c.put(key as StatementField,v)
   const w=c.p[0].width
   printed(c,scapiaFields,c.lines[0].map(l=>({...l,text:within(l.words,w*.40,w*.76)})),c.p[0].method==='ocr')
   scapiaMinimum(c)
+  const rows:IssuerRow[]=[]
   for(let i=1;i<c.lines.length;i++){
     const p=c.p[i],w=p.width,ls=c.lines[i];let group:'transactions'|'emi'|undefined
     for(const l of ls){
@@ -364,18 +428,20 @@ function scapia(c:Context){
       if(!d){if(candidateDate.test(dateColumn))c.issue('missing-date',i+1);continue}
       const desc=within(l.words,w*.28,w*.60).trim()
       const indicator=ls.filter(a=>Math.abs(a.y-l.y)<=Math.max(3.5,l.h*.8)).map(a=>within(a.words,w*.60,w*.69)).join(' ')
-      const m=readAmount(within(l.words,w*.69,w*.82),p.method==='ocr')
-      if(!desc||!m){c.issue('unreadable-row',i+1);continue}
-      const credit=m.mark==='plus'||m.mark==='cr'
+      if(!desc){c.issue('unreadable-row',i+1);continue}
+      const m=issuerAmount(c,p,l,w*.69,w*.82,i+1)
+      if(!m)continue
+      const credit=m.mark==='plus'||m.mark==='cr',unsignedScan=p.method==='ocr'&&!m.mark
       const special=specialKind(desc,credit)
       const creditLabel=/refund|payment/i.test(indicator)||!special&&/bill payment/i.test(desc)
       // Keep the prior conservative sign checks for any actionable fee. Only
       // unresolved counter-movements can bypass them as source evidence.
-      if((!special||special==='fees')&&(creditLabel&&!credit||m.mark==='minus'||credit&&group==='emi')){c.issue('ambiguous-direction',i+1);continue}
+      if((!special||special==='fees')&&(creditLabel&&!credit||m.mark==='minus'||credit&&group==='emi'||unsignedScan&&likelyCredit.test(desc))){c.issue('ambiguous-direction',i+1);continue}
       const kind=special??(group==='emi'?'emi':credit?creditKind(desc,indicator):chargeKind(desc))
-      c.row(d,desc,m.amount,kind,group,i+1)
+      collectIssuerRow(c,rows,{date:d,desc,amount:m.amount,kind,bucket:group,page:i+1,unsignedScan,alternate:credit?m.alternate:undefined})
     }
   }
+  finishIssuerRows(c,rows)
 }
 const hdfcLabels:Partial<Record<StatementField,RegExp>>={
   previousBalance:/^previous balance\s*[:|]?\s+(.+)$/i,totalCredits:/^(?:total credits|payments(?:\/credits)?|payments\s*&\s*credits)\s*[:|]?\s+(.+)$/i,
@@ -383,6 +449,7 @@ const hdfcLabels:Partial<Record<StatementField,RegExp>>={
   minimumDue:/^min(?:imum)?(?: amount)? due\s*[:|]?\s+(.+)$/i,financeCharges:/^finance charges\s*[:|]?\s+(.+)$/i,
 }
 export const hdfcHeader=/\bdate\b.*transaction description.*rewards.*amount/i
+export const hdfcTableEnd=(text:string)=>/^(?:eligible for|reward points|smart emi|emi summary|international transactions|domestic transactions|gst summary|page \d)/i.test(text)||hdfcHeader.test(text)
 export function hdfcColumns(p:StatementPage,line:Line){
   const xDesc=line.words.find(w=>/^transaction$/i.test(w.t))?.x0
   const xRewards=line.words.find(w=>/^rewards$/i.test(w.t))?.x0
@@ -393,6 +460,7 @@ export function hdfcColumns(p:StatementPage,line:Line){
 function hdfc(c:Context){
   for(const [key,v] of Object.entries(c.p[0].summary??{}))c.put(key as StatementField,v)
   printed(c,hdfcLabels,c.lines[0],c.p[0].method==='ocr')
+  const rows:IssuerRow[]=[]
   for(let i=0;i<c.lines.length;i++){
     const p=c.p[i],ls=c.lines[i]
     for(const [at,h] of ls.entries()){
@@ -403,7 +471,7 @@ function hdfc(c:Context){
       const cols=hdfcColumns(p,h)
       if(!cols){c.issue('unsupported-section',i+1);continue}
       const {xDate,xDesc,xRewards,xAmount,xPI}=cols
-      const ending=ls.findIndex((l,j)=>j>at&&(/^(?:eligible for|reward points|smart emi|emi summary|international transactions|domestic transactions|gst summary|page \d)/i.test(l.text)||hdfcHeader.test(l.text)))
+      const ending=ls.findIndex((l,j)=>j>at&&hdfcTableEnd(l.text))
       const body=ls.slice(at+1,ending<0?undefined:ending),dateOfLine=(l:Line)=>within(l.words,xDate-p.width*.008,xDesc)
       const dated=body.filter(l=>leadingDate(dateOfLine(l)))
       if(body.some(l=>candidateDate.test(dateOfLine(l))&&!leadingDate(dateOfLine(l))))c.issue('missing-date',i+1)
@@ -411,18 +479,20 @@ function hdfc(c:Context){
         const d=leadingDate(dateOfLine(l))!
         const low=j?(dated[j-1].y+l.y)/2:l.y-l.h*2,high=j+1<dated.length?(l.y+dated[j+1].y)/2:l.y+l.h*1.6
         const desc=body.filter(a=>a.y>=low&&a.y<high&&!/CKYC/i.test(a.text)).map(a=>within(a.words,xDesc-p.width*.005,xRewards-p.width*.015)).join(' ').trim()
-        const m=readAmount(within(l.words,xAmount-p.width*.075,xPI-p.width*.003),p.method==='ocr')
-        if(!m||!desc){c.issue('unreadable-row',i+1);continue}
-        const credit=m.mark==='plus'||m.mark==='cr'
+        if(!desc){c.issue('unreadable-row',i+1);continue}
+        const m=issuerAmount(c,p,l,xAmount-p.width*.075,xPI-p.width*.003,i+1)
+        if(!m)continue
+        const credit=m.mark==='plus'||m.mark==='cr',unsignedScan=p.method==='ocr'&&!m.mark
         const special=specialKind(desc,credit)
         if((!special||special==='fees')&&m.mark==='minus'||
-          !special&&!credit&&/\b(?:PAYMENT RECEIVED|BILL PAYMENT|PYMT|REFUND(?:ED)?)\b/i.test(desc)){
+          !special&&!credit&&(/\b(?:PAYMENT RECEIVED|BILL PAYMENT|PYMT|REFUND(?:ED)?)\b/i.test(desc)||unsignedScan&&likelyCredit.test(desc))){
           c.issue('ambiguous-direction',i+1);continue
         }
-        c.row(d,desc,m.amount,special??(credit?creditKind(desc):chargeKind(desc)),'transactions',i+1)
+        collectIssuerRow(c,rows,{date:d,desc,amount:m.amount,kind:special??(credit?creditKind(desc):chargeKind(desc)),bucket:'transactions',page:i+1,unsignedScan,alternate:credit?m.alternate:undefined})
       }
     }
   }
+  finishIssuerRows(c,rows)
 }
 const genericHeading=/\b(?:credit card (?:account )?statement|statement of credit card)\b/i
 const genericHeader=/\bdate\b.*\b(?:description|particulars|merchant|narration)\b.*\b(?:amount|debit|credit)\b/i
