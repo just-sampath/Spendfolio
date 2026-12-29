@@ -1,9 +1,17 @@
 import { expect, test } from '@playwright/test'
+import { IDBFactory } from 'fake-indexeddb'
 import 'fake-indexeddb/auto'
 import { Ledger } from '../../src/data/repository'
 import { createVault } from '../../src/data/vault'
 import { estimateCardEmi } from '../../src/domain/card-emi'
 import { nav } from './navigation'
+
+// Node fixture databases are shared by spec files in the same Playwright worker.
+function resetFixtureDatabase(){
+  Object.defineProperty(globalThis,'indexedDB',{value:new IDBFactory(),configurable:true,writable:true})
+}
+test.beforeEach(resetFixtureDatabase)
+test.afterEach(resetFixtureDatabase)
 
 test('activity keeps issuer, time and accounting dates readable in a narrow row',async({page},testInfo)=>{
   const phrase='fictional activity row date verification vault'

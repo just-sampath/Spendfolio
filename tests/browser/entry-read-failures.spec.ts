@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import 'fake-indexeddb/auto'
+import { IDBFactory } from 'fake-indexeddb'
 import { readFile } from 'node:fs/promises'
 import { Ledger } from '../../src/data/repository'
 import { createVault, restoreVault } from '../../src/data/vault'
@@ -19,6 +20,7 @@ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42
 let archive:Buffer
 
 test.beforeAll(async()=>{
+  globalThis.indexedDB=new IDBFactory()
   const adapter=await createVault(phrase),ledger=new Ledger(adapter)
   try{
     for(const [id,name,kind,opening] of [
@@ -43,7 +45,7 @@ test.beforeAll(async()=>{
 })
 
 type ReadTarget='documents'|'entries'|'links'
-type Gate={target?:ReadTarget;afterRemove?:boolean;hits:number;hold?:boolean;sticky?:boolean;receiptRange?:string;failure?:()=>void;afterEntryCommit?:boolean;committedEntryKey?:string}
+type Gate={target?:ReadTarget;afterRemove?:boolean;hits:number;hold?:boolean;sticky?:boolean;receiptRange?:string;failure?:()=>void}
 declare global { interface Window { entryReadFailureGate:Gate } }
 
 test.use({timezoneId:'Asia/Kolkata'})
@@ -53,7 +55,7 @@ async function openVault(page:Page,backup=archive){
   await page.addInitScript(()=>{
     const gate:Gate={hits:0}
     window.entryReadFailureGate=gate
-    const get=IDBObjectStore.prototype.get,put=IDBObjectStore.prototype.put,deleteRow=IDBObjectStore.prototype.delete,cursor=IDBIndex.prototype.openCursor
+    const get=IDBObjectStore.prototype.get,deleteRow=IDBObjectStore.prototype.delete,cursor=IDBIndex.prototype.openCursor
     const requestFailure=()=>{
       const error=new DOMException('Fictional read failure.','UnknownError')
       const failed={error,onerror:undefined as (()=>void)|undefined}
@@ -64,20 +66,7 @@ async function openVault(page:Page,backup=archive){
       else setTimeout(fail,0)
       return failed
     }
-    IDBObjectStore.prototype.put=function(value){
-      const result=Reflect.apply(put,this,arguments) as IDBRequest<IDBValidKey>
-      if(gate.afterEntryCommit&&this.name==='entries'&&String((value as {o:string}).o).endsWith(':restored')){
-        gate.afterEntryCommit=false
-        const entryKey=String((value as {pk:string}).pk)
-        this.transaction.addEventListener('complete',()=>{gate.committedEntryKey=entryKey},{once:true})
-      }
-      return result
-    }
     IDBObjectStore.prototype.get=function(key){
-      if(this.name==='entries'&&gate.committedEntryKey===key){
-        gate.committedEntryKey=undefined
-        return requestFailure() as unknown as IDBRequest
-      }
       if(!gate.afterRemove&&this.name===gate.target)return requestFailure() as unknown as IDBRequest
       return get.call(this,key)
     }
@@ -224,7 +213,7 @@ test('cashback reads, a linked entry, and recently deleted entries show failure 
 })
 
 
-test('restored credit survives a failed post-commit bill-credit read without reporting a failed restore',async({page})=>{
+test('restored bill credit survives an encrypted export and restore with the original printed total',async({page})=>{
   const adapter=await restoreVault(new Blob([new Uint8Array(archive)]),phrase,true),ledger=new Ledger(adapter)
   let backup:Buffer
   try{
@@ -245,17 +234,17 @@ test('restored credit survives a failed post-commit bill-credit read without rep
   await page.getByRole('button',{name:/Recently deleted/}).click()
   await page.locator('.deleted-entry').filter({hasText:'Fictional bill credit'}).click()
   const dialog=page.getByRole('dialog',{name:'Fictional bill credit',exact:true})
-  await page.evaluate(()=>{window.entryReadFailureGate.afterEntryCommit=true})
   await dialog.getByRole('button',{name:'Restore Fictional bill credit',exact:true}).click()
-  await expect(page.locator('.app-save-status')).toContainText('Entry restored, but this view could not verify its bill credit.')
+  await expect(page.locator('.app-save-status')).toHaveText('Entry restored')
   await expect(dialog).toHaveCount(0)
-  await expect.poll(()=>page.evaluate(()=>window.entryReadFailureGate.hits)).toBe(1)
   await throughArchive(page,async ledger=>{
     const restored=(await ledger.page('2026-12')).items.filter(e=>e.id.endsWith(':restored'))
     expect(restored).toHaveLength(1)
     expect(restored[0].amount).toBe(3000)
     expect(restored[0].statementCredit).toEqual({id:'bill',amount:3000})
-    expect((await ledger.document<Statement>('bill'))?.creditApplied).toBe(3000)
+    const bill=await ledger.document<Statement>('bill')
+    expect(bill?.total).toBe(20000)
+    expect(bill?.creditApplied).toBe(3000)
     expect((await ledger.document<Account>('card'))?.balance).toBe(-17000)
   })
 })

@@ -10,6 +10,7 @@ import { canCreditBill, canPostNextCycle, cardDelta, isPayment, paidCard } from 
 import { onNextBill } from '../data/card-activity'
 import { Badge, errorText, Field, Modal, Money, ReadNotice, useRead, voidedAs, voidedNames } from './common'
 import type { BeginEditorSave, ScreenProps } from './types'
+import { restoreEntryOutcome } from './restore-entry'
 
 /** Ask before an action, then keep the dialog open if the ledger refuses it. */
 export function Confirm({title,action,danger=false,close,run,children,beginSave}:{title:string;action:string;danger?:boolean;close:()=>void;run:()=>Promise<void>;children:ReactNode;beginSave?:BeginEditorSave}){
@@ -42,17 +43,10 @@ export function RestoreEntry({p,entry,small=false,beginSave}:{p:ScreenProps;entr
     if(beginSave&&!release)return
     setBusy(true);setProblem('')
     try{
-      try{await p.ledger.command({id,type:'restore',entry:entry.id,day:p.demo?p.day:today(),label:'Restore entry'})}
-      catch(e){setProblem(errorText(e));setBusy(false);return}
-      let notice='Entry restored'
-      if(entry.statementCredit){
-        // The restore has committed. A later read failure cannot make it a failed write.
-        try{
-          const back=await p.ledger.entry(id+':restored')
-          if(!back)notice='Entry restored, but this view could not verify its bill credit.'
-          else if(!back.statementCredit)notice='Entry restored, but that bill no longer has room for its credit'
-        }catch{notice='Entry restored, but this view could not verify its bill credit.'}
-      }
+      let notice:string
+      try{
+        notice=await restoreEntryOutcome(p.ledger,{id,type:'restore',entry:entry.id,day:p.demo?p.day:today(),label:'Restore entry'},Boolean(entry.statementCredit))
+      }catch(e){setProblem(errorText(e));setBusy(false);return}
       p.saved(notice)
     }finally{release?.()}
   }

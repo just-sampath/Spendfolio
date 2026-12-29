@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
+import { IDBFactory } from 'fake-indexeddb'
 import 'fake-indexeddb/auto'
 import { estimateCardEmi } from '../../src/domain/card-emi'
 import type { Account } from '../../src/domain/model'
@@ -12,6 +13,8 @@ const day='2026-12-21'
 let archive:Buffer
 
 test.beforeAll(async()=>{
+  // Playwright may reuse this Node worker for a different encrypted fixture.
+  Object.defineProperty(globalThis,'indexedDB',{value:new IDBFactory(),configurable:true,writable:true})
   const adapter=await createVault(phrase),ledger=new Ledger(adapter)
   try{
     const accounts:Record<string,{name:string;kind:Account['kind'];opening:number}>={
