@@ -1,4 +1,4 @@
-import type { Account, ActualBill, Catalog, Command, Correction, Day, Deletion, Entry, Id, Paise, Plan, Reader, Reversed, Statement } from './model'
+import type { Account, ActualBill, BillLink, Catalog, Command, Correction, Day, Deletion, Entry, Id, Paise, Plan, Reader, Reversed, Statement } from './model'
 import { activeAbsoluteCheckpoints, balanceAt } from './ledger'
 import { canonical, dateName, fmt, must, remainingBill, remainingMinimum, sum, today } from './math'
 import { assessStatementImport, displayedStatementKind, sameImportPeriod } from './statement-import'
@@ -433,61 +433,95 @@ export async function statementBillProof(r:Reader,bill:Statement){
   return {closing,opening,rows:active.map(e=>({entry:e.id,delta:cardDelta(e,bill.card),kind:e.kind,day:e.day})).sort((a,b)=>compare(a.entry,b.entry))}
 }
 type BillProof=Awaited<ReturnType<typeof statementBillProof>>
-type BillProofReturns=Map<Id,Map<Id,BillProof['rows'][number]>>
-/** The only new row an inverse step can expose on an earlier bill is an
- * unchanged, pre-existing movement that this review had legitimately moved
- * out of its date projection. This is not amended printed membership. */
-export async function statementProofReturns(r:Reader,source:StatementImport,review:StatementReconciliation|undefined,clearRow?:Id){
+type BillProofReturns=Map<Id,BillProof>
+/** A source placement is not a new posting. Derive its exact inverse against
+ * the *pre*-operation book using the same closing/period projections. Opening
+ * and closing are cumulative, so intervening bills can change without gaining
+ * a row. Only independently proven older snapshots may receive that inverse. */
+export async function statementProofReturns(r:Reader,source:StatementImport,review:StatementReconciliation|undefined,
+  before:ReadonlyMap<Id,{bill:Statement;proof:BillProof}>,clearRow?:Id){
   const returns:BillProofReturns=new Map()
   if(!review)return returns
   const owned=new Set([...(review.ownedEntries??[]),...review.origins.map(x=>x.entry),...(review.relatedEntries??[]),...(review.corrections??[]).map(x=>x.replacement)])
-  const add=(b:Statement,e:Entry)=>{
-    if(owned.has(e.id)||e.hidden||e.voided)return
-    const rows=returns.get(b.id)??new Map()
-    rows.set(e.id,{entry:e.id,delta:cardDelta(e,source.card),kind:e.kind,day:e.day})
-    returns.set(b.id,rows)
-  }
-  const links=review.decisions.filter(isReviewLink).filter(d=>d.mode==='link'&&d.as==='purchase'&&!owned.has(d.movement.entry)&&
+  const links=review.decisions.filter(isReviewLink).filter(d=>d.mode==='link'&&!owned.has(d.movement.entry)&&
     (!clearRow||d.rows.some(ref=>ref.row===clearRow)))
   const allocations=clearRow?[]:review.allocatedPayments??[]
   if(!links.length&&!allocations.length)return returns
   const ctx=await context(r,source.card,review.cycle,source)
-  if(links.length){
-    const [all,sources,preferences]=await Promise.all([related<StatementReconciliation>(r,'statement-reconciliation',source.card),
-      related<StatementImport>(r,'statement-import',source.card),r.document<StatementPreferences>('statement-preferences')])
-    const proof=await recordedSourceProof(r,ctx,activeStatementReviews(all,sources),sources)
-    for(const d of links){
-      const e=await r.entry(d.movement.entry),pin=e&&placementFor(e,ctx.placements)
-      if(!e||pin?.source!==source.id||e.day!==d.movement.day||cardDelta(e,source.card)!==d.movement.delta)continue
-      const b=[...ctx.bills.values()].find(x=>x.close<review.cycle.start&&x.start<=e.day&&e.day<=x.close)
-      const earlier=b&&proof.get(b.id)
-      if(!b||!earlier?.complete||!earlier.operation)continue
-      const [known,linked]=await Promise.all([r.operationRevision?.(earlier.operation),r.operationRevision?.(d.operation)])
-      // A bill independently recorded after the link may depend on that link.
-      if(known===undefined||linked===undefined||known>=linked)continue
-      if(d.rows.some(ref=>earlier.pdf.data.rows.some(old=>sourceIdentityOverlap(source,sourceRow(source,ref.row),earlier.pdf,old,preferences?.tolerance??5))))continue
-      add(b,e)
-    }
+  const [all,sources]=await Promise.all([related<StatementReconciliation>(r,'statement-reconciliation',source.card),
+    related<StatementImport>(r,'statement-import',source.card)])
+  const proof=await recordedSourceProof(r,ctx,activeStatementReviews(all,sources),sources)
+  type Effect={entry:Entry;restored:Entry;operation:Id;rows:StatementImportRow[];release:boolean;allocationBill?:Id;matchTolerance?:number}
+  const effects=new Map<Id,Effect>()
+  for(const d of links){
+    const e=await r.entry(d.movement.entry),pin=e&&placementFor(e,ctx.placements)
+    if(!e||e.hidden||e.voided||await r.document<Reversed>('reversed:'+e.id)||pin?.source!==source.id||
+      !boundsEqual(pin,review.cycle)||canonical(movementEvidence(e,source.card))!==canonical(d.movement))continue
+    effects.set(e.id,{entry:e,restored:e,operation:d.operation,rows:d.rows.map(ref=>sourceRow(source,ref.row)),release:true,matchTolerance:d.matchTolerance})
   }
+  // Clear only releases a source association. Undo additionally reverses
+  // allocations actually created by this review, including a previously
+  // cleared row. Prove the complete allocation state against its saved audit.
   for(const x of allocations){
-    const op=await r.recorded?.(x.operation),e=await r.entry(x.entry)
-    if(op?.type!=='statement-payment-allocation'||op.entry!==x.entry||op.restore||!e||!isPayment(e))continue
-    const b=ctx.bills.get(op.bill)
-    if(b&&b.close<review.cycle.start&&e.day===b.close)add(b,e)
+    const [op,audit,e]=await Promise.all([r.recorded?.(x.operation),r.document<BillLink>(x.operation),r.entry(x.entry)])
+    if(op?.type!=='statement-payment-allocation'||op.entry!==x.entry||op.restore||!audit?.after||audit.entry!==x.entry||
+      !e||owned.has(e.id)||e.hidden||e.voided||!isPayment(e))continue
+    if(canonical(audit.after)!==canonical({...(e.statement?{statement:e.statement}:{}),
+      ...(e.statementAllocations?.length?{statementAllocations:e.statementAllocations}:{})}))continue
+    const restored={...e}
+    if(audit.previous.statement)restored.statement=audit.previous.statement;else delete restored.statement
+    if(audit.previous.statementAllocations?.length)restored.statementAllocations=audit.previous.statementAllocations;else delete restored.statementAllocations
+    const effect=effects.get(e.id)??{entry:e,restored:e,operation:x.operation,rows:[],release:false}
+    effects.set(e.id,{...effect,restored,allocationBill:op.bill})
+  }
+  if(!effects.size)return returns
+  for(const [id,{bill,proof:original}] of before){
+    if(bill.close>=review.cycle.start||![...effects.values()].some(({entry})=>entry.day<=bill.close))continue
+    const scope=await context(r,source.card,bill),earlier=proof.get(id),rows=new Map(original.rows.map(row=>[row.entry,row]))
+    const recording=bill.recordedBy??earlier?.operation
+    const known=recording&&await r.operationRevision?.(recording),attached=earlier?.operation&&await r.operationRevision?.(earlier.operation)
+    let opening=original.opening,closing=original.closing,changed=false
+    for(const effect of effects.values()){
+      const {entry,restored,operation,release}=effect
+      const linked=await r.operationRevision?.(operation)
+      if(known===undefined||typeof known!=='number'||linked===undefined||known>=linked||
+        earlier&&(!attached||attached>=linked))continue
+      if(effect.rows.some(row=>earlier?.pdf.data.rows.some(old=>sourceIdentityOverlap(source,row,earlier.pdf,old,effect.matchTolerance??defaultStatementPreferences.tolerance))))continue
+      // The prior book had neither a matching printed occurrence nor an
+      // independently confirmed placement on the newer cycle. For a payment
+      // spanning the immediately previous close, exact source evidence is
+      // sufficient even when no (or no remaining) settlement was allocated.
+      // The confirmed link already passed its original matching rules; a
+      // later tolerance preference must not change its historical inverse.
+      const boundaryPayment=movementKind(entry,source.card)==='payment'&&entry.day===bill.close&&
+        bill.close===priorDay(review.cycle.start)&&(effect.allocationBill===id||
+          release&&effect.rows.length===1&&cardDelta(entry,source.card)===signedRow(effect.rows[0]))
+      const placements=new Map(scope.placements)
+      if(release)placements.delete(entry.id)
+      const projected={...scope,placements}
+      const oldRow=rows.get(entry.id),newRow=countsInReviewCycle(restored,projected)
+      // New membership in an older cycle requires its complete omitted-row
+      // evidence, except for the verified prior-close repayment above. Never
+      // license taking away an earlier confirmed printed member.
+      if(oldRow&&!newRow||!oldRow&&newRow&&!earlier?.complete&&!boundaryPayment)continue
+      const delta=cardDelta(entry,source.card),at=(e:Entry,c:Context,day:Day,b?:Pick<Statement,'id'|'card'|'start'|'close'>)=>
+        issuerClosing(e.day<=day?delta:0,{...c,entries:[e]},day,b)
+      const priorClose=priorDay(bill.start)
+      const openDelta=sum([at(restored,projected,priorClose,scope.previous),-at(entry,scope,priorClose,scope.previous)])
+      const closeDelta=sum([at(restored,projected,bill.close,bill),-at(entry,scope,bill.close,bill)])
+      if(!oldRow&&newRow)rows.set(entry.id,{entry:entry.id,delta,kind:entry.kind,day:entry.day})
+      if(openDelta||closeDelta||!oldRow&&newRow){
+        opening=sum([opening,openDelta]);closing=sum([closing,closeDelta]);changed=true
+      }
+    }
+    if(changed)returns.set(id,{opening,closing,rows:[...rows.values()].sort((a,b)=>compare(a.entry,b.entry))})
   }
   return returns
 }
-function sameBillProof(before:BillProof,after:BillProof,returned?:ReadonlyMap<Id,BillProof['rows'][number]>){
-  if(canonical(before)===canonical(after))return true
-  if(!returned?.size||before.opening!==after.opening)return false
-  const old=new Set(before.rows.map(x=>x.entry)),added=after.rows.filter(x=>!old.has(x.entry))
-  return added.length>0&&added.every(x=>canonical(x)===canonical(returned.get(x.entry)))&&
-    canonical(after.rows.filter(x=>old.has(x.entry)))===canonical(before.rows)&&
-    after.closing===sum([before.closing,...added.map(x=>x.delta)])
-}
 export async function protectRecordedBillProof(r:Reader,before:ReadonlyMap<Id,{bill:Statement;proof:BillProof}>,except?:Id,returns?:BillProofReturns){
   for(const [id,x] of before){if(id===except)continue;const b=await r.document<Statement>(id)
-    must(b&&live(b)&&b.total===x.bill.total&&b.minimum===x.bill.minimum&&sameBillProof(x.proof,await statementBillProof(r,b),returns?.get(id)),
+    must(b&&live(b)&&b.total===x.bill.total&&b.minimum===x.bill.minimum&&boundsEqual(b,x.bill)&&
+      canonical(await statementBillProof(r,b))===canonical(returns?.get(id)??x.proof),
       'This operation would change the confirmed printed membership or closing evidence of '+x.bill.name+'. Review that recorded bill first.')}
 }
 export async function recordedBillProofs(r:Reader,card:Id){
@@ -496,6 +530,10 @@ export async function recordedBillProofs(r:Reader,card:Id){
   return result
 }
 export interface SettlementChoice {entry:Id;bill:Id;amount:Paise;billName:string}
+function closingPaymentBoundary(row:StatementImportRow,e:Entry,source:StatementImport,prior:Statement,cycle:ReviewCycle,tolerance:number){
+  const t=statementTime(row,source),et=e.timeFilled?undefined:e.time
+  return row.day===prior.close||Boolean(t&&et&&row.day===cycle.start&&Math.abs(Date.parse(row.day+'T'+t+':00Z')-Date.parse(e.day+'T'+et+':00Z'))<=tolerance*60000)
+}
 /** Bilateral evidence: the next source prints a genuine prior-close credit and
  * the already-known payment sits on that close. Printed ownership and the
  * earlier bill settlement remain two independent facts. */
@@ -510,10 +548,8 @@ export async function statementPaymentTarget(r:Reader,source:StatementImport,cyc
   // do they consume the amount available to its cumulative balance.
   const earlier=new Set(bills.filter(b=>b.close<prior.close).map(b=>b.id))
   if(e.statement&&!earlier.has(e.statement)||e.statementAllocations?.some(a=>!earlier.has(a.id)))return
-  const row=rows[0],t=statementTime(row,source),et=e.timeFilled?undefined:e.time
   const tolerance=(await r.document<StatementPreferences>('statement-preferences'))?.tolerance??5
-  const boundary=row.day===prior.close||t&&et&&row.day===cycle.start&&Math.abs(Date.parse(row.day+'T'+t+':00Z')-Date.parse(e.day+'T'+et+':00Z'))<=tolerance*60000
-  if(!boundary)return
+  if(!closingPaymentBoundary(rows[0],e,source,prior,cycle,tolerance))return
   return {entry:e.id,bill:prior.id,amount:Math.min(cardDelta(e,source.card),remainingBill(prior)),billName:prior.name}
 }
 const historyReason='This transaction may already belong to an earlier statement or another recorded statement. Verify the original bill before moving it.'
@@ -811,6 +847,11 @@ export async function verifyReviewBefore(r:Reader,source:StatementImport,previou
     const q=await r.document<import('./model').Claim>(a.posting.purchase)
     must(q?.type==='claim'&&(!q.shares.length||a.posting.allocation),'Choose the original purchase and explicitly allocate any shared refund.')
   }
+}
+// Persist a non-default confirmation-time policy as audit evidence. Replaying
+// a link derives this from the same historical book revision, never today's UI.
+export async function reviewLinkTolerance(r:Reader,cmd:StatementReviewCommand){
+  return cmd.action.type==='link'?(await r.document<StatementPreferences>('statement-preferences'))?.tolerance:undefined
 }
 export async function verifyReviewResult(r:Reader,source:StatementImport,previous:StatementReconciliation|undefined,cmd:StatementReviewCommand){
   const a=cmd.action

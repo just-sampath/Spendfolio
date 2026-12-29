@@ -4,7 +4,7 @@ import { integer, key, label, money, must, sum, validDay, validTime } from './ma
 import { assessStatementImport, issuerNames, specialStatementRow, unsupportedStatementType } from './statement-import'
 import type { StatementImport, StatementImportRow } from './statement-import'
 import { cardDelta, paidCard } from './statements'
-import { eligibleEmi, isInstallmentRow, sourceReviewKinds, sourceDefaultClosingRule, isSpecialCharge, explicitOrdinaryFee } from './statement-validation'
+import { eligibleEmi, isInstallmentRow, sourceReviewKinds, sourceDefaultClosingRule, isSpecialCharge, explicitOrdinaryFee, defaultStatementPreferences } from './statement-validation'
 import { hdfcLaterTax, installmentEvidence } from './statement-emi'
 
 /** Separate from the immutable imported document. All edits are reconstructed
@@ -19,7 +19,7 @@ export interface ReviewRowRef { row:Id; component?:EmiPart }
 export const reviewKinds=['purchase','payment','refund','cashback','fees','reward-credit','emi','emi-tax','emi-conversion','emi-offset'] as const
 export type ReviewKind=typeof reviewKinds[number]
 export interface ReviewMovement {entry:Id;day:Day;kind:EventKind;delta:Paise;plan?:Id;installment?:Id}
-export type ReviewLink={mode:'link'|'post';rows:ReviewRowRef[];as:ReviewKind;movement:ReviewMovement;operation:Id;on:Day}
+export type ReviewLink={mode:'link'|'post';rows:ReviewRowRef[];as:ReviewKind;movement:ReviewMovement;operation:Id;on:Day;matchTolerance?:number}
 export type ReviewDismissal={mode:'defer'|'skip';rows:[ReviewRowRef];reason:string;operation:Id;on:Day}
 export type ReviewDecision=ReviewLink|ReviewDismissal
 export interface ReviewBill { id:Id; mode:'attach'|'record'; total:Paise; minimum:Paise; rounding?:Paise; operation:Id; on:Day }
@@ -327,7 +327,7 @@ function deriveReviewChild(source:StatementImport,previous:StatementReconciliati
 }
 /** Pure replay of one explicit review decision. The runtime and restore validate
  * the links before calling this; they both derive the exact same document. */
-export function reduceReview(source:StatementImport,previous:StatementReconciliation|undefined,c:StatementReviewCommand,movement?:ReviewMovement):StatementReconciliation{
+export function reduceReview(source:StatementImport,previous:StatementReconciliation|undefined,c:StatementReviewCommand,movement?:ReviewMovement,matchTolerance=defaultStatementPreferences.tolerance):StatementReconciliation{
   const a=c.action
   const d:StatementReconciliation=previous?{...previous,operation:c.id,updatedOn:c.day}:{
     type:'statement-reconciliation',version:reviewVersion,id:reviewId(source.id),source:source.id,card:source.card,
@@ -360,7 +360,7 @@ export function reduceReview(source:StatementImport,previous:StatementReconcilia
   if(a.type==='dismiss')kept.push({mode:a.mode,reason:a.reason.trim(),rows:[{row:a.row}],operation:c.id,on:c.day})
   else if(a.type==='link'||a.type==='post'){
     must(movement,'The reviewed movement is missing.')
-    kept.push({mode:a.type,rows:refs,as:a.type==='link'?a.as:a.posting.kind,movement,operation:c.id,on:c.day})
+    kept.push({mode:a.type,rows:refs,as:a.type==='link'?a.as:a.posting.kind,movement,operation:c.id,on:c.day,...(a.type==='link'&&matchTolerance!==defaultStatementPreferences.tolerance?{matchTolerance}:{})})
     if(a.type==='post'||a.type==='link'&&a.ownsPosting){d.origins=[...d.origins,{entry:movement.entry,rows:refs.map(r=>r.row)}];d.ownedEntries=[...new Set([...(d.ownedEntries??[]),movement.entry])]}
     if(a.type==='link'&&d.bill&&!d.origins.some(o=>o.entry===movement.entry))proveLink(d.bill.id,movement.entry,refs.map(r=>r.row))
     if(a.type==='link'&&a.correction)d.corrections=[...(d.corrections??[]),{original:a.correction.original,replacement:movement.entry,operation:a.correction.operation}]

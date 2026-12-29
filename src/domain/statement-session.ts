@@ -6,7 +6,7 @@ import { addMonths, canonical, dateName, key, label, must, today, validDay, vali
 import { cardDelta, live } from './statements'
 import { isReviewLink, reduceReview, requireSupportedRows, reviewId, sourceRow, validateReviewCommand } from './statement-reconciliation'
 import type { ReviewAction, ReviewPosting, ReviewRowRef, StatementReconciliation, StatementReviewCommand } from './statement-reconciliation'
-import { printedReviewCycle, readStatementReview, reviewLineage, verifyReviewResult, recordedBillProofs, protectRecordedBillProof, statementProofReturns, statementPaymentTarget, issuerIdentityForPlan, assertUnreservedStatementMove } from './statement-reconciliation-work'
+import { printedReviewCycle, readStatementReview, reviewLineage, verifyReviewResult, recordedBillProofs, protectRecordedBillProof, statementProofReturns, statementPaymentTarget, issuerIdentityForPlan, assertUnreservedStatementMove, reviewLinkTolerance } from './statement-reconciliation-work'
 import type { ReviewView } from './statement-reconciliation-work'
 import { statementTime, normalizeMerchant, sourceClosingRule, sameOrOneGlyphName } from './statement-validation'
 import { confirmedIssuerPlan, conversionCandidates, conversionFirstOptions, hasConversionPurchaseClaim, installmentEvidence, loanReference, statementInstallmentLabel } from './statement-emi'
@@ -127,7 +127,7 @@ export async function planStatementSession(r:Reader,cmd:StatementSessionCommand)
       const a=command.action;if(a.type==='post'||a.type==='link')requireSupportedRows(source,a.rows,a.type==='post'?a.posting.kind:a.as)
       for(const c of child)work.apply(await planOperation(work,c,[],true))
       const evidence=await verifyReviewResult(work,source,before,command)
-      const d=reduceReview(source,before,command,evidence);work.docs.set(d.id,d)
+      const d=reduceReview(source,before,command,evidence,await reviewLinkTolerance(work,command));work.docs.set(d.id,d)
     }else work.apply(await planOperation(work,command,child,true))
     addStep(command);for(const x of child)addStep(x,command.id)
     // The printed next bill may settle a different, prior bill. Do so using
@@ -154,7 +154,7 @@ export async function planStatementSession(r:Reader,cmd:StatementSessionCommand)
   }
   if(a.type==='review'){
     const proof=a.action.type==='clear'?await recordedBillProofs(work,source.card):undefined
-    const returns=a.action.type==='clear'?await statementProofReturns(work,source,previous,a.action.row):undefined
+    const returns=proof&&a.action.type==='clear'?await statementProofReturns(work,source,previous,proof,a.action.row):undefined
     let action=a.action
     if(action.type==='record-bill'){const account=await work.document<Account>(source.card);must(account,'Choose the active card.');action={...action,closingDayNextBill:sourceClosingRule(account,source,previous!.cycle.close)}}
     await apply(reviewCmd(action))
@@ -269,7 +269,7 @@ export async function planStatementSession(r:Reader,cmd:StatementSessionCommand)
     const preview=await statementUndoPreview(work,{source,review:previous})
     must(preview.hasChanges&&preview.blocked.length===0,preview.blocked.join(' ')||'There are no current statement decisions or postings to undo.')
     const proof=await recordedBillProofs(work,source.card)
-    const returns=await statementProofReturns(work,source,previous)
+    const returns=await statementProofReturns(work,source,previous,proof)
     for(const alloc of [...(previous.allocatedPayments??[])].reverse()){
       const prior=await work.recorded(alloc.operation)
       must(prior?.type==='statement-payment-allocation','The earlier repayment allocation could not be found.')

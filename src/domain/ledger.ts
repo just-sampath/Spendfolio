@@ -702,7 +702,7 @@ export async function planWrite(r: Reader, cmd: Command, was?: Entry): Promise<P
       const placed=await placedMovements(r,s.card,placement,s.start,s.close)
       const closingEntries=[...new Map([...movedCharges,...placed,...near].map(e=>[e.id,touched.get(e.id)??e])).values()]
       const ledger=placedClosingLedger(balance,totals,s,closingEntries,bills,placement)
-      const snapshot:Statement={...s,type:'statement',ledger,paid:statementPaid(s.total,creditApplied,after,totals.sameDayPayment),roundingEntry:old?.roundingEntry,roundingDelta:old?.roundingDelta,
+      const snapshot:Statement={...s,type:'statement',recordedBy:cmd.id,ledger,paid:statementPaid(s.total,creditApplied,after,totals.sameDayPayment),roundingEntry:old?.roundingEntry,roundingDelta:old?.roundingDelta,
         sameDayPayment:totals.sameDayPayment||undefined,sameDayCredit:totals.sameDayCredit||undefined,deferred:totals.deferred||undefined,creditApplied:creditApplied||undefined,minimumCreditApplied:minimumApplied||undefined,released:released.length?released:undefined}
       if(old?.roundingDelta&&old.close!==s.close){
         // The earlier rounding belonged to the old closing date. Take it back; the

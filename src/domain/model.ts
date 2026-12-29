@@ -31,6 +31,8 @@ export interface Statement {
   creditApplied?:Paise; minimumCreditApplied?:Paise; sameDayCredit?:Paise
   /** Signed card movements dated inside this period but confirmed on the next bill. */
   deferred?:Paise
+  /** Canonical statement creation or last explicit edit, not repayment updates. */
+  recordedBy?:Id
   /** The closing-day rule confirmed for this bill, independent of future card settings. */
   closingDayNextBill?:boolean
   /** What a changed closing date took off this bill. The right date puts it back. */

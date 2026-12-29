@@ -5,7 +5,7 @@ import { live, paidCard } from './statements'
 import { validateStatementPreferences } from './statement-validation'
 import { shareId } from './obligations'
 import { reduceReview, reviewChild } from './statement-reconciliation'
-import { reviewInputs, verifyReviewBefore, verifyReviewResult, verifyReviewedPostingRestore, protectRecordedBillProof, recordedBillProofs, statementProofReturns, statementPaymentTarget } from './statement-reconciliation-work'
+import { reviewInputs, verifyReviewBefore, verifyReviewResult, verifyReviewedPostingRestore, protectRecordedBillProof, recordedBillProofs, statementProofReturns, statementPaymentTarget, reviewLinkTolerance } from './statement-reconciliation-work'
 
 export const entryReceipts=(entry:Entry)=>[...new Set(entry.receipts??(entry.receipt?[entry.receipt]:[]))]
 /** Overlay enables pure planning of several sequential actions followed by one CAS. */
@@ -163,11 +163,11 @@ export async function planOperation(r:Reader,cmd:Command,expanded:Command[],sess
     const {source,previous}=await reviewInputs(r,cmd)
     await verifyReviewBefore(r,source,previous,cmd)
     const proof=cmd.action.type==='clear'&&!session?await recordedBillProofs(r,source.card):undefined
-    const returns=cmd.action.type==='clear'&&!session?await statementProofReturns(r,source,previous,cmd.action.row):undefined
+    const returns=proof&&cmd.action.type==='clear'?await statementProofReturns(r,source,previous,proof,cmd.action.row):undefined
     const overlay=new Overlay(r)
     for(const step of expanded)overlay.apply(await planWrite(overlay,step))
     const movement=await verifyReviewResult(overlay,source,previous,cmd)
-    const review=reduceReview(source,previous,cmd,movement)
+    const review=reduceReview(source,previous,cmd,movement,await reviewLinkTolerance(r,cmd))
     overlay.docs.set(review.id,review)
     if(!session&&movement&&(cmd.action.type==='link'||cmd.action.type==='post')&&(cmd.action.type==='link'?cmd.action.as:cmd.action.posting.kind)==='payment'){
       const e=await overlay.entry(movement.entry)

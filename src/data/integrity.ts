@@ -487,6 +487,7 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
   }
   need(seenReceipts.size===receipts.size,'A linked receipt is missing.')
   let maxRevision=0
+  const statementRecordings=new Map<Id,{operation:Id;revision:number}>()
   // A receipt follows an entry that was deleted and then restored.
   const owns=(now:Id,then:Id)=>{for(let id:Id|undefined=then,i=0;id&&i<=deletions.size;id=deletions.get(id)?.restored,i++)if(id===now)return true;return false}
   // A credit keeps the bill it was recorded with, unless it was linked again later
@@ -499,6 +500,8 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
     if(op.command){
       const c:Command=op.command;key(c.id);validDay(c.day);label(c.label);need(op.id===c.id&&typeof op.revision==='number'&&Number.isSafeInteger(op.revision)&&op.revision>0&&c.day<=today()&&[...eventKinds,...metaKinds].includes(c.type as EventKind),'Invalid operation identity or kind.')
       maxRevision=Math.max(maxRevision,op.revision!)
+      if(c.type==='statement'&&(statementRecordings.get(c.statement.id)?.revision??0)<op.revision!)
+        statementRecordings.set(c.statement.id,{operation:c.id,revision:op.revision!})
       replayOperations.push(op)
       if(c.type==='statement-session'||c.type==='statement-payment-allocation'||c.type==='emi-adopt'||c.type==='emi-tax'||c.type==='statement-preferences'||c.type==='card-closing-preference')sessionArchive=true
       fingerprintChecks.push(digest(encoding.encode(canonical({cmd:c,attachment:op.attachmentHash}))).then(h=>h===op.fingerprint))
@@ -589,6 +592,8 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
     }else need(legacy,'A current operation is missing its canonical command.')
   }
   await flushFingerprints()
+  for(const b of bills.values())if(b.recordedBy!==undefined)
+    need(statementRecordings.get(b.id)?.operation===b.recordedBy,'A bill recording identity differs from its canonical statement operation.')
   billLinked.sort((a,b)=>a.revision-b.revision)
   for(const {command:c} of billLinked){linkedLater.add(c.entry);if(c.nextCycle!==undefined)originalCycles.set(c.entry,c.nextCycle.length?c.nextCycle:undefined)}
   for(const check of laterChecks)check()
