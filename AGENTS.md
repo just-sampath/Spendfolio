@@ -12,7 +12,7 @@ A private money book for India that runs only in the browser: React 19, TypeScri
 
 ## Commands
 
-Bun 1.5.0 and Node 22.13 or newer. Check `bun --version` first: on 1.4.5, `bun run lint` passes without checking anything. Install packages with Bun, not npm.
+Bun 1.5.0 and Node 22.13 or newer. The pinned Bun version in `package.json` is checked before lint, types or formatting run. Bun 1.4.5 could report success without checking anything. Install packages with Bun, not npm.
 
 ```sh
 bun install --frozen-lockfile
@@ -21,12 +21,13 @@ bun test tests/undo.test.ts    # one test file
 bun run format                 # formats src, except CSS
 bun run check                  # types
 bun run lint
+bun run verify:quick           # format, types, lint and selected money tests
 bun run test                   # all fast tests
 bun run build
 bun run test:browser tests/browser/app.spec.ts    # one browser test file, after a build
 ```
 
-- Don't run a bare `bun test`: it puts every file in one process, and then a test fails.
+- Don't run a bare `bun test` across the whole repo: tests that use the browser database shim need separate processes. `bun run verify:quick tests/undo.test.ts` checks a named test file instead of the default money selection. It does not replace the final full run.
 - Vite builds the app, because Bun's own bundler leaves out the background workers.
 
 ## How much to check
