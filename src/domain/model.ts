@@ -85,6 +85,8 @@ export interface Statement {
   ledger: Paise
   /** Closing-day payments present at this recording and their contribution to the saved close. */
   closingPayments: { entry: Id; counted: boolean }[]
+  /** Then-active movable charge legs dated within the recorded cycle and their saved closing side. */
+  closingCharges: { entry: Id; counted: boolean }[]
   rounding: boolean
   paid: Paise
   roundingEntry?: Id
@@ -604,6 +606,7 @@ export type Command =
         | 'paid'
         | 'ledger'
         | 'closingPayments'
+        | 'closingCharges'
         | 'creditApplied'
         | 'minimumCreditApplied'
         | 'sameDayCredit'

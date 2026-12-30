@@ -306,3 +306,35 @@ test('inconsistent gross-funded statement projections are rejected; current prin
   assert.equal((await new Ledger(c).document<Statement>('bill'))!.paid,50000)
   c.lock(false);b.lock(false);a.lock(false)
 })
+
+test('a current sealed archive preserves a late-charge fallback and rejects changed saved charge membership',async()=>{
+  const {adapter,l}=await fixture()
+  let restored: Awaited<ReturnType<typeof restoreVault>> | undefined
+  try {
+    await l.command({...m('card-setup'),type:'account',account:{type:'account',id:'card',name:'Card',kind:'card',balance:0,limit:500000},opening:0})
+    await l.command({...m('base-charge'),day:'2026-04-10',type:'purchase',funding:[{account:'card',amount:100000}],shares:[],category:'food'})
+    await l.command({...m('bill-op'),day:'2026-05-21',type:'statement',statement:{id:'bill',name:'April',card:'card',start:'2026-04-01',close:'2026-04-30',due:'2026-05-19',total:100000,minimum:0,rounding:false,closingDayNextBill:false}})
+    await l.command({...m('late-charge'),day:'2026-04-29',type:'purchase',funding:[{account:'card',amount:25013}],shares:[],category:'food'})
+    await l.command({...m('move-late'),day:'2026-05-22',type:'bill-link',entry:'late-charge',nextCycle:['card']})
+    const before=(await l.document<Statement>('bill'))!
+    assert.deepEqual(before.closingCharges,[{entry:'base-charge',counted:true}])
+    assert.equal(before.ledger,-100000)
+    assert.equal(before.deferred,-25013)
+    const valid=await adapter.backup()
+    for(const change of [
+      {closingCharges:[]},
+      {closingCharges:[{entry:'base-charge',counted:false}]},
+      {closingCharges:[{entry:'base-charge',counted:true},{entry:'late-charge',counted:false}]},
+      {ledger:-74987},
+    ]){
+      const altered=await rewrite(valid,(store,row)=>store==='documents'&&row.id==='bill'?{...row,...change}:undefined)
+      await assert.rejects(restoreVault(altered,phrase,true),/saved closing-charge membership|saved closing-payment snapshot/i)
+      assert.equal(canonical(await l.document<Statement>('bill')),canonical(before))
+      assert.equal((await l.document<Account>('card'))?.balance,-125013)
+    }
+    restored=await restoreVault(valid,phrase,true)
+    const after=new Ledger(restored)
+    assert.equal(canonical(await after.document<Statement>('bill')),canonical(before))
+    assert.equal((await after.document<Account>('card'))?.balance,-125013)
+  }finally{restored?.lock(false);adapter.lock(false)}
+})

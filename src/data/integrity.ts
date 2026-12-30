@@ -231,6 +231,12 @@ type Stats = {
   reversed: boolean
 }
 const plus = (m: Map<string, number>, key: string, n: number) => m.set(key, sum([m.get(key) ?? 0, n]))
+const closingMembershipValid = (members: Statement['closingPayments']) =>
+  Array.isArray(members) &&
+  members.every(
+    (p, i) =>
+      p && typeof p.entry === 'string' && typeof p.counted === 'boolean' && (i === 0 || members[i - 1].entry < p.entry),
+  )
 const checkNames = (x: Document) => {
   key(x.id)
   if ('name' in x && x.name !== undefined) label(x.name)
@@ -503,17 +509,8 @@ export async function validateIntegrity(source: RecordSource, check: () => void 
         money(d.minimumCreditApplied ?? 0, true)
         money(d.sameDayCredit ?? 0, true)
         integer(d.ledger)
-        need(
-          Array.isArray(d.closingPayments) &&
-            d.closingPayments.every(
-              (p, i) =>
-                p &&
-                typeof p.entry === 'string' &&
-                typeof p.counted === 'boolean' &&
-                (i === 0 || d.closingPayments[i - 1].entry < p.entry),
-            ),
-          'Invalid saved closing-payment membership.',
-        )
+        need(closingMembershipValid(d.closingPayments), 'Invalid saved closing-payment membership.')
+        need(closingMembershipValid(d.closingCharges), 'Invalid saved closing-charge membership.')
         integer(d.deferred ?? 0)
         if (d.withdrawn)
           need(
@@ -1761,7 +1758,13 @@ export async function validateIntegrity(source: RecordSource, check: () => void 
         if (original && statementEmiUndoKinds.includes(original.kind))
           need(op.parent && c.statementUndo, 'A dependent issuer reversal has no owning statement confirmation.')
       }
-      if (actual && (reviewAudit.hasReviews || actual.kind === 'card-payment' || actual.kind === 'emi-payment'))
+      if (
+        actual &&
+        (reviewAudit.hasReviews ||
+          actual.kind === 'card-payment' ||
+          actual.kind === 'emi-payment' ||
+          canPostNextCycle(actual.kind))
+      )
         actual.revision = op.revision
       if (actual?.kind === 'statement-rounding') {
         const rounding = roundings.get(c.id)
@@ -2158,6 +2161,18 @@ export async function validateIntegrity(source: RecordSource, check: () => void 
           e.revision !== undefined &&
           e.revision <= recording.revision,
         'Saved closing-payment membership must refer to a payment present at recording.',
+      )
+    }
+    for (const charge of b.closingCharges) {
+      const e = sourceMeta.get(charge.entry)
+      need(
+        e &&
+          canPostNextCycle(e.kind) &&
+          e.day >= b.start &&
+          e.day <= b.close &&
+          e.revision !== undefined &&
+          e.revision <= recording.revision,
+        'Saved closing-charge membership must refer to a charge present at recording.',
       )
     }
   }
