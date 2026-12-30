@@ -170,12 +170,17 @@ export function changeClosingDaySettlement(
   closingSide: 'preserve' | 'by-date',
 ) {
   statement.sameDayPayment = sum([statement.sameDayPayment ?? 0, delta]) || undefined
-  // Printed source evidence or a movement entered after recording is not
-  // a change to the saved closing side.
-  if (closingSide === 'by-date' && (!statement.closingDayNextBill || !inferredAfterClose(entry)))
-    statement.ledger = sum([statement.ledger, -delta])
+  if (closingSide === 'preserve' || (statement.closingDayNextBill && inferredAfterClose(entry))) return
+  // Only a payment present at the recording can change that historical
+  // snapshot. Its current allocation may disagree with its saved side after
+  // source evidence was linked or cleared independently.
+  const saved = statement.closingPayments.find((payment) => payment.entry === entry.id)
+  const counted = delta < 0
+  if (!saved || saved.counted === counted) return
+  saved.counted = counted
+  statement.ledger = sum([statement.ledger, -delta])
 }
-export const linkPayment = async (write: Write, entry: Entry, id: Id | undefined) => {
+export const linkPayment = async (write: Write, entry: Entry, id: Id | undefined, evidence?: 'printed') => {
   const card = paidCard(entry)
   must(card, 'This payment did not reach a card.')
   await write.account(card, ['card'])
@@ -198,16 +203,12 @@ export const linkPayment = async (write: Write, entry: Entry, id: Id | undefined
       Boolean(entry.statementAllocations?.some((allocation) => allocation.id === statement.id)) !==
       (target?.id === statement.id),
   )
-  const printed = changed.length > 0 && (await sourcePlacements(write.reader, card)).placement.has(entry.id)
-  const entered = changed.length > 0 && !printed ? await write.reader.operationRevision?.(entry.id) : undefined
+  const printed =
+    evidence === 'printed' ||
+    (changed.length > 0 && (await sourcePlacements(write.reader, card)).placement.has(entry.id))
   for (const statement of changed) {
     const want = target?.id === statement.id
-    const recorded =
-      entered !== undefined && statement.recordedBy
-        ? await write.reader.operationRevision?.(statement.recordedBy)
-        : undefined
-    const preserve = printed || (entered !== undefined && recorded !== undefined && entered > recorded)
-    changeClosingDaySettlement(statement, entry, want ? amount : -amount, preserve ? 'preserve' : 'by-date')
+    changeClosingDaySettlement(statement, entry, want ? amount : -amount, printed ? 'preserve' : 'by-date')
     if (want)
       (entry.statementAllocations ??= []).push({ id: statement.id, amount: Math.min(remainingBill(statement), amount) })
     else entry.statementAllocations = entry.statementAllocations!.filter((allocation) => allocation.id !== statement.id)

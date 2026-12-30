@@ -633,6 +633,18 @@ export async function verifyStatementSessions(
       'A statement effect differs from its audited state.',
     )
   }
+  for (const d of replay.docs.values()) {
+    if (d.type !== 'statement' || affectedDocs.has(d.id)) continue
+    check()
+    const saved = currentDoc(d.id)
+    need(
+      saved?.type === 'statement' &&
+        saved.total === d.total &&
+        saved.ledger === d.ledger &&
+        canonical(saved.closingPayments) === canonical(d.closingPayments),
+      'A saved closing-payment snapshot differs from its audited state.',
+    )
+  }
   for (const id of affectedEntries) {
     check()
     need(

@@ -1,9 +1,15 @@
+import { IDBFactory } from 'fake-indexeddb'
+import 'fake-indexeddb/auto'
 import assert from 'node:assert/strict'
+import { validateIntegrity } from '../src/data/integrity'
+import type { RecordSource } from '../src/data/integrity'
+import type { Operation, Store } from '../src/data/repository'
+import { createVault, restoreVault } from '../src/data/vault'
 import { test } from 'node:test'
-import type { Ledger } from '../src/data/repository'
+import { Ledger } from '../src/data/repository'
 import { closingBalances } from '../src/domain/card-balance'
-import { remainingBill } from '../src/domain/math'
-import type { Account } from '../src/domain/model'
+import { canonical, remainingBill } from '../src/domain/math'
+import type { Account, Statement } from '../src/domain/model'
 import { sourcePlacements } from '../src/domain/statement-attribution'
 import { statementImportId } from '../src/domain/statement-import'
 import type { StatementImport } from '../src/domain/statement-import'
@@ -26,7 +32,13 @@ const purchase = (book: Book) =>
 const closeDayPayment = (book: Book) =>
   book.run(pay(paidAmount, november.close, { beforeClose: true, time: paymentTime, label: paymentLabel }))
 const session = async (book: Book, source: StatementImport, action: StatementSessionAction) =>
-  book.run({ type: 'statement-session', day: actionDay, importId: source.id, expectedRevision: await book.adapter.revision(), action })
+  book.run({
+    type: 'statement-session',
+    day: actionDay,
+    importId: source.id,
+    expectedRevision: await book.adapter.revision(),
+    action,
+  })
 
 async function linkPrintedPayment(book: Book, payment: string, sameBill = false) {
   const cycle = sameBill ? november : december
@@ -45,17 +57,19 @@ async function linkPrintedPayment(book: Book, payment: string, sameBill = false)
       period: { ...cycle, statementDate: cycle.due },
       pages: ['text'],
       issues: [],
-      rows: [{
-        id: 'row:1',
-        day: sameBill ? november.close : december.start,
-        time: sameBill ? paymentTime : '00:01',
-        amount: paidAmount,
-        description: paymentLabel,
-        kind: 'payment',
-        direction: 'credit',
-        bucket: 'transactions',
-        page: 1,
-      }],
+      rows: [
+        {
+          id: 'row:1',
+          day: sameBill ? november.close : december.start,
+          time: sameBill ? paymentTime : '00:01',
+          amount: paidAmount,
+          description: paymentLabel,
+          kind: 'payment',
+          direction: 'credit',
+          bucket: 'transactions',
+          page: 1,
+        },
+      ],
       printed: {
         previousBalance: closingAmount,
         totalDebits: 0,
@@ -67,7 +81,10 @@ async function linkPrintedPayment(book: Book, payment: string, sameBill = false)
     },
   }
   await book.run({ type: 'statement-import', day: actionDay, staged: source })
-  await session(book, source, { type: 'review', action: { type: 'link', entry: payment, as: 'payment', rows: [{ row: 'row:1' }] } })
+  await session(book, source, {
+    type: 'review',
+    action: { type: 'link', entry: payment, as: 'payment', rows: [{ row: 'row:1' }] },
+  })
   return source
 }
 
@@ -81,14 +98,21 @@ async function assertBalances(book: Book, ledger: number, paid: number) {
   assert.equal(remainingBill(statement), closingAmount - paid)
   assert.equal(statement.ledger, ledger, 'The saved closing balance must not count evidence twice.')
   assert.equal((await statementBillProof(book.ledger, statement)).closing, ledger, 'The statement proof agrees.')
-  assert.equal((await closingBalances(book.ledger, months, card, [statement])).bill, ledger, 'The live closing check agrees.')
+  assert.equal(
+    (await closingBalances(book.ledger, months, card, [statement])).bill,
+    ledger,
+    'The live closing check agrees.',
+  )
 }
 
 async function assertMovement(ledger: Ledger, payment: string, placementClose?: string) {
   const entry = await ledger.entry(payment)
   assert.equal(entry?.day, november.close)
   assert.equal(entry?.time, paymentTime)
-  assert.deepEqual(entry?.legs, [{ account: 'card', delta: paidAmount }, { account: 'bank', delta: -paidAmount }])
+  assert.deepEqual(entry?.legs, [
+    { account: 'card', delta: paidAmount },
+    { account: 'bank', delta: -paidAmount },
+  ])
   const { placement } = await sourcePlacements(ledger, 'card')
   assert.equal(placement.get(payment)?.close, placementClose)
   const movements = await ledger.movements('card', november.start, december.close)
@@ -192,7 +216,11 @@ test('An unpinned payment entered after the recorded closing snapshot must not c
   await book.run({ type: 'bill-link', day: actionDay, entry: payment, statement: 'bill' })
   const settled = await book.bill()
   assert.equal(settled.paid, paidAmount)
-  assert.equal(settled.ledger, initial.ledger, 'Neither the new payment nor a different late charge was in the saved snapshot.')
+  assert.equal(
+    settled.ledger,
+    initial.ledger,
+    'Neither the new payment nor a different late charge was in the saved snapshot.',
+  )
   assert.equal((await statementBillProof(book.ledger, settled)).closing, -closingAmount - laterPurchase)
   await book.run({ type: 'bill-link', day: actionDay, entry: payment })
   assert.deepEqual(await book.bill(), initial)
@@ -209,4 +237,109 @@ test('An unpinned payment entered after the recorded closing snapshot must not c
   assert.equal(refreshed.paid, paidAmount)
   assert.equal((await statementBillProof(book.ledger, refreshed)).closing, refreshed.ledger)
   await book.restorable()
+})
+
+for (const recordBeforePin of [true, false]) {
+  test(`Clearing a later source keeps the saved side ${recordBeforePin ? 'recorded before the pin' : 'recorded with the pin'}`, async () => {
+    const book = await cardBook()
+    await purchase(book)
+    const payment = await closeDayPayment(book)
+    if (recordBeforePin) await recordNovember(book)
+    const source = await linkPrintedPayment(book, payment)
+    if (!recordBeforePin) {
+      await recordNovember(book)
+      await book.run({ type: 'bill-link', day: actionDay, entry: payment, statement: 'bill' })
+    }
+    const pinned = await book.bill()
+    assert.equal(pinned.ledger, recordBeforePin ? -closingAmount + paidAmount : -closingAmount)
+    assert.equal(pinned.paid, paidAmount)
+    assert.deepEqual(pinned.closingPayments, [{ entry: payment, counted: recordBeforePin }])
+    await session(book, source, { type: 'review', action: { type: 'clear', row: 'row:1' } })
+    assert.deepEqual(await book.bill(), pinned, 'Clearing source ownership does not clear the independent settlement.')
+    assert.equal((await statementBillProof(book.ledger, pinned)).closing, -closingAmount)
+    await assertMovement(book.ledger, payment)
+
+    await book.run({ type: 'bill-link', day: actionDay, entry: payment })
+    await assertBalances(book, -closingAmount + paidAmount, 0)
+    const unallocated = await book.bill()
+    assert.deepEqual(unallocated.closingPayments, [{ entry: payment, counted: true }])
+    await book.run({ type: 'bill-link', day: actionDay, entry: payment })
+    assert.deepEqual(await book.bill(), unallocated)
+    await book.run({ type: 'bill-link', day: actionDay, entry: payment, statement: 'bill' })
+    await assertBalances(book, -closingAmount, paidAmount)
+    await book.run({ type: 'bill-link', day: actionDay, entry: payment })
+    assert.deepEqual(await book.bill(), unallocated)
+    await assertMovement(book.ledger, payment)
+    await book.restorable()
+
+    if (recordBeforePin) {
+      const phrase = 'synthetic statement snapshot backup test'
+      Object.defineProperty(globalThis, 'indexedDB', { value: new IDBFactory(), configurable: true, writable: true })
+      const vault = await createVault(phrase)
+      let restored: Awaited<ReturnType<typeof createVault>> | undefined
+      try {
+        const ledger = new Ledger(vault)
+        const ops = [...book.adapter.records.get('operations')!.values()] as Operation[]
+        for (const op of ops.filter((op) => !op.parent).sort((a, b) => a.revision! - b.revision!))
+          await ledger.command(op.command!)
+        restored = await restoreVault(await vault.backup(), phrase, true)
+        const restoredLedger = new Ledger(restored)
+        assert.equal(canonical(await restoredLedger.document<Statement>('bill')), canonical(unallocated))
+        await assertMovement(restoredLedger, payment)
+      } finally {
+        vault.lock(false)
+        restored?.lock(false)
+      }
+    }
+  })
+}
+
+test('A compensated payment was not part of the recorded active close and restoration never backfills it', async () => {
+  const book = await cardBook()
+  await purchase(book)
+  const payment = await closeDayPayment(book)
+  await book.run({ type: 'delete', day: actionDay, entry: payment })
+  await recordNovember(book)
+  const bill = await book.bill()
+  assert.deepEqual(bill.closingPayments, [])
+  assert.equal(bill.ledger, -closingAmount)
+  const restored = await book.run({ type: 'restore', day: actionDay, entry: payment })
+  await book.run({ type: 'bill-link', day: actionDay, entry: restored + ':restored', statement: 'bill' })
+  await assertBalances(book, -closingAmount, paidAmount)
+  assert.deepEqual((await book.bill()).closingPayments, [])
+  await book.run({ type: 'bill-link', day: actionDay, entry: restored + ':restored' })
+  assert.deepEqual(await book.bill(), bill)
+  await book.restorable()
+})
+
+test('A manual-only archive cannot bypass closing replay with empty or inaccurate saved membership', async () => {
+  const book = await cardBook()
+  await purchase(book)
+  const payment = await closeDayPayment(book)
+  await recordNovember(book)
+  const initial = await book.bill()
+  const later = await closeDayPayment(book)
+  const originalSource = book.adapter.source()
+  const archiveWithBill = (changed: Statement): RecordSource => ({
+    ...originalSource,
+    async *scan<T>(store: Store) {
+      for await (const row of originalSource.scan<T>(store))
+        yield store === 'documents' && (row.value as Statement)?.id === changed.id
+          ? { ...row, value: changed as T }
+          : row
+    },
+  })
+  await book.restorable()
+  const invalid: Statement[] = [
+    { ...initial, closingPayments: [] },
+    { ...initial, closingPayments: [{ entry: payment, counted: false }], ledger: -closingAmount },
+    { ...initial, closingPayments: [{ entry: later, counted: true }] },
+    { ...initial, ledger: initial.ledger - 1 },
+    { ...initial, total: initial.total + 1 },
+  ]
+  for (const changed of invalid)
+    await assert.rejects(
+      validateIntegrity(archiveWithBill(changed), false),
+      /saved closing-payment snapshot|membership must refer|printed total or recorded cycle/i,
+    )
 })

@@ -507,6 +507,17 @@ export async function validateIntegrity(
         money(d.minimumCreditApplied ?? 0, true)
         money(d.sameDayCredit ?? 0, true)
         integer(d.ledger)
+        need(
+          Array.isArray(d.closingPayments) &&
+            d.closingPayments.every(
+              (p, i) =>
+                p &&
+                typeof p.entry === 'string' &&
+                typeof p.counted === 'boolean' &&
+                (i === 0 || d.closingPayments[i - 1].entry < p.entry),
+            ),
+          'Invalid saved closing-payment membership.',
+        )
         integer(d.deferred ?? 0)
         if (d.withdrawn)
           need(
@@ -1779,7 +1790,16 @@ export async function validateIntegrity(
   }
   need(seenReceipts.size === receipts.size, 'A linked receipt is missing.')
   let maxRevision = 0
-  const statementRecordings = new Map<Id, { operation: Id; revision: number }>()
+  const statementRecordings = new Map<
+    Id,
+    {
+      operation: Id
+      revision: number
+      statement: Extract<Command, { type: 'statement' }>['statement']
+    }
+  >()
+  const billCloseKeys = new Set([...bills.values()].map((bill) => bill.card + '|' + bill.close))
+  const firstClosingPayment = new Map<string, number>()
   // A receipt follows an entry that was deleted and then restored.
   const owns = (now: Id, then: Id) => {
     for (let id: Id | undefined = then, i = 0; id && i <= deletions.size; id = deletions.get(id)?.restored, i++)
@@ -1824,7 +1844,7 @@ export async function validateIntegrity(
       )
       maxRevision = Math.max(maxRevision, op.revision!)
       if (c.type === 'statement' && (statementRecordings.get(c.statement.id)?.revision ?? 0) < op.revision!)
-        statementRecordings.set(c.statement.id, { operation: c.id, revision: op.revision! })
+        statementRecordings.set(c.statement.id, { operation: c.id, revision: op.revision!, statement: c.statement })
       replayOperations.push(op)
       if (
         c.type === 'statement-session' ||
@@ -1846,6 +1866,13 @@ export async function validateIntegrity(
           need(op.parent && c.statementUndo, 'A dependent issuer reversal has no owning statement confirmation.')
       }
       if (actual && reviewAudit.hasReviews) actual.revision = op.revision
+      if (actual && (actual.kind === 'card-payment' || actual.kind === 'emi-payment')) {
+        const closeKey = (actual.card ?? actual.creditAccount) + '|' + actual.day
+        if (billCloseKeys.has(closeKey)) {
+          actual.revision = op.revision
+          firstClosingPayment.set(closeKey, Math.min(firstClosingPayment.get(closeKey) ?? Infinity, op.revision!))
+        }
+      }
       if (actual?.kind === 'statement-rounding') {
         const rounding = roundings.get(c.id)
         need(
@@ -2215,12 +2242,36 @@ export async function validateIntegrity(
     } else need(legacy, 'A current operation is missing its canonical command.')
   }
   await flushFingerprints()
-  for (const b of bills.values())
-    if (b.recordedBy !== undefined)
+  let replayClosingPayments = false
+  for (const b of bills.values()) {
+    const recording = statementRecordings.get(b.id)
+    must(
+      recording && b.recordedBy === recording.operation,
+      fail('A bill recording identity differs from its canonical statement operation.'),
+    )
+    need(
+      b.card === recording.statement.card &&
+        b.close === recording.statement.close &&
+        b.total === recording.statement.total,
+      'A bill’s printed total or recorded cycle differs from its canonical statement operation.',
+    )
+    for (const payment of b.closingPayments) {
+      const e = sourceMeta.get(payment.entry)
       need(
-        statementRecordings.get(b.id)?.operation === b.recordedBy,
-        'A bill recording identity differs from its canonical statement operation.',
+        e &&
+          (e.kind === 'card-payment' || e.kind === 'emi-payment') &&
+          (e.card ?? e.creditAccount) === b.card &&
+          e.day === b.close &&
+          e.revision !== undefined &&
+          e.revision <= recording.revision,
+        'Saved closing-payment membership must refer to a payment present at recording.',
       )
+    }
+    // An empty or changed saved list cannot opt out of verification. Most
+    // manual-only books have no payment on any recorded bill's closing day.
+    if ((firstClosingPayment.get(b.card + '|' + b.close) ?? Infinity) <= recording.revision)
+      replayClosingPayments = true
+  }
   billLinked.sort((a, b) => a.revision - b.revision)
   for (const { command: c } of billLinked) {
     linkedLater.add(c.entry)
@@ -2445,14 +2496,14 @@ export async function validateIntegrity(
       )
     }
   }
-  if (sessionArchive)
+  if (!sessionArchive) await reviewAudit.validate((id) => sourceMeta.get(id)?.revision, check)
+  if (sessionArchive || replayClosingPayments)
     await verifyStatementSessions(
       replayOperations,
       (id) => docs.get(id) ?? claims.get(id)?.q,
       (id) => source.entry(id),
       check,
     )
-  else await reviewAudit.validate((id) => sourceMeta.get(id)?.revision, check)
   // Earlier editions could withdraw a bill without clearing explicitly moved
   // issuer charges dated before its start. The matching plan and journal
   // pointers have already been validated above. Repair only this known stale

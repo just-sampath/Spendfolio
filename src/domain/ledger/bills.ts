@@ -198,12 +198,24 @@ export async function planStatement(write: Write, command: CommandOf<'statement'
   const closingEntries = [
     ...new Map([...movedCharges, ...placed, ...near].map((e) => [e.id, write.touched.get(e.id) ?? e])).values(),
   ]
-  const ledger = placedClosingLedger(balance, totals, s, closingEntries, bills, placement)
+  const closingPayments: Statement['closingPayments'] = []
+  const ledger = placedClosingLedger(balance, totals, s, closingEntries, bills, placement, (entry, count) => {
+    if (
+      entry.day === s.close &&
+      entry.kind !== 'reversal' &&
+      !entry.voided &&
+      isPayment(entry) &&
+      cardDelta(entry, s.card) > 0
+    )
+      closingPayments.push({ entry: entry.id, counted: count === 1 })
+  })
+  closingPayments.sort((a, b) => (a.entry < b.entry ? -1 : a.entry > b.entry ? 1 : 0))
   const snapshot: Statement = {
     ...s,
     type: 'statement',
     recordedBy: command.id,
     ledger,
+    closingPayments,
     paid: statementPaid(s.total, creditApplied, after, totals.sameDayPayment),
     roundingEntry: old?.roundingEntry,
     roundingDelta: old?.roundingDelta,
@@ -280,6 +292,8 @@ export async function planStatementWithdraw(write: Write, command: CommandOf<'st
     total: s.total,
     minimum: s.minimum,
     ledger: s.ledger,
+    closingPayments: s.closingPayments,
+    recordedBy: s.recordedBy,
     rounding: false,
     paid: 0,
     closingDayNextBill: s.closingDayNextBill,
@@ -423,7 +437,7 @@ export async function planStatementPaymentAllocation(
         !entry.statementAllocations?.some((a) => !earlier.has(a.id)),
       'The payment has a different confirmed settlement. Review it before changing this allocation.',
     )
-    await linkPayment(write, entry, target.id)
+    await linkPayment(write, entry, target.id, 'printed')
   }
   write.touched.set(entry.id, entry)
   write.put({ type: 'bill-link', id: command.id, entry: entry.id, day: command.day, previous, after: snapshot() })
