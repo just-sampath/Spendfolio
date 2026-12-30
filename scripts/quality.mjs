@@ -29,6 +29,10 @@ const moneyTests = [
   'tests/financial-chronology.test.ts',
   'tests/issuer-offset-chronology.test.ts',
   'tests/form-saves.test.tsx',
+  'tests/form-draft.test.tsx',
+  'tests/statement-settlement-proof.test.ts',
+  'tests/statement-cashback-expectation.test.ts',
+  'tests/offline.test.ts',
   'tests/statement-posting.test.ts',
   'tests/code-checks.test.ts',
 ]

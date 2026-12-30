@@ -9,7 +9,7 @@ import { keepDraft, fillDraft } from '../src/ui/features/entries/form-draft'
 import type { Draft } from '../src/ui/features/entries/form-draft'
 import { FundingRows } from '../src/ui/features/entries/form-fields'
 import { entryCommand } from '../src/ui/features/entries/commands/entry'
-import { entryDefaults } from '../src/ui/features/entries/commands/entry-defaults'
+import { entryDefaults, oneNoteEntry } from '../src/ui/features/entries/commands/entry-defaults'
 import { renderedForm } from './support/rendered-form'
 
 /** Minimal native-control stand-ins for the synchronous draft helpers. Control
@@ -119,6 +119,7 @@ test('a draft moved between entry types and card closing dates cannot move the w
     [entryField.day, '2026-12-17'],
     [entryField.time, '12:08'],
     [entryField.title, 'Synthetic split'],
+    [entryField.note, ''],
     [entryField.amount, '1000.00'],
     [entryField.category, 'food'],
     [entryField.shareCount, '0'],
@@ -138,6 +139,7 @@ test('a draft moved between entry types and card closing dates cannot move the w
       ...entryDefaults(req, data),
       mode: req.entryKind,
       correct: false,
+      automaticLabel: oneNoteEntry(req, req.entryKind), // The explicit title in submitted still wins.
       statements: data.statements,
       refundReady: false,
       manualRefund: false,
