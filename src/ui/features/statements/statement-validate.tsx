@@ -5,15 +5,15 @@ import { dateName, fmt } from '../../../domain/math'
 import type { Catalog, Entry } from '../../../domain/model'
 import type { StatementImport, StatementImportRow } from '../../../domain/statement-import'
 import { isReviewLink } from '../../../domain/statement-reconciliation'
-import { statementTime } from '../../../domain/statement-validation'
 import type { ReviewRowProjection } from '../../../domain/statement-reconciliation-work'
 import type { BulkStatementRow } from '../../../domain/statement-session'
 import type { StatementValidation, ValidationItem } from '../../../domain/statement-validation'
 import { Badge } from '../../shared/components/panels'
 import { entryNames } from '../../shared/labels'
 import { BulkMissing } from './bulk-missing'
+import { pageSize, rowNumber, displayTime, printedTime } from './review-labels'
+import type { ValidatedRow } from './review-labels'
 
-export const pageSize = 12
 type Status = ValidationItem['status']
 const statuses: { id: Status; name: string; icon: typeof CheckCircle2; tone: 'green' | 'amber' | 'soft' }[] = [
   { id: 'matched', name: 'Matched', icon: CheckCircle2, tone: 'green' },
@@ -31,8 +31,6 @@ const reviewStates: Record<ReviewRowProjection['status'], string> = {
   'movement-changed': 'Link needs review',
 }
 const statusNames = Object.fromEntries(statuses.map((s) => [s.id, s])) as Record<Status, (typeof statuses)[number]>
-export const rowNumber = (id: string) => id.replace(/^row[-_:]?/, '')
-export type ValidatedRow = Omit<ValidationItem, 'row'> & { row?: StatementImportRow }
 const rowKey = (item: ValidatedRow) => (item.row ? 'statement:' + item.row.id : 'book:' + item.entry?.id)
 const rowWhen = (item: ValidatedRow, statement: StatementImport) =>
   item.row
@@ -40,13 +38,6 @@ const rowWhen = (item: ValidatedRow, statement: StatementImport) =>
     : item.entry
       ? item.entry.day + (item.entry.time ?? '')
       : ''
-export const displayTime = (time: string) => {
-  const [hours, minutes] = time.split(':').map(Number)
-  return Number.isInteger(hours) && Number.isInteger(minutes)
-    ? (hours % 12 || 12) + ':' + String(minutes).padStart(2, '0') + (hours >= 12 ? ' PM' : ' AM')
-    : time
-}
-export const printedTime = statementTime
 
 function When({ day, time, filled }: { day: string; time?: string; filled?: boolean }) {
   return (

@@ -14,7 +14,7 @@ import {
 import type { StatementImport } from '../../../domain/statement-import'
 import { statementTime } from '../../../domain/statement-validation'
 import { Field } from '../../shared/components/panels'
-import { displayTime } from './statement-validate'
+import { displayTime } from './review-labels'
 import { useStatementDraft } from './statement-drafts'
 import type { CashText, DraftTerms } from './commands/issuer-terms'
 import { textOf, partValue, termsOf } from './commands/issuer-terms'

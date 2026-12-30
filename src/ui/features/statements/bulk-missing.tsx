@@ -9,8 +9,8 @@ import type { StatementValidation } from '../../../domain/statement-validation'
 import { Field } from '../../shared/components/panels'
 import { Modal } from '../../shared/components/dialog'
 import { useStatementDraft } from './statement-drafts'
-import { pageSize, rowNumber, displayTime, printedTime } from './statement-validate'
-import type { ValidatedRow } from './statement-validate'
+import { pageSize, rowNumber, displayTime, printedTime } from './review-labels'
+import type { ValidatedRow } from './review-labels'
 
 type Draft = { checked: boolean; time: string; name: string; category: string; timeFilled: boolean }
 export function BulkMissing({

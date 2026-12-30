@@ -10,7 +10,7 @@ import type { ReviewView } from '../../../domain/statement-reconciliation-work'
 import type { StatementSessionAction } from '../../../domain/statement-session'
 import { defaultStatementPreferences, statementTime } from '../../../domain/statement-validation'
 import { Field } from '../../shared/components/panels'
-import { displayTime } from './statement-validate'
+import { displayTime } from './review-labels'
 import type { CashText, DraftTerms } from './commands/issuer-terms'
 import { partValue } from './commands/issuer-terms'
 

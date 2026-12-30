@@ -3,6 +3,8 @@ import { dateName, fmt } from '../../../domain/math'
 import type { EmiPart, ReviewAction, ReviewPosting } from '../../../domain/statement-reconciliation'
 import type { StatementSessionCommand } from '../../../domain/statement-session'
 import type { StatementImportRow } from '../../../domain/statement-import'
+import { statementTime } from '../../../domain/statement-validation'
+import type { ValidationItem } from '../../../domain/statement-validation'
 import { staleReview } from '../../../data/repository'
 import { errorText } from '../../shared/errors'
 
@@ -61,6 +63,17 @@ export const day = (x?: string) => (x ? dateName(x, true) : 'Not read')
 export const number = (id: string) => id.slice(4)
 export const charge = (row: StatementImportRow) => row.direction === 'charge'
 export const blocked = (error: unknown) => errorText(error) === staleReview
+
+export const pageSize = 12
+export const rowNumber = (id: string) => id.replace(/^row[-_:]?/, '')
+export type ValidatedRow = Omit<ValidationItem, 'row'> & { row?: StatementImportRow }
+export const displayTime = (time: string) => {
+  const [hours, minutes] = time.split(':').map(Number)
+  return Number.isInteger(hours) && Number.isInteger(minutes)
+    ? (hours % 12 || 12) + ':' + String(minutes).padStart(2, '0') + (hours >= 12 ? ' PM' : ' AM')
+    : time
+}
+export const printedTime = statementTime
 
 export type Save = (a: ReviewAction, notice: string) => Promise<boolean>
 export type Session = (a: StatementSessionCommand['action'], notice: string) => Promise<boolean>
