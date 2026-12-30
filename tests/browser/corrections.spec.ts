@@ -51,6 +51,25 @@ test('a closing-day payment, a changed total and a withdrawn statement all follo
   await expect(bill.getByText('₹13,000.00',{exact:true})).toBeVisible();const cycle=page.getByRole('list',{name:'Card statement movements'})
   await page.getByLabel('Statement or cycle').selectOption('unbilled');await cycle.getByRole('button',{name:/Closing day payment/}).click();await page.getByRole('button',{name:'Do not count it towards this bill'}).click()
   await expect(bill.getByText('₹13,990.35',{exact:true})).toBeVisible();await expect(bill).toContainText('A payment on the closing day is not counted towards this bill yet.')
+  // Important bill evidence must remain legible on the deep-green balance surface.
+  const notice=bill.locator('.closing-payments').filter({hasText:'not counted towards this bill yet'})
+  const contrast=await notice.evaluate(element=>{
+    const luminance=(value:string)=>{
+      const channels=value.match(/[0-9.]+/g)!.slice(0,3).map(raw=>{
+        const n=Number(raw)/255
+        return n<=.04045?n/12.92:((n+.055)/1.055)**2.4
+      })
+      return channels[0]*.2126+channels[1]*.7152+channels[2]*.0722
+    }
+    const style=getComputedStyle(element)
+    const bg=luminance(style.backgroundColor)
+    const ratio=(color:string)=>{
+      const fg=luminance(color)
+      return (Math.max(bg,fg)+.05)/(Math.min(bg,fg)+.05)
+    }
+    return Math.min(ratio(style.color),ratio(getComputedStyle(element.querySelector('button')!).color))
+  })
+  expect(contrast).toBeGreaterThanOrEqual(4.5)
   await bill.getByRole('button',{name:/Closing day payment/}).click();await page.getByRole('button',{name:'Count it towards this bill'}).click();await expect(bill.getByText('₹13,000.00',{exact:true})).toBeVisible()
   const history=page.locator('.statement-list li').filter({hasText:'December statement'})
   await history.getByRole('button',{name:'Review'}).click();const edit=page.getByRole('dialog',{name:'Edit card statement'});await edit.getByLabel('Total due (₹)').fill('24000.35');await edit.getByRole('button',{name:'Save',exact:true}).click();await expect(edit).toHaveCount(0)

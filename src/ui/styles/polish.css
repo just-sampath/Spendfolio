@@ -1,7 +1,7 @@
 /* The same clearly marked, reachable controls on the tape, records and vault. */
-.editor-disclosure {min-width:0;border:1px solid var(--line-2);border-radius:8px;background:var(--key)}
+.editor-disclosure {min-width:0;border:1px solid var(--line-2);border-radius:var(--corner-control);background:var(--key)}
 .editor-disclosure>summary {
-  min-height:44px;display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:7px;
+  min-height:44px;display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:var(--corner-small);
   list-style:none;cursor:pointer;font-size:.81rem;font-weight:700;color:var(--ink);
 }
 .editor-disclosure>summary::-webkit-details-marker {display:none}
@@ -12,7 +12,7 @@
 .editor-disclosure>summary small {display:block;font-size:.72rem;line-height:1.2;overflow-wrap:anywhere}
 .editor-disclosure[open]>summary {border-radius:7px 7px 0 0;background:var(--well)}
 .editor-options {padding:8px;border-top:1px solid var(--line);background:var(--panel);border-radius:0 0 7px 7px}
-.editor-options button {min-height:44px;padding:5px 7px;background:var(--key);color:var(--ink);border:1px solid var(--line-2);border-radius:6px;font-size:.78rem}
+.editor-options button {min-height:44px;padding:5px 7px;background:var(--key);color:var(--ink);border:1px solid var(--line-2);border-radius:var(--corner-small);font-size:.78rem}
 .editor-options button:hover {background:var(--well);border-color:var(--muted)}
 .editor-options button[aria-pressed=true] {background:color-mix(in srgb,var(--action) 15%,var(--panel));border-color:var(--action-edge);box-shadow:inset 0 0 0 1px var(--action-edge)}
 .editor-options button[aria-pressed=true]:hover {background:color-mix(in srgb,var(--action) 26%,var(--panel))}

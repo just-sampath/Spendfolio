@@ -42,6 +42,18 @@ test('responsive dark desk, native navigation and appearance stay local',async({
     await page.setViewportSize(size)
     await expect(page.getByRole('heading',{name:'Today',exact:true})).toBeVisible()
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+    if(size.width<1000) {
+      const add=page.locator('.mobile-nav').getByRole('button',{name:'New entry',exact:true})
+      expect(await add.evaluate(button=>{
+        const style=getComputedStyle(button)
+        const probe=document.createElement('span')
+        probe.style.color='var(--action-ink)'
+        button.append(probe)
+        const matches=style.color===getComputedStyle(probe).color
+        probe.remove()
+        return matches
+      })).toBe(true)
+    }
   }
   await nav(page,'Plans')
   await page.getByRole('button',{name:/Plans & EMIs/}).click()
@@ -75,6 +87,7 @@ test.describe('touch entry',()=>{
     const note=form.getByLabel('Note (optional)')
     await expect(amount).toHaveAttribute('inputmode','none')
     await expect(keys).toBeVisible()
+    expect(await keys.getByRole('button',{name:'Digit 7',exact:true}).evaluate(e=>parseFloat(getComputedStyle(e).fontSize))).toBeGreaterThanOrEqual(20)
     await expect(note).toBeVisible()
     await expect(form.getByLabel('Description',{exact:true})).toBeHidden()
     for(const key of ['Digit 1','Digit 2','Decimal point','Digit 3','Digit 5'])

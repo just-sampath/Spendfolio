@@ -50,4 +50,6 @@
   --soft-ink:var(--feature-muted);--line:var(--feature-line);--line-2:var(--feature-line);
   --well:var(--feature-well);--key:var(--feature-well);--quiet:var(--feature-well);
   --link:var(--feature-link);--focus:var(--feature-link);--sage-deep:#b8e8c8;
+  --accent-bg:var(--feature-well);--success-bg:var(--feature-well);
+  --warn:#f1d393;--warn-bg:#473b25;--error:#ffb69f;--error-bg:#50352e;
 }

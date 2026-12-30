@@ -25,7 +25,7 @@ h1,h2,h3 {font-family:var(--text);font-weight:735;letter-spacing:-.025em}
 .panel-head {margin-bottom:12px}
 .panel-head .eyebrow {color:var(--muted)}
 .panel-head .subtle-icon,.row-chevron {color:var(--muted)}
-.entry-row {border-radius:6px}
+.entry-row {border-radius:var(--corner-small)}
 .entry-row:hover,.switch-list button:hover {background:var(--well)}
 .entry-row .entry-icon {border-radius:7px;width:32px;height:32px}
 .entry-row .row-title strong {font-size:.88rem}
@@ -209,7 +209,7 @@ h1,h2,h3 {font-family:var(--text);font-weight:735;letter-spacing:-.025em}
     padding:5px max(8px,env(safe-area-inset-right),calc((100vw - 660px)/2)) max(6px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left),calc((100vw - 660px)/2))}
   .mobile-nav button {font:700 .7rem/1.15 var(--text);color:var(--muted);min-height:48px;gap:3px}
   .mobile-nav button[aria-current=page] {color:var(--ink);background:var(--panel);box-shadow:inset 0 -2px 0 var(--action-edge)}
-  .mobile-nav .button.mobile-add {margin:0 0 2px;display:flex;flex-direction:row;font-size:.92rem}
+  .mobile-nav .button.mobile-add {margin:0;display:flex;flex-direction:row;font-size:.92rem;color:var(--action-ink)}
   .mobile-add>svg {background:none;color:inherit;width:19px;height:19px;padding:0;border-radius:0}
 }
 @media(max-width:699px){

@@ -94,9 +94,9 @@
 .entry-keypad-actions {display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
 .entry-keypad-actions button {min-height:44px;font-size:.78rem;background:transparent}
 .calculator-keys {display:grid;min-width:0;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(48px,.72fr);gap:6px}
-.calculator-keys button {
+.calculator-keys .button {
   padding:0;min-width:0;min-height:44px;background:var(--panel);
-  font-family:var(--figures);font-size:1.22rem;line-height:1.05;font-weight:740;
+  font:740 1.42rem/1.05 var(--figures);
   border-color:var(--line-2);box-shadow:0 1px 0 var(--edge);border-radius:var(--corner-control);
 }
 .calculator-keys button:enabled:active {box-shadow:none}
@@ -147,7 +147,7 @@
 @media(max-height:540px) {
   .calculator-keys {grid-template-columns:repeat(7,minmax(0,1fr))}
   .calculator-keys .key-backspace {grid-column:auto;grid-row:auto;align-self:stretch}
-  .calculator-keys button,.entry-keypad-actions button {min-height:40px}
+  .calculator-keys .button,.entry-keypad-actions button {min-height:40px}
 }
 @media(max-width:365px) {
   .fast-entry .entry-type>.segmented button {font-size:.77rem}
