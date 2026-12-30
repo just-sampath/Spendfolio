@@ -16,7 +16,6 @@ import {
 } from '../statements'
 import {
   closingRuleOn,
-  inferredAfterClose,
   placedClosingLedger,
   placedMovements,
   movedIssuerCharges,
@@ -39,6 +38,7 @@ import {
   unlinkCharge,
   coversCharge,
   linkPayment,
+  changeClosingDaySettlement,
   postNextCycle,
   undoRounding,
 } from './bill-links'
@@ -395,8 +395,9 @@ export async function planStatementPaymentAllocation(
       want = Boolean(audit.previous.statementAllocations?.some((a) => a.id === target.id))
     if (had !== want) {
       const delta = (want ? 1 : -1) * cardDelta(entry, target.card)
-      target.sameDayPayment = sum([target.sameDayPayment ?? 0, delta]) || undefined
-      if (!target.closingDayNextBill || !inferredAfterClose(entry)) target.ledger = sum([target.ledger, -delta])
+      // This audited allocation was made against printed evidence. Clear may
+      // already have released that link; Undo still reverses only settlement.
+      changeClosingDaySettlement(target, entry, delta, 'printed')
       await repay(write, target)
     }
     if (audit.previous.statement) entry.statement = audit.previous.statement
