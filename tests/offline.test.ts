@@ -7,17 +7,23 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { runInNewContext } from 'node:vm'
+import { gzipSync } from 'node:zlib'
 import { offlineState, prepareOffline, watchOffline } from '../src/ui/shared/offline'
 
 const script=(name:string)=>new URL('../scripts/'+name,import.meta.url)
 const {assetPath}=await import(script('service-worker.mjs').href) as {assetPath:(root:string,file:string,paths?:Pick<typeof path,'relative'|'sep'>)=>string}
 const origin='https://money.example/book/'
 
+type AssetBody=string|Uint8Array<ArrayBuffer>
+
 /** Run the real generator on a small build in a folder whose name has a space. */
-async function build(files:Record<string,string>){
+async function build(files:Record<string,AssetBody>){
   const parent=await mkdtemp(path.join(tmpdir(),'spend folio '))
-  const root=path.join(parent,'my dist');await mkdir(path.join(root,'assets'),{recursive:true})
-  for(const [name,text] of Object.entries(files))await writeFile(path.join(root,...name.split('/')),text)
+  const root=path.join(parent,'my dist')
+  for(const [name,bytes] of Object.entries(files)){
+    const file=path.join(root,...name.split('/'))
+    await mkdir(path.dirname(file),{recursive:true});await writeFile(file,bytes)
+  }
   await promisify(execFile)(process.execPath,[fileURLToPath(script('precache.mjs')),root])
   const source=await readFile(path.join(root,'sw.js'),'utf8');await rm(parent,{recursive:true})
   return {source,assets:JSON.parse(/ASSETS=(.*);/.exec(source)![1]) as string[],files}
@@ -25,21 +31,21 @@ async function build(files:Record<string,string>){
 interface Asked { url:string; cache:string; mode:string }
 type Stored = Response
 const typeFor=(url:string)=>/\.m?js$/.test(url)?'text/javascript':/\.css$/.test(url)?'text/css':url.endsWith('/')||url.endsWith('.html')?'text/html':'application/octet-stream'
-const stored=(text:string,status=200,type='text/javascript',extra?:HeadersInit):Stored=>new Response(text,{status,headers:{'content-type':type,...extra}})
+const stored=(bytes:AssetBody,status=200,type='text/javascript',extra?:Record<string,string>):Stored=>new Response(bytes,{status,headers:{'content-type':type,...extra}})
 const body=(response:Stored)=>response.clone().text()
 const cacheName=(source:string,scope=origin)=>'spendfolio-shell-'+encodeURIComponent(new URL(scope).href)+':'+/RELEASE="(.*)"/.exec(source)![1]
 /** The generated worker with stand-ins for the browser's caches and messages.
  * Multiple registrations share one CacheStorage, just like real browsers. */
 function start(
-  {source,files:site}:{source:string;files:Record<string,string>},
+  {source,files:site}:{source:string;files:Record<string,AssetBody>},
   scope=origin,caches=new Map<string,Map<string,Stored>>(),
-  options:{quota?:number;mime?:Record<string,string>;gate?:Promise<void>;started?:()=>void;installing?:boolean;waiting?:boolean}={},
+  options:{quota?:number;mime?:Record<string,string>;headers?:Record<string,Record<string,string>>;gate?:Promise<void>;started?:()=>void;installing?:boolean;waiting?:boolean}={},
 ){
   const handlers:Record<string,(e:unknown)=>void>={},asked:Asked[]=[]
   const busy={now:0,most:0}
   const served=(address:string)=>{
     const name=decodeURIComponent(address.slice(scope.length))||'index.html',text=site[name]
-    return text===undefined?stored('Missing file',404,'text/plain'):stored(text,200,options.mime?.[name]??typeFor(address))
+    return text===undefined?stored('Missing file',404,'text/plain'):stored(text,200,options.mime?.[name]??typeFor(address),options.headers?.[name])
   }
   class Request { cache:string; mode:string; constructor(readonly url:string,init?:{cache?:string;mode?:string}){this.cache=init?.cache??'default';this.mode=init?.mode??'cors'} }
   const url=(x:unknown)=>x instanceof Request?x.url:String(x)
@@ -286,6 +292,42 @@ test('actual corrupt bytes fail readiness; cached scripts cannot bypass verifica
   assert.equal(await worker.message('offline-files'),false,'readiness hashes data as well as scripts')
   assert.equal(await worker.message('repair-offline-files'),true)
   assert.equal(await body(files.get(data)!),'reader binary')
+})
+test('offline OCR data accepts only the built gzip bytes and their exact decoded bytes',async()=>{
+  const reader='statement-reader-v1/eng.traineddata.gz',url=origin+reader,plain='synthetic OCR training bytes'
+  const zipped=new Uint8Array(gzipSync(plain)),built=await build({'index.html':'one',[reader]:zipped})
+  const raw=start(built)
+  await raw.run('install')
+  assert.equal(await raw.message('offline-files'),true)
+  assert.deepEqual(new Uint8Array(await (await raw.fetch(url))!.arrayBuffer()),zipped)
+
+  // Fetch has removed the transport encoding from the bytes, but kept its headers.
+  const headers={[reader]:{'content-encoding':'gzip','content-length':String(zipped.byteLength)}}
+  const files={...built.files,[reader]:plain},decoded=start({...built,files},origin,undefined,{headers})
+  await decoded.run('install')
+  assert.equal(await decoded.message('offline-files'),true)
+  const saved=(await decoded.fetch(url))!
+  assert.equal(await saved.text(),plain)
+  assert.equal(saved.headers.get('content-encoding'),null)
+  assert.equal(saved.headers.get('content-length'),null)
+  assert.equal(saved.headers.get('x-spendfolio-build-digest'),(await raw.fetch(url))!.headers.get('x-spendfolio-build-digest'))
+
+  for(const stale of ['stale OCR bytes',new Uint8Array(gzipSync('stale OCR bytes'))]){
+    const wrong=start({...built,files:{...built.files,[reader]:stale}},origin,undefined,{headers})
+    await assert.rejects(wrong.run('install'),/does not match this release/)
+    assert.equal(wrong.caches.size,0)
+  }
+  const cache=decoded.caches.get(cacheName(built.source))!
+  cache.delete(url);files[reader]='stale OCR bytes'
+  assert.equal(await decoded.message('repair-offline-files'),false)
+  assert.equal(cache.has(url),false)
+  files[reader]=plain
+  assert.equal(await decoded.message('repair-offline-files'),true)
+  assert.equal(await body(cache.get(url)!),plain)
+
+  const other='assets/eng.traineddata.gz',unlisted=await build({'index.html':'one',[other]:zipped})
+  const wrongPath=start({...unlisted,files:{...unlisted.files,[other]:plain}},origin,undefined,{headers:{[other]:headers[reader]}})
+  await assert.rejects(wrongPath.run('install'),/does not match this release/)
 })
 test('simultaneous retries share one bounded download and each client receives the result',async()=>{
   const files=Object.fromEntries(Array.from({length:12},(_,i)=>['assets/part-'+i+'.js','part '+i]))

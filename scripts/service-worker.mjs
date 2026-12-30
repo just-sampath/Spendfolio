@@ -14,8 +14,8 @@ export const onlineOnly=name=>/^statement-reader-v1\/(?:tesseract-core-lstm\.|wa
  * bytes against the build's digest so a stale host response (including an HTML
  * fallback with HTTP 200 for a script) cannot make a broken update activate.
  * Work on six assets at a time; never cache requests outside the build list. */
-export function workerSource(name,assets,sums){
-  return 'const RELEASE='+JSON.stringify(name)+';\nconst ASSETS='+JSON.stringify(assets)+';\nconst SUMS='+JSON.stringify(sums)+';\n'+[
+export function workerSource(name,assets,sums,decodedSums){
+  return 'const RELEASE='+JSON.stringify(name)+';\nconst ASSETS='+JSON.stringify(assets)+';\nconst SUMS='+JSON.stringify(sums)+';\nconst DECODED_SUMS='+JSON.stringify(decodedSums)+';\n'+[
     "const scope=new URL(self.registration.scope),route=new URL('./',scope);",
     "const prefix='spendfolio-shell-'+encodeURIComponent(scope.href)+':',CACHE=prefix+RELEASE;",
     "const addresses=new Map(ASSETS.map(path=>[new URL(path,route).href,path]));",
@@ -30,7 +30,11 @@ export function workerSource(name,assets,sums){
     "  const type=(file.headers.get('content-type')||'').split(';')[0].trim().toLowerCase();",
     "  return path==='./'||/\\.html$/i.test(path)?type==='text/html':/\\.m?js$/i.test(path)?/^(?:text|application)\\/(?:javascript|ecmascript|x-javascript)$/.test(type):/\\.css$/i.test(path)?type==='text/css':true;",
     "}",
-    "const matches=async(path,file)=>Boolean(usable(path,file)&&await sum(file.clone())===SUMS[path]);",
+    "async function matches(path,file){",
+    "  if(!usable(path,file))return false;",
+    "  const digest=await sum(file.clone());",
+    "  return digest===SUMS[path]||digest===DECODED_SUMS[path];",
+    "}",
     "function marked(path,file){",
     "  const headers=new Headers(file.headers);headers.set(stamp,SUMS[path]);",
     "  // Fetch has already decoded the body; don't copy a compressed length or encoding to the stored response.",
