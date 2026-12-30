@@ -411,6 +411,7 @@ class StatementReplay implements Reader {
   private readonly byType = new Map<string, Set<Id>>()
   private readonly byRef = new Map<string, Set<Id>>()
   private readonly byAccount = new Map<Id, Set<Id>>()
+  private readonly byLinked = new Map<Id, Set<Id>>()
   private index(m: Map<string, Set<Id>>, key: string, id: Id, add: boolean) {
     const set = m.get(key)
     if (add) {
@@ -440,11 +441,17 @@ class StatementReplay implements Reader {
         .filter((d) => d?.type === kind) as T[],
     )
   }
-  async movements(account: Id, from: Day, through: Day) {
-    const entries = [...(this.byAccount.get(account) ?? [])]
+  private datedEntries(ids: ReadonlySet<Id> | undefined, from: Day, through: Day) {
+    const entries = [...(ids ?? [])]
       .map((id) => this.entries.get(id)!)
-      .filter((e) => e.day >= from && e.day <= through)
+      .filter((entry) => entry.day >= from && entry.day <= through)
     return structuredClone(entries.sort((a, b) => b.day.localeCompare(a.day) || b.id.localeCompare(a.id)))
+  }
+  async movements(account: Id, from: Day, through: Day) {
+    return this.datedEntries(this.byAccount.get(account), from, through)
+  }
+  async linkedEntries(linked: Id, from: Day, through: Day) {
+    return this.datedEntries(this.byLinked.get(linked), from, through)
   }
   async recorded(id: Id) {
     return structuredClone(this.ops.get(id)?.command)
@@ -467,11 +474,15 @@ class StatementReplay implements Reader {
       for (const ref of referenceTerms('documents', d)) this.index(this.byRef, ref, d.id, true)
     }
     for (const id of p.removeDocs ?? []) remove(id)
-    for (const e of p.entries ?? (p.entry ? [p.entry] : [])) {
-      for (const l of this.entries.get(e.id)?.legs ?? [])
-        if (!l.account.startsWith('@')) this.index(this.byAccount, l.account, e.id, false)
-      this.entries.set(e.id, e)
-      for (const l of e.legs) if (!l.account.startsWith('@')) this.index(this.byAccount, l.account, e.id, true)
+    for (const entry of p.entries ?? (p.entry ? [p.entry] : [])) {
+      const prior = this.entries.get(entry.id)
+      for (const leg of prior?.legs ?? [])
+        if (!leg.account.startsWith('@')) this.index(this.byAccount, leg.account, entry.id, false)
+      if (prior?.linked) this.index(this.byLinked, prior.linked, entry.id, false)
+      this.entries.set(entry.id, entry)
+      for (const leg of entry.legs)
+        if (!leg.account.startsWith('@')) this.index(this.byAccount, leg.account, entry.id, true)
+      if (entry.linked) this.index(this.byLinked, entry.linked, entry.id, true)
     }
     for (const r of p.rollups ?? (p.rollup ? [p.rollup] : [])) this.rolls.set(r.month, r)
     for (const op of operations) this.ops.set(op.command!.id, op)

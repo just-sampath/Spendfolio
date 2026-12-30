@@ -96,14 +96,20 @@ export class Ledger implements Reader {
     } while (marker)
     return items
   }
-  async movements(account: string, from: string, through: string): Promise<Entry[]> {
+  movements(account: string, from: string, through: string): Promise<Entry[]> {
+    return this.#referencedEntries(term('account', account), from, through)
+  }
+  linkedEntries(linked: string, from: string, through: string): Promise<Entry[]> {
+    return this.#referencedEntries(term('linked', linked), from, through)
+  }
+  async #referencedEntries(reference: string, from: string, through: string): Promise<Entry[]> {
     const items: Entry[] = []
     for (const month of (await this.book()).months.filter((m) => m >= from.slice(0, 7) && m <= through.slice(0, 7))) {
       let marker: string | undefined
       do {
-        const p: Page<Entry> = await this.page(month, 128, marker, term('account', account))
-        items.push(...p.items.filter((e) => e.day >= from && e.day <= through))
-        marker = p.next
+        const page: Page<Entry> = await this.page(month, 128, marker, reference)
+        items.push(...page.items.filter((entry) => entry.day >= from && entry.day <= through))
+        marker = page.next
       } while (marker)
     }
     return items

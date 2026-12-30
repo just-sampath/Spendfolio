@@ -64,13 +64,23 @@ export function applyRollup(roll: Rollup, e: Entry): void {
   }
 }
 
-export async function balanceAt(r: Reader, months: string[], account: Id, close: string) {
-  const rolls = await Promise.all(months.filter((m) => m <= close.slice(0, 7)).map((m) => r.month(m)))
-  return sum(
-    rolls.flatMap((r) =>
-      Object.entries(r?.accounts[account] ?? {})
-        .filter(([day]) => day <= close)
-        .map(([, delta]) => delta),
-    ),
+async function accountDays(reader: Reader, months: string[], account: Id) {
+  const rolls = await Promise.all(months.map((month) => reader.month(month)))
+  return rolls.flatMap((roll) => Object.entries(roll?.accounts[account] ?? {}))
+}
+
+export async function balanceAt(reader: Reader, months: string[], account: Id, close: string) {
+  const days = await accountDays(
+    reader,
+    months.filter((month) => month <= close.slice(0, 7)),
+    account,
   )
+  return sum(days.filter(([day]) => day <= close).map(([, delta]) => delta))
+}
+
+export async function balanceAtOrAfterLastMovement(reader: Reader, months: string[], account: Id, date: string) {
+  const days = await accountDays(reader, months, account)
+  // The rollup keeps a date key even when several movements on that day net to zero.
+  if (days.some(([day]) => day > date)) return undefined
+  return sum(days.map(([, delta]) => delta))
 }
