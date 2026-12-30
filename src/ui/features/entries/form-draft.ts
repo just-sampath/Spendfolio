@@ -45,7 +45,9 @@ const checkable = (el: Element): el is HTMLInputElement =>
 /** A signed change or a full valuation is never the amount of another entry. */
 export const amountSlot = (mode: string) =>
   ['valuation', 'adjustment'].includes(mode) ? 'amount of ' + mode : entryField.amount
-const slot = (name: string, mode: string) => (name === entryField.amount ? amountSlot(mode) : name)
+const accountSlot = (mode: string) => 'account of ' + mode
+const slot = (name: string, mode: string) =>
+  name === entryField.amount ? amountSlot(mode) : name === entryField.account ? accountSlot(mode) : name
 // Checkable choices can be reordered or replaced by a different eligible
 // issuer. A saved tick belongs to the same field and value, never its index.
 const checkGroup = (el: HTMLInputElement, mode: string) => JSON.stringify([el.type, slot(el.name, mode)]) + ':'

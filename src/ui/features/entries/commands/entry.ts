@@ -6,7 +6,16 @@ import { occurrencePaid, renewalDue } from '../../../../domain/ledger/renewals'
 import type { FormBase } from './meta'
 import { entryMeta } from './meta'
 import type { formMeta } from './meta'
-import { value, values, optional, amount, readFunding, readStatementCredit, readReceipt } from './read'
+import {
+  value,
+  values,
+  optional,
+  amount,
+  readFunding,
+  readStatementCredit,
+  readReceipt,
+  readLinkedPurchase,
+} from './read'
 import type { Ledger } from '../../../../data/repository'
 import type { EntryMode } from '../../../shared/types'
 
@@ -104,7 +113,7 @@ function creditCommand(
   choices: CreditChoices,
 ): Command {
   const { claim, refundReady, manualRefund } = choices
-  const purchase = choices.purchase ?? optional(f, entryField.purchaseId) ?? optional(f, entryField.purchase)
+  const purchase = readLinkedPurchase(f, choices.purchase)
   if (mode === 'refund')
     must(claim && refundReady && claim.id === purchase, 'Read the original purchase before recording this refund.')
   return {
@@ -149,13 +158,14 @@ function balanceCommand(f: FormData, m: PostingMeta, mode: 'valuation' | 'adjust
 }
 
 function cardPaymentCommand(f: FormData, m: PostingMeta, statements: Statement[], purchase?: string): Command {
+  const linked = readLinkedPurchase(f, purchase)
   return {
     ...m,
     type: 'card-payment',
     card: value(f, entryField.card),
     funding: readFunding(f),
     ...billChoice(f, value(f, entryField.card), m.day, statements),
-    purchase: purchase ?? optional(f, entryField.purchaseId) ?? optional(f, entryField.purchase),
+    purchase: linked,
   }
 }
 
@@ -165,6 +175,7 @@ function personCommand(
   mode: 'lend' | 'borrow' | 'settle-in' | 'settle-out',
   choices: { purchase?: string; obligation?: string },
 ): Command {
+  const linked = mode.startsWith('settle') ? readLinkedPurchase(f, choices.purchase) : undefined
   return {
     ...m,
     type: mode,
@@ -172,9 +183,7 @@ function personCommand(
     person: value(f, entryField.person),
     amount: amount(f, entryField.amount),
     obligation: choices.obligation,
-    purchase: mode.startsWith('settle')
-      ? (choices.purchase ?? optional(f, entryField.purchaseId) ?? optional(f, entryField.purchase))
-      : undefined,
+    purchase: linked,
   }
 }
 

@@ -1,6 +1,7 @@
 import { entryField } from '../field-contract'
 import { useState } from 'react'
-import type { Entry } from '../../../../domain/model'
+import type { EntryLink } from './entry-link'
+import { requirePurchaseSelection } from './entry-link'
 import { CardFields } from '../card-fields'
 import { ownAccounts } from '../../../shared/arrange'
 import { Field } from '../../../shared/components/panels'
@@ -17,8 +18,7 @@ export function PlanForm({ form, label }: { form: FormProps<Extract<FormRequest,
   const base = useFormBase(p, label)
   const [cardMode, setCardMode] = useState(false)
   const [certainty, setCertainty] = useState<'estimated' | 'exact'>('exact')
-  const [linkedPurchase, setLinkedPurchase] = useState<Entry>(),
-    [linkedReference, setLinkedReference] = useState('')
+  const [purchaseLink, setEntryLink] = useState<EntryLink>({ kind: 'none' })
   const own = ownAccounts(data)
   const projectOpts = data.projects.map((s) => (
     <option value={s.id} key={s.id}>
@@ -34,7 +34,10 @@ export function PlanForm({ form, label }: { form: FormProps<Extract<FormRequest,
       ready={true}
       action="Save"
       saved="Saved to your money book"
-      command={(f) => planCommand(f, base, cardMode, certainty, req.purchase)}
+      command={(f) => {
+        requirePurchaseSelection(f, purchaseLink, req.purchase)
+        return planCommand(f, base, cardMode, certainty, req.purchase)
+      }}
     >
       {
         <>
@@ -62,10 +65,8 @@ export function PlanForm({ form, label }: { form: FormProps<Extract<FormRequest,
           </label>
           <LinkedPurchase
             purchase={req.purchase}
-            linkedPurchase={linkedPurchase}
-            setLinkedPurchase={setLinkedPurchase}
-            linkedReference={linkedReference}
-            setLinkedReference={setLinkedReference}
+            selection={purchaseLink}
+            selectPurchase={setEntryLink}
             recent={data.recent}
             voided={data.voided}
             mandatory={cardMode}

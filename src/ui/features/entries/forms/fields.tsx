@@ -8,6 +8,8 @@ import { Field } from '../../../shared/components/panels'
 import type { ScreenProps } from '../../../shared/types'
 import { Picker, accOpts } from '../form-fields'
 import { inPrintedBill } from '../commands/entry'
+import type { EntryLink } from './entry-link'
+import { recentEntryLink, referencedEntryLink } from './entry-link'
 
 export function NameField({
   initial,
@@ -38,22 +40,20 @@ export function NameField({
 export function LinkedPurchase({
   mandatory = false,
   purchase,
-  linkedPurchase,
-  setLinkedPurchase,
-  linkedReference,
-  setLinkedReference,
+  selection,
+  selectPurchase,
   recent,
   voided,
 }: {
   mandatory?: boolean
   purchase?: string
-  linkedPurchase?: Entry
-  setLinkedPurchase: (entry: Entry | undefined) => void
-  linkedReference: string
-  setLinkedReference: (value: string) => void
+  selection: EntryLink
+  selectPurchase: (selection: EntryLink) => void
   recent: Entry[]
   voided: ScreenProps['data']['voided']
 }) {
+  const linkedPurchase = selection.kind === 'recent' ? selection.entry : undefined
+  const linkedReference = selection.kind === 'reference' ? selection.text : ''
   const recentPurchases = recent.filter((e) => e.kind === 'purchase')
   const linkable = (
     linkedPurchase && !recentPurchases.some((e) => e.id === linkedPurchase.id)
@@ -72,10 +72,19 @@ export function LinkedPurchase({
           <Field label={mandatory ? 'Original purchase' : 'Linked purchase (optional)'} wide>
             <Picker
               name={entryField.purchase}
-              items={refOptions}
+              items={
+                <>
+                  {linkedPurchase && !linkable.some((entry) => entry.id === linkedPurchase.id) && (
+                    <option value={linkedPurchase.id} disabled>
+                      Selected purchase is no longer available
+                    </option>
+                  )}
+                  {refOptions}
+                </>
+              }
               required={false}
               selected={linkedPurchase?.id ?? ''}
-              onPick={(id) => setLinkedPurchase(linkable.find((e) => e.id === id))}
+              onPick={(id) => selectPurchase(recentEntryLink(linkable.find((e) => e.id === id)))}
             />
           </Field>
           <details className="wide form-details">
@@ -88,7 +97,7 @@ export function LinkedPurchase({
                 data-live=""
                 placeholder="Paste entry reference"
                 value={linkedReference}
-                onChange={(event) => setLinkedReference(event.target.value)}
+                onChange={(event) => selectPurchase(referencedEntryLink(event.target.value))}
               />
             </Field>
           </details>

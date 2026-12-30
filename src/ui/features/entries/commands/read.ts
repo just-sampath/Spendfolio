@@ -74,6 +74,18 @@ export function readActual(f: FormData, day: string): ActualBill {
     statement: value(f, entryField.actualStatement) || undefined,
   }
 }
+/** An invisible older reference must never outrank a different selected entry. */
+function readEntryReference(f: FormData, recent: EntryField, older: EntryField, fixed?: string) {
+  const ids = [fixed?.trim() || undefined, optional(f, recent), optional(f, older)].filter(Boolean)
+  must(
+    ids.every((id) => id === ids[0]),
+    'Choose one entry; the references conflict.',
+  )
+  return ids[0]
+}
+export const readLinkedPurchase = (f: FormData, fixed?: string) =>
+  readEntryReference(f, entryField.purchase, entryField.purchaseId, fixed)
+export const readLinkedCredit = (f: FormData) => readEntryReference(f, entryField.credit, entryField.creditReference)
 export function readStatementCredit(f: FormData) {
   const id = value(f, entryField.creditStatement)
   must(

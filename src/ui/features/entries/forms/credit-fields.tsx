@@ -15,10 +15,8 @@ export function CreditFields({ data, req, state }: EntrySectionProps) {
     mode,
     cashbackAccount,
     setCashbackAccount,
-    linkedPurchase,
-    setLinkedPurchase,
-    linkedReference,
-    setLinkedReference,
+    purchaseLink,
+    setEntryLink,
     refundPurchase,
     refundRead,
     displayedClaim,
@@ -44,10 +42,8 @@ export function CreditFields({ data, req, state }: EntrySectionProps) {
       </Field>
       <LinkedPurchase
         purchase={req.purchase}
-        linkedPurchase={linkedPurchase}
-        setLinkedPurchase={setLinkedPurchase}
-        linkedReference={linkedReference}
-        setLinkedReference={setLinkedReference}
+        selection={purchaseLink}
+        selectPurchase={setEntryLink}
         recent={data.recent}
         voided={data.voided}
         mandatory={mode === 'refund'}
@@ -118,17 +114,7 @@ export function CreditFields({ data, req, state }: EntrySectionProps) {
 }
 
 export function CardPaymentFields({ data, req, state }: EntrySectionProps) {
-  const {
-    selectedCard,
-    setCard,
-    typedAmount,
-    rows,
-    setPaymentTotal,
-    linkedPurchase,
-    setLinkedPurchase,
-    linkedReference,
-    setLinkedReference,
-  } = state
+  const { selectedCard, setCard, typedAmount, rows, setPaymentTotal, purchaseLink, setEntryLink } = state
   const cards = data.accounts.filter((a) => a.kind === 'card')
   return (
     <>
@@ -159,10 +145,8 @@ export function CardPaymentFields({ data, req, state }: EntrySectionProps) {
         </summary>
         <LinkedPurchase
           purchase={req.purchase}
-          linkedPurchase={linkedPurchase}
-          setLinkedPurchase={setLinkedPurchase}
-          linkedReference={linkedReference}
-          setLinkedReference={setLinkedReference}
+          selection={purchaseLink}
+          selectPurchase={setEntryLink}
           recent={data.recent}
           voided={data.voided}
           mandatory={true}
