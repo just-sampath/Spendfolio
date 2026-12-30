@@ -162,7 +162,25 @@ export const coversCharge = async (write: Write, s: Statement, entry: Entry) => 
     .sort((a, b) => a.start.localeCompare(b.start))[0]
   return next?.id === s.id
 }
-export const linkPayment = async (write: Write, entry: Entry, id: Id | undefined) => {
+/** Settlement changes what was paid, not where a verified PDF printed the payment. */
+export function changeClosingDaySettlement(
+  statement: Statement,
+  entry: Entry,
+  delta: number,
+  closingSide: 'preserve' | 'by-date',
+) {
+  statement.sameDayPayment = sum([statement.sameDayPayment ?? 0, delta]) || undefined
+  if (closingSide === 'preserve' || (statement.closingDayNextBill && inferredAfterClose(entry))) return
+  // Only a payment present at the recording can change that historical
+  // snapshot. Its current allocation may disagree with its saved side after
+  // source evidence was linked or cleared independently.
+  const saved = statement.closingPayments.find((payment) => payment.entry === entry.id)
+  const counted = delta < 0
+  if (!saved || saved.counted === counted) return
+  saved.counted = counted
+  statement.ledger = sum([statement.ledger, -delta])
+}
+export const linkPayment = async (write: Write, entry: Entry, id: Id | undefined, evidence?: 'printed') => {
   const card = paidCard(entry)
   must(card, 'This payment did not reach a card.')
   await write.account(card, ['card'])
@@ -180,17 +198,21 @@ export const linkPayment = async (write: Write, entry: Entry, id: Id | undefined
   must(target || closing.length, 'This payment came after the bill closed, so it counts towards the bill by its date.')
   const amount = cardDelta(entry, card)
   must(amount > 0, 'This repayment did not reduce the card principal.')
-  for (const s of closing) {
-    const linked = Boolean(entry.statementAllocations?.some((a) => a.id === s.id)),
-      want = target?.id === s.id
-    if (linked === want) continue
-    s.sameDayPayment = sum([s.sameDayPayment ?? 0, want ? amount : -amount]) || undefined
-    // Inferred after-close payments were already excluded from this closing
-    // balance. Their confirmed settlement must not exclude them twice.
-    if (!s.closingDayNextBill || !inferredAfterClose(entry)) s.ledger = sum([s.ledger, want ? -amount : amount])
-    if (want) (entry.statementAllocations ??= []).push({ id: s.id, amount: Math.min(remainingBill(s), amount) })
-    else entry.statementAllocations = entry.statementAllocations!.filter((a) => a.id !== s.id)
-    await repay(write, s)
+  const changed = closing.filter(
+    (statement) =>
+      Boolean(entry.statementAllocations?.some((allocation) => allocation.id === statement.id)) !==
+      (target?.id === statement.id),
+  )
+  const printed =
+    evidence === 'printed' ||
+    (changed.length > 0 && (await sourcePlacements(write.reader, card)).placement.has(entry.id))
+  for (const statement of changed) {
+    const want = target?.id === statement.id
+    changeClosingDaySettlement(statement, entry, want ? amount : -amount, printed ? 'preserve' : 'by-date')
+    if (want)
+      (entry.statementAllocations ??= []).push({ id: statement.id, amount: Math.min(remainingBill(statement), amount) })
+    else entry.statementAllocations = entry.statementAllocations!.filter((allocation) => allocation.id !== statement.id)
+    await repay(write, statement)
   }
   if (!entry.statementAllocations?.length) delete entry.statementAllocations
   if (target) entry.statement = target.id

@@ -254,6 +254,7 @@ export function placedClosingLedger(
   entries: Iterable<Entry>,
   bills: ReadonlyMap<Id, IssuerBill>,
   placements: PlacementIndex,
+  onCount?: (entry: Entry, count: number) => void,
 ) {
   const { card, close, start } = cycle
   const adjustment: Paise[] = []
@@ -282,6 +283,7 @@ export function placedClosingLedger(
     let count = Number(inRaw) - alreadyRemoved
     if (source || pinned) count = Number((source ?? pinned)!.close <= close)
     else if (cycle.closingDayNextBill && e.day === close && inferredAfterClose(e)) count = 0
+    onCount?.(e, count)
     const residual = count - (Number(inRaw) - alreadyRemoved)
     if (residual) adjustment.push(residual * cardDelta(e, card))
   }

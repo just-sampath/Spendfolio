@@ -83,6 +83,8 @@ export interface Statement {
   total: Paise
   minimum: Paise
   ledger: Paise
+  /** Closing-day payments present at this recording and their contribution to the saved close. */
+  closingPayments: { entry: Id; counted: boolean }[]
   rounding: boolean
   paid: Paise
   roundingEntry?: Id
@@ -601,6 +603,7 @@ export type Command =
         | 'type'
         | 'paid'
         | 'ledger'
+        | 'closingPayments'
         | 'creditApplied'
         | 'minimumCreditApplied'
         | 'sameDayCredit'

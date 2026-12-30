@@ -1,4 +1,4 @@
-import type { Paise, RewardProgram, RewardRate, Rewards } from './model'
+import type { CashbackExpectation, Paise, RewardProgram, RewardRate, Rewards } from './model'
 import { integer, money, must, label, sum } from './math'
 
 export const REWARD_LIMIT = 10_000_000
@@ -28,6 +28,9 @@ export function rewardValue(rate: RewardRate, points: number): number {
  * paisa with halves rounded up. It is a note only and never moves money. */
 export const expectedCashback = (amount: Paise, rateBps: number): Paise =>
   Number((BigInt(amount) * BigInt(rateBps) + 5000n) / 10000n)
+/** Clearing an expectation keeps its audit record; a supplied zero is still an expectation. */
+export const hasCashbackExpectation = (expectation: CashbackExpectation | undefined): boolean =>
+  expectation?.amount !== undefined || expectation?.rateBps !== undefined
 export function validateRewardProgram(p: RewardProgram): RewardProgram {
   label(p.name)
   must(p.type === 'reward-program' && p.id === 'reward-program:' + p.card, 'Invalid reward program identity.')
