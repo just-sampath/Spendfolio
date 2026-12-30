@@ -249,7 +249,7 @@ test('date-bearing editors reject lost, empty or impossible dates rather than us
   const cardRow = cardPlan.installments.find((x) => !x.actual)!
   const account = p.data.accounts.find((x) => x.id === 'main')!
   const req: EntryRequest = { kind: 'entry', entryKind: 'purchase', account: account.id }
-  const scenarios: { name: string; data: FormData; prepare: (data: FormData) => unknown; timed?: boolean }[] = [
+  const scenarios: { name: string; data: FormData; prepare: (data: FormData) => unknown; timed?: boolean; titled?: boolean }[] = [
     { name: 'entry', data: readControls(p, req, { title: 'Receipt', time, amount: '13.02', category: 'food' }),
       prepare: (data) => entryCommand(data, base, p.ledger, entryOptions(p, req)), timed: true },
     { name: 'account opening', data: readControls(p, { kind: 'account' }, { title: 'New account', time, opening: '123.07' }),
@@ -261,17 +261,17 @@ test('date-bearing editors reject lost, empty or impossible dates rather than us
     { name: 'loan revised on selected day', data: readControls(p, { kind: 'loan-revise', id:loan.id }, {apr:'8.25', emi:'10000.77', first:'2027-01-07'}),
       prepare: (data) => loanReviseCommand(data, base, loan) },
     { name: 'loan contribution', data: readControls(p, { kind: 'loan-contribution', id:loan.id }, {account:'main', amount:'34.12', time}),
-      prepare: (data) => loanContributionCommand(data, base, loan), timed: true },
+      prepare: (data) => loanContributionCommand(data, base, loan), timed: true, titled: true },
     { name: 'loan payment', data: readControls(p, { kind: 'loan-payment', id:loan.id }, {account:'main', principal:'100.42', interest:'12.02', first:'2027-01-07', time}),
-      prepare: (data) => loanPaymentCommand(data, base, loan), timed: true },
+      prepare: (data) => loanPaymentCommand(data, base, loan), timed: true, titled: true },
     { name: 'installment payment', data: readControls(p, { kind: 'installment', id:loan.id, schedule:installment.id }, {'fund-account':'main', time}),
-      prepare: (data) => installmentCommand(data, base, p.data.statements, loan, installment), timed: true },
+      prepare: (data) => installmentCommand(data, base, p.data.statements, loan, installment), timed: true, titled: true },
     { name: 'reconciled balance', data: readControls(p, { kind: 'reconcile', account:account.id }, {reported:rupees(account.balance), time}),
       prepare: (data) => reconcileCommand(data, base, account), timed: true },
     ...(['convert','bill','offset','close'] as const).map(mode => ({
       name: 'issuer ' + mode,
       data: readControls(p, {kind:'card-emi-post' as const, id:cardPlan.id, entryKind:mode, schedule:cardRow.id}, {time}),
-      prepare: (data:FormData) => emiPostingCommand(data, base, mode, cardPlan, cardRow), timed: true,
+      prepare: (data:FormData) => emiPostingCommand(data, base, mode, cardPlan, cardRow), timed: true, titled: true,
     })),
   ]
   const revision = await p.ledger.adapter.revision()
@@ -287,8 +287,17 @@ test('date-bearing editors reject lost, empty or impossible dates rather than us
     }
     if (scenario.timed) {
       assert.ok(data.has(entryField.time), name + ' actually renders Time')
+      const original = data.get(entryField.time)!
       data.delete(entryField.time)
       await assert.rejects(async () => prepare(data), /valid local time/, name)
+      data.set(entryField.time, original)
+    }
+    if (scenario.titled) {
+      assert.ok(data.has(entryField.title), name + ' actually renders Description')
+      data.delete(entryField.title)
+      await assert.rejects(async () => prepare(data), /Complete the ledger description/, name)
+      data.set(entryField.title, '')
+      await assert.rejects(async () => prepare(data), /Complete the ledger description/, name)
     }
   }
   assert.equal(await p.ledger.adapter.revision(), revision)

@@ -5,7 +5,7 @@ import { estimatedSchedule, must, parseMoney, sum } from '../../../../domain/mat
 import { estimateCardEmi, taxOn } from '../../../../domain/card-emi'
 import { billChoice } from './entry'
 import type { FormBase } from './meta'
-import { formMeta, datedFormMeta } from './meta'
+import { formMeta, datedFormMeta, labeledDatedFormMeta } from './meta'
 import { value, values, optional, amount, number, readFunding, readTerms, readActual } from './read'
 
 export function planCommand(
@@ -99,7 +99,7 @@ export function emiPostingCommand(
   plan?: Plan,
   installment?: Installment,
 ): Command {
-  const meta = datedFormMeta(f, base, true)
+  const meta = labeledDatedFormMeta(f, base)
   must(plan?.cardTerms, 'Choose an Indian credit card EMI plan.')
   if (mode === 'convert') return { ...meta, type: 'emi-convert', plan: plan.id }
   else if (mode === 'offset')
@@ -139,7 +139,7 @@ export function loanReviseCommand(f: FormData, base: FormBase, plan?: Plan): Com
   }
 }
 export function loanContributionCommand(f: FormData, base: FormBase, plan?: Plan): Command {
-  const meta = datedFormMeta(f, base, true)
+  const meta = labeledDatedFormMeta(f, base)
   must(plan, 'Choose a loan plan.')
   return {
     ...meta,
@@ -150,7 +150,7 @@ export function loanContributionCommand(f: FormData, base: FormBase, plan?: Plan
   }
 }
 export function loanPaymentCommand(f: FormData, base: FormBase, plan?: Plan): Command {
-  const meta = datedFormMeta(f, base, true)
+  const meta = labeledDatedFormMeta(f, base)
   must(plan, 'Choose a loan plan.')
   const principal = amount(f, entryField.principal),
     interest = amount(f, entryField.interest),
@@ -172,7 +172,7 @@ export function installmentCommand(
   plan?: Plan,
   installment?: Installment,
 ): Command {
-  const meta = datedFormMeta(f, base, true)
+  const meta = labeledDatedFormMeta(f, base)
   must(plan && installment, 'Choose an installment first.')
   return {
     ...meta,

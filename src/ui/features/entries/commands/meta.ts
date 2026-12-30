@@ -31,6 +31,15 @@ export function datedFormMeta(f: FormData, base: FormBase, manual = false) {
   }
 }
 
+/** These dated postings expose a required ledger description. A lost title
+ * must not silently become the generic form label. */
+export function labeledDatedFormMeta(f: FormData, base: FormBase) {
+  const meta = datedFormMeta(f, base, true)
+  const label = value(f, entryField.title)
+  must(label, 'Complete the ledger description.')
+  return { ...meta, label }
+}
+
 /** Everyday entries need only a note. The short journal label remains searchable,
  * and a separately supplied title (for a template, linked action or custom
  * description) always wins. Preserve the complete note independently. */
