@@ -1,3 +1,4 @@
+import { syntheticReceiptPng } from '../support/receipt-image'
 import { nav, entryDescription } from './navigation'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -108,7 +109,7 @@ test('multiple attached files can be viewed and removed; a narrow split editor k
   await page.setViewportSize({width:360,height:800});await sample(page);await nav(page,'Activity')
   await row(page,'Farmers’ market').click()
   await page.getByRole('button',{name:'Add receipt'}).click()
-  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/2ioAAAAASUVORK5CYII=','base64')
+  const png=syntheticReceiptPng
   let form=page.getByRole('dialog',{name:'Attach a receipt'})
   await form.getByLabel('Receipt file').setInputFiles({name:'synthetic-one.png',mimeType:'image/png',buffer:png})
   await form.getByRole('button',{name:'Save',exact:true}).click()
@@ -120,7 +121,13 @@ test('multiple attached files can be viewed and removed; a narrow split editor k
   await expect(form).toHaveCount(0);await row(page,'Farmers’ market').click()
   await expect(page.locator('.receipt-row').filter({hasText:'synthetic-one.png'})).toBeVisible();await expect(page.locator('.receipt-row').filter({hasText:'synthetic-two.png'})).toBeVisible()
   await page.getByRole('button',{name:'View',exact:true}).first().click()
-  await expect(page.getByAltText('Locally decrypted receipt preview')).toBeVisible()
+  const image=page.getByAltText('Locally decrypted receipt preview')
+  await expect(image).toBeVisible()
+  await expect(image).toHaveAttribute('width','320')
+  await expect(image).toHaveAttribute('height','160')
+  const size=await image.boundingBox()
+  expect(size).not.toBeNull()
+  expect(Math.abs(size!.width/size!.height-2)).toBeLessThan(.03)
   await page.getByRole('button',{name:'Remove receipt 1'}).click()
   await page.getByRole('button',{name:'Remove attachment permanently'}).click()
   await expect(page.getByText(/Removed synthetic-one.png/)).toBeVisible()

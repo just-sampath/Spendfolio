@@ -11,8 +11,18 @@ test('calculator keys drive the real entry and a short phone viewport keeps Save
   const keys=form.getByRole('group',{name:'Amount keypad'})
   await expect(keys).toBeHidden()
   await form.getByRole('button',{name:'Show keypad'}).click()
-  for(const key of ['Digit 1','Digit 2','Decimal point','Digit 3','Digit 9','Erase last digit','Digit 5'])
-    await keys.getByRole('button',{name:key,exact:true}).click()
+  // Real browser pen pointer and native keyboard activations operate the
+  // same calculator controls (not a separate synthetic input path).
+  const first=keys.getByRole('button',{name:'Digit 1',exact:true})
+  const position=await first.boundingBox();expect(position).not.toBeNull()
+  const pen=await page.context().newCDPSession(page)
+  const point={x:position!.x+position!.width/2,y:position!.y+position!.height/2,pointerType:'pen' as const,button:'left' as const,clickCount:1}
+  await pen.send('Input.dispatchMouseEvent',{...point,type:'mousePressed',buttons:1,force:.6})
+  await pen.send('Input.dispatchMouseEvent',{...point,type:'mouseReleased',buttons:0})
+  await pen.detach()
+  await expect(amount).toHaveValue('1')
+  for(const key of ['Digit 2','Decimal point','Digit 3','Digit 9','Erase last digit','Digit 5'])
+    await keys.getByRole('button',{name:key,exact:true}).press('Enter')
   await expect(amount).toHaveValue('12.35')
   await expect(form.getByLabel('Time',{exact:true})).toHaveAttribute('required','')
   await (await entryDescription(form)).fill('Calculator sample receipt')
@@ -38,7 +48,7 @@ test('responsive dark desk, native navigation and appearance stay local',async({
   await page.goto('./')
   await expect.poll(()=>page.locator('html').evaluate(el=>getComputedStyle(el).colorScheme)).toBe('dark')
   await page.getByRole('button',{name:'Explore with sample data'}).click()
-  for(const size of [{width:360,height:800},{width:430,height:930},{width:800,height:1280},{width:1280,height:800},{width:1366,height:768},{width:1920,height:1080}]){
+  for(const size of [{width:320,height:740},{width:360,height:800},{width:390,height:844},{width:430,height:930},{width:800,height:1280},{width:1280,height:800},{width:1366,height:768},{width:1920,height:1080}]){
     await page.setViewportSize(size)
     await expect(page.getByRole('heading',{name:'Today',exact:true})).toBeVisible()
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
@@ -56,8 +66,15 @@ test('responsive dark desk, native navigation and appearance stay local',async({
     }
   }
   await nav(page,'Plans')
-  await page.getByRole('button',{name:/Plans & EMIs/}).click()
+  await page.getByRole('button',{name:/Plans & EMIs/}).press('Enter')
   await expect(page.getByRole('heading',{name:'Plans & EMIs',exact:true})).toBeVisible()
+  await expect(page.locator('#book-content')).toBeFocused()
+  await page.getByRole('button',{name:'New entry',exact:true}).filter({visible:true}).first().press('Enter')
+  const modal=page.getByRole('dialog',{name:'New entry'})
+  await expect(modal).toBeVisible()
+  expect(await modal.evaluate(element=>parseFloat(getComputedStyle(element).animationDuration))).toBeLessThanOrEqual(.001)
+  await modal.getByRole('button',{name:'Close dialog'}).press('Enter')
+  await expect(modal).toHaveCount(0)
   await nav(page,'Credit cards')
   await page.getByRole('button',{name:'By month',exact:true}).click()
   await expect(page.getByLabel('Card calendar month')).toBeVisible()

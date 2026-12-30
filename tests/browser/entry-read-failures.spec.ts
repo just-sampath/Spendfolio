@@ -1,3 +1,4 @@
+import { syntheticReceiptPng } from '../support/receipt-image'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import 'fake-indexeddb/auto'
@@ -16,7 +17,7 @@ const funding='fictional-cash'
 const owner='fictional-friend-a'
 const anotherOwner='fictional-friend-b'
 const receiptIds=['fictional-receipt-a','fictional-receipt-b']
-const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X/9sAAAAASUVORK5CYII=','base64')
+const png=syntheticReceiptPng
 let archive:Buffer
 
 test.beforeAll(async()=>{

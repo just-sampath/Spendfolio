@@ -136,7 +136,7 @@
     margin:0;max-width:none;border-radius:0;border-inline:0;border-bottom:0;
   }
   .fast-entry-modal .modal-inner {height:100%}
-  .fast-entry-modal .modal-head {min-height:54px;padding:6px max(12px,env(safe-area-inset-right)) 6px max(12px,env(safe-area-inset-left))}
+  .fast-entry-modal .modal-head {min-height:54px;padding:max(6px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 6px max(12px,env(safe-area-inset-left))}
   .fast-entry-modal .modal-head .eyebrow {font-size:.65rem}
   .fast-entry {flex:1}
   .fast-entry>.entry-tape {padding:10px max(12px,env(safe-area-inset-right)) 12px max(12px,env(safe-area-inset-left))}

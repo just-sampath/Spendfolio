@@ -69,6 +69,7 @@ input[type=radio] {width:20px;height:20px;min-height:0;accent-color:var(--link);
 .form-details>summary:hover {color:var(--ink)}
 .form-details .form-grid,.form-details .field {padding-bottom:8px}
 .form-details .form-grid .field {padding-bottom:0}
+.form-details>summary>svg:last-child {transition:transform var(--key-time) ease-out}
 .form-details[open]>summary>svg:last-child {transform:rotate(180deg)}
 .check {display:flex;align-items:center;font-size:.82rem;font-weight:610}
 .check input {flex-shrink:0}
@@ -116,6 +117,6 @@ input[type=checkbox]:disabled {opacity:.55;cursor:not-allowed}
 
 
 @media(prefers-reduced-motion:reduce) {
-  .button,.icon-button {transition:none}
+  .button,.icon-button,.form-details>summary>svg:last-child {transition:none}
   .button:not(.plain):enabled:active,.icon-button:not(.plain):enabled:active {transform:none}
 }

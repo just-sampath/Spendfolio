@@ -14,6 +14,7 @@ import { errorText } from '../../shared/errors'
 import { Modal } from '../../shared/components/dialog'
 import { ReadNotice, useRead } from '../../shared/components/reading'
 import { BillPosition, DeleteEntry, VoidedNote } from './entry-parts'
+import { useReceiptPreview } from './use-receipt-preview'
 import type { BeginEditorSave, ScreenProps } from '../../shared/types'
 
 export function Detail({
@@ -60,28 +61,24 @@ export function Detail({
   const current = { ...loadedEntry, receipt: activeReceipts[0], receipts: activeReceipts }
   const { links = [], amendments = [], corrections = [] } = detail ?? {}
   const unrefreshedRemoval = removedReceipts.some((id) => !links.some((link) => link.receipt === id && link.removed))
-  const [preview, setPreview] = useState<{ id: string; url: string }>(),
-    [remove, setRemove] = useState<string>()
+  const { preview, clearPreview, beginPreview, showPreview } = useReceiptPreview()
+  const [remove, setRemove] = useState<string>()
   const removalOperation = useRef<{ id: string; attachment: string; day: string } | undefined>(undefined)
   const [linkedEntry, setLinkedEntry] = useState<{ id: string; error?: string }>()
   const linkRequest = useRef<AbortController | undefined>(undefined)
   useEffect(() => () => linkRequest.current?.abort(), [])
-  useEffect(
-    () => () => {
-      if (preview) URL.revokeObjectURL(preview.url)
-    },
-    [preview],
-  )
   const receipt = async (id: string, wantPreview: boolean) => {
     setProblem('')
+    const request = wantPreview ? beginPreview() : undefined
     try {
       const attachment = await p.ledger.receipt(id)
+      if (request?.signal.aborted) return
       must(attachment, 'No attached receipt could be found.')
-      if (wantPreview && attachment.mime.startsWith('image/'))
-        setPreview({ id, url: URL.createObjectURL(new Blob([attachment.bytes], { type: attachment.mime })) })
-      else download(new Blob([attachment.bytes], { type: attachment.mime }), attachment.name)
+      const blob = new Blob([attachment.bytes], { type: attachment.mime })
+      if (request && attachment.mime.startsWith('image/')) await showPreview(id, blob, request)
+      else download(blob, attachment.name)
     } catch (error) {
-      setProblem(errorText(error))
+      if (!request?.signal.aborted) setProblem(errorText(error))
     }
   }
   async function removeAttachment() {
@@ -104,7 +101,7 @@ export function Detail({
       () => {
         removalOperation.current = undefined
         setRemovedReceipts((ids) => [...ids, attachment])
-        setPreview(undefined)
+        clearPreview()
         setRemove(undefined)
         // A local read failure cannot undo the successful removal or reuse its id.
         detailRead.again()
@@ -383,10 +380,15 @@ export function Detail({
           )}
           {preview && activeReceipts.includes(preview.id) && (
             <div className="receipt-preview">
-              <button type="button" className="text-button" onClick={() => setPreview(undefined)}>
+              <button type="button" className="text-button" onClick={clearPreview}>
                 Close preview
               </button>
-              <img src={preview.url} alt="Locally decrypted receipt preview" />
+              <img
+                src={preview.url}
+                alt="Locally decrypted receipt preview"
+                width={preview.width}
+                height={preview.height}
+              />
             </div>
           )}
         </section>

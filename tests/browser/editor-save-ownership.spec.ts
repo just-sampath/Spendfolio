@@ -1,3 +1,4 @@
+import { syntheticReceiptPng } from '../support/receipt-image'
 import {expect,test} from '@playwright/test'
 import type {Locator,Page} from '@playwright/test'
 import { nav, entryDescription } from './navigation'
@@ -8,7 +9,7 @@ type WriteGate={
   release?:(commit:boolean)=>void
 }
 declare global { interface Window { editorWriteGate:WriteGate } }
-const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X/9sAAAAASUVORK5CYII=','base64')
+const png=syntheticReceiptPng
 const button=(scope:Page|Locator,name:string)=>scope.getByRole('button',{name,exact:true})
 const entryRow=(page:Page,name:string)=>page.locator('.entry-row').filter({has:page.getByText(name,{exact:true})})
 const writeError='The fictional file could not be read.'

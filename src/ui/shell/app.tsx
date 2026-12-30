@@ -1,11 +1,10 @@
 import { DiscardDraft } from '../shared/components/discard-dialog'
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, BarChart3, LockKeyhole, Menu, Plus, ShieldCheck } from 'lucide-react'
 import { restorableUntil } from '../../domain/journal-operations'
 import type { Filters } from '../../data/queries'
 import { Ledger } from '../../data/repository'
 import { VaultAdapter, vaultExists } from '../../data/vault'
-import { demoBook } from '../../data/demo'
 import { errorText } from '../shared/errors'
 import { Mark } from '../shared/components/panels'
 import { Button } from '../shared/components/button'
@@ -13,10 +12,9 @@ import { Modal } from '../shared/components/dialog'
 import { ReadNotice, useRead } from '../shared/components/reading'
 import { MonthControl } from '../shared/components/month-control'
 import { useAppearance, useVisualViewport } from '../shared/appearance'
-import { RecoveryBoundary } from '../shared/components/recovery-boundary'
+import { RecoveryBoundary, loadView } from '../shared/components/recovery-boundary'
 import { ScreenMemory } from '../shared/screen-history'
 import type { Route, ScreenProps } from '../shared/types'
-import { Settings } from '../features/settings/settings'
 import { Gate } from './unlock'
 import { screens, primaryNav, menuGroups } from './screens'
 import { Forms, Detail, warmEditorAtIdle } from './editor-module'
@@ -27,6 +25,10 @@ import { useEditor } from './use-editor'
 import { useIdleLock } from './use-idle-lock'
 import { useNotice } from './use-notice'
 import { useReminders } from './use-reminders'
+
+const Settings = lazy(() =>
+  loadView(async () => ({ default: (await import('../features/settings/settings')).Settings })),
+)
 
 interface Session {
   ledger: Ledger
@@ -80,6 +82,7 @@ export function App() {
       initialProblem={gateError}
       activate={activate}
       sample={async () => {
+        const { demoBook } = await import('../../data/demo')
         const ledger = await demoBook()
         setSession({ ledger, demo: true, key: ++serial.current })
       }}
@@ -310,14 +313,12 @@ function MoneyBook({
             >
               <ScreenMemory.Provider value={view.memory}>
                 <div className="workspace-view" data-read-unavailable={priorRevisionUnavailable || undefined}>
-                  {Current && (
-                    <Suspense fallback={<Message>Opening this view…</Message>}>
-                      <Current {...props} />
-                    </Suspense>
-                  )}
-                  {route === 'settings' && (
-                    <Settings p={props} lock={lock} activate={activate} appearance={appearance} />
-                  )}
+                  <Suspense fallback={<Message>Opening this view…</Message>}>
+                    {Current && <Current {...props} />}
+                    {route === 'settings' && (
+                      <Settings p={props} lock={lock} activate={activate} appearance={appearance} />
+                    )}
+                  </Suspense>
                 </div>
               </ScreenMemory.Provider>
             </RecoveryBoundary>

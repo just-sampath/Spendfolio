@@ -4,8 +4,8 @@ import type { Account, Command, Funding, Kind, Plan, Subscription } from '../dom
 import type { Adapter } from './repository'
 import { Ledger, MemoryAdapter } from './repository'
 
-export const DEMO_MONTH = '2026-12'
-export const DEMO_DATE = '2026-12-22'
+import { DEMO_MONTH } from './demo-calendar'
+export { DEMO_MONTH, DEMO_DATE } from './demo-calendar'
 const INR = (n: number) => Math.round(n * 100)
 export async function demoBook(adapter: Adapter = new MemoryAdapter()) {
   const l = new Ledger(adapter)

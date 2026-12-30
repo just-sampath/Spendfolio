@@ -29,8 +29,6 @@ import { SubscriptionForm } from './forms/subscription-form'
 import { TemplateForm } from './forms/template-form'
 import { EntryForm } from './forms/entry-form'
 
-export { Detail } from './entry-detail'
-
 interface Props {
   p: ScreenProps
   req: FormRequest
