@@ -3,7 +3,7 @@ import { ReadNotice, useRead } from '../../shared/components/reading'
 import { importStatus } from '../../../data/statement-import-status'
 import { lazy, Suspense, useState } from 'react'
 import { ArrowUpFromLine } from 'lucide-react'
-import { dateName, newId, today } from '../../../domain/math'
+import { dateName } from '../../../domain/math'
 import { issuerNames, newestImports } from '../../../domain/statement-import'
 import type { StatementImport } from '../../../domain/statement-import'
 import { Badge, Panel } from '../../shared/components/panels'
@@ -73,9 +73,8 @@ function StagedImport({
 export function CardStatementImports({ p, card }: { p: ScreenProps; card: string }) {
   const [open, setOpen] = useState(false),
     [saved, setSaved] = useState<{ item: StatementImport; notice?: string }>()
-  const [discard, setDiscard] = useState<StatementImport>(),
-    [id, setId] = useState(newId)
-  const { busy: discarding, problem: discardError, setProblem: setDiscardError, save } = useSave()
+  const [discard, setDiscard] = useState<StatementImport>()
+  const { busy: discarding, problem: discardError, setProblem: setDiscardError, save, operation } = useSave()
   const [shown, setShown] = useState(pageSize)
   const cardName = p.data.accounts.find((a) => a.id === card)?.name ?? 'Selected card'
 
@@ -95,14 +94,12 @@ export function CardStatementImports({ p, card }: { p: ScreenProps; card: string
     await save(
       () =>
         p.ledger.command({
+          ...operation(discard.id),
           type: 'statement-import-discard',
-          id,
-          day: today(),
           label: 'Discard staged credit card PDF',
           importId: discard.id,
         }),
       () => {
-        setId(newId())
         setDiscard(undefined)
         read.again()
         p.saved('Import discarded. No transactions or balances changed.')

@@ -2,7 +2,6 @@ import { useSave } from '../../shared/save'
 import { isTime } from '../../../domain/math'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { newId, today } from '../../../domain/math'
 import type { Account } from '../../../domain/model'
 import type { StatementImport } from '../../../domain/statement-import'
 import { defaultStatementPreferences, userClosingRule } from '../../../domain/statement-validation'
@@ -21,8 +20,7 @@ export function StatementImportPreferences({
   const [stored, setStored] = useState<StatementPreferences>(),
     [time, setTime] = useState(''),
     [tolerance, setTolerance] = useState('')
-  const [id, setId] = useState(newId)
-  const { save: submit, busy: pending, problem: error, setProblem: setError } = useSave()
+  const { save: submit, busy: pending, problem: error, setProblem: setError, operation } = useSave()
   const read = useRead(
     'statement-preferences',
     ledger,
@@ -52,14 +50,12 @@ export function StatementImportPreferences({
     await submit(
       () =>
         ledger.command({
+          ...operation(preferences),
           type: 'statement-preferences',
-          id,
-          day: today(),
           label: 'Statement import settings',
           preferences,
         }),
       () => {
-        setId(newId())
         setStored(preferences)
         saved('Statement import defaults saved to this book.')
       },
@@ -128,9 +124,8 @@ export function CardClosingPreference({
   saved: ScreenProps['saved']
   card: Account
 }) {
-  const [value, setValue] = useState<ClosingChoice>(() => choice(card)),
-    [id, setId] = useState(newId)
-  const { save: submit, busy: pending, problem: error } = useSave()
+  const [value, setValue] = useState<ClosingChoice>(() => choice(card))
+  const { save: submit, busy: pending, problem: error, operation } = useSave()
   useEffect(() => {
     setValue(choice(card))
   }, [card.id, card.closingDayNextBill])
@@ -152,15 +147,13 @@ export function CardClosingPreference({
     await submit(
       () =>
         ledger.command({
+          ...operation([card.id, value]),
           type: 'card-closing-preference',
-          id,
-          day: today(),
           label: 'Update closing date preference',
           card: card.id,
           ...(value === 'default' ? {} : { nextBill: value === 'next' }),
         }),
       () => {
-        setId(newId())
         saved('Closing date preference saved. Recorded bills are unchanged.')
       },
     )
