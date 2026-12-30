@@ -3,11 +3,11 @@ import { archiveCategoryField, checkEditorSubmission, entryField } from '../fiel
 import type { Account, Command, Kind, Project, Subscription, Budget } from '../../../../domain/model'
 import { must } from '../../../../domain/math'
 import type { FormBase } from './meta'
-import { formMeta } from './meta'
+import { formMeta, datedFormMeta } from './meta'
 import { value, values, optional, amount, number } from './read'
 
 export function accountCommand(f: FormData, base: FormBase, accountKind: Kind, a?: Account): Command {
-  const meta = formMeta(f, base, !a)
+  const meta = a ? formMeta(f, base) : datedFormMeta(f, base, true)
   const account: Account = {
     type: 'account',
     id: base.record,
@@ -26,7 +26,7 @@ export function accountCommand(f: FormData, base: FormBase, accountKind: Kind, a
     ...meta,
     type: 'account',
     account,
-    opening: optional(f, entryField.opening) ? amount(f, entryField.opening) : 0,
+    opening: a ? 0 : amount(f, entryField.opening),
   }
 }
 export function projectCommand(f: FormData, base: FormBase): Command {
@@ -65,16 +65,15 @@ export function statementCommand(f: FormData, base: FormBase, selectedCard: stri
   }
 }
 export function pointsCommand(f: FormData, base: FormBase): Command {
-  const meta = formMeta(f, base)
+  const meta = datedFormMeta(f, base)
+  const kind = value(f, entryField.rewardKind)
+  must(kind === 'earn' || kind === 'adjust' || kind === 'expire', 'Choose the points activity type.')
   return {
     ...meta,
     type: 'reward',
     card: value(f, entryField.card),
-    points:
-      value(f, entryField.rewardKind) === 'expire'
-        ? -Math.abs(number(f, entryField.points))
-        : number(f, entryField.points),
-    kind: value(f, entryField.rewardKind) as 'earn' | 'adjust' | 'expire',
+    points: kind === 'expire' ? -Math.abs(number(f, entryField.points)) : number(f, entryField.points),
+    kind,
   }
 }
 export function subscriptionCommand(f: FormData, base: FormBase): Command {

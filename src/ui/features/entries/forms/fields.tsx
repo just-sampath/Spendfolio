@@ -114,6 +114,15 @@ export function NoteField({ initial }: { initial?: string }) {
     </Field>
   )
 }
+export function categoryOptions(categories: ScreenProps['data']['catalog']['categories']) {
+  return categories
+    .filter((category) => !category.archived)
+    .map((category) => (
+      <option key={category.id} value={category.id}>
+        {category.name}
+      </option>
+    ))
+}
 export function CategoryField({ initial, categories }: { initial?: string; categories: ReactNode }) {
   return (
     <Field label="Category">

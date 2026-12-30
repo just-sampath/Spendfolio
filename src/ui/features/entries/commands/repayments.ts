@@ -5,7 +5,7 @@ import { estimatedSchedule, must, parseMoney, sum } from '../../../../domain/mat
 import { estimateCardEmi, taxOn } from '../../../../domain/card-emi'
 import { billChoice } from './entry'
 import type { FormBase } from './meta'
-import { formMeta } from './meta'
+import { formMeta, datedFormMeta } from './meta'
 import { value, values, optional, amount, number, readFunding, readTerms, readActual } from './read'
 
 export function planCommand(
@@ -16,10 +16,10 @@ export function planCommand(
   purchase?: string,
 ): Command {
   const meta = formMeta(f, base)
-  const count = number(f, entryField.count)
   let terms = cardMode ? readTerms(f) : undefined
   let installments: Plan['installments']
   if (certainty === 'estimated') {
+    const count = number(f, entryField.count)
     if (terms) {
       const result = estimateCardEmi(terms, count, value(f, entryField.first))
       terms = result.terms
@@ -99,7 +99,7 @@ export function emiPostingCommand(
   plan?: Plan,
   installment?: Installment,
 ): Command {
-  const meta = formMeta(f, base, true)
+  const meta = datedFormMeta(f, base, true)
   must(plan?.cardTerms, 'Choose an Indian credit card EMI plan.')
   if (mode === 'convert') return { ...meta, type: 'emi-convert', plan: plan.id }
   else if (mode === 'offset')
@@ -117,9 +117,9 @@ export function emiPostingCommand(
   return { ...meta, type: 'emi-bill', plan: plan.id, installment: installment.id, actual }
 }
 export function loanReviseCommand(f: FormData, base: FormBase, plan?: Plan): Command {
-  const meta = formMeta(f, base)
+  const meta = datedFormMeta(f, base)
   must(plan, 'Choose a loan plan.')
-  const apr = Number(value(f, entryField.apr)) * 100
+  const apr = number(f, entryField.apr) * 100
   must(
     Number.isFinite(apr) && Math.abs(apr - Math.round(apr)) < 0.000001,
     'Enter an APR with up to two decimal places.',
@@ -139,7 +139,7 @@ export function loanReviseCommand(f: FormData, base: FormBase, plan?: Plan): Com
   }
 }
 export function loanContributionCommand(f: FormData, base: FormBase, plan?: Plan): Command {
-  const meta = formMeta(f, base, true)
+  const meta = datedFormMeta(f, base, true)
   must(plan, 'Choose a loan plan.')
   return {
     ...meta,
@@ -150,7 +150,7 @@ export function loanContributionCommand(f: FormData, base: FormBase, plan?: Plan
   }
 }
 export function loanPaymentCommand(f: FormData, base: FormBase, plan?: Plan): Command {
-  const meta = formMeta(f, base, true)
+  const meta = datedFormMeta(f, base, true)
   must(plan, 'Choose a loan plan.')
   const principal = amount(f, entryField.principal),
     interest = amount(f, entryField.interest),
@@ -172,7 +172,7 @@ export function installmentCommand(
   plan?: Plan,
   installment?: Installment,
 ): Command {
-  const meta = formMeta(f, base, true)
+  const meta = datedFormMeta(f, base, true)
   must(plan && installment, 'Choose an installment first.')
   return {
     ...meta,
@@ -209,11 +209,13 @@ export function requoteCommand(f: FormData, base: FormBase, pendingRows: Install
     paidInterest: 0,
     paidFee: 0,
   }))
+  const certainty = value(f, entryField.certainty)
+  must(certainty === 'exact' || certainty === 'estimated', 'Choose the schedule source.')
   return {
     ...meta,
     type: 'requote',
     plan: plan.id,
     installments,
-    certainty: value(f, entryField.certainty) === 'estimated' ? 'estimated' : 'exact',
+    certainty,
   }
 }

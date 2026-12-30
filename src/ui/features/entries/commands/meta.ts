@@ -1,5 +1,6 @@
 import { entryField } from '../field-contract'
 import { value, optional, tags } from './read'
+import { must, validDay, validTime } from '../../../../domain/math'
 import type { EntryMode } from '../../../shared/types'
 /** What every form knows before it is filled in. The ids stay the same when a save is tried again. */
 export interface FormBase {
@@ -19,12 +20,26 @@ export const formMeta = (f: FormData, base: FormBase, manual = false) => ({
   tags: tags(f),
 })
 
+/** Date-bearing forms must use the exact submitted evidence, never the
+ * opening day as a fallback for an accidentally absent or empty control. */
+export const submittedDate = (f: FormData) => validDay(value(f, entryField.day))
+export function datedFormMeta(f: FormData, base: FormBase, manual = false) {
+  return {
+    ...formMeta(f, base, manual),
+    day: submittedDate(f),
+    time: manual ? validTime(value(f, entryField.time)) : optional(f, entryField.time),
+  }
+}
+
 /** Everyday entries need only a note. The short journal label remains searchable,
  * and a separately supplied title (for a template, linked action or custom
  * description) always wins. Preserve the complete note independently. */
-export function entryMeta(data: FormData, base: FormBase, mode: EntryMode) {
-  const meta = formMeta(data, base, mode !== 'amend')
-  if (['purchase', 'income', 'transfer'].includes(mode) && !value(data, entryField.title)) {
+export function entryMeta(data: FormData, base: FormBase, mode: EntryMode, automaticLabel: boolean) {
+  const meta = mode === 'amend' ? formMeta(data, base) : datedFormMeta(data, base, true)
+  const title = value(data, entryField.title)
+  must(data.has(entryField.title) && (automaticLabel || title), 'Complete the entry description.')
+  if (mode !== 'reversal') must(data.has(entryField.note), 'The note field is missing. Review the entry before saving.')
+  if (automaticLabel && !title) {
     const firstLine = meta.note
       ?.split(/\r?\n|\r/)
       .find((line) => line.trim())

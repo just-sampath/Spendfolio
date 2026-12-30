@@ -204,7 +204,13 @@ export async function entryCommand(
   base: FormBase,
   reader: Pick<Ledger, 'recorded'>,
   choices: PurchaseChoices &
-    CreditChoices & { mode: EntryMode; obligation?: string; statements: Statement[]; correct: boolean },
+    CreditChoices & {
+      mode: EntryMode
+      obligation?: string
+      statements: Statement[]
+      correct: boolean
+      automaticLabel: boolean
+    },
 ) {
   const mode = choices.mode
   const shareKeys =
@@ -212,7 +218,7 @@ export async function entryCommand(
       ? (choices.claim?.shares ?? []).map((share) => refundShareField(share.person))
       : []
   checkEditorSubmission(f, 'entry', mode, shareKeys)
-  const meta = entryMeta(f, base, mode)
+  const meta = entryMeta(f, base, mode, choices.automaticLabel)
   const attachment = await readReceipt(f, base.operation)
   const m = { ...meta, receipt: attachment?.id }
   let command: Command

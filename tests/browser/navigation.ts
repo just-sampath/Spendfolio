@@ -15,9 +15,11 @@ export async function nav(page:Page,name:string){
  * assuming what the single note will generate. */
 export async function entryDescription(dialog: import('@playwright/test').Locator) {
   const description = dialog.getByLabel('Description',{exact:true})
+  // The editor is lazy: wait for its real control, not the loading dialog.
+  await description.waitFor({state:'attached'})
   if (!(await description.isVisible())) {
-    const custom = dialog.getByText('Custom description (optional)',{exact:true})
-    if (await custom.isVisible()) await custom.click()
+    await dialog.locator('details.custom-description > summary').click()
+    await description.waitFor({state:'visible'})
   }
   return description
 }

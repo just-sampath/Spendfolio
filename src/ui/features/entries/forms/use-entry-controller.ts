@@ -12,7 +12,7 @@ import { keepDraft, rowDraft, amountSlot, fillDraft } from '../form-draft'
 import type { Draft } from '../form-draft'
 import type { RowDraft } from '../form-fields'
 import { entryCommand } from '../commands/entry'
-import { entryDefaults } from '../commands/entry-defaults'
+import { entryDefaults, oneNoteEntry } from '../commands/entry-defaults'
 import type { FormProps } from './form-shell'
 import { useFormBase } from './use-form-base'
 
@@ -176,6 +176,7 @@ export function useEntryController({
   const { originalEntry, claim, refundReady, sourceBlocked, manualRefund } = sources
   const { typedAmount, paymentTotal } = editor
   const defaults = entryDefaults(req, data)
+  const automaticLabel = oneNoteEntry(req, mode)
   const { sub, template, dup, samePoints, settlement, amountDefault } = defaults
   const [selectedCard, setCard] = useState(req.account ?? '')
   const [receiptName, setReceiptName] = useState('')
@@ -227,6 +228,7 @@ export function useEntryController({
         const { command, attachment } = await entryCommand(f, { ...base, day: formDate }, p.ledger, {
           ...defaults,
           mode,
+          automaticLabel,
           correct: req.action === 'correct',
           obligation: req.obligation,
           purchase: req.purchase,
@@ -255,6 +257,7 @@ export function useEntryController({
     ...sources,
     ...editor,
     defaults,
+    automaticLabel,
     mode,
     busy,
     problem,

@@ -7,7 +7,19 @@ import type {
   Holding,
   Template,
 } from '../../../../domain/model'
+import type { EntryMode, EntryRequest } from '../../../shared/types'
 import { safeValue } from '../../../../domain/rewards'
+
+export function oneNoteEntry(req: EntryRequest, mode: EntryMode) {
+  return (
+    req.kind === 'entry' &&
+    ['purchase', 'income', 'transfer'].includes(mode) &&
+    !req.action &&
+    !req.template &&
+    !req.holding &&
+    !req.subscription
+  )
+}
 
 export function entryDefaults(
   req: {

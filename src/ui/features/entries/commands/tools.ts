@@ -1,15 +1,16 @@
 import { batchField, batchRowFields, checkEditorSubmission, entryField } from '../field-contract'
 import type { Account, Command, Entry, SimpleCommand } from '../../../../domain/model'
-import { must, parseMoney } from '../../../../domain/math'
+import { must, parseMoney, validTime } from '../../../../domain/math'
 import type { FormBase } from './meta'
+import { submittedDate } from './meta'
 import { value, optional, amount, readReceipt } from './read'
 
 export function reconcileCommand(f: FormData, base: FormBase, account?: Account): Command {
   const meta = {
     id: base.operation,
     label: base.label,
-    day: value(f, entryField.day) || base.day,
-    time: value(f, entryField.time),
+    day: submittedDate(f),
+    time: validTime(value(f, entryField.time)),
     manual: true,
     note: optional(f, entryField.note),
   }
