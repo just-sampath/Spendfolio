@@ -57,8 +57,8 @@ test('family loan contributions reserve real cash without income, part payments 
   await write({...m('revised','2026-01-05'),type:'loan-revise',plan:'plan',terms:{...terms,aprBps:800,effective:'2026-01-05'}})
   const after=(await l.document<Plan>('plan'))!;assert.deepEqual(after.installments.find(i=>i.id==='part:actual'),paid)
   assert.equal(principalLeft(after),40000000);assert.ok(after.installments.length<before.installments.length)
-  await validateIntegrity(adapter.source(),false)
-  await assert.rejects(validateIntegrity(adapter.source((store,key,value)=>store==='documents'&&key===id?{...value as Reserve,amount:500001}:undefined),false),/reserve differs/i)
+  await validateIntegrity(adapter.source())
+  await assert.rejects(validateIntegrity(adapter.source((store,key,value)=>store==='documents'&&key===id?{...value as Reserve,amount:500001}:undefined)),/reserve differs/i)
   await assert.rejects(write({...m('unreserve','2026-01-06'),type:'save',record:{...(await l.document<Reserve>(id))!,amount:0}}),/released only/i)
 })
 

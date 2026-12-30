@@ -58,7 +58,7 @@ import {
 } from '../domain/statements'
 import { issuerClosingLedger } from '../domain/statement-attribution'
 import { loanReserveId, loanForecast } from '../domain/loans'
-import { billTotal, financeCost, reconcileForecast, taxOn, validateTerms } from '../domain/card-emi'
+import { billTotal, financeCost, taxOn, validateTerms } from '../domain/card-emi'
 import { makeShare, shareId } from '../domain/obligations'
 import { correctionReason, entryReceipts, restorableUntil } from '../domain/journal-operations'
 import { attachmentBytes, digest } from './repository'
@@ -237,11 +237,7 @@ const checkNames = (x: Document) => {
 }
 /** Independent projection from authenticated source facts. Keeps only link metadata,
  * current reference records and monthly aggregates, not archive bodies/ciphertext. */
-export async function validateIntegrity(
-  source: RecordSource,
-  legacy: boolean,
-  check: () => void = () => {},
-): Promise<Derived> {
+export async function validateIntegrity(source: RecordSource, check: () => void = () => {}): Promise<Derived> {
   const accounts = new Map<Id, Account>(),
     docs = new Map<Id, Document>(),
     claims = new Map<Id, Stats>(),
@@ -274,7 +270,7 @@ export async function validateIntegrity(
     sameDayPayments = new Map<Id, number>(),
     reversals: Entry[] = [],
     reversedOriginal = new Set<Id>(),
-    migration: Document[] = [],
+    rebuiltDocuments: Document[] = [],
     upgraded: Entry[] = []
   const rewardRows = new Map<Id, Rewards>(),
     checkedRewards = new Set<Id>(),
@@ -403,7 +399,7 @@ export async function validateIntegrity(
         d.closingDayNextBill === undefined || (d.kind === 'card' && typeof d.closingDayNextBill === 'boolean'),
         'Invalid card closing-day setting.',
       )
-      if (d.kind === 'person' && !legacy) {
+      if (d.kind === 'person') {
         money(d.receivable ?? 0, true)
         money(d.payable ?? 0, true)
         need(
@@ -455,11 +451,10 @@ export async function validateIntegrity(
       receiptLinks.push(d)
     }
   }
-  const reviewAudit = new ReviewIntegrity(
-    docs,
-    { document: async <T extends Document>(id: Id) => docs.get(id) as T | undefined, entry: (id) => source.entry(id) },
-    legacy,
-  )
+  const reviewAudit = new ReviewIntegrity(docs, {
+    document: async <T extends Document>(id: Id) => docs.get(id) as T | undefined,
+    entry: (id) => source.entry(id),
+  })
   const cat = catalog ?? defaultCatalog()
   const categoryKeys = new Set(cat.categories.map((c) => c.id))
   const acct = (id: Id, kinds?: string[]) => {
@@ -1224,7 +1219,7 @@ export async function validateIntegrity(
                 e.statement === row.statement,
               'Issuer installment differs from its actual row.',
             )
-          else need(legacy || Boolean(e.voided), 'An issuer charge has no actual installment identity.')
+          else need(e.voided, 'An issuer charge has no actual installment identity.')
           need(
             neg.length === 1 &&
               neg[0].account === p.debt &&
@@ -1261,7 +1256,7 @@ export async function validateIntegrity(
         eq(Object.fromEntries(allocatedPeople), Object.fromEntries(personDeltas)),
         'Obligation allocations do not equal the actual money movement.',
       )
-      if (e.projectSettlements || (!legacy && projects.size))
+      if (e.projectSettlements || projects.size)
         need(
           eq(
             Object.fromEntries(projects),
@@ -1270,10 +1265,7 @@ export async function validateIntegrity(
           'Project recovery does not agree with its separate claims.',
         )
     } else if (['settle-in', 'settle-out', 'emi-payment', 'card-payment'].includes(e.kind) && personDeltas.size) {
-      need(legacy, 'A person settlement is missing its ownership allocation.')
-      const purchase = e.kind === 'emi-payment' ? plans.get(e.linked ?? '')?.purchase : e.linked
-      if (purchase && claims.has(purchase))
-        for (const [p, delta] of personDeltas) plus(claim(purchase).settled, p, -delta)
+      need(false, 'A person settlement is missing its ownership allocation.')
     }
     for (const id of entryReceipts(e)) {
       key(id)
@@ -1321,25 +1313,6 @@ export async function validateIntegrity(
         upgraded.push({
           ...e,
           statementAllocations: e.statementAllocations.map((a) => ({ ...a, amount: Math.min(a.amount, amount) })),
-        })
-    }
-    if (
-      legacy &&
-      !e.statementAllocations &&
-      e.statement &&
-      bills.get(e.statement)?.close === e.day &&
-      ['card-payment', 'emi-payment'].includes(e.kind)
-    ) {
-      // The first archives kept a closing-day payment's bill in one field. Write down
-      // that it counts, so that deleting it takes it off the bill again.
-      const card = bills.get(e.statement)!.card,
-        amount = cardDelta(e, card)
-      plus(sameDayPayments, e.statement, amount)
-      plus(sameDayGrossExtra, e.statement, grossExtra(e, card))
-      if (!e.voided)
-        upgraded.push({
-          ...e,
-          statementAllocations: [{ id: e.statement, amount: Math.min(amount, bills.get(e.statement)!.total) }],
         })
     }
     const month = e.day.slice(0, 7)
@@ -1483,17 +1456,15 @@ export async function validateIntegrity(
       o.remaining = loanReversals.has(o.id) ? 0 : sum([o.original, -applied])
     }
     const stored = obligations.get(o.id)
-    if (legacy && !stored) migration.push(o)
-    else
-      need(
-        Boolean(stored) &&
-          stored!.person === o.person &&
-          stored!.source === o.source &&
-          stored!.kind === o.kind &&
-          stored!.original === o.original &&
-          stored!.remaining === o.remaining,
-        'Separate obligation does not agree with its movements.',
-      )
+    need(
+      stored &&
+        stored.person === o.person &&
+        stored.source === o.source &&
+        stored.kind === o.kind &&
+        stored.original === o.original &&
+        stored.remaining === o.remaining,
+      'Separate obligation does not agree with its movements.',
+    )
     ;(
       obligationsByPerson.get(o.person) ?? (obligationsByPerson.set(o.person, []), obligationsByPerson.get(o.person)!)
     ).push(o)
@@ -1502,42 +1473,9 @@ export async function validateIntegrity(
     need(a.balance === (totals.get(a.id) ?? 0), 'Account balance differs from the source journal.')
     if (a.kind !== 'person') continue
     const rows = obligationsByPerson.get(a.id) ?? []
-    const gap = a.balance - sum(rows.map((o) => o.remaining)),
-      legacyId = 'legacy:' + a.id
-    const old = obligations.get(legacyId)
-    if (gap || old) {
-      need(legacy || old?.kind === 'legacy', 'Unallocated person balance in a current archive.')
-      const o: Obligation = {
-        type: 'obligation',
-        id: legacyId,
-        person: a.id,
-        source: legacyId,
-        day: '1900-01-01',
-        label: 'Unallocated legacy balance; confirm the original obligation',
-        kind: 'legacy',
-        original: gap,
-        remaining: gap,
-      }
-      if (old) {
-        const applied = allocated.get(old.id) ?? 0
-        need(
-          (!applied ||
-            (Math.sign(applied) === Math.sign(old.original) && Math.abs(applied) <= Math.abs(old.original))) &&
-            old.remaining === gap &&
-            old.person === a.id &&
-            old.kind === 'legacy' &&
-            old.source === legacyId &&
-            old.remaining === old.original - applied,
-          'Legacy opening allocation differs from the ledger.',
-        )
-      } else migration.push(o)
-      rows.push(old ?? o)
-      expectedObligations.set(o.id, old ?? o)
-    }
     const recv = sum(rows.map((o) => Math.max(0, o.remaining))),
       pay = sum(rows.map((o) => Math.max(0, -o.remaining)))
-    if (legacy && a.receivable === undefined) migration.push({ ...a, receivable: recv, payable: pay })
-    else need(a.receivable === recv && a.payable === pay, 'Person gross totals differ from obligations.')
+    need(a.receivable === recv && a.payable === pay, 'Person gross totals differ from obligations.')
   }
   for (const o of obligations.values()) need(expectedObligations.has(o.id), 'An obligation has no source movement.')
   for (const p of plans.values()) {
@@ -1574,19 +1512,12 @@ export async function validateIntegrity(
           sum(actual.map(financeCost)) === sum(billsPosted.map((e) => e.spend)),
         'Actual issuer charges differ from the schedule.',
       )
-      if (
-        !p.closed &&
-        !p.cancelled &&
-        sum(p.installments.filter((i) => !i.actual).map((i) => i.principal)) !== principalLeft(p)
-      ) {
-        need(legacy, 'Remaining schedule lost unbilled principal.')
-        reconcileForecast(
-          p,
-          p.installments.find((i) => i.actual)?.actual?.day ?? p.cardTerms.booking,
-          'migration:' + p.id,
-        )
-        migration.push(p)
-      }
+      need(
+        p.closed ||
+          p.cancelled ||
+          sum(p.installments.filter((i) => !i.actual).map((i) => i.principal)) === principalLeft(p),
+        'Remaining schedule lost unbilled principal.',
+      )
     } else
       need(
         sum(p.installments.map((i) => i.paidPrincipal + i.paidInterest + i.paidFee)) ===
@@ -1701,16 +1632,13 @@ export async function validateIntegrity(
       // Do not accept arbitrary changed figures: an overstated repayment must
       // agree with the old gross-funding calculation, not merely be plausible.
       need(
-        !sameDayChanged || legacy || (d.sameDayPayment ?? 0) === oldSameDay,
+        !sameDayChanged || (d.sameDayPayment ?? 0) === oldSameDay,
         'Statement repayments disagree with the source journal.',
       )
-      need(
-        (legacy && sameDayChanged) || (d.deferred ?? 0) === (deferred.get(d.id) ?? 0),
-        'Statement repayments disagree with the source journal.',
-      )
+      need((d.deferred ?? 0) === (deferred.get(d.id) ?? 0), 'Statement repayments disagree with the source journal.')
       if (d.paid !== expected)
         need(
-          legacy || d.paid === oldExpected || (d.paid < expected && d.paid >= statementPaid(d.total, credit, after, 0)),
+          d.paid === oldExpected || (d.paid < expected && d.paid >= statementPaid(d.total, credit, after, 0)),
           'Statement repayments disagree with the source journal.',
         )
       if (sameDayChanged || d.paid !== expected) {
@@ -1724,7 +1652,7 @@ export async function validateIntegrity(
         const related = sameDayChanged
           ? [...plans.values()].filter((p) => p.debt === d.card).flatMap((p) => planEvents.get(p.id) ?? [])
           : []
-        migration.push({
+        rebuiltDocuments.push({
           ...d,
           paid: expected,
           sameDayPayment: sameDay || undefined,
@@ -1742,15 +1670,14 @@ export async function validateIntegrity(
     const got = rolls.get(old.month)
     seenMonths.add(old.month)
     need(Boolean(got), 'Monthly rollup has no source journal.')
-    const comparable = legacy ? { ...got, cardPayments: old.cardPayments } : got
     const inflated = oldCash.get(old.month)
     const matches = (candidate: Rollup | undefined) =>
       eq(old, candidate) ||
       (inflated &&
         eq(old, { ...candidate, cashIn: sum([got!.cashIn, inflated]), cashOut: sum([got!.cashOut, inflated]) }))
-    let valid = matches(comparable as Rollup | undefined)
+    let valid = matches(got)
     const extra = grossExtras.get(old.month)
-    if (!valid && !legacy && extra) {
+    if (!valid && extra) {
       const oldPayments = structuredClone(got!.cardPayments ?? {})
       for (const [card, days] of Object.entries(extra))
         for (const [day, n] of Object.entries(days)) {
@@ -1773,7 +1700,7 @@ export async function validateIntegrity(
     receiptHashes.set(att.id, await digest(value))
     const link = activeReceiptLinks.get(att.id)
     need(
-      (legacy && !link) || (link && link.name === att.name && link.mime === att.mime && link.size === att.bytes.length),
+      link && link.name === att.name && link.mime === att.mime && link.size === att.bytes.length,
       'Receipt metadata differs from the authenticated attachment.',
     )
   }
@@ -2212,7 +2139,7 @@ export async function validateIntegrity(
       if (op.parent) commandParents.push({ child: c.id, parent: op.parent, command: c, revision: op.revision! })
       if (c.receipt && receiptHashes.has(c.receipt))
         need(receiptHashes.get(c.receipt) === op.attachmentHash, 'Attached bytes differ from operation history.')
-    } else need(legacy, 'A current operation is missing its canonical command.')
+    } else need(false, 'A current operation is missing its canonical command.')
   }
   await flushFingerprints()
   for (const b of bills.values())
@@ -2247,15 +2174,14 @@ export async function validateIntegrity(
         x.revision && previous !== 0 && next !== 0 && Math.abs(next) <= 100,
         'Issuer rounding revision did not replace an earlier adjustment with a valid net amount.',
       )
-    if (x.undo && (!legacy || x.revision))
-      need(next === 0, 'Issuer rounding cancellation did not remove the previous net amount.')
+    if (x.undo) need(next === 0, 'Issuer rounding cancellation did not remove the previous net amount.')
     roundingNet.set(key, next)
   }
   // Old, over-rounded books remain restorable so the user can correct them;
   // never let a declared adjustment differ from the actual source postings.
   for (const d of bills.values()) {
     const expected = roundingNet.get(canonical([d.id, d.close])) ?? 0
-    if (!legacy) need(expected === (d.roundingDelta ?? 0), 'Issuer rounding does not agree with its audit postings.')
+    need(expected === (d.roundingDelta ?? 0), 'Issuer rounding does not agree with its audit postings.')
   }
   for (const [id, a] of linkAudits) {
     need(
@@ -2318,10 +2244,7 @@ export async function validateIntegrity(
   }
   const rewardHistory = new Map<Id, Map<string, { points: number; debit: boolean }>>()
   for (const d of rewardRows.values()) {
-    need(
-      checkedRewards.has(d.id) || (legacy && d.kind === undefined),
-      'Points movement is missing its source operation.',
-    )
+    need(checkedRewards.has(d.id), 'Points movement is missing its source operation.')
     const byDay = rewardHistory.get(d.card) ?? new Map<string, { points: number; debit: boolean }>(),
       row = byDay.get(d.date) ?? { points: 0, debit: false }
     row.points = sum([row.points, d.points])
@@ -2339,7 +2262,6 @@ export async function validateIntegrity(
     }
   }
   for (const [id, e] of sourceMeta) {
-    if (legacy && !originalTimes.has(id) && !timeHistory.has(id)) continue
     let time = originalTimes.get(id)
     const history = timeHistory.get(id) ?? []
     for (const amendment of history.sort((a, b) => a.revision - b.revision)) {
@@ -2472,7 +2394,7 @@ export async function validateIntegrity(
       upgraded.push(current)
       changed = true
     }
-    if (changed && !migration.some((d) => d.id === p.id)) migration.push(p)
+    if (changed && !rebuiltDocuments.some((d) => d.id === p.id)) rebuiltDocuments.push(p)
   }
-  return { documents: migration, entries: upgraded, months: [...rolls.values()], maxRevision }
+  return { documents: rebuiltDocuments, entries: upgraded, months: [...rolls.values()], maxRevision }
 }

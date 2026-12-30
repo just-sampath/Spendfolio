@@ -107,7 +107,6 @@ export class ReviewIntegrity {
   constructor(
     readonly docs: Map<Id, Document>,
     readonly read: Linked,
-    readonly legacy: boolean,
   ) {
     this.hasReviews = [...docs.values()].some((d) => d.type === 'statement-reconciliation')
   }
@@ -290,7 +289,7 @@ export class ReviewIntegrity {
         const e = await this.read.entry(id),
           recorded = revisionOf(id)
         must(
-          e && (a.type === 'post' ? recorded === revision : recorded !== undefined ? recorded < revision : this.legacy),
+          e && (a.type === 'post' ? recorded === revision : recorded !== undefined && recorded < revision),
           'Book integrity: A review has a missing movement or points to a future posting. Nothing was replaced.',
         )
         const marker = await this.read.document<Reversed>('reversed:' + id)
@@ -330,11 +329,7 @@ export class ReviewIntegrity {
               (a.type === 'record-bill' ? prior.revision === revision : prior.revision < revision),
             'Statement review dates, amounts or chronology differ from the recorded issuer bill.',
           )
-        } else
-          need(
-            this.legacy && !prior && a.type === 'attach-bill',
-            'A statement review refers to a bill that was withdrawn or missing at confirmation.',
-          )
+        } else need(false, 'A statement review refers to a bill that was withdrawn or missing at confirmation.')
         if (a.type === 'attach-bill' && a.rounding !== undefined && prior?.command.type === 'statement')
           need(
             (await this.historicalRounding(associated, s.card, revision)) === a.rounding,

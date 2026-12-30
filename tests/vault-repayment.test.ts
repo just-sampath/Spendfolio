@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
-import { IDBFactory, IDBObjectStore } from 'fake-indexeddb'
+import { IDBFactory } from 'fake-indexeddb'
 import 'fake-indexeddb/auto'
 import type { Account, Statement } from '../src/domain/model'
 import { remainingBill, remainingMinimum } from '../src/domain/math'
 import { Ledger } from '../src/data/repository'
 import { DATABASE, request, restoreVault, transaction, unlockVault } from '../src/data/vault'
 import type { VaultAdapter } from '../src/data/vault'
-import { installV1RepaymentVault, v1RepaymentVault } from './support/v1-repayment-vault'
+import { currentRepaymentVault, installRepaymentVault, legacyRepaymentVault } from './support/repayment-vault'
 
 beforeEach(()=>{Object.defineProperty(globalThis,'indexedDB',{value:new IDBFactory(),configurable:true,writable:true})})
 async function raw(){
@@ -33,48 +33,24 @@ async function figures(book:Ledger,side:'after'|'close',extra=0){
   if(side==='close') assert.equal((await book.month('2026-12'))?.cardPayments?.['card-close']['2026-12-02'],0)
 }
 
-test('installed V1 upgrades once in place even with concurrent unlocks, and remains correct after new payments and encrypted restore',async()=>{
-  const fixture=await v1RepaymentVault()
-  assert.equal(fixture.release,'cb0498794823b5807dbe160010778f99d99439da')
-  await installV1RepaymentVault(fixture)
+test('current repayment vault keeps its exact revision and encrypted rows across reopen and restore',async()=>{
+  const fixture=await currentRepaymentVault()
+  await installRepaymentVault(fixture)
   const original=await raw()
-  assert.equal(original.version,2)
-  const oldTab=await request(indexedDB.open(DATABASE,2))
-  let closedOldTab=false
-  oldTab.onversionchange=()=>{closedOldTab=true;oldTab.close()}
+  assert.equal(original.version,3)
+  assert.equal(original.active.repaymentProjection,1)
+  await assert.rejects(unlockVault('wrong synthetic passphrase'),/incorrect/)
+  assert.deepEqual(await raw(),original)
   let a:VaultAdapter|undefined,b:VaultAdapter|undefined,c:VaultAdapter|undefined
   try{
-    await assert.rejects(unlockVault('wrong synthetic passphrase'),/incorrect/)
-    assert.ok(closedOldTab)
-    await assert.rejects(request(indexedDB.open(DATABASE,2)),{name:'VersionError'})
-    const notYet=await raw()
-    assert.equal(notYet.active.repaymentProjection,undefined)
-    assert.deepEqual([notYet.documents,notYet.months],[original.documents,original.months])
-    // fake-indexeddb has no navigator.locks; exercise the IndexedDB CAS.
-    const put=IDBObjectStore.prototype.put
-    const writes={documents:0,months:0,repair:0}
-    IDBObjectStore.prototype.put=function(value,key){
-      if(this.name==='documents')writes.documents++
-      if(this.name==='months')writes.months++
-      if(this.name==='meta'&&key==='active'&&value.repaymentProjection)writes.repair++
-      return put.call(this,value,key)
-    }
-    try{[a,b]=await Promise.all([unlockVault(fixture.phrase),unlockVault(fixture.phrase)])}
-    finally{IDBObjectStore.prototype.put=put}
-    assert.deepEqual(writes,{documents:2,months:2,repair:1})
+    [a,b]=await Promise.all([unlockVault(fixture.phrase),unlockVault(fixture.phrase)])
     assert.equal(a.generation,fixture.state.generation)
     assert.equal(b.generation,a.generation)
     assert.equal(await a.revision(),fixture.state.revision)
-    const after=await raw()
-    assert.equal(after.version,3)
-    assert.equal(after.active.repaymentProjection,1)
-    assert.deepEqual([after.entries,after.operations],[original.entries,original.operations])
+    assert.deepEqual(await raw(),original)
     await figures(new Ledger(a),'after');await figures(new Ledger(b),'close')
-    a.lock(false);b.lock(false)
-    a=await unlockVault(fixture.phrase)
-    assert.deepEqual(await raw(),after)
+    b.lock(false)
     const book=new Ledger(a)
-    await figures(book,'after');await figures(book,'close')
     await book.command({type:'card-payment',id:'small-later-payment',day:'2026-12-04',label:'Fictional later payment',
       card:'card-close',statement:'bill-close',funding:[{account:'bank-close',amount:10_00}]})
     await figures(book,'close',10_00)
@@ -87,26 +63,14 @@ test('installed V1 upgrades once in place even with concurrent unlocks, and rema
     assert.equal((await restored.entry('pay-close'))?.spend,100_00)
     assert.equal((await restored.entry('pay-fee'))?.spend,30_00)
     assert.deepEqual(await restored.recorded('pay-close'),originalPayment)
-  }finally{oldTab.close();a?.lock(false);b?.lock(false);c?.lock(false)}
+  }finally{a?.lock(false);b?.lock(false);c?.lock(false)}
 })
 
-test('a projection write failure leaves every encrypted original row and its marker untouched; the next unlock retries',async()=>{
-  const fixture=await v1RepaymentVault()
-  await installV1RepaymentVault(fixture)
-  const original=await raw(),put=IDBObjectStore.prototype.put
-  IDBObjectStore.prototype.put=function(value,key){
-    if(this.name==='meta'&&key==='active'&&value.repaymentProjection)throw new DOMException('Synthetic storage failure','QuotaExceededError')
-    return put.call(this,value,key)
-  }
-  try{await assert.rejects(unlockVault(fixture.phrase),{name:'QuotaExceededError'})}
-  finally{IDBObjectStore.prototype.put=put}
-  const failed=await raw()
-  assert.equal(failed.version,3)
-  assert.deepEqual({...failed,version:original.version},original)
-  const recovered=await unlockVault(fixture.phrase)
-  try{
-    await figures(new Ledger(recovered),'close')
-    const next=await raw()
-    assert.deepEqual([next.entries,next.operations],[original.entries,original.operations])
-  }finally{recovered.lock(false)}
+test('obsolete installed repayment vault is refused without changing its version, metadata or encrypted rows',async()=>{
+  const fixture=await legacyRepaymentVault()
+  await installRepaymentVault(fixture)
+  const original=await raw()
+  assert.equal(original.version,2)
+  await assert.rejects(unlockVault(fixture.phrase),/cannot open that Spendfolio vault format/)
+  assert.deepEqual(await raw(),original)
 })

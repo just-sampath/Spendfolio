@@ -6,7 +6,7 @@
   },
   "src/data/vault.ts": {
     "spendfolio/no-empty-catch": {
-      "count": 10
+      "count": 8
     }
   },
   "src/domain/statement-reconciliation-work.ts": {

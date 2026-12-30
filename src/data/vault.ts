@@ -12,7 +12,7 @@ import {
   un64,
   unseal,
 } from './crypto'
-import { stores, digest, Ledger } from './repository'
+import { stores, digest } from './repository'
 import { receiptRecord, validateIntegrity, type RecordSource } from './integrity'
 import type { Entry } from '../domain/model'
 import type { Operation } from './repository'
@@ -20,7 +20,6 @@ import { referenceTerms } from './references'
 import { enrollQuickUnlock, quickEnvelopeMatches, quickUnlockSupported, unwrapQuickUnlock } from './quick-unlock'
 import type { QuickEnvelope } from './quick-unlock'
 import { must, newId, RuleError } from '../domain/math'
-import { rebuildRepaymentProjections } from './repayment-projection'
 
 export const FORMAT = 1
 /** The longest line a backup may hold. The writer fills chunks against the same
@@ -41,10 +40,10 @@ export class BackupCheckError extends RuleError {
   }
 }
 export const DATABASE = 'spendfolio-money-book'
-// V2 readers cannot maintain the repaired projections. Bump the physical
-// version to close old tabs and prevent an old cached build writing them back.
 const DATABASE_VERSION = 3
 const REPAYMENT_PROJECTION_VERSION = 1
+const incompatibleVault =
+  'This build cannot open that Spendfolio vault format. Use a matching build or a fresh browser profile. Nothing was changed.'
 interface Header {
   version: 1
   salt: string
@@ -54,8 +53,8 @@ interface State {
   generation: string
   revision: number
   header: Header
-  indexed?: 2
-  repaymentProjection?: typeof REPAYMENT_PROJECTION_VERSION
+  indexed: 2
+  repaymentProjection: typeof REPAYMENT_PROJECTION_VERSION
   legacy?: boolean
   lastBackup?: ArrayBuffer
   quick?: QuickEnvelope
@@ -117,19 +116,23 @@ const validHash = (s: unknown) => typeof s === 'string' && /^[a-f0-9]{64}$/.test
 export const database = (): Promise<IDBDatabase> =>
   new Promise((resolve, reject) => {
     const request = indexedDB.open(DATABASE, DATABASE_VERSION)
-    let blocked = false
+    let blocked = false,
+      incompatible = false
     request.onupgradeneeded = (event) => {
-      if (event.oldVersion >= 2) return
-      const db = request.result,
-        tx = request.transaction!
-      if (event.oldVersion === 0) db.createObjectStore('meta')
+      if (event.oldVersion !== 0) {
+        // Reject old storage without committing a version or schema change.
+        incompatible = true
+        request.transaction!.abort()
+        return
+      }
+      const db = request.result
+      db.createObjectStore('meta')
       for (const name of stores) {
-        const s = event.oldVersion === 0 ? db.createObjectStore(name, { keyPath: 'pk' }) : tx.objectStore(name)
-        if (s.indexNames.contains('namespace')) s.deleteIndex('namespace')
+        const table = db.createObjectStore(name, { keyPath: 'pk' })
         if (name === 'documents' || name === 'entries') {
-          if (!s.indexNames.contains('bucket')) s.createIndex('bucket', ['g', 'b', 'o'])
-          if (!s.indexNames.contains('lookup')) s.createIndex('lookup', 'x', { multiEntry: true })
-        } else if (s.indexNames.contains('bucket')) s.deleteIndex('bucket')
+          table.createIndex('bucket', ['g', 'b', 'o'])
+          table.createIndex('lookup', 'x', { multiEntry: true })
+        }
       }
     }
     request.onsuccess = () => {
@@ -145,7 +148,8 @@ export const database = (): Promise<IDBDatabase> =>
       blocked = true
       reject(new RuleError('Close other Spendfolio tabs and try again.'))
     }
-    request.onerror = () => reject(request.error)
+    request.onerror = () =>
+      reject(incompatible || request.error?.name === 'VersionError' ? new RuleError(incompatibleVault) : request.error)
   })
 export const request = <T>(r: IDBRequest<T>): Promise<T> =>
   new Promise((resolve, reject) => {
@@ -168,6 +172,8 @@ function writeTx(db: IDBDatabase, tables: string[]) {
 }
 const getState = (db: IDBDatabase): Promise<State | undefined> =>
   request(db.transaction('meta').objectStore('meta').get(active))
+const currentFormat = (state: State | undefined): state is State =>
+  state?.indexed === 2 && state.repaymentProjection === REPAYMENT_PROJECTION_VERSION && !state.legacy
 export async function vaultExists() {
   const db = await database()
   try {
@@ -216,7 +222,7 @@ export async function quickUnlockStatus(): Promise<{ enrolled: boolean; availabl
     const current = await getState(db),
       enrolled = Boolean(current?.quick)
     const available = Boolean(
-      current?.indexed === 2 &&
+      currentFormat(current) &&
       (!enrolled || quickEnvelopeMatches(current.quick, current)) &&
       (await quickUnlockSupported()),
     )
@@ -544,11 +550,12 @@ export class VaultAdapter implements Adapter {
     const keys = this.#keys()
     const s = await getState(this.db)
     must(s?.generation === this.generation, 'Unlock the current vault to export.')
+    must(currentFormat(s), incompatibleVault)
     const header = JSON.stringify({
       format: 'Spendfolio sealed backup',
       ...s.header,
       archive: 2,
-      legacyRecords: Boolean(s.legacy),
+      legacyRecords: false,
     })
     const parts: BlobPart[] = [header + '\n']
     let index = 0,
@@ -649,12 +656,9 @@ export class VaultAdapter implements Adapter {
     } finally {
       await stream.return(undefined).catch(() => {})
     }
-    const { source } = recordSource(this.db, this.generation, keys, Boolean(s.legacy), check, false)
-    const { maxRevision } = await validateIntegrity(source, Boolean(s.legacy), check)
-    must(
-      s.legacy ? maxRevision <= s.revision : maxRevision === s.revision,
-      'Backup manifest revision differs from the canonical operation history.',
-    )
+    const { source } = recordSource(this.db, this.generation, keys, check, false)
+    const { maxRevision } = await validateIntegrity(source, check)
+    must(maxRevision === s.revision, 'Backup manifest revision differs from the canonical operation history.')
   }
 }
 
@@ -726,17 +730,17 @@ export async function unlockVault(passphrase: string): Promise<VaultAdapter> {
     const db = await database()
     try {
       await cleanupStages(db, exclusive)
-      let current = await getState(db)
+      const current = await getState(db)
       must(current, 'There is no vault on this browser yet.')
+      must(currentFormat(current), incompatibleVault)
       const keys = await verify(passphrase, current.header)
       const latest = await getState(db)
       must(
         latest?.generation === current.generation && sameHeader(latest.header, current.header),
         'The vault was replaced. Try unlocking it again.',
       )
-      current = latest.indexed === 2 ? latest : await migrateStage(db, latest, keys)
-      const ready = await ensureRepaymentProjection(db, current, keys)
-      return new VaultAdapter(db, ready.generation, keys)
+      must(currentFormat(latest), incompatibleVault)
+      return new VaultAdapter(db, latest.generation, keys)
     } catch (e) {
       db.close()
       throw e
@@ -753,7 +757,7 @@ export async function unlockVaultQuick(signal?: AbortSignal): Promise<VaultAdapt
     const before = await getState(db)
     deviceAbort(signal)
     must(
-      before?.indexed === 2 && quickEnvelopeMatches(before.quick, before),
+      currentFormat(before) && quickEnvelopeMatches(before.quick, before),
       'Device unlock is not enrolled for this vault. Use your passphrase.',
     )
     validateHeader(before.header)
@@ -770,7 +774,8 @@ export async function unlockVaultQuick(signal?: AbortSignal): Promise<VaultAdapt
       const verifyEnrollment = (latest: State | undefined) => {
         deviceAbort(signal)
         must(
-          latest?.generation === before.generation &&
+          currentFormat(latest) &&
+            latest.generation === before.generation &&
             sameHeader(latest.header, before.header) &&
             latest.quickEpoch === before.quickEpoch &&
             quickEnvelopeMatches(latest.quick, latest) &&
@@ -780,9 +785,7 @@ export async function unlockVaultQuick(signal?: AbortSignal): Promise<VaultAdapt
         return latest
       }
       const latest = verifyEnrollment(await getState(db))
-      const ready = await ensureRepaymentProjection(db, latest, keys, signal)
-      verifyEnrollment(await getState(db))
-      return new VaultAdapter(db, ready.generation, keys)
+      return new VaultAdapter(db, latest.generation, keys)
     })
   } catch (e) {
     db.close()
@@ -790,82 +793,6 @@ export async function unlockVaultQuick(signal?: AbortSignal): Promise<VaultAdapt
   } finally {
     seed?.fill(0)
   }
-}
-/** Publish version and encrypted projection rows atomically. The generation
- * and canonical operation revision don't change: this is not a new posting.
- * The revision check also covers browsers without the Web Locks API. */
-async function ensureRepaymentProjection(
-  db: IDBDatabase,
-  unlocked: State,
-  keys: Keys,
-  signal?: AbortSignal,
-): Promise<State> {
-  const check = () => deviceAbort(signal)
-  const sameVault = (s: State | undefined): s is State =>
-    Boolean(s?.generation === unlocked.generation && sameHeader(s.header, unlocked.header))
-  for (let attempt = 0; attempt < 5; attempt++) {
-    check()
-    const before = await getState(db)
-    must(sameVault(before), 'The vault was replaced. Try unlocking it again.')
-    if (before.repaymentProjection === REPAYMENT_PROJECTION_VERSION) return before
-    const book = new Ledger(new VaultAdapter(db, before.generation, keys, false))
-    let rows: Awaited<ReturnType<typeof encryptedWrites>>
-    try {
-      rows = await encryptedWrites(
-        before.generation,
-        keys,
-        await rebuildRepaymentProjections(book, Boolean(before.legacy), check),
-      )
-    } catch (error) {
-      check()
-      const current = await getState(db)
-      must(sameVault(current), 'The vault was replaced. Try unlocking it again.')
-      if (current.revision !== before.revision || current.repaymentProjection !== before.repaymentProjection) continue
-      throw error
-    }
-    check()
-    const tx = writeTx(db, ['meta', ...new Set(rows.map((w) => w.store))]),
-      done = transaction(tx)
-    const meta = tx.objectStore('meta'),
-      read = meta.get(active)
-    let saved: State | undefined, failure: unknown
-    const cancel = () => {
-      try {
-        tx.abort()
-      } catch {
-        /* Already committed. */
-      }
-    }
-    signal?.addEventListener('abort', cancel, { once: true })
-    read.onsuccess = () => {
-      try {
-        check()
-        const actual = read.result as State | undefined
-        must(sameVault(actual), 'The vault was replaced. Try unlocking it again.')
-        if (actual.repaymentProjection === REPAYMENT_PROJECTION_VERSION) {
-          saved = actual
-          return
-        }
-        if (actual.revision !== before.revision) return
-        for (const w of rows) tx.objectStore(w.store).put(w.row)
-        saved = { ...actual, repaymentProjection: REPAYMENT_PROJECTION_VERSION }
-        meta.put(saved, active)
-      } catch (error) {
-        failure = error
-        tx.abort()
-      }
-    }
-    try {
-      await done
-      check()
-      if (saved) return saved
-    } catch (error) {
-      throw failure ?? error
-    } finally {
-      signal?.removeEventListener('abort', cancel)
-    }
-  }
-  throw new RuleError('The vault kept changing while updating its local bill totals. Try unlocking again.')
 }
 const rawPage = (db: IDBDatabase, store: Store, generation: string, after = '', limit = 256): Promise<Row[]> => {
   const range = IDBKeyRange.bound(rowKey(generation, after), rowKey(generation, '\uffff'), true)
@@ -960,7 +887,7 @@ async function activateState(db: IDBDatabase, before: State | undefined, next: S
 }
 /** Decrypt a generation's records and check every identity and blind index. With
  * `stage` it also writes the rebuilt lookup terms back to that staged copy. */
-function recordSource(db: IDBDatabase, g: string, keys: Keys, legacy: boolean, check: () => void, stage: boolean) {
+function recordSource(db: IDBDatabase, g: string, keys: Keys, check: () => void, stage: boolean) {
   const cache = new Map<string, Promise<string>>()
   const lookup = (s: string) => {
     const prior = cache.get(s)
@@ -983,27 +910,16 @@ function recordSource(db: IDBDatabase, g: string, keys: Keys, legacy: boolean, c
       bucket = store === 'documents' ? v.type! : v.day!.slice(0, 7)
       order = store === 'documents' ? id : v.day!.slice(-2) + ':' + id
     }
-    must(id || (store === 'operations' && legacy), 'Archive record is missing its canonical identity.')
+    must(id, 'Archive record is missing its canonical identity.')
     const [expected, b] = await Promise.all([
-      id ? blind(keys, store + '/id/' + id) : row.id,
+      blind(keys, store + '/id/' + id),
       bucket ? lookup(store + '/bucket/' + bucket) : '',
     ])
-    if (store === 'documents') {
-      const legacyOrder = order
-      order = expected
-      must(
-        expected === row.id && b === row.b && (row.o === order || (legacy && row.o === legacyOrder)),
-        'Archive document identity or opaque index differs from its authenticated contents.',
-      )
-      if (row.o !== order) {
-        row.o = order
-        row.data = await seal(keys.data, value, scope(store, row.id, row.b, row.o))
-      }
-    } else
-      must(
-        expected === row.id && b === row.b && order === row.o,
-        'Archive record identity or index differs from its authenticated contents.',
-      )
+    if (store === 'documents') order = expected
+    must(
+      expected === row.id && b === row.b && order === row.o,
+      'Archive record identity or index differs from its authenticated contents.',
+    )
     if (bucket) {
       row.x = await Promise.all(
         referenceTerms(store, value).map((t) =>
@@ -1054,20 +970,10 @@ function recordSource(db: IDBDatabase, g: string, keys: Keys, legacy: boolean, c
   }
   return { source, lookup, indexRow }
 }
-async function validateStage(
-  db: IDBDatabase,
-  g: string,
-  keys: Keys,
-  legacy: boolean,
-  revision: number,
-  check: () => void,
-) {
-  const { source, lookup, indexRow } = recordSource(db, g, keys, legacy, check, true)
-  const rebuilt = await validateIntegrity(source, legacy, check)
-  must(
-    legacy ? rebuilt.maxRevision <= revision : rebuilt.maxRevision === revision,
-    'Backup manifest revision differs from the canonical operation history.',
-  )
+async function validateStage(db: IDBDatabase, g: string, keys: Keys, revision: number, check: () => void) {
+  const { source, lookup, indexRow } = recordSource(db, g, keys, check, true)
+  const rebuilt = await validateIntegrity(source, check)
+  must(rebuilt.maxRevision === revision, 'Backup manifest revision differs from the canonical operation history.')
   const writes = [
     ...rebuilt.documents.map((d) => ({ store: 'documents' as const, id: d.id, bucket: d.type, order: d.id, value: d })),
     ...rebuilt.entries.map((e) => ({
@@ -1099,43 +1005,6 @@ async function validateStage(
   }
 }
 type IdAlias = string
-async function migrateStage(db: IDBDatabase, before: State, keys: Keys) {
-  const g = newId()
-  let installed = false
-  try {
-    await stageTouch(db, g, true)
-    for (const store of stores) {
-      let after = ''
-      for (;;) {
-        const rows = await rawPage(db, store, before.generation, after, store === 'receipts' ? 1 : 1024)
-        if (!rows.length) break
-        const tx = writeTx(db, [store]),
-          done = transaction(tx)
-        for (const row of rows) tx.objectStore(store).add({ ...row, g, pk: rowKey(g, row.id), x: undefined })
-        await done
-        await stageTouch(db, g)
-        after = rows.at(-1)!.id
-      }
-    }
-    await validateStage(db, g, keys, true, before.revision, () => {})
-    const next: State = {
-      ...before,
-      generation: g,
-      indexed: 2,
-      repaymentProjection: REPAYMENT_PROJECTION_VERSION,
-      legacy: true,
-    }
-    delete next.quick
-    delete next.quickEpoch
-    await activateState(db, before, next)
-    installed = true
-    await removeGeneration(db, before.generation).catch(() => {})
-    return next
-  } catch (error) {
-    if (!installed) await removeGeneration(db, g).catch(() => {})
-    throw error
-  }
-}
 async function* lines(file: Blob) {
   const reader = file
     .stream()
@@ -1172,23 +1041,18 @@ async function* lines(file: Blob) {
 interface ArchiveHead {
   line: string
   header: Header
-  archive?: number
-  legacy: boolean
 }
 function readHead(head: IteratorResult<string, void>): ArchiveHead {
   must(typeof head.value === 'string' && head.value.length < 1024, 'This file is not a Spendfolio backup.')
   const h: Header & { format: string; archive?: number; legacyRecords?: boolean } = JSON.parse(head.value)
   must(
-    h.format === 'Spendfolio sealed backup' && (h.archive === undefined || h.archive === 2),
-    'Choose an encrypted Spendfolio backup from this implementation.',
+    h?.format === 'Spendfolio sealed backup' &&
+      h.archive === 2 &&
+      (h.legacyRecords === undefined || h.legacyRecords === false),
+    'Choose a current-format encrypted Spendfolio backup. Nothing was replaced.',
   )
   const { salt, version, check } = h
-  return {
-    line: head.value,
-    header: { salt, version, check },
-    archive: h.archive,
-    legacy: h.archive === undefined || h.legacyRecords === true,
-  }
+  return { line: head.value, header: { salt, version, check } }
 }
 /** Open every sealed frame in order and check it against the closing manifest.
  * Restoring a file and checking a new one both read it here. */
@@ -1197,13 +1061,11 @@ async function* readArchive(
   head: ArchiveHead,
   keys: Keys,
   check: () => void,
-): AsyncGenerator<{ store: Store; rows: Omit<Row, 'pk' | 'g'>[] }, { prepared?: string; revision: number }, void> {
+): AsyncGenerator<{ store: Store; rows: Omit<Row, 'pk' | 'g'>[] }, { prepared: string; revision: number }, void> {
   let index = 0,
     count = 0,
-    final = false,
-    chain = '',
-    prepared: string | undefined,
-    revision = 0
+    chain = ''
+  let final: { prepared: string; revision: number } | undefined
   const counts = countStores()
   for await (const line of stream) {
     check()
@@ -1212,26 +1074,21 @@ async function* readArchive(
     const frame: ArchiveFrame = await unseal<ArchiveFrame>(keys.data, sealed, head.line + '|' + index)
     if (frame.end) {
       must(frame.count === count, 'Backup record count does not match.')
-      if (head.archive === 2) {
-        const m = frame.manifest
-        must(
-          m &&
-            m.chain === chain &&
-            m.frames === index &&
-            stores.every((s) => m.counts[s] === counts[s]) &&
-            Number.isSafeInteger(m.revision) &&
-            m.revision >= 0 &&
-            typeof m.prepared === 'string' &&
-            Number.isFinite(Date.parse(m.prepared)),
-          'Backup manifest counts or authentication differ.',
-        )
-        prepared = m.prepared
-        revision = m.revision
-      }
-      final = true
+      const manifest = frame.manifest
+      must(
+        manifest?.chain === chain &&
+          manifest.frames === index &&
+          stores.every((store) => manifest.counts?.[store] === counts[store]) &&
+          Number.isSafeInteger(manifest.revision) &&
+          manifest.revision >= 0 &&
+          typeof manifest.prepared === 'string' &&
+          Number.isFinite(Date.parse(manifest.prepared)),
+        'Backup manifest counts or authentication differ.',
+      )
+      final = { prepared: manifest.prepared, revision: manifest.revision }
       continue
     }
-    if (head.archive === 2) chain = await chainNext(chain, sealed)
+    chain = await chainNext(chain, sealed)
     index++
     const store = frame.store
     must(
@@ -1263,7 +1120,7 @@ async function* readArchive(
     yield { store, rows }
   }
   must(final, 'The backup is missing its final seal.')
-  return { prepared, revision }
+  return final
 }
 export async function restoreVault(
   file: Blob,
@@ -1301,7 +1158,7 @@ async function restoreStaged(
     const before = await getState(db)
     must(!before || replace, 'An existing vault must be explicitly replaced.')
     const head = readHead(await stream.next()),
-      { header, legacy } = head
+      { header } = head
     const keys = await verify(passphrase, header)
     await stageTouch(db, g, true)
     await options.onPhase?.('checking')
@@ -1327,7 +1184,7 @@ async function restoreStaged(
       await stageTouch(db, g)
     }
     const archive = readArchive(stream, head, keys, () => abortCheck(options.signal))
-    let end: { prepared?: string; revision: number }
+    let end: { prepared: string; revision: number }
     for (;;) {
       const next = await archive.next()
       if (next.done) {
@@ -1355,7 +1212,7 @@ async function restoreStaged(
     await flush()
     onProgress?.(count)
     await options.onPhase?.('rebuilding')
-    await validateStage(db, g, keys, legacy, sourceRevision, () => abortCheck(options.signal))
+    await validateStage(db, g, keys, sourceRevision, () => abortCheck(options.signal))
     abortCheck(options.signal)
     await options.onPhase?.('activating')
     const next: State = {
@@ -1364,9 +1221,8 @@ async function restoreStaged(
       header,
       indexed: 2,
       repaymentProjection: REPAYMENT_PROJECTION_VERSION,
-      legacy,
+      lastBackup: await seal(keys.data, { prepared }, 'backup-date'),
     }
-    if (prepared) next.lastBackup = await seal(keys.data, { prepared }, 'backup-date')
     await activateState(db, before, next, options.signal)
     installed = true
     if (before) await removeGeneration(db, before.generation).catch(() => {})

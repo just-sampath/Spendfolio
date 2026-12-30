@@ -40,7 +40,7 @@ export class Book {
   month=async(month='2026-12')=>(await this.ledger.month(month)) as Rollup
   /** Throws what a restore of this book would report. */
   async restorable(){
-    const result=await validateIntegrity(this.adapter.source(),false)
+    const result=await validateIntegrity(this.adapter.source())
     if(result.maxRevision!==await this.adapter.revision())throw new Error('The operation history does not match the book revision.')
     return result
   }

@@ -9,7 +9,7 @@ import { queryEvents, monthReports, monthRolls } from '../src/data/queries'
 import type { Filters } from '../src/data/queries'
 import { effective, shows, totals } from './support/effective'
 import { Ledger, stores } from '../src/data/repository'
-import { BackupCheckError, createVault, database, LINE_LIMIT, restoreVault, unlockVault } from '../src/data/vault'
+import { BackupCheckError, createVault, database, LINE_LIMIT, request, restoreVault, unlockVault } from '../src/data/vault'
 
 const phrase='a passphrase with a quiet river'
 const fresh=()=>{Object.defineProperty(globalThis,'indexedDB',{value:new IDBFactory(),configurable:true,writable:true})}
@@ -72,17 +72,20 @@ async function countsOnce(ledger:Ledger){
 }
 const balances=async(l:Ledger)=>Object.fromEntries((await l.accounts()).map(a=>[a.id,a.balance]))
 
-test('a vault made by the earlier version opens with every entry, and its bill and money totals can be put right',async()=>{
-  await install(earlier.book.vault);const adapter=await unlockVault(earlier.phrase),ledger=new Ledger(adapter)
-  same(await everything(ledger),earlier.book.entries);assert.deepEqual(await balances(ledger),earlier.book.balances)
-  assert.equal((await ledger.receipt('slip'))!.name,'Slip.pdf');await countsOnce(ledger)
-  // Its own backup was refused by the version that wrote it; now it exports and restores.
-  const restored=await restoreVault(await adapter.backup(),earlier.phrase,true),after=new Ledger(restored)
-  same(await everything(after),earlier.book.entries);assert.deepEqual(await balances(after),earlier.book.balances)
-  assert.equal((await after.document<Statement>('bill'))!.paid,120_00,'the closing-day payment counts again')
-  restored.lock(false);adapter.lock(false)
+test('an installed vault without a current projection marker is rejected without modifying any stored row',async()=>{
+  await install(earlier.book.vault)
+  const contents=async()=>{
+    const db=await database()
+    try{
+      const tx=db.transaction(['meta',...stores])
+      return await Promise.all([request(tx.objectStore('meta').get('active')),...stores.map(store=>request(tx.objectStore(store).getAll()))])
+    }finally{db.close()}
+  }
+  const before=await contents()
+  await assert.rejects(unlockVault(earlier.phrase),/cannot open that Spendfolio vault format/)
+  assert.deepEqual(await contents(),before)
 })
-test('a backup made by the earlier version restores with every entry, and the new actions work on it',async()=>{
+test('a current-format backup with earlier correction projections restores from the exact journal',async()=>{
   const adapter=await restoreVault(new Blob([earlier.book.backup]),earlier.phrase,false),ledger=new Ledger(adapter),run=recorder(ledger,'new')
   same(await everything(ledger),earlier.book.entries);assert.deepEqual(await balances(ledger),earlier.book.balances)
   assert.equal(remainingBill((await ledger.document<Statement>('bill'))!),80_00)
@@ -94,10 +97,13 @@ test('a backup made by the earlier version restores with every entry, and the ne
   await run({type:'restore',entry:'renewal'});assert.ok(!(await queryEvents(ledger,{})).items.some(e=>['wrong-payment','renewal','back','lent'].includes(e.id)))
   const again=await restoreVault(await adapter.backup(),earlier.phrase,true);assert.deepEqual(await balances(new Ledger(again)),{...earlier.book.balances,bank:earlier.book.balances.bank+100_00-120_00+300_00,card:earlier.book.balances.card-100_00,ann:50_00});again.lock(false);adapter.lock(false)
 })
-test('an earlier book with spending on an unbilled EMI account opens, says so on export, and is put right by deleting that entry',async()=>{
-  await install(earlier.stuck.vault);const adapter=await unlockVault(earlier.phrase),ledger=new Ledger(adapter),run=recorder(ledger,'new')
-  same(await everything(ledger),earlier.stuck.entries)
-  await assert.rejects(adapter.backup(),e=>e instanceof BackupCheckError)
-  await run({type:'delete',entry:'odd'})
-  const restored=await restoreVault(await adapter.backup(),earlier.phrase,true);assert.equal((await new Ledger(restored).document<Account>('emi:p'))!.balance,-6000_00);restored.lock(false);adapter.lock(false)
+test('an invalid archive spending from unbilled EMI debt cannot replace a current vault',async()=>{
+  const adapter=await createVault(phrase),ledger=new Ledger(adapter),run=recorder(ledger)
+  try{
+    await run(open('bank','bank',1000_00))
+    const revision=await adapter.revision()
+    await assert.rejects(restoreVault(new Blob([earlier.stuck.backup]),earlier.phrase,true),/Book integrity/)
+    assert.equal(await adapter.revision(),revision)
+    assert.equal((await ledger.document<Account>('bank'))?.balance,1000_00)
+  }finally{adapter.lock(false)}
 })

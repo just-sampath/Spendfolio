@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
-import { installV1RepaymentVault, v1RepaymentVault } from '../support/v1-repayment-vault'
+import { currentRepaymentVault, installRepaymentVault } from '../support/repayment-vault'
 import { hdfcFixture } from '../support/hdfc-fixture'
 import { nav } from './navigation'
 
@@ -45,22 +45,21 @@ async function witness(page:Page){
     }finally{db.close()}
   })
 }
-test('existing V1 bill projections repair on offline unlock, not on a restore, throughout Cards, Review and Analytics',async({page,context},testInfo)=>{
+test('current repayment figures survive offline reopen and encrypted restore throughout Cards, Review and Analytics',async({page,context},testInfo)=>{
   test.setTimeout(135_000)
   await page.setViewportSize({width:1280,height:850})
-  const fixture=await v1RepaymentVault()
-  await page.route('**/test-install-v1',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><title>Fictional V1 test fixture</title>'}))
-  await page.goto('./test-install-v1')
-  await page.evaluate(installV1RepaymentVault,fixture)
+  const fixture=await currentRepaymentVault()
+  await page.route('**/test-install-repayment-book',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><title>Fictional repayment test fixture</title>'}))
+  await page.goto('./test-install-repayment-book')
+  await page.evaluate(installRepaymentVault,fixture)
   const before=await witness(page)
-  expect(before.v).toBe(2)
-  expect(before.repaymentProjection).toBeUndefined()
+  expect(before.v).toBe(3)
+  expect(before.repaymentProjection).toBe(1)
   await page.goto('./')
   await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller))
   await context.setOffline(true)
   await unlock(page,fixture.phrase)
-  const repaired=await witness(page)
-  expect(repaired).toEqual({...before,v:3,repaymentProjection:1})
+  expect(await witness(page)).toEqual(before)
   await bills(page)
 
   await button(page,'Card analytics').click()
@@ -75,12 +74,12 @@ test('existing V1 bill projections repair on offline unlock, not on a restore, t
     await expect(page.getByRole('group',{name:'Card payments',exact:true})).toContainText('₹500.00')
   }
   await page.reload();await unlock(page,fixture.phrase)
-  expect(await witness(page)).toEqual(repaired)
+  expect(await witness(page)).toEqual(before)
 
   // Review the original issuer total without creating a second copy of the
   // existing bill. The closing-day repayment is after the printed balance.
   await nav(page,'Credit cards');await button(page,closing).click()
-  const file=hdfcFixture('fictional-v1-november','01/11/2026','30/11/2026','14/12/2026',
+  const file=hdfcFixture('fictional-repayment-november','01/11/2026','30/11/2026','14/12/2026',
     [['05/11/2026 12:00','FICTIONAL OFFICE SUPPLIES','INR 1,000.00 DR']],'1,000.00','1,000.00','0.00',{minimum:'550.00'})
   await button(page,'Import PDF').click()
   await page.getByLabel('Credit card statement PDF').setInputFiles(file)
@@ -109,11 +108,11 @@ test('existing V1 bill projections repair on offline unlock, not on a restore, t
   await expect(metric(review,'Payments counted on this bill')).toContainText('₹500.00')
   await expect(metric(review,'Left to pay')).toContainText('₹500.00')
   await button(review,'Done').click()
-  expect((await witness(page)).entries).toEqual(repaired.entries)
+  expect((await witness(page)).entries).toEqual(before.entries)
 
   await nav(page,'Vault')
   const [archive]=await Promise.all([page.waitForEvent('download'),button(page,'Export encrypted backup').click()])
-  const saved=testInfo.outputPath('fictional-v1-upgraded.spendfolio')
+  const saved=testInfo.outputPath('fictional-repayment.spendfolio')
   await archive.saveAs(saved)
   await button(page,'Restore').click()
   const restore=dialog(page,'Restore encrypted backup')
