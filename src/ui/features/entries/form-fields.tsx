@@ -1,7 +1,6 @@
 import type { EntryField } from './field-contract'
 import { archiveCategoryField, entryField } from './field-contract'
-import { useEffect, useId, useRef, useState } from 'react'
-import type { ReactNode, Ref } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Plus, Trash2, Users, Wallet } from 'lucide-react'
 import type { Account, Funding, Kind } from '../../../domain/model'
 import { fmt, newId, rupees, sum } from '../../../domain/math'
@@ -10,11 +9,11 @@ import { nearClose } from '../../../data/card-activity'
 import { ownAccounts } from '../../shared/arrange'
 import { accountLabels } from '../../shared/labels'
 import { Field } from '../../shared/components/panels'
+import { amountInputProps, NativeAmount, NativePicker } from '../../shared/components/form-controls'
 import type { ScreenProps } from '../../shared/types'
 import { IconPicker, TintPicker } from './editor-controls'
 
 const opc = (n: number | undefined) => (n !== undefined ? rupees(n) : '')
-const moneyProps = { inputMode: 'decimal' as const, placeholder: '0.00', pattern: '-?[0-9,]+([.][0-9]{1,2})?' }
 export const accOpts = (a: Account[]) =>
   a
     .filter((a) => !a.archived)
@@ -31,40 +30,10 @@ export const peopleOpts = (a: Account[]) =>
         {a.name}
       </option>
     ))
-export const optionBlank = <option value="">Choose…</option>
-export function Picker({
-  items,
-  name,
-  initial = '',
-  selected,
-  required = true,
-  onPick,
-  ...access
-}: {
-  items: ReactNode
-  name: EntryField
-  initial?: string
-  selected?: string
-  required?: boolean
-  onPick?: (value: string) => void
-  id?: string
-  'aria-labelledby'?: string
-  'aria-describedby'?: string
-  'aria-label'?: string
-}) {
-  return (
-    <select
-      {...access}
-      name={name}
-      {...(selected === undefined ? { defaultValue: initial } : { value: selected, 'data-live': '' })}
-      required={required}
-      onChange={onPick && ((e) => onPick(e.target.value))}
-    >
-      {required ? optionBlank : <option value="">None</option>}
-      {items}
-    </select>
-  )
-}
+export { optionBlank } from '../../shared/components/form-controls'
+export const Picker = NativePicker<EntryField>
+export const Amount = NativeAmount<EntryField>
+
 function amountSum(raw: string[]): number | undefined {
   try {
     const parsed = raw.map(typedMoney)
@@ -72,59 +41,6 @@ function amountSum(raw: string[]): number | undefined {
   } catch {
     return undefined
   }
-}
-export function Amount({
-  label,
-  name,
-  initial,
-  required = true,
-  suffix,
-  prominent = false,
-  onValue,
-  inputRef,
-  error,
-}: {
-  label: string
-  name: EntryField
-  initial?: number
-  required?: boolean
-  suffix?: string
-  prominent?: boolean
-  onValue?: (raw: string) => void
-  inputRef?: Ref<HTMLInputElement>
-  error?: string
-}) {
-  const id = useId()
-  const input = (
-    <input
-      ref={inputRef}
-      name={name}
-      {...moneyProps}
-      placeholder={prominent ? '—' : moneyProps.placeholder}
-      defaultValue={opc(initial)}
-      required={required}
-      aria-invalid={error ? true : undefined}
-      aria-describedby={error ? id : undefined}
-      onInput={(e) => onValue?.(e.currentTarget.value)}
-    />
-  )
-  const field = (
-    <Field label={label} hint={suffix}>
-      {input}
-    </Field>
-  )
-  return prominent ? (
-    <div className="fast-amount wide">
-      {field}
-      {error && (
-        <p className="field-error" id={id} role="alert">
-          {error}
-        </p>
-      )}
-    </div>
-  ) : (
-    field
-  )
 }
 /** One row as typed, so an unfinished amount survives as it stands. */
 export interface RowDraft {
@@ -206,7 +122,7 @@ export function FundingRows({
             <input
               aria-label={'Funding amount ' + (i + 1)}
               name={entryField.fundValue}
-              {...moneyProps}
+              {...amountInputProps}
               value={amounts[id] ?? ''}
               onChange={(e) => setAmounts((a) => ({ ...a, [id]: e.target.value }))}
               required
@@ -319,7 +235,7 @@ export function ShareRows({
             value={amounts[id] ?? ''}
             onChange={(e) => setAmounts((a) => ({ ...a, [id]: e.target.value }))}
             required
-            {...moneyProps}
+            {...amountInputProps}
           />
           <button
             aria-label={'Remove friend ' + (i + 1)}

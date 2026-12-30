@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { nav } from './navigation'
+import { nav, entryDescription } from './navigation'
 
 async function sample(page:Page){
   await page.goto('./')
@@ -29,7 +29,7 @@ test('compact entry has inline amount checks and preserves date and mandatory ti
   await amount.fill('3.123');await submit.click();await expect(dialog.getByText('Enter an amount with no more than two decimal places.')).toBeVisible()
   await capture(page,'phone-validation')
   await amount.fill('12.34');await expect(amount).not.toHaveAttribute('aria-invalid','true')
-  await dialog.getByLabel('Description').fill('Sample edited entry')
+  await (await entryDescription(dialog)).fill('Sample edited entry')
   await dialog.getByLabel('Date',{exact:true}).fill('2026-12-03')
   await dialog.getByRole('button',{name:'Today',exact:true}).click()
   await expect(dialog.getByLabel('Date',{exact:true})).toHaveValue('2026-12-22')
@@ -155,7 +155,7 @@ test('installed-mode Vault hides directions offline too; browser mode keeps dire
   await expect(child.getByText('Works offline. Every app file is saved on this device.',{exact:false})).toBeVisible()
   await openEntry(child);const form=when(child)
   await form.getByLabel('Full amount (₹)').fill('20')
-  await form.getByLabel('Description').fill('Offline sample')
+  await (await entryDescription(form)).fill('Offline sample')
   await form.getByLabel('Category',{exact:true}).selectOption('food')
   await form.getByLabel('Funding account').selectOption('main')
   await form.getByRole('button',{name:'Save ₹20.00',exact:true}).click();await expect(form).toHaveCount(0)

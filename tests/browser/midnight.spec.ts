@@ -1,6 +1,6 @@
 import {expect,test} from '@playwright/test'
 import type {Page} from '@playwright/test'
-import {nav} from './navigation'
+import { nav, entryDescription } from './navigation'
 
 const passphrase='midnight synthetic vault passphrase'
 const cash='Midnight cash'
@@ -34,7 +34,7 @@ async function openEntry(page:Page){
 }
 async function saveExpense(page:Page,label:string){
   const form=entry(page)
-  await form.getByLabel('Description').fill(label)
+  await (await entryDescription(form)).fill(label)
   await form.getByLabel('Full amount (₹)').fill('95.53')
   await form.getByLabel('Category',{exact:true}).selectOption('food')
   await form.getByLabel('Funding account').selectOption({label:cash+' · Cash'})
@@ -125,7 +125,7 @@ test('the next-bill choice for a card closing tonight survives midnight with the
   await expect(form.getByLabel('Date',{exact:true})).toHaveAttribute('max','2027-01-29')
   await expect(form.getByLabel('Date',{exact:true})).toHaveValue('2027-01-28')
   await expect(nextBill).toBeChecked()
-  await form.getByLabel('Description').fill('Synthetic closing night dinner')
+  await (await entryDescription(form)).fill('Synthetic closing night dinner')
   await form.getByLabel('Full amount (₹)').fill('95.53')
   await form.getByLabel('Category',{exact:true}).selectOption('food')
   await form.getByRole('button',{name:'Save ₹95.53',exact:true}).click()
@@ -145,7 +145,7 @@ test('cashback stays linked to its purchase when the month ends with the form op
   const form=await openEntry(page)
   await form.getByText('More entry types',{exact:true}).click()
   await form.getByRole('button',{name:'Cashback',exact:true}).click()
-  await form.getByLabel('Description').fill('Synthetic month-end cashback')
+  await (await entryDescription(form)).fill('Synthetic month-end cashback')
   await form.getByLabel('Amount (₹)',{exact:true}).fill('5')
   await form.getByLabel('Credited to').selectOption({label:cash+' · Cash'})
   const linked=form.getByLabel('Linked purchase (optional)')

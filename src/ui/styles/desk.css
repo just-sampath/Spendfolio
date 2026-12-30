@@ -4,22 +4,6 @@ body {min-width:0}
 h1,h2,h3 {font-family:var(--text);font-weight:735;letter-spacing:-.025em}
 .money {font-family:var(--figures);font-variant-numeric:tabular-nums}
 .eyebrow {color:var(--muted);font-size:.68rem;letter-spacing:.13em}
-input,select,textarea {min-height:44px;background:var(--panel);color:var(--ink);border-color:var(--line-2);border-radius:8px}
-input::placeholder,textarea::placeholder {color:var(--muted)}
-input[type=checkbox],input[type=radio] {min-height:0;accent-color:var(--link)}
-button,summary,input,select,textarea {touch-action:manipulation}
-:where(button,input,select,textarea,summary,a):focus-visible {outline:3px solid var(--focus);outline-offset:2px}
-.button,.icon-button,.quick-template,.calculator-keys button {
-  border-radius:8px;min-height:44px;transition:transform var(--key-time) ease,box-shadow var(--key-time) ease,background-color .14s ease;
-}
-.button:not(.plain),.icon-button:not(.plain),.quick-template:not(.manage-template) {border:1px solid var(--line-2);background:var(--key);color:var(--ink);box-shadow:0 2px 0 var(--edge)}
-.button:not(.plain):hover:enabled,.icon-button:not(.plain):hover:enabled,.quick-template:hover {background:var(--well);border-color:var(--line-2)}
-.button:not(.plain):active:enabled,.icon-button:not(.plain):active:enabled,.quick-template:active {transform:translateY(2px);box-shadow:none}
-.button.primary,.button.card-pay,.button.mobile-add {background:var(--action);border-color:var(--action-edge);color:var(--action-ink);box-shadow:0 2px 0 var(--action-edge);font-weight:740}
-.button.primary:hover:enabled,.button.card-pay:hover:enabled,.button.mobile-add:hover:enabled {background:var(--action-hover);border-color:var(--action-edge)}
-.button:disabled {opacity:.65;box-shadow:none}
-.text-button {color:var(--link);min-height:44px}
-.icon-button {min-width:44px}
 .badge {font-size:.73rem;min-height:24px}
 .badge.soft,.squared,.entry-icon {background:var(--quiet);color:var(--soft-ink)}
 .badge.green {background:var(--success-bg);color:var(--sage-deep)}
@@ -32,7 +16,7 @@ button,summary,input,select,textarea {touch-action:manipulation}
 .green-dot,.bar.one,.current .bar.one {background:var(--sage)}
 .violet-dot,.bar.two,.current .bar.two {background:var(--chart-out)}
 :where(.row-title strong,.switch-list strong,.simple-list strong,.record-list strong) {overflow-wrap:anywhere}
-.section-head h1,.today-view .section-head h1,.cards-view .section-head h1 {font:750 clamp(1.85rem,3.05vw,3.15rem)/1.05 var(--text);letter-spacing:-.035em;color:var(--ink)}
+.section-head h1,.cards-view .section-head h1 {font:750 clamp(1.85rem,3.05vw,3.15rem)/1.05 var(--text);letter-spacing:-.035em;color:var(--ink)}
 .section-head {align-items:center;margin-bottom:20px}
 .section-head .desc {max-width:66ch;font-size:.91rem;margin-top:7px}
 .section-head .head-action {min-width:0;padding-top:0}
@@ -41,16 +25,14 @@ button,summary,input,select,textarea {touch-action:manipulation}
 .panel-head {margin-bottom:12px}
 .panel-head .eyebrow {color:var(--muted)}
 .panel-head .subtle-icon,.row-chevron {color:var(--muted)}
-.entry-row,.due-list button {border-radius:6px}
-.entry-row:hover,.due-list button:hover,.switch-list button:hover {background:var(--well)}
+.entry-row {border-radius:var(--corner-small)}
+.entry-row:hover,.switch-list button:hover {background:var(--well)}
 .entry-row .entry-icon {border-radius:7px;width:32px;height:32px}
 .entry-row .row-title strong {font-size:.88rem}
 .entry-row .row-amount {font-size:.94rem}
 .entry-row .row-amount .money {white-space:nowrap}
 .entry-row .row-title .badge {padding:1px 6px;font-size:.68rem;vertical-align:baseline}
 .voided strong,.voided .money {text-decoration:line-through;text-decoration-thickness:1px;color:var(--muted)}
-.button.danger {background:var(--error-bg);border-color:var(--error);color:var(--error);box-shadow:none}
-.button.danger:hover:enabled {background:var(--error);color:var(--panel)}
 .confirm-body {display:grid;gap:8px;font-size:.93rem;line-height:1.5}
 .deleted-entries {margin-top:14px;border-top:1px solid var(--line)}
 .deleted-toggle {display:grid;grid-template-columns:22px minmax(0,1fr) auto 18px;gap:10px;align-items:center;width:100%;min-height:56px;padding:8px 2px;background:none;border:0;color:var(--ink);text-align:left;font-size:.82rem}
@@ -71,9 +53,6 @@ button,summary,input,select,textarea {touch-action:manipulation}
 .entry-row .row-title small,.entry-row .row-amount small,.row-date,.row-account {font-size:.73rem}
 .summary-rail,.number-band {background:var(--well);border:1px solid var(--line);border-radius:9px}
 .summary-rail strong,.number-band .money,.plan-totals .money {font-family:var(--figures);letter-spacing:-.02em}
-.segmented {margin-bottom:12px;border-radius:9px;background:var(--well);border:1px solid var(--line);gap:3px}
-.segmented button {display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;color:var(--soft-ink);border-radius:6px}
-.segmented button[aria-pressed=true] {background:var(--ink);color:var(--panel);border-color:var(--ink);box-shadow:none}
 .chart-foot,.caption,.muted {line-height:1.45}
 .book-footer {border-color:var(--line-2)}
 .book-footer span:first-child {font-family:var(--text);color:var(--soft-ink)}
@@ -132,49 +111,12 @@ button,summary,input,select,textarea {touch-action:manipulation}
 .appearance-setting .caption {margin-top:0}
 
 /* First screen: amount and reservations, a real due bill, then recent activity. */
-.today-view {display:grid;grid-template-columns:minmax(0,1.04fr) minmax(0,1fr);gap:14px 23px;align-items:start;grid-template-areas:"title title" "first first" "balance due" "quick ledger" "trend trend"}
-.today-view>.section-head {grid-area:title;margin:0 0 2px}
-.today-view .section-head .eyebrow {margin-bottom:4px}
-.today-view>.first-step {grid-area:first;margin:0}
-.today-view:not(:has(>.first-step)) {grid-template-areas:"title title" "balance due" "quick ledger" "trend trend"}
-.today-balance {grid-area:balance;background:var(--panel);border:1px solid var(--line-2);border-left:3px solid var(--action);border-radius:var(--radius);padding:15px 16px 0}
-.balance-highlight {display:flex;align-items:start;justify-content:space-between;gap:9px}
-.balance-stamp {display:flex;align-items:center;gap:4px;color:var(--muted);font-size:.71rem;white-space:nowrap;font-weight:700;line-height:1.3;padding:5px 7px;border:1px solid var(--line);border-radius:5px;background:var(--well)}
-.today-balance .hero-label {color:var(--soft-ink);font-size:.85rem;margin:0}
-.today-balance .net,.card-due-main .net {font:735 clamp(2.25rem,4vw,4.15rem)/1 var(--figures);letter-spacing:-.02em;color:var(--ink);margin-top:4px}
-.balance-qualification {font-size:.78rem;color:var(--muted);margin-top:4px}
-.balance-details {margin-top:7px;border-color:var(--line)}
-.balance-details summary {color:var(--soft-ink);min-height:44px}
-.balance-details .ledger-sum {margin-top:0}
-.balance-details .hero-foot {padding:10px 0 12px;gap:10px;grid-template-columns:repeat(3,minmax(0,1fr))}
-.balance-details .hero-foot dt,.balance-details .hero-foot dt svg {color:var(--muted)}
-.balance-details .hero-foot dd {color:var(--ink)}
-.today-quick {grid-area:quick;margin:0}
-.today-quick .today-section-head {margin-bottom:7px}
-.today-section-head h2,.today-metrics h2 {font-size:1.15rem;line-height:1.2}
-.today-quick .quick-templates {flex-wrap:wrap;gap:8px;padding:0 0 3px}
-.today-quick .quick-template {padding:6px 9px;white-space:nowrap;border-radius:8px;color:var(--ink);font-size:.8rem}
-.today-quick .quick-template .money {color:var(--soft-ink)}
-.today-quick .manage-template {color:var(--link);padding-inline:4px}
-.due-panel {grid-area:due}.ledger-panel {grid-area:ledger}.today-trends {grid-area:trend}
-.due-panel,.ledger-panel,.chart-panel.today-list {padding:11px 13px 4px;border:1px solid var(--line);background:var(--panel);border-radius:var(--radius)}
-.today-list .panel-head h2 {font-size:1.12rem}
-.today-list .panel-head {min-height:30px;margin-bottom:2px}
-.today-list .due-list button {min-height:50px;gap:6px}
-.due-list .date-chip {background:var(--well);color:var(--ink);line-height:1.08}
-.due-list .date-chip small {color:var(--muted)}
-.due-list .due-card .date-chip {background:var(--warn-bg);color:var(--warn)}
-.due-list .money {font-size:.93rem}
-.ledger-panel .entry-row {min-height:50px}
-.today-more {color:var(--link)}
-.today-more summary {min-height:44px}
-.today-trends {margin:4px 0 0}
-.today-trends .today-metrics {padding-top:11px}
-.today-trends .chart-panel {padding-bottom:12px}
+.card-due-main .net {font:735 clamp(2.25rem,4vw,4.15rem)/1 var(--figures);letter-spacing:-.02em;color:var(--ink);margin-top:4px}
+.today-section-head h2 {font-size:1.15rem;line-height:1.2}
 
 /* Issuer details and report scopes sit on the same ledger tape. */
 .card-command {gap:16px;margin:10px 0 15px}
-.card-due {background:var(--panel);border:1px solid var(--line-2);border-left:3px solid var(--action);border-radius:var(--radius);padding:15px 16px;color:var(--ink)}
+.card-due {background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:var(--space-lg);color:var(--ink)}
 .card-due-identity,.card-due-identity span:last-child,.card-due-date strong {color:var(--ink)}
 .card-due-identity span:first-child {font-size:.94rem}
 .card-due-identity svg {color:var(--link)}
@@ -228,65 +170,21 @@ button,summary,input,select,textarea {touch-action:manipulation}
 .modal {border-color:var(--line-2);border-radius:var(--radius);background:var(--panel);box-shadow:0 12px 48px var(--shadow);max-height:min(calc(var(--visual-height, 100dvh) - 24px),900px)}
 .modal::backdrop {background:var(--backdrop)}
 .modal-head {background:var(--panel);padding:12px 16px;min-height:58px}
-.modal-head h2,.fast-entry-modal .modal-head h2 {font:735 clamp(1.25rem,2.5vw,1.7rem)/1.15 var(--text);color:var(--ink);letter-spacing:-.022em}
+.modal-head h2 {font:735 clamp(1.25rem,2.5vw,1.7rem)/1.15 var(--text);color:var(--ink);letter-spacing:-.022em}
 .modal-head .eyebrow {margin-bottom:2px}
-.field>span,.form-set-head,.form-details summary,.filter-options summary {color:var(--soft-ink)}
-.form-details summary,.filter-options summary {display:flex;align-items:center;min-height:44px;gap:6px}
+.filter-options summary {color:var(--soft-ink)}
+.filter-options summary {display:flex;align-items:center;min-height:44px;gap:6px}
 .filter-options>summary {justify-content:space-between;list-style:none}
 .filter-options>summary::-webkit-details-marker {display:none}
 .filter-options[open]>summary svg {transform:rotate(180deg)}
-.form-set,.form-details,.manual-rows,.edit-categories {background:var(--well)}
+.manual-rows,.edit-categories {background:var(--well)}
 .modal-foot {background:var(--panel);box-shadow:none}
 .save-actions {display:flex;align-items:center;gap:8px;width:100%;justify-content:flex-end}
 .save-actions p {margin-right:auto}
-.fast-entry-modal {max-height:min(calc(var(--visual-height, 100dvh) - 22px),850px);width:min(650px,calc(100% - 30px));overflow:hidden}
-.fast-entry-modal .modal-inner {display:flex;flex-direction:column;max-height:inherit}
-.fast-entry-modal .modal-head {flex:none}
-.fast-entry {min-height:0;display:flex;flex-direction:column;overflow:hidden;padding:0}
-.fast-entry>.entry-tape {overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;min-height:0;padding:10px 16px 12px;scroll-padding:6px 0}
-.fast-entry .entry-tape :is(input,select,textarea) {scroll-margin-block:8px}
-.fast-entry .entry-tape>.form-grid {gap:9px}
-.fast-entry .entry-type {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;align-items:center}
-.fast-entry .entry-type>.segmented {min-width:0;width:100%;overflow:auto;scrollbar-width:thin}
-.fast-entry .entry-type>.segmented button {min-height:40px;flex:1}
-.fast-entry .entry-type>select {max-width:130px}
-.fast-entry .entry-switches {display:flex;align-items:center;gap:7px;min-width:0;margin-bottom:2px}
-.entry-switches>button {flex:none}
-.fast-entry .entry-switches .pick-template {min-width:0}
-.fast-entry .pick-template {display:flex;gap:5px;flex-wrap:nowrap;overflow:auto;scrollbar-width:thin;padding:1px 0 4px;margin:0}
-.fast-entry .pick-template .badge {flex:none;min-height:44px;border:1px solid var(--line-2);background:var(--key);box-shadow:0 2px 0 var(--edge);color:var(--ink);font-size:.77rem}
-.fast-entry .fast-amount {padding:0 0 3px;margin:0;border-color:var(--line-2)}
-.fast-entry .fast-amount .field {position:relative;padding:0 2px}
-.fast-entry .fast-amount .field:after {content:"₹";position:absolute;left:0;top:27px;pointer-events:none;font:730 1.45rem/1 var(--figures);color:var(--soft-ink)}
-.fast-entry .fast-amount input {min-height:50px;text-align:right;padding:1px 5px 2px 28px;font:750 clamp(1.8rem,6vw,3rem)/1 var(--figures);letter-spacing:-.015em}
-.fast-entry .fast-amount .field>span {font-size:.72rem}
-.fast-entry .form-details {background:var(--panel)}
-.fast-entry .fast-funding {padding:0 0 6px}
-.fast-entry .fast-funding .form-set-head .text-button {min-height:44px}
-.fast-entry .modal-foot {position:static;display:block;flex:none;margin:0;padding:10px 14px max(11px,env(safe-area-inset-bottom));background:var(--deck);border-top:2px solid var(--line-2);border-radius:0}
-.fast-entry .modal-foot p {max-width:none}
-.fast-entry .modal-foot .button.primary {min-width:128px;max-width:100%;font-size:.88rem}
-.fast-entry>.notice {margin:0 12px 6px;align-self:stretch;flex:none}
-.fast-entry .calculator-deck {display:grid;grid-template-columns:minmax(0,1.55fr) minmax(112px,1fr);gap:9px}
-.calculator-keys {display:grid;min-width:0;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
-.calculator-keys button {padding:0;min-width:0;min-height:44px;font-family:var(--figures);font-size:1.14rem;line-height:1.02}
-.calculator-keys .key-backspace {grid-column:4;grid-row:1/4;align-self:stretch;font-size:.87rem}
-.fast-entry .calculator-deck .save-actions {display:flex;flex-direction:column;align-items:stretch;justify-content:stretch;gap:5px}
-.fast-entry .calculator-deck .save-actions .primary {flex:1;min-width:0;overflow-wrap:anywhere;min-height:44px}
-.fast-entry .calculator-deck .save-actions .secondary {order:2}
-.fast-entry .calculator-deck .save-actions p {display:none}
-.fast-entry .calculator-deck .save-actions .button {width:100%}
 @media(min-width:1360px){
   .has-entry-desk .app-content {margin-right:var(--drawer-width)}
   .has-entry-desk .topbar {padding-inline:clamp(13px,2vw,26px)}
   .has-entry-desk .content {padding-inline:clamp(13px,2vw,26px)}
-  .has-entry-desk .today-view,.has-entry-desk .today-trends {gap:11px}
-  .fast-entry-modal {width:clamp(400px,31vw,480px);margin:0 0 0 auto;max-height:var(--visual-height,100dvh);height:var(--visual-height,100dvh);border-radius:0;border-block:0}
-  .fast-entry-modal .modal-inner {height:100%}
-  .fast-entry {flex:1}
-  .fast-entry-modal::backdrop {background:color-mix(in srgb,var(--paper) 30%,transparent)}
-  .fast-entry .entry-type {grid-template-columns:minmax(0,1fr)}
-  .fast-entry .entry-type>select {max-width:none}
 }
 @media(min-width:1000px) and (max-width:1359px){
   .app-shell {--rail-width:88px}
@@ -311,7 +209,7 @@ button,summary,input,select,textarea {touch-action:manipulation}
     padding:5px max(8px,env(safe-area-inset-right),calc((100vw - 660px)/2)) max(6px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left),calc((100vw - 660px)/2))}
   .mobile-nav button {font:700 .7rem/1.15 var(--text);color:var(--muted);min-height:48px;gap:3px}
   .mobile-nav button[aria-current=page] {color:var(--ink);background:var(--panel);box-shadow:inset 0 -2px 0 var(--action-edge)}
-  .mobile-nav .button.mobile-add {margin:0 0 2px;display:flex;flex-direction:row;font-size:.92rem}
+  .mobile-nav .button.mobile-add {margin:0;display:flex;flex-direction:row;font-size:.92rem;color:var(--action-ink)}
   .mobile-add>svg {background:none;color:inherit;width:19px;height:19px;padding:0;border-radius:0}
 }
 @media(max-width:699px){
@@ -326,30 +224,7 @@ button,summary,input,select,textarea {touch-action:manipulation}
   .panel {padding:12px}
   .section-head {margin-bottom:13px}
   .section-head .desc {font-size:.82rem}
-  .today-view,.today-view:not(:has(>.first-step)) {display:flex;flex-direction:column;gap:8px}
-  .today-view>* {width:100%}
-  .today-view>.section-head {margin-bottom:1px}
-  .today-balance {padding:10px 11px 0}
-  .today-balance .net {font-size:clamp(2rem,8.5vw,3rem)}
-  .today-balance .balance-details summary {min-height:44px;font-size:.78rem}
-  .today-balance .hero-foot {grid-template-columns:repeat(2,minmax(0,1fr))}
-  .today-quick {display:flex;flex-direction:column;gap:1px}
-  .today-quick .today-section-head {margin-bottom:2px}
-  .today-quick .today-section-head h2 {font-size:.84rem;font-weight:750}
-  .today-quick .quick-templates {flex-wrap:nowrap;overflow:auto;scrollbar-width:thin;padding-bottom:4px;align-items:center;overscroll-behavior-inline:contain}
-  .today-quick .quick-template {flex:none;max-width:180px}
-  .today-list {padding:6px 10px 3px}
-  .today-list .panel-head {min-height:27px;margin:0}
-  .today-list .panel-head h2 {font-size:1.05rem}
-  .today-list .due-list button {min-height:45px;padding-block:4px}
-  .today-list .due-list button .money {font-size:.86rem}
-  .today-more summary {min-height:44px}
-  .today-list .entry-row {min-height:46px;gap:5px;padding-block:4px}
-  .today-list .row-title strong {font-size:.83rem}
-  .today-list .row-title small,.today-list .row-amount small,.today-list .row-date {font-size:.65rem}
-  .today-list .row-amount {font-size:.86rem}
-  .today-list .entry-row .entry-icon {width:29px;height:29px}
-  .today-trends,.planning-grid,.insights-results {grid-template-columns:1fr;gap:9px}
+  .planning-grid,.insights-results {grid-template-columns:1fr;gap:9px}
   .card-command {grid-template-columns:1fr}
   .card-position-values .money {font-size:1.36rem}
   .gate {display:block}
@@ -361,25 +236,7 @@ button,summary,input,select,textarea {touch-action:manipulation}
   .more-list {grid-template-columns:repeat(2,minmax(0,1fr));padding:12px}
   .modal {width:calc(100% - 12px);max-height:calc(var(--visual-height,100dvh) - 12px);margin:auto auto 6px;border-bottom:1px solid var(--line-2)}
   .modal-head {padding-inline:12px}
-  .fast-entry-modal {width:100%;margin:0;max-width:none;max-height:var(--visual-height,100dvh);height:var(--visual-height,100dvh);border-radius:0;border-inline:0;border-bottom:0}
-  .fast-entry-modal .modal-inner {height:100%}
-  .fast-entry-modal .modal-head {min-height:54px;padding:5px max(12px,env(safe-area-inset-right)) 5px max(12px,env(safe-area-inset-left))}
-  .fast-entry .entry-tape {padding-inline:max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right))}
-  .fast-entry .entry-type {grid-template-columns:1fr}
-  .fast-entry .entry-type>select {max-width:none}
-  .fast-entry .entry-type>.segmented button {min-height:44px}
-  .fast-entry {flex:1}
-  .fast-entry .calculator-deck {padding-inline:max(10px,env(safe-area-inset-left)) max(10px,env(safe-area-inset-right));grid-template-columns:minmax(0,1.7fr) minmax(91px,1fr)}
-  .fast-entry .fast-amount input {font-size:clamp(1.9rem,8vw,2.65rem)}
-  .fast-entry .entry-tape :is(input,select,textarea),.gate :is(input,select) {font-size:16px}
-  .fast-entry .entry-tape .fast-amount input {font-size:clamp(1.9rem,8vw,2.65rem)}
-  .fast-entry .modal-foot p {display:none}
-}
-@media(max-width:699px) and (max-height:640px) {
-  .fast-entry .calculator-deck {display:block}
-  .fast-entry .calculator-keys {display:none}
-  .fast-entry .calculator-deck .save-actions {flex-direction:row}
-  .fast-entry .calculator-deck .save-actions .secondary {order:0;width:auto}
+  .gate :is(input,select) {font-size:16px}
 }
 @media(max-width:375px){
   .month-control .icon-button {min-width:27px}
@@ -395,20 +252,6 @@ button,summary,input,select,textarea {touch-action:manipulation}
 }
 /* Readable native form controls on the tape; keyboard-constrained layouts leave
    confirmation visible without stacking a second keypad over the OS keyboard. */
-.fast-entry .entry-type {grid-template-columns:minmax(0,1fr) minmax(76px,auto)}
-.fast-entry .entry-type>select {max-width:105px;padding-inline:7px}
-.fast-entry .repeat-row.single-fund input[type=hidden] {display:none}
-@media(max-width:699px) {
-  .fast-entry .entry-type>.segmented button {padding-inline:6px;font-size:.77rem}
-  .fast-entry .entry-tape>.form-grid>.form-grid>.field.wide {display:grid;grid-template-columns:minmax(62px,.24fr) minmax(0,1fr);align-items:center}
-  .fast-entry .entry-tape>.form-grid>.form-grid>.field.wide>small {grid-column:2}
-  .fast-entry .fast-funding .repeat-row.single-fund {margin-top:0}
-  .fast-entry .fast-funding:has(.single-fund)>small {display:none}
-}
-:root[data-keyboard=visible] .fast-entry .calculator-deck {display:block}
-:root[data-keyboard=visible] .fast-entry .calculator-keys {display:none}
-:root[data-keyboard=visible] .fast-entry .calculator-deck .save-actions {flex-direction:row}
-:root[data-keyboard=visible] .fast-entry .calculator-deck .save-actions .secondary {order:0;width:auto}
 
 .plan-cost {margin:13px 0 0;padding:11px 12px;background:var(--well);border:1px solid var(--line);border-radius:8px}
 .plan-cost h3 {font-size:1rem;margin:0 0 3px}

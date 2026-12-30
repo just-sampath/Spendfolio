@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { hdfcFixture, statementPdf } from '../support/hdfc-fixture'
-import { nav } from './navigation'
+import { nav, entryDescription } from './navigation'
 
 const phrase='entirely fictional private statement verification'
 const review=(page:Page)=>page.getByRole('dialog',{name:'Saved statement import'})
@@ -45,7 +45,7 @@ async function purchase(page:Page,label:string,amount:string,day:string,time='14
   await page.getByRole('button',{name:'New entry',exact:true}).click()
   const d=page.getByRole('dialog',{name:'New entry'})
   await d.getByLabel('Full amount (₹)').fill(amount)
-  await d.getByLabel('Description',{exact:true}).fill(label)
+  await (await entryDescription(d)).fill(label)
   await d.getByLabel('Date',{exact:true}).fill(day)
   await d.getByLabel('Time',{exact:true}).fill(time)
   await d.getByLabel('Category',{exact:true}).selectOption('food')

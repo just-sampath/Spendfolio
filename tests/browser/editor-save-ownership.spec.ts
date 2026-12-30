@@ -1,6 +1,6 @@
 import {expect,test} from '@playwright/test'
 import type {Locator,Page} from '@playwright/test'
-import {nav} from './navigation'
+import { nav, entryDescription } from './navigation'
 
 type WriteGate={
   nextCommand:boolean
@@ -81,14 +81,14 @@ test('Back does not discard an expense with a pending receipt and the exact purc
   await nav(page,'Activity')
   await newEntry(page)
   const form=page.getByRole('dialog',{name:'New entry',exact:true})
-  await form.getByLabel('Description',{exact:true}).fill('Fictional pending purchase')
+  await (await entryDescription(form)).fill('Fictional pending purchase')
   await form.getByLabel('Full amount (₹)').fill('17.83')
   await form.getByLabel('Category',{exact:true}).selectOption('food')
   await form.getByLabel('Funding account 1',{exact:true}).selectOption('main')
   await holdReceipt(page,form,'fictional-purchase.png')
   await button(form,'Save ₹17.83').click()
   await guardPending(page,form,'activity')
-  const description=form.getByLabel('Description',{exact:true}),amount=form.getByLabel('Full amount (₹)')
+  const description=await entryDescription(form),amount=form.getByLabel('Full amount (₹)')
   await expect(description).not.toBeEditable()
   await expect(amount).not.toBeEditable()
   await expect(description.fill('Fictional revised during Save',{timeout:400})).rejects.toThrow()
@@ -228,7 +228,7 @@ test('a Detail write closes only its own visit and a later screen restore leaves
   await waitHeld(page)
   await newEntry(page)
   const form=page.getByRole('dialog',{name:'New entry',exact:true})
-  await form.getByLabel('Description',{exact:true}).fill('Fictional second draft survives')
+  await (await entryDescription(form)).fill('Fictional second draft survives')
   await form.getByLabel('Full amount (₹)').fill('45.67')
   await release(page)
   await expect(page.getByText('Entry restored',{exact:true})).toBeVisible()

@@ -1,3 +1,4 @@
+import { Button } from '../../../shared/components/button'
 import { checkEditorSubmission } from '../field-contract'
 import type { FormEvent, ReactNode } from 'react'
 import { Check, ShieldCheck } from 'lucide-react'
@@ -90,10 +91,10 @@ export function FormShell({
                 </>
               )}
             </p>
-            <button type="button" className="button secondary" disabled={saving || busy} onClick={close}>
+            <Button tone="secondary" disabled={saving || busy} onClick={close}>
               Cancel
-            </button>
-            <button type="submit" className="button primary" disabled={saving || busy || !ready}>
+            </Button>
+            <Button type="submit" tone="primary" disabled={saving || busy || !ready}>
               {busy ? (
                 'Saving…'
               ) : footer ? (
@@ -103,7 +104,7 @@ export function FormShell({
                   <Check size={17} /> {action}
                 </>
               )}
-            </button>
+            </Button>
           </div>
         </div>
       </form>

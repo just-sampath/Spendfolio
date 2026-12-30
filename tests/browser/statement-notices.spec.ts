@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 import { fileURLToPath } from 'node:url'
-import { nav } from './navigation'
+import { nav, entryDescription } from './navigation'
 
 const pdf=fileURLToPath(new URL('../fixtures/statement-pdf/reconciliation.pdf',import.meta.url))
 const phrase='fictional notice test vault passphrase'
@@ -45,7 +45,7 @@ test('confirmed statement actions remain visible and are only announced within t
   await button(page,'New entry').click()
   const entry=page.getByRole('dialog',{name:'New entry'})
   await entry.getByLabel('Full amount (₹)').fill('180.25')
-  await entry.getByLabel('Description',{exact:true}).fill('FICTIONAL COFFEE SHOP')
+  await (await entryDescription(entry)).fill('FICTIONAL COFFEE SHOP')
   await entry.getByLabel('Date',{exact:true}).fill('2026-11-05')
   await entry.getByLabel('Time',{exact:true}).fill('12:15')
   await entry.getByLabel('Category',{exact:true}).selectOption('food')

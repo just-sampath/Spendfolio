@@ -4,7 +4,8 @@ import type { Command, Entry, Claim, SimpleCommand, Statement, Subscription, Hol
 import { must, parseMoney, sum } from '../../../../domain/math'
 import { occurrencePaid, renewalDue } from '../../../../domain/ledger/renewals'
 import type { FormBase } from './meta'
-import { formMeta } from './meta'
+import { entryMeta } from './meta'
+import type { formMeta } from './meta'
 import { value, values, optional, amount, readFunding, readStatementCredit, readReceipt } from './read'
 import type { Ledger } from '../../../../data/repository'
 import type { EntryMode } from '../../../shared/types'
@@ -203,7 +204,13 @@ export async function entryCommand(
   base: FormBase,
   reader: Pick<Ledger, 'recorded'>,
   choices: PurchaseChoices &
-    CreditChoices & { mode: EntryMode; obligation?: string; statements: Statement[]; correct: boolean },
+    CreditChoices & {
+      mode: EntryMode
+      obligation?: string
+      statements: Statement[]
+      correct: boolean
+      automaticLabel: boolean
+    },
 ) {
   const mode = choices.mode
   const shareKeys =
@@ -211,7 +218,7 @@ export async function entryCommand(
       ? (choices.claim?.shares ?? []).map((share) => refundShareField(share.person))
       : []
   checkEditorSubmission(f, 'entry', mode, shareKeys)
-  const meta = formMeta(f, base, mode !== 'amend')
+  const meta = entryMeta(f, base, mode, choices.automaticLabel)
   const attachment = await readReceipt(f, base.operation)
   const m = { ...meta, receipt: attachment?.id }
   let command: Command

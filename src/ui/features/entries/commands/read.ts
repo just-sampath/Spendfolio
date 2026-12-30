@@ -9,7 +9,12 @@ export const value = (f: FormData, field: EntryField) => fieldText(f, field).tri
 export const values = (f: FormData, field: EntryField) => textColumn(f, field)
 export const optional = (f: FormData, k: EntryField) => value(f, k) || undefined
 export const amount = (f: FormData, k: EntryField) => parseMoney(value(f, k))
-export const number = (f: FormData, k: EntryField) => Number(value(f, k))
+export const number = (f: FormData, k: EntryField) => {
+  const text = value(f, k)
+  const result = Number(text)
+  must(text && Number.isFinite(result), 'Complete the numeric field.')
+  return result
+}
 export const tags = (f: FormData) =>
   value(f, entryField.tags)
     .split(',')
@@ -37,15 +42,15 @@ export const optionalAmount = (f: FormData, k: EntryField) => (value(f, k) ? par
 export function readTerms(f: FormData): CardTerms {
   return {
     offer: value(f, entryField.offer) as CardTerms['offer'],
-    checkout: amountOrZero(f, entryField.checkout),
-    payInFull: amountOrZero(f, entryField.alternate),
+    checkout: amount(f, entryField.checkout),
+    payInFull: amount(f, entryField.alternate),
     down: amountOrZero(f, entryField.down),
     booked: amountOrZero(f, entryField.booked),
-    aprBps: amountOrZero(f, entryField.apr),
+    aprBps: amount(f, entryField.apr),
     booking: value(f, entryField.booking),
     basis: value(f, entryField.basis) as CardTerms['basis'],
     firstDays: Number(value(f, entryField.firstDays)) || undefined,
-    gstBps: amountOrZero(f, entryField.gst),
+    gstBps: amount(f, entryField.gst),
     feeExGst: amountOrZero(f, entryField.feeEx),
     feeTaxOverride: optionalAmount(f, entryField.feeTax),
     offset: amountOrZero(f, entryField.offset),

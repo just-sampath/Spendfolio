@@ -1,3 +1,4 @@
+import { entryDescription } from './navigation'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
@@ -47,7 +48,7 @@ test('cold editor shows a cancellable loading dialog and then records exact mone
     release()
     const form=page.getByRole('dialog',{name:'New entry',exact:true})
     await expect(loading).toHaveCount(0)
-    await form.getByLabel('Description').fill('Synthetic first entry')
+    await (await entryDescription(form)).fill('Synthetic first entry')
     await form.getByLabel('Full amount (₹)').fill('95.07')
     await form.getByLabel('Category',{exact:true}).selectOption('food')
     await form.locator('select[name=fund-account]').selectOption('main')

@@ -4,6 +4,7 @@ import type { Account, Reconciliation } from '../../../domain/model'
 import { holdingKinds, liquidKinds } from '../../../domain/model'
 import { dateName, fmt } from '../../../domain/math'
 import { Add, AccountIcon, Badge, Empty, Field, Money, Panel, Section } from '../../shared/components/panels'
+import { Button } from '../../shared/components/button'
 import { accountLabels } from '../../shared/labels'
 import { ReadNotice, useRead } from '../../shared/components/reading'
 import { CheckRecord } from '../entries/entry-parts'
@@ -38,21 +39,22 @@ function AccountRows({
           <Money value={a.balance} className={a.balance < 0 ? 'negative' : ''} />
           {actions && (
             <div className="account-actions">
-              <button className="text-button" onClick={() => navigate('activity', { account: a.id })}>
+              <Button tone="text" onClick={() => navigate('activity', { account: a.id })}>
                 History
-              </button>
+              </Button>
               {!a.archived && !a.institution?.startsWith('Card EMI') && (
-                <button className="button small secondary" onClick={() => open({ kind: 'reconcile', account: a.id })}>
+                <Button tone="secondary" size="compact" onClick={() => open({ kind: 'reconcile', account: a.id })}>
                   Reconcile
-                </button>
+                </Button>
               )}
-              <button
-                className="button small secondary"
+              <Button
+                tone="secondary"
+                size="compact"
                 onClick={() => open({ kind: 'account', id: a.id })}
                 aria-label={'Edit ' + a.name}
               >
                 Edit
-              </button>
+              </Button>
             </div>
           )}
         </li>

@@ -1,3 +1,4 @@
+import { Button } from './button'
 import { useLayoutEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { X } from 'lucide-react'
@@ -72,9 +73,9 @@ export function Modal({
               </span>
             )}
           </div>
-          <button type="button" className="icon-button" disabled={saving} onClick={close} aria-label="Close dialog">
+          <Button tone="icon" disabled={saving} onClick={close} aria-label="Close dialog">
             <X size={21} />
-          </button>
+          </Button>
         </header>
         {children}
       </div>

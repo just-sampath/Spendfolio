@@ -12,7 +12,7 @@ import { keepDraft, rowDraft, amountSlot, fillDraft } from '../form-draft'
 import type { Draft } from '../form-draft'
 import type { RowDraft } from '../form-fields'
 import { entryCommand } from '../commands/entry'
-import { entryDefaults } from '../commands/entry-defaults'
+import { entryDefaults, oneNoteEntry } from '../commands/entry-defaults'
 import type { FormProps } from './form-shell'
 import { useFormBase } from './use-form-base'
 
@@ -83,13 +83,35 @@ function useEntrySources(req: EntryRequest, p: Pick<FormProps['p'], 'data' | 're
 function useEntryDraft(kind: EntryRequest['kind'], mode: EntryMode, setMode: (mode: EntryMode) => void) {
   const [typedAmount, setTypedAmount] = useState<string>(),
     [amountProblem, setAmountProblem] = useState('')
-  const [keypadOpen, setKeypadOpen] = useState(false)
+  const [amountMethod, setAmountMethod] = useState<'keypad' | 'keyboard'>(() =>
+    typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches ? 'keypad' : 'keyboard',
+  )
+  const [keypadOpen, setKeypadOpen] = useState(amountMethod === 'keypad')
   const amountInput = useRef<HTMLInputElement>(null)
   function changeAmount(raw: string) {
     setTypedAmount(raw)
     const message = entryAmountError(raw, mode)
     amountInput.current?.setCustomValidity(message)
     if (amountProblem) setAmountProblem(message)
+  }
+  function showKeypad() {
+    setAmountMethod('keypad')
+    setKeypadOpen(true)
+    const input = amountInput.current
+    if (input) input.inputMode = 'none'
+    // This explicit action dismisses a keyboard left open by another field.
+    if (document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement)
+      document.activeElement.blur()
+  }
+  function useDeviceKeyboard() {
+    setAmountMethod('keyboard')
+    setKeypadOpen(false)
+    const input = amountInput.current
+    if (input) {
+      // Set synchronously within the user's tap before asking the platform to open its keyboard.
+      input.inputMode = 'decimal'
+      input.focus()
+    }
   }
   const [paymentTotal, setPaymentTotal] = useState<number>()
   const formRef = useRef<HTMLFormElement>(null),
@@ -113,7 +135,7 @@ function useEntryDraft(kind: EntryRequest['kind'], mode: EntryMode, setMode: (mo
     setMode(k)
     setPaymentTotal(undefined)
     setAmountProblem('')
-    setKeypadOpen(false)
+    setKeypadOpen(amountMethod === 'keypad')
   }
   useLayoutEffect(() => {
     if (formRef.current && draft.current.size) fillDraft(formRef.current, draft.current, mode)
@@ -130,6 +152,9 @@ function useEntryDraft(kind: EntryRequest['kind'], mode: EntryMode, setMode: (mo
     setPaymentTotal,
     keypadOpen,
     setKeypadOpen,
+    amountMethod,
+    showKeypad,
+    useDeviceKeyboard,
     formRef,
     rows,
     draftProject: draft.current.get(entryField.project)?.[0],
@@ -151,6 +176,7 @@ export function useEntryController({
   const { originalEntry, claim, refundReady, sourceBlocked, manualRefund } = sources
   const { typedAmount, paymentTotal } = editor
   const defaults = entryDefaults(req, data)
+  const automaticLabel = oneNoteEntry(req, mode)
   const { sub, template, dup, samePoints, settlement, amountDefault } = defaults
   const [selectedCard, setCard] = useState(req.account ?? '')
   const [receiptName, setReceiptName] = useState('')
@@ -202,6 +228,7 @@ export function useEntryController({
         const { command, attachment } = await entryCommand(f, { ...base, day: formDate }, p.ledger, {
           ...defaults,
           mode,
+          automaticLabel,
           correct: req.action === 'correct',
           obligation: req.obligation,
           purchase: req.purchase,
@@ -230,6 +257,7 @@ export function useEntryController({
     ...sources,
     ...editor,
     defaults,
+    automaticLabel,
     mode,
     busy,
     problem,

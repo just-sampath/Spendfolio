@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { nav } from './navigation'
+import { nav, entryDescription } from './navigation'
 
 const todayHeading=(page:Page)=>page.getByRole('heading',{name:'Today',exact:true})
 const activityHeading=(page:Page)=>page.getByRole('heading',{name:'Activity',exact:true})
@@ -88,7 +88,7 @@ test('a dirty form consumes Back without consuming the screen step or posting',a
   await page.getByRole('button',{name:'New entry',exact:true}).filter({visible:true}).first().click()
   const form=page.getByRole('dialog',{name:'New entry',exact:true})
   const question=page.getByRole('alertdialog',{name:'Discard this draft?'})
-  await form.getByLabel('Description').fill('Synthetic private draft')
+  await (await entryDescription(form)).fill('Synthetic private draft')
   await form.getByLabel('Full amount (₹)').fill('17.83')
   await useBack(page)
   await expect(question).toBeVisible()

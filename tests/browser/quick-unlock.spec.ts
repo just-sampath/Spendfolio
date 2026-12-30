@@ -1,4 +1,4 @@
-import { nav } from './navigation'
+import { nav, entryDescription } from './navigation'
 import { expect, test as base } from '@playwright/test'
 import type { BrowserContext, Page, TestInfo } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
@@ -52,7 +52,7 @@ async function seedJournal(page:Page){
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.getByRole('button',{name:'New entry',exact:true}).click()
   const expense=page.getByRole('dialog',{name:'New entry'})
-  await expense.getByLabel('Description').fill(entryName)
+  await (await entryDescription(expense)).fill(entryName)
   await expense.getByLabel('Full amount (₹)').fill('95.07')
   await expense.getByLabel('Category',{exact:true}).selectOption('food')
   await expense.locator('select[name=fund-account]').selectOption({label:'Synthetic cash · Cash'})

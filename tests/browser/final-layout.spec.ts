@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { nav } from './navigation'
+import { nav, entryDescription } from './navigation'
 
 test('calculator keys drive the real entry and a short phone viewport keeps Save reachable',async({page})=>{
   await page.setViewportSize({width:390,height:844})
@@ -15,7 +15,7 @@ test('calculator keys drive the real entry and a short phone viewport keeps Save
     await keys.getByRole('button',{name:key,exact:true}).click()
   await expect(amount).toHaveValue('12.35')
   await expect(form.getByLabel('Time',{exact:true})).toHaveAttribute('required','')
-  await form.getByLabel('Description').fill('Calculator sample receipt')
+  await (await entryDescription(form)).fill('Calculator sample receipt')
   await expect(keys).toBeHidden()
   await form.getByLabel('Category',{exact:true}).selectOption('food')
   await form.getByLabel('Funding account').selectOption('cash')
@@ -42,6 +42,18 @@ test('responsive dark desk, native navigation and appearance stay local',async({
     await page.setViewportSize(size)
     await expect(page.getByRole('heading',{name:'Today',exact:true})).toBeVisible()
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+    if(size.width<1000) {
+      const add=page.locator('.mobile-nav').getByRole('button',{name:'New entry',exact:true})
+      expect(await add.evaluate(button=>{
+        const style=getComputedStyle(button)
+        const probe=document.createElement('span')
+        probe.style.color='var(--action-ink)'
+        button.append(probe)
+        const matches=style.color===getComputedStyle(probe).color
+        probe.remove()
+        return matches
+      })).toBe(true)
+    }
   }
   await nav(page,'Plans')
   await page.getByRole('button',{name:/Plans & EMIs/}).click()
@@ -61,4 +73,43 @@ test('responsive dark desk, native navigation and appearance stay local',async({
   await page.getByRole('button',{name:'System',exact:true}).click()
   await expect.poll(()=>page.locator('html').evaluate(el=>getComputedStyle(el).colorScheme)).toBe('dark')
   expect(external).toEqual([])
+})
+
+test.describe('touch entry',()=>{
+  test.use({hasTouch:true,isMobile:true,viewport:{width:390,height:844}})
+  test('one note and one amount input, with a deliberate keyboard alternative',async({page})=>{
+    await page.goto('./')
+    await page.getByRole('button',{name:'Explore with sample data'}).click()
+    await page.getByRole('button',{name:'New entry',exact:true}).click()
+    const form=page.getByRole('dialog',{name:'New entry'})
+    const amount=form.getByLabel('Full amount (₹)')
+    const keys=form.getByRole('group',{name:'Amount keypad'})
+    const note=form.getByLabel('Note (optional)')
+    await expect(amount).toHaveAttribute('inputmode','none')
+    await expect(keys).toBeVisible()
+    expect(await keys.getByRole('button',{name:'Digit 7',exact:true}).evaluate(e=>parseFloat(getComputedStyle(e).fontSize))).toBeGreaterThanOrEqual(20)
+    await expect(note).toBeVisible()
+    await expect(form.getByLabel('Description',{exact:true})).toBeHidden()
+    for(const key of ['Digit 1','Digit 2','Decimal point','Digit 3','Digit 5'])
+      await keys.getByRole('button',{name:key,exact:true}).tap()
+    await expect(amount).toHaveValue('12.35')
+    await note.fill('Daily touch receipt')
+    await expect(keys).toBeHidden()
+    await amount.tap()
+    await expect(keys).toBeVisible()
+    await form.getByRole('button',{name:'Use device keyboard'}).tap()
+    await expect(amount).toHaveAttribute('inputmode','decimal')
+    await expect(amount).toBeFocused()
+    await expect(keys).toBeHidden()
+    await form.getByRole('button',{name:'Show keypad'}).tap()
+    await expect(amount).toHaveAttribute('inputmode','none')
+    await expect(keys).toBeVisible()
+    await expect(amount).not.toBeFocused()
+    await form.getByLabel('Category',{exact:true}).selectOption('food')
+    await form.getByLabel('Funding account').selectOption('cash')
+    await form.getByRole('button',{name:'Save ₹12.35',exact:true}).tap()
+    await expect(form).toHaveCount(0)
+    await nav(page,'Activity')
+    await expect(page.locator('.entry-row').filter({hasText:'Daily touch receipt'})).toContainText('₹12.35')
+  })
 })

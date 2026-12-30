@@ -1,8 +1,9 @@
 import { entryField } from '../field-contract'
 import type { Command, RewardProgram } from '../../../../domain/model'
-import { must, parseMoney } from '../../../../domain/math'
+import { must, parseMoney, validTime } from '../../../../domain/math'
 import type { FormBase } from './meta'
-import { value, optional, amount, optionalAmount, readStatementCredit } from './read'
+import { submittedDate } from './meta'
+import { value, optional, amount, optionalAmount, readStatementCredit, number } from './read'
 
 export function rewardProgramCommand(
   f: FormData,
@@ -23,13 +24,13 @@ export function rewardProgramCommand(
     card,
     name: value(f, entryField.programName),
     checkout: checkout
-      ? { points: Number(value(f, entryField.checkoutPoints)), value: amount(f, entryField.checkoutValue) }
+      ? { points: number(f, entryField.checkoutPoints), value: amount(f, entryField.checkoutValue) }
       : undefined,
     statement: statement
       ? {
-          points: Number(value(f, entryField.statementPoints)),
+          points: number(f, entryField.statementPoints),
           value: amount(f, entryField.statementValue),
-          minimumPoints: Number(value(f, entryField.minimumPoints)),
+          minimumPoints: number(f, entryField.minimumPoints),
         }
       : undefined,
   }
@@ -41,9 +42,9 @@ export function rewardCreditCommand(f: FormData, base: FormBase): Command {
   must(card && points, 'Choose the card and enter the actual points redeemed.')
   const meta = {
     id: base.operation,
-    day: value(f, entryField.day) || base.day,
+    day: submittedDate(f),
     label: base.label,
-    time: optional(f, entryField.time),
+    time: validTime(value(f, entryField.time)),
   }
   return {
     ...meta,

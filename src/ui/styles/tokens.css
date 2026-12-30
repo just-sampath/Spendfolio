@@ -1,9 +1,9 @@
-/* Spendfolio's "tape and keys" language: paper for evidence, deck for action.
+/* Spendfolio: a calm financial journal, with distinct evidence and action surfaces.
    Theme settings never change the colour or sign meaning of the ledger. */
 :root {
   color-scheme:light;
   --ink:#182220; --soft-ink:#394b46; --muted:#526560;
-  --paper:#eef2ef; --panel:#fcfdfa; --well:#edf1ee; --deck:#e0e7e3;
+  --paper:#e7ebea; --panel:#fcfdfa; --well:#f0f4f0; --deck:#e0e7e3;
   --key:#fbfdfa; --edge:#a9b7b0; --line:#dce3df; --line-2:#c6d1ca;
   --action:#ffc438; --action-hover:#ffce56; --action-edge:#ae7908; --action-ink:#252013;
   --link:#235680; --focus:#235680; --sage:#5f9a7e; --sage-deep:#175d46; --success-bg:#e4f2e8;
@@ -13,12 +13,15 @@
   --text:"Reddit Sans Variable","Segoe UI",system-ui,sans-serif;
   --figures:"Reddit Sans Condensed Variable",var(--text);
   --display:var(--text);
-  --key-time:85ms;
+  --key-time:100ms;
+  --touch-size:44px; --corner-small:7px; --corner-control:10px; --corner-panel:15px;
+  --space-xs:4px; --space-sm:8px; --space-md:12px; --space-lg:16px; --space-xl:24px;
+  --feature-surface:#23443b; --feature-ink:#f5fbf7; --feature-muted:#c5dfd1; --feature-line:#628276; --feature-well:#31584d; --feature-link:#f7d77c;
 }
 :root[data-theme=dark] {
   color-scheme:dark;
   --ink:#f0f6f2; --soft-ink:#cbd8d1; --muted:#aabfb5;
-  --paper:#131b1f; --panel:#1b262a; --well:#243239; --deck:#111a1e;
+  --paper:#11181c; --panel:#1c272c; --well:#26363c; --deck:#141e22;
   --key:#2a373c; --edge:#0c1518; --line:#34474c; --line-2:#45595a;
   --action:#ffc94a; --action-hover:#ffd670; --action-edge:#936a12; --action-ink:#211b0b;
   --link:#a9d3ff; --focus:#a9d3ff; --sage:#79af97; --sage-deep:#9cdebb; --success-bg:#203d32;
@@ -30,7 +33,7 @@
   :root:not([data-theme=light]) {
     color-scheme:dark;
     --ink:#f0f6f2; --soft-ink:#cbd8d1; --muted:#aabfb5;
-    --paper:#131b1f; --panel:#1b262a; --well:#243239; --deck:#111a1e;
+    --paper:#11181c; --panel:#1c272c; --well:#26363c; --deck:#141e22;
     --key:#2a373c; --edge:#0c1518; --line:#34474c; --line-2:#45595a;
     --action:#ffc94a; --action-hover:#ffd670; --action-edge:#936a12; --action-ink:#211b0b;
     --link:#a9d3ff; --focus:#a9d3ff; --sage:#79af97; --sage-deep:#9cdebb; --success-bg:#203d32;
@@ -38,4 +41,15 @@
     --quiet:#25343a; --accent-bg:#253a4c; --chart-out:#91a9bc;
     --brand-body:#344743; --brand-letter:#f0f6f2; --shadow:#070b0d60; --backdrop:#05090cce;
   }
+}
+
+/* A feature balance uses the same typography, focus and control semantics on
+   both themes, without relying on a low-contrast green status alone. */
+.feature-balance {
+  --panel:var(--feature-surface);--ink:var(--feature-ink);--muted:var(--feature-muted);
+  --soft-ink:var(--feature-muted);--line:var(--feature-line);--line-2:var(--feature-line);
+  --well:var(--feature-well);--key:var(--feature-well);--quiet:var(--feature-well);
+  --link:var(--feature-link);--focus:var(--feature-link);--sage-deep:#b8e8c8;
+  --accent-bg:var(--feature-well);--success-bg:var(--feature-well);
+  --warn:#f1d393;--warn-bg:#473b25;--error:#ffb69f;--error-bg:#50352e;
 }

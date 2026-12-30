@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import type { Account } from '../../../domain/model'
 import { fmt } from '../../../domain/math'
+import { Button } from './button'
 
 export function Mark({ className = '' }: { className?: string }) {
   return (
@@ -167,9 +168,9 @@ export function AccountIcon({ account, size = 19 }: { account: Account['kind']; 
 }
 export function Add({ label, click }: { label: string; click: () => void }) {
   return (
-    <button className="button primary" onClick={click}>
+    <Button tone="primary" onClick={click}>
       <Plus size={18} />
       {label}
-    </button>
+    </Button>
   )
 }
