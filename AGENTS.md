@@ -1,49 +1,92 @@
-# Working on Spendfolio
+# Spendfolio
 
-Spendfolio is a local-only money book. Read [Financial invariants](docs/financial-invariants.md) and the relevant row in [Verification by change](docs/contributor-verification.md#code-and-test-map) before editing. Follow the approved scope; a matching total does not prove correct accounting.
+A private money book for India that runs only in the browser: React 19, TypeScript, Vite, and encrypted records in IndexedDB. There is no server. It is still in development and has no users.
 
-## Before changing code
+## Ground rules
 
-- Identify the exact base, the narrowest affected ledger rules, and the user entry points that rely on them. Trace a money change through command planning, commit, projections, and restore rather than fixing only the screen. Keep `src/domain` free of React, browser storage, and style dependencies; route UI writes through [Ledger](src/data/repository.ts).
-- Keep independent work on separate branches or worktrees. Use `feat/<topic>` or `fix/<topic>`. Do not add attribution trailers or refer to development assistants in commits or PR descriptions.
-- **Checkpoint before review and after each repair milestone.** Commit the work and verify a remote feature ref or a durable private backup contains the exact revision. A local commit on a temporary machine is not a checkpoint. Include pending regression cases, not private inputs. Never push to `main`, merge, or deploy on the owner’s behalf.
-- Keep real statements, credentials, receipts, and vault contents on-device. Only invented data belongs in test fixtures, logs, screenshots, or a PR.
+- Make the smallest change that does the task. Mention other problems in the PR, don't fix them.
+- As of December 2026 nobody has data in this app, so don't add migrations, fallbacks or support for older formats. Remove the old-format code in `src/data` only when that is the task.
+- Keep everything on the device: no requests to other sites, analytics, error reporting or amounts in the console.
+- Use made-up data in tests, logs, screenshots and PRs. Never real statements, receipts, passwords or vault files.
+- Ask before you add a dependency.
 
-## Writing code
+## Commands
 
-1. **A figure on screen is read, still being read, or failed.** Never show a missing figure as zero. Offer Try again after a failure.
-2. **An answer belongs to one selection.** Never show it under another account, month, card or plan.
-3. **No silent failure.** Handle every failed read, or write down why it is safe to ignore.
-4. **Saved and refreshed are two results.** If the save worked and the refresh failed, say both.
-5. **Money rules live in `src/domain`,** in a named function with a test. Screens only show the result. **Turning a form into a command is also a named function, outside the screen.**
-6. **Ask for today's date when the user acts,** not when the screen was drawn. The sample book keeps its own date.
-7. **Read shared data once per action.** No storage read inside a loop when one read serves every step.
-8. **One screen, form or dialog per file.** No component, and no function that draws, inside another. Split a component when it passes about 150 formatted lines. Give a new family of commands its own file.
-9. **Use full names in code you add or change:** `account`, not `a`. Don't rename code you aren't changing.
-10. **A commit moves code or changes what it does,** never both.
-11. **A component takes only what it uses.** Only the screen itself receives the whole screen's props.
-12. **One way to read and one way to save.** Read with `useRead` and save with `useSave`. Don't write loading, busy or error flags by hand.
-13. **A list of kinds is typed,** so a missing kind doesn't compile. Each form names the ids it needs.
-14. **On the second use, share it.** Screen pieces go to `src/ui/shared`, rules go to `src/domain`. Don't build shared pieces in advance.
-15. **The formatter lays out the code.** Never mix formatting with another change.
+Bun 1.5.0 and Node 22.13 or newer. Check `bun --version` first: on 1.4.5, `bun run lint` passes without checking anything. Install packages with Bun, not npm.
 
-`bun run lint` checks 8, `bun run check` checks 13 and `bun run format:check` checks 15. The others are for the review.
+```sh
+bun install --frozen-lockfile
+bun run dev                    # http://localhost:5173, then "Explore with sample data"
+bun test tests/undo.test.ts    # one test file
+bun run format                 # formats src, except CSS
+bun run check                  # types
+bun run lint
+bun run test                   # all fast tests
+bun run build
+bun run test:browser tests/browser/app.spec.ts    # one browser test file, after a build
+```
 
-## Where files go
+- Don't run a bare `bun test`: it puts every file in one process, and then a test fails.
+- Vite builds the app, because Bun's own bundler leaves out the background workers.
 
-- `src/domain/ledger`: one file per family of commands. `src/domain/ledger.ts` starts and finishes every one of them.
-- `src/ui/features/entries/forms` holds one form per file, and `entries/commands` turns each one into its command.
+## How much to check
 
-- `src/ui/shell`: the frame around the screens, unlocking, and locking when idle.
-- `src/ui/features/<screen>`: one folder per area of the app, with its own styles. `entries` holds the entry form, details and lists. `statements` holds statement import and review.
-- `src/ui/shared`: only what two or more areas use. `src/ui/styles`: the app-wide styles, loaded in the order in `src/main.tsx`.
-- A feature may use `shared`, `entries` and `statements`, and no other feature. `shared` uses no feature. `bun run lint` checks this.
-- Add a `components`, `hooks` or `types` file when there is something to put in it, not in advance.
-- Keep unit tests in `tests/`. `bun run test` runs them all and skips `tests/browser`.
+1. **While you work:** only the test files for the code you touch.
+2. **Before a commit:** format, check and lint. Together they take a few seconds.
+3. **Once, when the work is finished:** `bun run test`, about ten seconds. Add `bun run build` if you changed dependencies, workers, `scripts/`, `public/` or `index.html`.
 
-## Review and verify
+A change to documents only needs none of this.
 
-1. **Start with known defects.** Give a reviewer the exact revision, approved scope, relevant invariants, and the previous findings and reproductions. Map each finding to evidence that it passes or reproduce it and fix it. Run targeted regressions during repair.
-2. **Then review independently.** Use a fresh reviewer to exercise different valid histories and the actual user path. Group confirmed failures by shared rule and fix that rule for every affected caller. Require a reproducible consequence, not a conjecture, and preserve previously correct cases.
-3. **Verify the final candidate.** For code changes, run the full unit suite and production build on the exact revision; run affected production-browser workflows and a representative smoke test (such as [app.spec.ts](tests/browser/app.spec.ts)) against that build. Do not rerun unrelated full suites for every interim edit. If the reviewed code changes, rerun the checks whose evidence the change invalidates. The ten-year scale benchmark is manual, not a release gate.
-4. **Show the evidence.** State the revision, tests, and any unverified limits in the PR. For UI changes, add synthetic production screenshots and check generic phones, tablet portrait/landscape, laptop, and full-HD desktop layouts as applicable. Check keyboard, touch, and pen on the changed controls; do not name personal devices or imply emulation is a physical-device test. Documentation-only PRs verify links and rendered Markdown and note that there is no product UI screenshot to take.
+GitHub runs the browser tests on every PR. Run one yourself only if it failed there. No benchmark, new screenshots or extra review rounds unless the task asks for them.
+
+A new or changed money rule needs a test. Layout and wording don't. If the task changes behaviour on purpose, update its tests, but never loosen a money test to make it pass.
+
+## Where code goes
+
+- `src/domain`: money rules, without React, browser storage or styles. `src/domain/ledger` has one file for each family of commands.
+- `src/data`: the vault, queries, workers and the PDF reader.
+- `src/ui/features/<area>`: the screens, each area with its own styles. Forms go in `entries/forms`. The function that turns a form into a command goes in the area's `commands` folder.
+- `src/ui/shared`: only what two or more areas use. `src/ui/shell`: the frame, navigation and unlocking.
+
+A feature may use `shared`, `entries` and `statements`, and no other feature. Lint checks this for relative imports only, so don't add an alias such as `@/`.
+
+To add a screen, form, command or kind of record, start with its type: `Route` or `FormRequest` in `src/ui/shared/types.ts`, `Command` or `Document` in `src/domain/model.ts`. `bun run check` then names the files that must handle it. Keep every list of kinds typed like this, and name the ids that a form needs.
+
+## Money
+
+- Amounts are whole paise. Use `parseMoney`, `sum` and `fmt` from `src/domain/math.ts`, and always show the paise.
+- Every write from a screen goes through `Ledger.command` in `src/data/repository.ts`.
+- An entry's amounts are never edited. Correcting or deleting it adds an entry that cancels it.
+- A money rule is a named function in `src/domain`, and the screen only shows its result. Fix a wrong figure there, then follow it through saving, totals, delete and restore.
+
+## React
+
+- Use component state, native form fields read on submit, and plain CSS. There is no router, store, or query, form or style library.
+- Read with `useRead` and `ReadNotice` (`src/ui/shared/components/reading.tsx`). Save with `useSave` (`src/ui/shared/save.ts`) or `FormShell`. Don't write loading, busy or error flags by hand.
+- A figure is read, still being read, or failed. Never show a missing one as zero, or one under another account, month, card or plan.
+- A form field's `name` is plain text that its command function reads. Change both together: lint, types and the fast tests don't notice a mismatch, and what the user typed can be lost.
+- Handle every failed read, or write down why it is safe to ignore. If a save worked and the refresh failed, say both.
+- Ask for today's date when the user acts (`todayForAction`), not when the screen was drawn. The sample book keeps its own date.
+- Read shared data once per action, never inside a loop.
+- One screen, form or dialog per file. No component, or function that draws, inside another. Lint allows 150 lines for each.
+- A component takes only the props it uses. Only the screen itself takes `ScreenProps`.
+- Share a piece on its second use, and add a folder when something goes in it, not in advance.
+- Use full names: `account`, not `a`. Don't rename code you aren't changing.
+- Later style files override earlier ones, in the order of `src/main.tsx`. Search them all for a class before you change it.
+
+Some older code breaks these rules, like components that take the whole screen as `p`. Don't copy it, and don't add exceptions to `eslint-suppressions.json`.
+
+## Git and pull requests
+
+- One branch and one PR for each task. Name the branch `feat/<topic>` or `fix/<topic>`, without a tool name or a random ending.
+- A commit moves code, changes what it does, or formats it. Never two of these at once.
+- Push your branch after each finished step. Never push to `main`, merge or deploy: `main` goes live at once.
+- No co-author or other attribution lines. Don't mention AI or coding assistants in commits, branches, PRs or the app.
+- Keep the PR text short: what changed, why, what you checked and what you couldn't.
+- Reproduce a problem from a review before you change code for it.
+
+## Documents
+
+Before you change a money rule, read [Financial invariants](docs/financial-invariants.md) and the page in `docs` named after the area. The [code and test map](docs/contributor-verification.md#code-and-test-map) shows which tests belong to which files.
+
+If a page there asks for more checks than this file, follow this file. If your change makes a line here wrong, correct it in the same PR.
