@@ -1,3 +1,4 @@
+import { entryField } from '../field-contract'
 import { liquidKinds } from '../../../../domain/model'
 import { dateName, fmt, localTime, installmentDue } from '../../../../domain/math'
 import { Field } from '../../../shared/components/panels'
@@ -41,10 +42,10 @@ export function InstallmentForm({
           </p>
           <NameField initial={plan?.name ? plan.name + ' installment' : undefined} caption={'Description'} />
           <Field label="Date">
-            <input type="date" name="day" defaultValue={formDate} required />
+            <input type="date" name={entryField.day} defaultValue={formDate} required />
           </Field>
           <Field label="Time">
-            <input type="time" name="time" defaultValue={localTime()} required />
+            <input type="time" name={entryField.time} defaultValue={localTime()} required />
           </Field>
           <FundingRows
             data={p.data}

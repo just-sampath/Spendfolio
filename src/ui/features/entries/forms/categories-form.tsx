@@ -1,3 +1,4 @@
+import { entryField } from '../field-contract'
 import { Field } from '../../../shared/components/panels'
 import type { FormRequest } from '../../../shared/types'
 import { Categories } from '../form-fields'
@@ -28,10 +29,10 @@ export function CategoriesForm({
         <>
           <Categories catalog={p.data.catalog} />
           <Field label="Add merchant suggestion">
-            <input name="merchant" maxLength={100} />
+            <input name={entryField.merchant} maxLength={100} />
           </Field>
           <Field label="Add tag suggestion">
-            <input name="tag" maxLength={60} />
+            <input name={entryField.tag} maxLength={60} />
           </Field>
         </>
       }

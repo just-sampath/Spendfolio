@@ -1,3 +1,4 @@
+import type { EntryField } from './field-contract'
 import { useId, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { CalendarDays, ChevronDown, Clock3, Layers3, Palette, Search } from 'lucide-react'
@@ -23,7 +24,7 @@ export function TintPicker({
   compact = false,
 }: {
   label: string
-  name: string
+  name: EntryField
   initial: string
   compact?: boolean
 }) {
@@ -64,7 +65,7 @@ export function TintPicker({
   )
 }
 
-export function IconPicker({ name, initial, label }: { name: string; initial: string; label: string }) {
+export function IconPicker({ name, initial, label }: { name: EntryField; initial: string; label: string }) {
   const [icon, setIcon] = useState(initial),
     [open, setOpen] = useState(false)
   const [query, setQuery] = useState(''),
@@ -304,7 +305,7 @@ export function EntryWhen({
   onValue,
 }: {
   label: string
-  name: string
+  name: EntryField
   type: 'date' | 'time'
   initial: string
   required: boolean

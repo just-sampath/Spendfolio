@@ -1,3 +1,4 @@
+import { batchField } from '../field-contract'
 import { finance } from '../form-fields'
 import { useRef, useState } from 'react'
 import { holdingKinds, liquidKinds } from '../../../../domain/model'
@@ -85,31 +86,31 @@ function BatchRow({
     <fieldset className="wide batch-row">
       <legend>Posting {number}</legend>
       <Field label={'Type ' + number}>
-        <select name={'kind-' + id} value={kind} onChange={(e) => setKind(e.target.value)}>
+        <select name={batchField('kind', id)} value={kind} onChange={(e) => setKind(e.target.value)}>
           <option value="purchase">Expense</option>
           <option value="income">Income</option>
           <option value="transfer">Transfer</option>
         </select>
       </Field>
       <Field label={'Date ' + number}>
-        <input required type="date" name={'day-' + id} defaultValue={day} max={day} />
+        <input required type="date" name={batchField('day', id)} defaultValue={day} max={day} />
       </Field>
       <Field label={'Time ' + number}>
-        <input type="time" name={'time-' + id} defaultValue={localTime()} required />
+        <input type="time" name={batchField('time', id)} defaultValue={localTime()} required />
       </Field>
       <Field label={'Description ' + number} wide>
-        <input required name={'label-' + id} maxLength={100} />
+        <input required name={batchField('label', id)} maxLength={100} />
       </Field>
-      {finance('Amount ' + number + ' (₹)', 'amount-' + id)}
+      {finance('Amount ' + number + ' (₹)', batchField('amount', id))}
       <Field label={'Account ' + number}>
-        <select required name={'account-' + id}>
+        <select required name={batchField('account', id)}>
           <option value="">Choose…</option>
           {options}
         </select>
       </Field>
       {kind === 'purchase' && (
         <Field label={'Category ' + number}>
-          <select required name={'category-' + id}>
+          <select required name={batchField('category', id)}>
             {categories.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
@@ -120,7 +121,7 @@ function BatchRow({
       )}
       {kind === 'transfer' && (
         <Field label={'To account ' + number}>
-          <select required name={'to-' + id}>
+          <select required name={batchField('to', id)}>
             <option value="">Choose…</option>
             {options}
           </select>

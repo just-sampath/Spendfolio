@@ -1,3 +1,4 @@
+import { entryField } from '../field-contract'
 import { liquidKinds } from '../../../../domain/model'
 import { Field } from '../../../shared/components/panels'
 import type { FormRequest } from '../../../shared/types'
@@ -42,14 +43,14 @@ export function TemplateForm({
           <NameField initial={template?.name} />
           <CategoryField categories={categories} initial={template?.category} />
           <Field label="Payment account">
-            <Picker name="account" initial={template?.account} items={accOpts([...liquid, ...cards])} />
+            <Picker name={entryField.account} initial={template?.account} items={accOpts([...liquid, ...cards])} />
           </Field>
-          <Amount label="Typical amount (₹)" name="amount" initial={template?.amount} />
+          <Amount label="Typical amount (₹)" name={entryField.amount} initial={template?.amount} />
           <Field label="Merchant">
-            <input name="merchant" defaultValue={template?.merchant} />
+            <input name={entryField.merchant} defaultValue={template?.merchant} />
           </Field>
           <Field label="Tags">
-            <input name="tags" defaultValue={template?.tags?.join(', ')} />
+            <input name={entryField.tags} defaultValue={template?.tags?.join(', ')} />
           </Field>
           <NoteField initial={template?.note} />
         </>

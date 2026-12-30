@@ -1,3 +1,5 @@
+import { entryField, fundingFields, shareFields } from './field-contract'
+import type { EntryField } from './field-contract'
 import type { RowDraft } from './form-fields'
 
 /** Compare the live form to its initial values, including controlled fields and dynamic rows. */
@@ -23,6 +25,7 @@ export function formSnapshot(root: HTMLElement | null): string {
 }
 /** What was typed so far, by field name. Rows and live choices keep their own. */
 export type Draft = Map<string, (string | boolean)[]>
+const rows: ReadonlySet<string> = new Set([...fundingFields, ...shareFields, entryField.shareCount])
 const draftFields = (form: HTMLFormElement) =>
   Array.from(form.elements).filter(
     (el): el is HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement =>
@@ -30,14 +33,14 @@ const draftFields = (form: HTMLFormElement) =>
       Boolean(el.name) &&
       el.type !== 'file' &&
       !('live' in el.dataset) &&
-      !/^(fund|share)-/.test(el.name),
+      !rows.has(el.name),
   )
 const checkable = (el: Element): el is HTMLInputElement =>
   el instanceof HTMLInputElement && (el.type === 'checkbox' || el.type === 'radio')
 /** A signed change or a full valuation is never the amount of another entry. */
 export const amountSlot = (mode: string) =>
-  ['valuation', 'adjustment'].includes(mode) ? 'amount of ' + mode : 'amount'
-const slot = (name: string, mode: string) => (name === 'amount' ? amountSlot(mode) : name)
+  ['valuation', 'adjustment'].includes(mode) ? 'amount of ' + mode : entryField.amount
+const slot = (name: string, mode: string) => (name === entryField.amount ? amountSlot(mode) : name)
 export function keepDraft(form: HTMLFormElement, draft: Draft, mode: string) {
   const found: Draft = new Map()
   for (const el of draftFields(form)) {
@@ -61,7 +64,7 @@ export function fillDraft(form: HTMLFormElement, draft: Draft, mode: string) {
       el.value = String(value)
   }
 }
-export const rowDraft = (form: HTMLFormElement, account: string, amount: string): RowDraft[] => {
+export const rowDraft = (form: HTMLFormElement, account: EntryField, amount: EntryField): RowDraft[] => {
   const f = new FormData(form),
     amounts = f.getAll(amount).map(String)
   return f.getAll(account).map((a, i) => ({ account: String(a), amount: amounts[i] ?? '' }))

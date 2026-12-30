@@ -1,61 +1,77 @@
+import { fieldText, textColumn } from '../../../shared/form-data'
+import type { EntryField } from '../field-contract'
+import { entryField } from '../field-contract'
 import type { Attachment, ActualBill, CardTerms, Funding } from '../../../../domain/model'
 import { must, parseMoney } from '../../../../domain/math'
 import { MAX_RECEIPT, receiptTypes } from '../../../../data/repository'
 
-export const value = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
-export const optional = (f: FormData, k: string) => value(f, k) || undefined
-export const amount = (f: FormData, k: string) => parseMoney(value(f, k))
-export const number = (f: FormData, k: string) => Number(value(f, k))
+export const value = (f: FormData, field: EntryField) => fieldText(f, field).trim()
+export const values = (f: FormData, field: EntryField) => textColumn(f, field)
+export const optional = (f: FormData, k: EntryField) => value(f, k) || undefined
+export const amount = (f: FormData, k: EntryField) => parseMoney(value(f, k))
+export const number = (f: FormData, k: EntryField) => Number(value(f, k))
 export const tags = (f: FormData) =>
-  value(f, 'tags')
+  value(f, entryField.tags)
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean)
 export function readFunding(f: FormData, fallback?: number): Funding[] {
-  const values = f.getAll('fund-value').map((o) => String(o).trim())
-  return f
-    .getAll('fund-account')
-    .map((a, i) => ({ account: String(a), amount: values[i] ? parseMoney(values[i]) : (fallback ?? 0) }))
+  const accounts = values(f, entryField.fundAccount)
+  const amounts = values(f, entryField.fundValue)
+  must(accounts.length > 0 && accounts.length === amounts.length, 'Complete every funding source and amount.')
+  return accounts.map((account, index) => {
+    must(account, 'Choose an account for every funding source.')
+    const entered = amounts[index].trim()
+    // A single expense source has a deliberately blank hidden amount.
+    const amount = !entered && accounts.length === 1 && fallback !== undefined ? fallback : parseMoney(entered)
+    return { account, amount }
+  })
 }
-export const amountOrZero = (f: FormData, k: string) => (value(f, k) ? parseMoney(value(f, k)) : 0)
-export const optionalAmount = (f: FormData, k: string) => (value(f, k) ? parseMoney(value(f, k)) : undefined)
+export const amountOrZero = (f: FormData, k: EntryField) => (value(f, k) ? parseMoney(value(f, k)) : 0)
+export const optionalAmount = (f: FormData, k: EntryField) => (value(f, k) ? parseMoney(value(f, k)) : undefined)
 export function readTerms(f: FormData): CardTerms {
   return {
-    offer: value(f, 'offer') as CardTerms['offer'],
-    checkout: amountOrZero(f, 'checkout'),
-    payInFull: amountOrZero(f, 'alternate'),
-    down: amountOrZero(f, 'down'),
-    booked: amountOrZero(f, 'booked'),
-    aprBps: amountOrZero(f, 'apr'),
-    booking: value(f, 'booking'),
-    basis: value(f, 'basis') as CardTerms['basis'],
-    firstDays: Number(value(f, 'first-days')) || undefined,
-    gstBps: amountOrZero(f, 'gst'),
-    feeExGst: amountOrZero(f, 'fee-ex'),
-    feeTaxOverride: optionalAmount(f, 'fee-tax'),
-    offset: amountOrZero(f, 'offset'),
-    offerDate: value(f, 'offer-date') || undefined,
+    offer: value(f, entryField.offer) as CardTerms['offer'],
+    checkout: amountOrZero(f, entryField.checkout),
+    payInFull: amountOrZero(f, entryField.alternate),
+    down: amountOrZero(f, entryField.down),
+    booked: amountOrZero(f, entryField.booked),
+    aprBps: amountOrZero(f, entryField.apr),
+    booking: value(f, entryField.booking),
+    basis: value(f, entryField.basis) as CardTerms['basis'],
+    firstDays: Number(value(f, entryField.firstDays)) || undefined,
+    gstBps: amountOrZero(f, entryField.gst),
+    feeExGst: amountOrZero(f, entryField.feeEx),
+    feeTaxOverride: optionalAmount(f, entryField.feeTax),
+    offset: amountOrZero(f, entryField.offset),
+    offerDate: value(f, entryField.offerDate) || undefined,
   }
 }
 export function readActual(f: FormData, day: string): ActualBill {
   return {
     day,
-    principal: amountOrZero(f, 'actual-principal'),
-    interest: amountOrZero(f, 'actual-interest'),
-    interestGst: amountOrZero(f, 'actual-interest-gst'),
-    fee: amountOrZero(f, 'actual-fee'),
-    feeGst: amountOrZero(f, 'actual-fee-gst'),
-    adjustment: amountOrZero(f, 'actual-rounding'),
-    remaining: optionalAmount(f, 'remaining'),
-    statement: value(f, 'actual-statement') || undefined,
+    principal: amountOrZero(f, entryField.actualPrincipal),
+    interest: amountOrZero(f, entryField.actualInterest),
+    interestGst: amountOrZero(f, entryField.actualInterestGst),
+    fee: amountOrZero(f, entryField.actualFee),
+    feeGst: amountOrZero(f, entryField.actualFeeGst),
+    adjustment: amountOrZero(f, entryField.actualRounding),
+    remaining: optionalAmount(f, entryField.remaining),
+    statement: value(f, entryField.actualStatement) || undefined,
   }
 }
 export function readStatementCredit(f: FormData) {
-  const id = value(f, 'credit-statement')
-  return id ? { id, amount: amount(f, 'credit-applied'), minimum: optionalAmount(f, 'credit-minimum') } : undefined
+  const id = value(f, entryField.creditStatement)
+  must(
+    id || (!value(f, entryField.creditApplied) && !value(f, entryField.creditMinimum)),
+    'Choose the bill for this credit.',
+  )
+  return id
+    ? { id, amount: amount(f, entryField.creditApplied), minimum: optionalAmount(f, entryField.creditMinimum) }
+    : undefined
 }
 export async function readReceipt(f: FormData, operation: string, required = false): Promise<Attachment | undefined> {
-  const file = f.get('receipt')
+  const file = f.get(entryField.receipt)
   if (!required && (!(file instanceof File) || !file.size)) return
   must(
     file instanceof File && file.size && receiptTypes.includes(file.type) && file.size <= MAX_RECEIPT,

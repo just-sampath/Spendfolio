@@ -1,3 +1,4 @@
+import { entryField } from '../field-contract'
 import { liquidKinds } from '../../../../domain/model'
 import { localTime } from '../../../../domain/math'
 import { Field } from '../../../shared/components/panels'
@@ -35,12 +36,12 @@ export function LoanContributionForm({
         <>
           <NameField initial={'Family loan contribution'} caption={'Contributor / description'} />
           <MoneyAccountField liquid={liquid} />
-          <Amount label="Contribution received (₹)" name="amount" />
+          <Amount label="Contribution received (₹)" name={entryField.amount} />
           <Field label="Date">
-            <input name="day" type="date" defaultValue={formDate} required />
+            <input name={entryField.day} type="date" defaultValue={formDate} required />
           </Field>
           <Field label="Time">
-            <input name="time" type="time" defaultValue={localTime()} required />
+            <input name={entryField.time} type="time" defaultValue={localTime()} required />
           </Field>
           <NoteField />
           <p className="notice wide">

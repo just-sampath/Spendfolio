@@ -1,3 +1,4 @@
+import { entryField } from '../field-contract'
 import { ReadNotice, useRead } from '../../../shared/components/reading'
 import { moneyInput } from '../reward-fields'
 import { rupees } from '../../../../domain/math'
@@ -45,12 +46,12 @@ export function ExpectedCashbackForm({
           </p>
           <Field label="Expected cashback rate (%)">
             <input
-              name="rate"
+              name={entryField.rate}
               inputMode="decimal"
               defaultValue={expectation?.rateBps === undefined ? '' : rupees(expectation.rateBps)}
             />
           </Field>
-          {moneyInput('Expected amount (₹)', 'expected', expectation?.amount)}
+          {moneyInput('Expected amount (₹)', entryField.expected, expectation?.amount)}
           <p className="caption wide">Both fields are optional. Leave both blank to remove the expectation.</p>
         </>
       )}

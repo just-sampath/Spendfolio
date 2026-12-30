@@ -1,3 +1,4 @@
+import { checkEditorSubmission } from '../field-contract'
 import { useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { Check, ShieldCheck } from 'lucide-react'
@@ -41,7 +42,7 @@ export function FormShell({
   children: ReactNode
   footer?: string
 }) {
-  const { p, close, after, beginSave, saving } = form
+  const { p, req, close, after, beginSave, saving } = form
   const { save, busy, problem } = useSave(beginSave)
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -49,6 +50,7 @@ export function FormShell({
     const f = new FormData(event.currentTarget)
     await save(
       async () => {
+        checkEditorSubmission(f, req.kind)
         const result = await command(f)
         if ('command' in result) await p.ledger.command(result.command, result.attachment)
         else await p.ledger.command(result)

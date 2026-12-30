@@ -9,15 +9,17 @@ async function lint(filePath: string, code: string) {
   const [result] = await eslint.lintText(code, { filePath })
   assert.ok(result)
   assert.equal(result.fatalErrorCount, 0, JSON.stringify(result.messages))
-  return result.messages.map(message => message.ruleId)
+  return result.messages.map((message) => message.ruleId)
 }
 
 function count(rules: (string | null)[], rule: string) {
-  return rules.filter(ruleId => ruleId === rule).length
+  return rules.filter((ruleId) => ruleId === rule).length
 }
 
 test('code checks reject wrong-layer dependencies, empty catches and unhandled promises', async () => {
-  const rules = await lint('src/domain/math.ts', `
+  const rules = await lint(
+    'src/domain/math.ts',
+    `
     import '../data/repository'
     export * from '../ui/common'
     type WrongLayer = import('../data/vault').VaultAdapter
@@ -27,7 +29,8 @@ test('code checks reject wrong-layer dependencies, empty catches and unhandled p
     read()
     void read()
     ;[1].forEach(async () => {})
-  `)
+  `,
+  )
   assert.equal(count(rules, 'spendfolio/layer-imports'), 4)
   assert.equal(count(rules, 'spendfolio/no-empty-catch'), 2)
   assert.equal(count(rules, '@typescript-eslint/no-floating-promises'), 2)
@@ -37,7 +40,9 @@ test('code checks reject wrong-layer dependencies, empty catches and unhandled p
 })
 
 test('code checks accept documented fallbacks and allowed dependency directions', async () => {
-  const rules = await lint('src/data/repository.ts', `
+  const rules = await lint(
+    'src/data/repository.ts',
+    `
     import '../domain/math'
     function useShort() {}
     if (true) useShort()
@@ -48,12 +53,15 @@ test('code checks accept documented fallbacks and allowed dependency directions'
     void read().catch(() => {
       // A separate refresh performs the authoritative read.
     })
-  `)
+  `,
+  )
   assert.deepEqual(rules, [])
 })
 
 test('hook rules report violations in UI files', async () => {
-  const rules = await lint('src/ui/shared/components/panels.tsx', `
+  const rules = await lint(
+    'src/ui/shared/components/panels.tsx',
+    `
     import { useEffect, useState } from 'react'
     export function Example({ enabled }: { enabled: boolean }) {
       if (enabled) useState(0)
@@ -70,7 +78,8 @@ test('hook rules report violations in UI files', async () => {
       useEffect(() => { String(expected) }, [])
       return null
     }
-  `)
+  `,
+  )
   for (const rule of ['rules-of-hooks', 'static-components', 'exhaustive-deps']) {
     assert.ok(rules.includes('react-hooks/' + rule), JSON.stringify(rules))
   }
@@ -78,8 +87,9 @@ test('hook rules report violations in UI files', async () => {
 
 test('screens stay apart: only entries and statements are shared between features', async () => {
   const count = async (file: string, name: string) =>
-    (await lint(file, `export * from '${name}'`)).filter(rule => rule === 'spendfolio/layer-imports').length
-  const accounts = 'src/ui/features/accounts/accounts.tsx', cards = 'src/ui/features/cards/cards.tsx'
+    (await lint(file, `export * from '${name}'`)).filter((rule) => rule === 'spendfolio/layer-imports').length
+  const accounts = 'src/ui/features/accounts/accounts.tsx',
+    cards = 'src/ui/features/cards/cards.tsx'
   assert.equal(await count(accounts, '../reports/reports'), 1)
   assert.equal(await count(accounts, '../../shell/app'), 1)
   assert.equal(await count('src/ui/features/entries/entry-list.tsx', '../statements/statement-settings'), 1)
@@ -91,7 +101,9 @@ test('screens stay apart: only entries and statements are shared between feature
 })
 
 test('drawing belongs outside components and a component has at most 150 lines', async () => {
-  const rules = await lint('src/ui/shared/components/panels.tsx', `
+  const rules = await lint(
+    'src/ui/shared/components/panels.tsx',
+    `
     export function Example() {
       const Item = () => <span />
       return <>{[1].map(() => <span />)}<Item /></>
@@ -100,7 +112,24 @@ test('drawing belongs outside components and a component has at most 150 lines',
       ${Array(148).fill('String(1)').join('\n')}
       return <span />
     }
-  `)
+  `,
+  )
   assert.equal(count(rules, 'spendfolio/no-inner-drawing'), 1)
   assert.equal(count(rules, 'max-lines-per-function'), 1)
+})
+
+test('editor fields cannot bypass the shared names with raw strings', async () => {
+  const rules = await lint(
+    'src/ui/features/entries/forms/entry-form.tsx',
+    `
+    import { entryField, refundShareField } from '../field-contract'
+    export function Example() {
+      const person = 'person'
+      return <><input name="wrong-person" /><textarea name={'wrong-note'} />
+        <input name={'refund-' + person} /><input name={entryField.sharePerson} />
+        <input name={refundShareField(person)} /></>
+    }
+  `,
+  )
+  assert.equal(count(rules, 'spendfolio/form-field-names'), 3)
 })

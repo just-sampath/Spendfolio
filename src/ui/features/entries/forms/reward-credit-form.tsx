@@ -1,3 +1,4 @@
+import { entryField } from '../field-contract'
 import { moneyInput } from '../reward-fields'
 import { useState } from 'react'
 import { fmt, localTime } from '../../../../domain/math'
@@ -67,13 +68,13 @@ export function RewardCreditForm({
             : 'Configure statement-credit conversion before redeeming.'}
         </p>
         <Field label="Description" wide>
-          <input required name="title" defaultValue="Issuer reward redemption credit" />
+          <input required name={entryField.title} defaultValue="Issuer reward redemption credit" />
         </Field>
         <Field label="Actual issuer posting date">
-          <input type="date" name="day" max={p.day} required defaultValue={p.day} />
+          <input type="date" name={entryField.day} max={p.day} required defaultValue={p.day} />
         </Field>
         <Field label="Time">
-          <input type="time" name="time" required defaultValue={localTime()} />
+          <input type="time" name={entryField.time} required defaultValue={localTime()} />
         </Field>
         <Field label="Points redeemed">
           <input
@@ -85,7 +86,7 @@ export function RewardCreditForm({
             onChange={(e) => setPoints(e.target.value)}
           />
         </Field>
-        {moneyInput('Actual credited amount (₹)', 'actual-credit', undefined, true)}
+        {moneyInput('Actual credited amount (₹)', entryField.actualCredit, undefined, true)}
         <p className="caption wide">
           Converted value: {value === undefined ? 'Enter a valid number of points' : fmt(value)}. Enter the exact credit
           already posted by your issuer, not a request for redemption.

@@ -1,3 +1,4 @@
+import { entryField } from '../field-contract'
 import type { Command, RewardProgram } from '../../../../domain/model'
 import { parseMoney } from '../../../../domain/math'
 import type { FormBase } from './meta'
@@ -10,54 +11,74 @@ export function rewardProgramCommand(
   checkout: boolean,
   statement: boolean,
 ): Command {
-  const meta = { id: base.operation, day: value(f, 'day') || base.day, label: base.label, time: optional(f, 'time') }
+  const meta = {
+    id: base.operation,
+    day: value(f, entryField.day) || base.day,
+    label: base.label,
+    time: optional(f, entryField.time),
+  }
   const program: RewardProgram = {
     type: 'reward-program',
     id: 'reward-program:' + card,
     card,
-    name: value(f, 'program-name'),
+    name: value(f, entryField.programName),
     checkout: checkout
-      ? { points: Number(value(f, 'checkout-points')), value: amount(f, 'checkout-value') }
+      ? { points: Number(value(f, entryField.checkoutPoints)), value: amount(f, entryField.checkoutValue) }
       : undefined,
     statement: statement
       ? {
-          points: Number(value(f, 'statement-points')),
-          value: amount(f, 'statement-value'),
-          minimumPoints: Number(value(f, 'minimum-points')),
+          points: Number(value(f, entryField.statementPoints)),
+          value: amount(f, entryField.statementValue),
+          minimumPoints: Number(value(f, entryField.minimumPoints)),
         }
       : undefined,
   }
   return { ...meta, type: 'reward-program', program }
 }
 export function rewardCreditCommand(f: FormData, base: FormBase, card: string, points: string): Command {
-  const meta = { id: base.operation, day: value(f, 'day') || base.day, label: base.label, time: optional(f, 'time') }
+  const meta = {
+    id: base.operation,
+    day: value(f, entryField.day) || base.day,
+    label: base.label,
+    time: optional(f, entryField.time),
+  }
   return {
     ...meta,
-    label: value(f, 'title'),
+    label: value(f, entryField.title),
     type: 'reward-credit',
     manual: true,
     card,
     points: Number(points),
-    amount: amount(f, 'actual-credit'),
+    amount: amount(f, entryField.actualCredit),
     statementCredit: readStatementCredit(f),
   }
 }
 export function expectedCashbackCommand(f: FormData, base: FormBase, purchase: string): Command {
-  const meta = { id: base.operation, day: value(f, 'day') || base.day, label: base.label, time: optional(f, 'time') }
+  const meta = {
+    id: base.operation,
+    day: value(f, entryField.day) || base.day,
+    label: base.label,
+    time: optional(f, entryField.time),
+  }
   return {
     ...meta,
     type: 'cashback-expectation',
     purchase,
-    rateBps: value(f, 'rate') ? parseMoney(value(f, 'rate')) : undefined,
-    amount: optionalAmount(f, 'expected'),
+    rateBps: value(f, entryField.rate) ? parseMoney(value(f, entryField.rate)) : undefined,
+    amount: optionalAmount(f, entryField.expected),
   }
 }
 export function linkCashbackCommand(f: FormData, base: FormBase, purchase: string): Command {
-  const meta = { id: base.operation, day: value(f, 'day') || base.day, label: base.label, time: optional(f, 'time') }
+  const meta = {
+    id: base.operation,
+    day: value(f, entryField.day) || base.day,
+    label: base.label,
+    time: optional(f, entryField.time),
+  }
   return {
     ...meta,
     type: 'link-cashback',
     purchase,
-    credit: value(f, 'credit-reference') || value(f, 'credit'),
+    credit: value(f, entryField.creditReference) || value(f, entryField.credit),
   }
 }

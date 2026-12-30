@@ -1,3 +1,5 @@
+import { checkFormFields, fieldText } from '../../shared/form-data'
+import { entryField } from './field-contract'
 import { useSave } from '../../shared/save'
 import { billPosition } from '../../../domain/bill-position'
 import { useRef, useState } from 'react'
@@ -269,14 +271,16 @@ export function BillPosition({ p, entry, beginSave }: { p: ScreenProps; entry: E
     const chosen = open.find((s) => s.id === choice)
     const apply = (e: FormEvent<HTMLFormElement>) => {
       e.preventDefault()
-      const f = new FormData(e.currentTarget),
-        text = (k: string) => String(f.get(k) ?? '').trim()
+      const f = new FormData(e.currentTarget)
       try {
+        checkFormFields(f, [entryField.billAmount, entryField.billMinimum])
+        const amount = fieldText(f, entryField.billAmount).trim()
+        const minimum = fieldText(f, entryField.billMinimum).trim()
         void link(
           {
             statement: choice,
-            amount: parseMoney(text('bill-amount')),
-            ...(text('bill-minimum') ? { minimum: parseMoney(text('bill-minimum')) } : {}),
+            amount: parseMoney(amount),
+            ...(minimum ? { minimum: parseMoney(minimum) } : {}),
           },
           'Credit applied to the bill',
         )
@@ -318,7 +322,7 @@ export function BillPosition({ p, entry, beginSave }: { p: ScreenProps; entry: E
               <Field label="Amount taken off (₹)">
                 <input
                   key={chosen.id}
-                  name="bill-amount"
+                  name={entryField.billAmount}
                   inputMode="decimal"
                   required
                   defaultValue={(Math.min(entry.amount, remainingBill(chosen)) / 100).toFixed(2)}
@@ -326,7 +330,7 @@ export function BillPosition({ p, entry, beginSave }: { p: ScreenProps; entry: E
               </Field>
               {remainingMinimum(chosen) > 0 && (
                 <Field label="Of that, off the minimum due (₹)" hint="Leave blank unless your bank says so.">
-                  <input name="bill-minimum" inputMode="decimal" />
+                  <input name={entryField.billMinimum} inputMode="decimal" />
                 </Field>
               )}
             </>

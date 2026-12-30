@@ -1,3 +1,4 @@
+import { entryField } from '../field-contract'
 import { Field } from '../../../shared/components/panels'
 import type { FormRequest } from '../../../shared/types'
 import { Picker, Amount } from '../form-fields'
@@ -38,7 +39,7 @@ export function BudgetForm({
         <>
           <Field label="Budget scope">
             <Picker
-              name="category"
+              name={entryField.category}
               initial={budget?.category}
               items={
                 <>
@@ -49,9 +50,9 @@ export function BudgetForm({
             />
           </Field>
           <Field label="Month">
-            <input name="month" type="month" required defaultValue={budget?.month ?? p.month} />
+            <input name={entryField.month} type="month" required defaultValue={budget?.month ?? p.month} />
           </Field>
-          <Amount label="Spending target (₹)" name="amount" initial={budget?.amount} />
+          <Amount label="Spending target (₹)" name={entryField.amount} initial={budget?.amount} />
           {budget && <RemoveBudget ledger={p.ledger} day={p.day} budget={budget} after={after} beginSave={beginSave} />}
         </>
       }

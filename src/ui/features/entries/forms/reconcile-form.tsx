@@ -1,3 +1,4 @@
+import { entryField } from '../field-contract'
 import { useState } from 'react'
 import { fmt, localTime, rupees } from '../../../../domain/math'
 import { OwedCheck, owes, signHint, typedMoney } from '../owed-check'
@@ -39,7 +40,7 @@ export function ReconcileForm({
         <Field label="Confirmed balance (₹)" hint={owes(account?.kind) ? signHint : undefined}>
           <input
             required
-            name="reported"
+            name={entryField.reported}
             inputMode="decimal"
             value={reported}
             onChange={(e) => setReported(e.target.value)}
@@ -49,14 +50,14 @@ export function ReconcileForm({
           <OwedCheck kind={account.kind} value={typedMoney(reported)} was={account.balance} flip={setReported} />
         )}
         <Field label="Effective date">
-          <input type="date" name="day" defaultValue={day} max={day} required />
+          <input type="date" name={entryField.day} defaultValue={day} max={day} required />
         </Field>
         <Field label="Time">
-          <input type="time" name="time" defaultValue={localTime()} required />
+          <input type="time" name={entryField.time} defaultValue={localTime()} required />
         </Field>
         <Field label="Why or source of reconciliation" wide>
           <textarea
-            name="note"
+            name={entryField.note}
             required
             rows={2}
             placeholder="Bank statement, cash count, or actual reported balance"

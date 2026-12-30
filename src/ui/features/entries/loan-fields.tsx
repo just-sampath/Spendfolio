@@ -1,3 +1,4 @@
+import { entryField } from './field-contract'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Plan } from '../../../domain/model'
@@ -49,7 +50,7 @@ export function LoanPaymentDates({
     <>
       <Field label="Actual date">
         <input
-          name="day"
+          name={entryField.day}
           type="date"
           min={FIRST_DAY}
           max={LAST_DAY}
@@ -68,7 +69,7 @@ export function LoanPaymentDates({
           <label className="check">
             <input
               type="radio"
-              name="covers"
+              name={entryField.covers}
               required={typed === undefined}
               checked={covers === 'instalment'}
               onChange={() => pick('instalment')}
@@ -76,8 +77,8 @@ export function LoanPaymentDates({
             The instalment of {fmt(installmentDue(row!))} due {dateName(upcoming, true)}, paid early
           </label>
           <label className="check">
-            <input type="radio" name="covers" checked={covers === 'extra'} onChange={() => pick('extra')} /> An extra
-            payment. The {dateName(upcoming)} instalment is still to come
+            <input type="radio" name={entryField.covers} checked={covers === 'extra'} onChange={() => pick('extra')} />{' '}
+            An extra payment. The {dateName(upcoming)} instalment is still to come
           </label>
         </fieldset>
       )}
@@ -86,7 +87,7 @@ export function LoanPaymentDates({
         hint="From the loan’s schedule. Change it if your lender gave another date."
       >
         <input
-          name="first"
+          name={entryField.first}
           type="date"
           min={FIRST_DAY}
           max={LAST_DAY}

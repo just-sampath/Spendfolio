@@ -1,3 +1,4 @@
+import { entryField, refundShareField } from '../field-contract'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Check, ChevronDown, Paperclip, ShieldCheck } from 'lucide-react'
@@ -146,12 +147,12 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
     if (form && k !== mode) {
       keepDraft(form, draft.current, mode)
       if (mode === 'purchase') {
-        rows.current.purchase = rowDraft(form, 'fund-account', 'fund-value')
-        rows.current.shares = rowDraft(form, 'share-person', 'share-value')
+        rows.current.purchase = rowDraft(form, entryField.fundAccount, entryField.fundValue)
+        rows.current.shares = rowDraft(form, entryField.sharePerson, entryField.shareValue)
       }
       if (mode === 'card-payment') {
-        rows.current.payment = rowDraft(form, 'fund-account', 'fund-value')
-        if (paymentTotal !== undefined) draft.current.set('amount', [rupees(paymentTotal)])
+        rows.current.payment = rowDraft(form, entryField.fundAccount, entryField.fundValue)
+        if (paymentTotal !== undefined) draft.current.set(entryField.amount, [rupees(paymentTotal)])
       }
       setTypedAmount(String(draft.current.get(amountSlot(k))?.[0] ?? '') || undefined)
     }
@@ -245,7 +246,7 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
               ? 'Signed change (₹)'
               : 'Amount (₹)'
       }
-      name="amount"
+      name={entryField.amount}
       initial={entryDefault}
       prominent
       onValue={changeAmount}
@@ -352,7 +353,7 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
         {quickType && (
           <Field label="Note (optional)" wide>
             <textarea
-              name="note"
+              name={entryField.note}
               rows={1}
               maxLength={2000}
               placeholder="Anything worth remembering"
@@ -364,7 +365,7 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
           <EntryWhen
             label="Date"
             type="date"
-            name="day"
+            name={entryField.day}
             max={p.day}
             required
             initial={formDate}
@@ -375,7 +376,7 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
         <EntryWhen
           label="Time"
           type="time"
-          name="time"
+          name={entryField.time}
           required={mode !== 'amend'}
           hint={
             mode === 'amend'
@@ -513,14 +514,14 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
           <>
             <Field label="From">
               <Picker
-                name="from"
+                name={entryField.from}
                 initial={req.account ?? dup?.legs.find((l) => l.delta < 0)?.account}
                 items={accOpts([...liquid, ...holders])}
               />
             </Field>
             <Field label="To">
               <Picker
-                name="to"
+                name={entryField.to}
                 initial={dup?.legs.find((l) => l.delta > 0)?.account}
                 items={accOpts([...liquid, ...holders])}
               />
@@ -537,7 +538,7 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
           <>
             <Field label="Credited to">
               <select
-                name="account"
+                name={entryField.account}
                 data-live=""
                 value={cashbackAccount}
                 required
@@ -595,7 +596,7 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
                           label={
                             'Your refund' + (claim ? ' (remaining ' + fmt(claim.own - claim.ownRefunded) + ')' : ' (₹)')
                           }
-                          name="own-refund"
+                          name={entryField.ownRefund}
                           initial={0}
                         />
                         {displayedClaim.shares.map((share) => (
@@ -606,14 +607,14 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
                               ' refundable (₹)' +
                               (claim ? ' · ' + fmt(share.amount - share.refunded) : '')
                             }
-                            name={'refund-' + share.person}
+                            name={refundShareField(share.person)}
                             initial={0}
                           />
                         ))}
                       </div>
                     )}
                     <Field label="Refund category" hint="Blank uses the original category." wide>
-                      <Picker name="refund-category" required={false} items={categories} />
+                      <Picker name={entryField.refundCategory} required={false} items={categories} />
                     </Field>
                   </>
                 )}
@@ -624,7 +625,13 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
         {mode === 'card-payment' && (
           <>
             <Field label="Credit card">
-              <select name="card" data-live="" value={selectedCard} required onChange={(e) => setCard(e.target.value)}>
+              <select
+                name={entryField.card}
+                data-live=""
+                value={selectedCard}
+                required
+                onChange={(e) => setCard(e.target.value)}
+              >
                 {optionBlank}
                 {accOpts(cards)}
               </select>
@@ -659,10 +666,10 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
         {(mode === 'lend' || mode === 'borrow' || mode === 'settle-in' || mode === 'settle-out') && (
           <>
             {settlement ? (
-              <input type="hidden" name="person" value={settlement.person} />
+              <input type="hidden" name={entryField.person} value={settlement.person} />
             ) : (
               <Field label="Person">
-                <Picker name="person" initial={req.person} items={peopleOpts(data.accounts)} />
+                <Picker name={entryField.person} initial={req.person} items={peopleOpts(data.accounts)} />
               </Field>
             )}
             <MoneyAccountField liquid={liquid} initial={req.account} />
@@ -682,7 +689,11 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
         {mode === 'loan-draw' && (
           <>
             <Field label="Loan">
-              <Picker name="loan" initial={req.account} items={accOpts(own.filter((a) => a.kind === 'loan'))} />
+              <Picker
+                name={entryField.loan}
+                initial={req.account}
+                items={accOpts(own.filter((a) => a.kind === 'loan'))}
+              />
             </Field>
             <MoneyAccountField liquid={liquid} />
           </>
@@ -690,7 +701,7 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
         {(mode === 'valuation' || mode === 'adjustment') && (
           <Field label="Account">
             <Picker
-              name="account"
+              name={entryField.account}
               initial={req.account ?? adjusted?.account}
               items={accOpts(mode === 'valuation' ? holders : own)}
               onPick={setAdjustedAccount}
@@ -728,7 +739,7 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
               <Field label="Merchant">
                 <input
                   list="known-merchants"
-                  name="merchant"
+                  name={entryField.merchant}
                   maxLength={100}
                   autoComplete="off"
                   defaultValue={originalEntry?.merchant ?? dup?.merchant ?? template?.merchant}
@@ -741,7 +752,7 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
               </datalist>
               <Field label="Tags, separated by commas">
                 <input
-                  name="tags"
+                  name={entryField.tags}
                   list="known-tags"
                   maxLength={600}
                   defaultValue={originalEntry?.tags?.join(', ') ?? dup?.tags?.join(', ') ?? template?.tags?.join(', ')}
@@ -762,7 +773,7 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
                   </span>
                   <input
                     type="file"
-                    name="receipt"
+                    name={entryField.receipt}
                     accept={receiptTypes.join(',')}
                     onChange={(e) => setReceiptName(e.target.files?.[0]?.name ?? '')}
                   />

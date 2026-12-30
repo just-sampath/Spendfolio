@@ -1,3 +1,4 @@
+import { checkEditorSubmission, entryField } from '../src/ui/features/entries/field-contract'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -74,7 +75,9 @@ function readControls(p: ScreenProps, req: FormRequest, filled: FilledFields = {
   const markup = renderToStaticMarkup(
     <Forms p={p} req={req} after={noop} close={noop} saving={false} beginSave={() => noop} />,
   )
-  return renderedForm(markup, filled)
+  const data = renderedForm(markup, filled)
+  checkEditorSubmission(data, req.kind, req.kind === 'entry' ? req.entryKind : undefined)
+  return data
 }
 
 type Prepared = Command | { command: Command; attachment?: Attachment }
@@ -138,6 +141,79 @@ test('rendered purchase saves ₹600 own, ₹400 owed and the note from a ₹1,0
   assert.equal(entry?.own, 60000)
   assert.equal(entry?.spend, 60000)
   assert.equal((await p.ledger.document<Account>('mira'))!.balance - before, 40000)
+})
+
+test('drifted note, missing or mismatched split fields cannot post a partial purchase', async () => {
+  const p = await workspace()
+  const req: EntryRequest = { kind: 'entry', entryKind: 'purchase', account: 'main', person: 'mira' }
+  const data = readControls(p, req, {
+    title: 'Shared lunch',
+    amount: '1000.00',
+    time,
+    category: 'food',
+    note: 'Keep this note',
+    'share-person': 'mira',
+    'share-value': '400.00',
+  })
+  const changed = (change: (draft: FormData) => void) => {
+    const draft = new FormData()
+    for (const [name, value] of data) draft.append(name, value)
+    change(draft)
+    return draft
+  }
+  const changes = [
+    changed((draft) => {
+      draft.delete(entryField.sharePerson)
+      draft.delete(entryField.shareValue)
+      draft.set('new-friend', 'mira')
+      draft.set('new-amount', '400.00')
+    }),
+    changed((draft) => {
+      draft.delete(entryField.note)
+      draft.set('new-note', 'Keep this note')
+    }),
+    changed((draft) => draft.delete(entryField.shareValue)),
+    changed((draft) => {
+      draft.delete(entryField.sharePerson)
+      draft.delete(entryField.shareValue)
+    }),
+    changed((draft) => draft.delete(entryField.fundValue)),
+    changed((draft) => draft.append(entryField.note, 'Colliding note')),
+  ]
+  const revision = await p.ledger.adapter.revision()
+  for (const malformed of changes) {
+    await assert.rejects(async () => {
+      const { command, attachment } = await entryCommand(malformed, base, p.ledger, entryOptions(p, req))
+      await p.ledger.command(command, attachment)
+    }, /fields do not match|matching share amount|Complete every funding/)
+    assert.equal(await p.ledger.adapter.revision(), revision)
+  }
+  assert.equal(await p.ledger.entry(base.operation), undefined)
+})
+
+test('fee tax and explicit zero survive complete rendered schedule columns', async () => {
+  const p = await workspace()
+  const schedule = readControls(
+    p,
+    { kind: 'plan', account: 'card', purchase: 'stand' },
+    {
+      title: 'Confirmed plan',
+      'inst-principal': '200.00',
+      'inst-interest': '0.00',
+      'inst-fee': '0.00',
+    },
+  )
+  const command = planCommand(schedule, base, false, 'exact', 'stand')
+  assert.equal(command.type, 'plan')
+  assert.deepEqual(
+    [command.plan.installments[0].principal, command.plan.installments[0].interest, command.plan.installments[0].fee],
+    [20000, 0, 0],
+  )
+  schedule.delete(entryField.instFee)
+  assert.throws(() => planCommand(schedule, base, false, 'exact', 'stand'), /Complete every lender schedule row/)
+  const catalog = readControls(p, { kind: 'catalog' })
+  catalog.delete(entryField.catIcon)
+  assert.throws(() => categoriesCommand(catalog, base), /Complete every category row/)
 })
 
 type EntryCase = {

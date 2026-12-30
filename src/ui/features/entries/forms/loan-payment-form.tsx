@@ -1,3 +1,4 @@
+import { entryField } from '../field-contract'
 import { useState } from 'react'
 import { liquidKinds } from '../../../../domain/model'
 import { localTime } from '../../../../domain/math'
@@ -40,18 +41,18 @@ export function LoanPaymentForm({
           <MoneyAccountField liquid={liquid} />
           <Amount
             label="Principal actually paid (₹)"
-            name="principal"
+            name={entryField.principal}
             initial={0}
             onValue={(principal) => setLoanAmounts((x) => ({ ...x, principal }))}
           />
           <Amount
             label="Interest actually paid (₹)"
-            name="interest"
+            name={entryField.interest}
             initial={0}
             onValue={(interest) => setLoanAmounts((x) => ({ ...x, interest }))}
           />
-          <Amount label="Fees actually paid (₹)" name="fee" initial={0} />
-          <Amount label="Of principal, from earmarked contributions (₹)" name="reserve" initial={0} />
+          <Amount label="Fees actually paid (₹)" name={entryField.fee} initial={0} />
+          <Amount label="Of principal, from earmarked contributions (₹)" name={entryField.reserve} initial={0} />
           {plan && (
             <LoanPaymentDates
               plan={plan}
@@ -60,7 +61,7 @@ export function LoanPaymentForm({
               amounts={loanAmounts}
               time={
                 <Field label="Time">
-                  <input name="time" type="time" defaultValue={localTime()} required />
+                  <input name={entryField.time} type="time" defaultValue={localTime()} required />
                 </Field>
               }
             />

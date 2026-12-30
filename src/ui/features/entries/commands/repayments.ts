@@ -1,10 +1,11 @@
+import { entryField, scheduleField } from '../field-contract'
 import type { Command, Plan, Statement, Installment } from '../../../../domain/model'
 import { estimatedSchedule, must, parseMoney, sum } from '../../../../domain/math'
 import { estimateCardEmi, taxOn } from '../../../../domain/card-emi'
 import { billChoice } from './entry'
 import type { FormBase } from './meta'
 import { formMeta } from './meta'
-import { value, optional, amount, number, readFunding, readTerms, readActual } from './read'
+import { value, values, optional, amount, number, readFunding, readTerms, readActual } from './read'
 
 export function planCommand(
   f: FormData,
@@ -14,37 +15,49 @@ export function planCommand(
   purchase?: string,
 ): Command {
   const meta = formMeta(f, base)
-  const count = number(f, 'count')
-  const cols = ['inst-principal', 'inst-interest', 'inst-fee', 'inst-gst', 'inst-fee-gst'].map((k) => f.getAll(k))
+  const count = number(f, entryField.count)
   let terms = cardMode ? readTerms(f) : undefined
   let installments: Plan['installments']
   if (certainty === 'estimated') {
     if (terms) {
-      const result = estimateCardEmi(terms, count, value(f, 'first'))
+      const result = estimateCardEmi(terms, count, value(f, entryField.first))
       terms = result.terms
       installments = result.installments
     } else
       installments = estimatedSchedule(
         count,
-        value(f, 'first'),
-        amount(f, 'principal'),
-        amount(f, 'interest'),
-        amount(f, 'fee'),
+        value(f, entryField.first),
+        amount(f, entryField.principal),
+        amount(f, entryField.interest),
+        amount(f, entryField.fee),
       )
   } else {
-    installments = f.getAll('inst-due').map((due, i) => {
-      const principal = parseMoney(String(cols[0][i])),
-        interest = parseMoney(String(cols[1][i])),
-        fee = parseMoney(String(cols[2][i]))
+    const dates = values(f, entryField.instDue)
+    const principalValues = values(f, entryField.instPrincipal)
+    const interestValues = values(f, entryField.instInterest)
+    const fees = values(f, entryField.instFee)
+    const interestTax = values(f, entryField.instGst)
+    const feeTax = values(f, entryField.instFeeGst)
+    const columns = terms
+      ? [principalValues, interestValues, fees, interestTax, feeTax]
+      : [principalValues, interestValues, fees]
+    must(
+      dates.length > 0 && columns.every((column) => column.length === dates.length),
+      'Complete every lender schedule row.',
+    )
+    installments = dates.map((due, i) => {
+      const principal = parseMoney(principalValues[i]),
+        interest = parseMoney(interestValues[i]),
+        fee = parseMoney(fees[i])
       const interestGst = terms
-        ? cols[3][i]
-          ? parseMoney(String(cols[3][i]))
+        ? interestTax[i]
+          ? parseMoney(interestTax[i])
           : taxOn(interest, terms.gstBps)
         : undefined
-      const feeGst = terms ? (cols[4][i] ? parseMoney(String(cols[4][i])) : taxOn(fee, terms.gstBps)) : undefined
+      const feeGst = terms ? (feeTax[i] ? parseMoney(feeTax[i]) : taxOn(fee, terms.gstBps)) : undefined
       return {
         id: 'row',
-        due: String(due),
+        due,
         principal,
         interest,
         fee,
@@ -63,14 +76,14 @@ export function planCommand(
   const record: Plan = {
     type: 'plan',
     id: base.record,
-    name: value(f, 'title'),
-    debt: value(f, 'debt'),
-    purchase: purchase ?? optional(f, 'purchase-id') ?? optional(f, 'purchase'),
-    project: optional(f, 'project'),
-    person: optional(f, 'person'),
+    name: value(f, entryField.title),
+    debt: value(f, entryField.debt),
+    purchase: purchase ?? optional(f, entryField.purchaseId) ?? optional(f, entryField.purchase),
+    project: optional(f, entryField.project),
+    person: optional(f, entryField.person),
     certainty,
-    noCost: terms ? terms.offer === 'upfront' || terms.offer === 'cashback' : f.has('no-cost'),
-    subsidy: terms?.offset ?? (optional(f, 'subsidy') ? amount(f, 'subsidy') : 0),
+    noCost: terms ? terms.offer === 'upfront' || terms.offer === 'cashback' : f.has(entryField.noCost),
+    subsidy: terms?.offset ?? (optional(f, entryField.subsidy) ? amount(f, entryField.subsidy) : 0),
     installments,
     cardTerms: terms,
   }
@@ -92,9 +105,9 @@ export function emiPostingCommand(
       ...meta,
       type: 'emi-offset',
       plan: plan.id,
-      account: value(f, 'offset-account'),
-      amount: amount(f, 'offset-amount'),
-      clawback: f.has('clawback'),
+      account: value(f, entryField.offsetAccount),
+      amount: amount(f, entryField.offsetAmount),
+      clawback: f.has(entryField.clawback),
     }
   else if (mode === 'close') return { ...meta, type: 'emi-close', plan: plan.id, actual }
   else {
@@ -105,7 +118,7 @@ export function emiPostingCommand(
 export function loanReviseCommand(f: FormData, base: FormBase, plan?: Plan): Command {
   const meta = formMeta(f, base)
   must(plan, 'Choose a loan plan.')
-  const apr = Number(value(f, 'apr')) * 100
+  const apr = Number(value(f, entryField.apr)) * 100
   must(
     Number.isFinite(apr) && Math.abs(apr - Math.round(apr)) < 0.000001,
     'Enter an APR with up to two decimal places.',
@@ -116,10 +129,10 @@ export function loanReviseCommand(f: FormData, base: FormBase, plan?: Plan): Com
     plan: plan.id,
     terms: {
       aprBps: Math.round(apr),
-      emi: amount(f, 'emi'),
-      months: number(f, 'months'),
-      first: value(f, 'first'),
-      mode: value(f, 'loan-mode') as 'tenure' | 'emi',
+      emi: amount(f, entryField.emi),
+      months: number(f, entryField.months),
+      first: value(f, entryField.first),
+      mode: value(f, entryField.loanMode) as 'tenure' | 'emi',
       effective: meta.day,
     },
   }
@@ -131,24 +144,24 @@ export function loanContributionCommand(f: FormData, base: FormBase, plan?: Plan
     ...meta,
     type: 'loan-contribution',
     plan: plan.id,
-    account: value(f, 'account'),
-    amount: amount(f, 'amount'),
+    account: value(f, entryField.account),
+    amount: amount(f, entryField.amount),
   }
 }
 export function loanPaymentCommand(f: FormData, base: FormBase, plan?: Plan): Command {
   const meta = formMeta(f, base, true)
   must(plan, 'Choose a loan plan.')
-  const principal = amount(f, 'principal'),
-    interest = amount(f, 'interest'),
-    fee = amount(f, 'fee'),
-    reserve = amount(f, 'reserve')
+  const principal = amount(f, entryField.principal),
+    interest = amount(f, entryField.interest),
+    fee = amount(f, entryField.fee),
+    reserve = amount(f, entryField.reserve)
   return {
     ...meta,
     type: 'emi-payment',
     plan: plan.id,
     installment: base.operation + ':actual',
-    funding: [{ account: value(f, 'account'), amount: sum([principal, interest, fee]) }],
-    loanActual: { principal, interest, fee, reserve, next: value(f, 'first') },
+    funding: [{ account: value(f, entryField.account), amount: sum([principal, interest, fee]) }],
+    loanActual: { principal, interest, fee, reserve, next: value(f, entryField.first) },
   }
 }
 export function installmentCommand(
@@ -170,16 +183,21 @@ export function installmentCommand(
   }
 }
 export function requoteCommand(f: FormData, base: FormBase, pendingRows: Installment[], plan?: Plan): Command {
-  const meta = { id: base.operation, label: base.label, day: value(f, 'day') || base.day, note: optional(f, 'note') }
+  const meta = {
+    id: base.operation,
+    label: base.label,
+    day: value(f, entryField.day) || base.day,
+    note: optional(f, entryField.note),
+  }
   must(plan?.cardTerms, 'Choose a card plan.')
   const installments: Installment[] = pendingRows.map((row) => ({
     id: row.id,
-    due: value(f, 'due-' + row.id),
-    principal: amount(f, 'principal-' + row.id),
-    interest: amount(f, 'interest-' + row.id),
-    fee: amount(f, 'fee-' + row.id),
-    interestGst: amount(f, 'tax-' + row.id),
-    feeGst: amount(f, 'fee-tax-' + row.id),
+    due: value(f, scheduleField('due', row.id)),
+    principal: amount(f, scheduleField('principal', row.id)),
+    interest: amount(f, scheduleField('interest', row.id)),
+    fee: amount(f, scheduleField('fee', row.id)),
+    interestGst: amount(f, scheduleField('tax', row.id)),
+    feeGst: amount(f, scheduleField('fee-tax', row.id)),
     paidPrincipal: 0,
     paidInterest: 0,
     paidFee: 0,
@@ -189,6 +207,6 @@ export function requoteCommand(f: FormData, base: FormBase, pendingRows: Install
     type: 'requote',
     plan: plan.id,
     installments,
-    certainty: value(f, 'certainty') === 'estimated' ? 'estimated' : 'exact',
+    certainty: value(f, entryField.certainty) === 'estimated' ? 'estimated' : 'exact',
   }
 }

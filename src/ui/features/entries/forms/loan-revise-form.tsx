@@ -1,3 +1,4 @@
+import { entryField } from '../field-contract'
 import { installmentDue } from '../../../../domain/math'
 import { nextLoanDue } from '../../../../domain/loans'
 import { Field } from '../../../shared/components/panels'
@@ -35,11 +36,11 @@ export function LoanReviseForm({
             Monthly reducing-balance estimate only; previously recorded lender payments stay unchanged.
           </p>
           <Field label="Effective date">
-            <input name="day" type="date" defaultValue={formDate} required />
+            <input name={entryField.day} type="date" defaultValue={formDate} required />
           </Field>
           <Field label="Annual interest rate (%)">
             <input
-              name="apr"
+              name={entryField.apr}
               type="number"
               min={0}
               max={100}
@@ -50,7 +51,7 @@ export function LoanReviseForm({
           </Field>
           <Amount
             label="Current EMI (₹)"
-            name="emi"
+            name={entryField.emi}
             initial={
               plan?.loanTerms?.emi ??
               (plan?.installments.find((i) => installmentDue(i))
@@ -60,7 +61,7 @@ export function LoanReviseForm({
           />
           <Field label="Remaining months">
             <input
-              name="months"
+              name={entryField.months}
               type="number"
               min={1}
               max={360}
@@ -71,10 +72,10 @@ export function LoanReviseForm({
             />
           </Field>
           <Field label="Next forecast due date">
-            <input name="first" type="date" defaultValue={plan && nextLoanDue(plan, formDate)} required />
+            <input name={entryField.first} type="date" defaultValue={plan && nextLoanDue(plan, formDate)} required />
           </Field>
           <Field label="Recalculate">
-            <select name="loan-mode" defaultValue={plan?.loanTerms?.mode ?? 'tenure'}>
+            <select name={entryField.loanMode} defaultValue={plan?.loanTerms?.mode ?? 'tenure'}>
               <option value="tenure">Keep EMI; change tenure</option>
               <option value="emi">Keep term; recalculate EMI</option>
             </select>
