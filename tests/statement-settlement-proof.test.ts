@@ -177,3 +177,36 @@ for (const clearFirst of [false, true]) {
     await book.restorable()
   })
 }
+
+test('An unpinned payment entered after the recorded closing snapshot must not change it', async () => {
+  const book = await cardBook()
+  await purchase(book)
+  await recordNovember(book)
+  const payment = await closeDayPayment(book)
+  const laterPurchase = 120_03
+  await book.run(spend(laterPurchase, { day: '2026-11-28', time: '11:30', label: 'Independently entered late charge' }))
+  const initial = await book.bill()
+  assert.equal(initial.ledger, -closingAmount)
+  assert.equal((await statementBillProof(book.ledger, initial)).closing, -closingAmount + paidAmount - laterPurchase)
+
+  await book.run({ type: 'bill-link', day: actionDay, entry: payment, statement: 'bill' })
+  const settled = await book.bill()
+  assert.equal(settled.paid, paidAmount)
+  assert.equal(settled.ledger, initial.ledger, 'Neither the new payment nor a different late charge was in the saved snapshot.')
+  assert.equal((await statementBillProof(book.ledger, settled)).closing, -closingAmount - laterPurchase)
+  await book.run({ type: 'bill-link', day: actionDay, entry: payment })
+  assert.deepEqual(await book.bill(), initial)
+  assert.equal(await book.balance('card'), -closingAmount + paidAmount - laterPurchase)
+
+  // Recording again deliberately refreshes the snapshot. Only then can a
+  // later explicit change remove a payment already counted in that snapshot.
+  await recordNovember(book)
+  assert.equal((await book.bill()).ledger, -closingAmount + paidAmount - laterPurchase)
+  await book.run({ type: 'bill-link', day: actionDay, entry: payment, statement: 'bill' })
+  const refreshed = await book.bill()
+  assert.equal(refreshed.ledger, -closingAmount - laterPurchase)
+  assert.equal(refreshed.total, closingAmount)
+  assert.equal(refreshed.paid, paidAmount)
+  assert.equal((await statementBillProof(book.ledger, refreshed)).closing, refreshed.ledger)
+  await book.restorable()
+})

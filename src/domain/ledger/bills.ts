@@ -397,7 +397,7 @@ export async function planStatementPaymentAllocation(
       const delta = (want ? 1 : -1) * cardDelta(entry, target.card)
       // This audited allocation was made against printed evidence. Clear may
       // already have released that link; Undo still reverses only settlement.
-      changeClosingDaySettlement(target, entry, delta, 'printed')
+      changeClosingDaySettlement(target, entry, delta, 'preserve')
       await repay(write, target)
     }
     if (audit.previous.statement) entry.statement = audit.previous.statement
