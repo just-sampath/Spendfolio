@@ -8,7 +8,7 @@ import { useSave } from '../../../shared/save'
 import type { EntryMode, EntryRequest, Workspace } from '../../../shared/types'
 import { entryAmountError, typedMoney } from '../entry-amount'
 import { entryField } from '../field-contract'
-import { keepDraft, rowDraft, amountSlot, fillDraft } from '../form-draft'
+import { keepDraft, rowDraft, amountSlot, fillDraft, savedCustomTitle } from '../form-draft'
 import type { Draft } from '../form-draft'
 import type { RowDraft } from '../form-fields'
 import { entryCommand } from '../commands/entry'
@@ -163,6 +163,7 @@ function useEntryDraft(kind: EntryRequest['kind'], mode: EntryMode, setMode: (mo
     formRef,
     rows,
     draftProject: draft.current.get(entryField.project)?.[0],
+    draftCustomTitle: savedCustomTitle(draft.current, mode),
     selectMode,
   }
 }

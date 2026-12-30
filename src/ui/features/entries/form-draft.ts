@@ -46,13 +46,23 @@ const checkable = (el: Element): el is HTMLInputElement =>
 export const amountSlot = (mode: string) =>
   ['valuation', 'adjustment'].includes(mode) ? 'amount of ' + mode : entryField.amount
 const accountSlot = (mode: string) => 'account of ' + mode
+/** Required movement descriptions and optional custom labels have independent drafts. */
+export const titleSlot = (mode: string, required: boolean) => 'title of ' + mode + (required ? ':required' : ':custom')
+export function savedCustomTitle(draft: Draft, mode: string) {
+  const title = draft.get(titleSlot(mode, false))?.[0]
+  return typeof title === 'string' ? title : undefined
+}
 const slot = (name: string, mode: string) =>
   name === entryField.amount ? amountSlot(mode) : name === entryField.account ? accountSlot(mode) : name
 // Checkable choices can be reordered or replaced by a different eligible
 // issuer. A saved tick belongs to the same field and value, never its index.
 const checkGroup = (el: HTMLInputElement, mode: string) => JSON.stringify([el.type, slot(el.name, mode)]) + ':'
 const draftKey = (el: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement, mode: string) =>
-  checkable(el) ? checkGroup(el, mode) + el.value : slot(el.name, mode)
+  el.name === entryField.title
+    ? titleSlot(mode, el.required)
+    : checkable(el)
+      ? checkGroup(el, mode) + el.value
+      : slot(el.name, mode)
 
 export function keepDraft(form: HTMLFormElement, draft: Draft, mode: string) {
   const found: Draft = new Map()

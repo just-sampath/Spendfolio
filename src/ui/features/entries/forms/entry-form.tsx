@@ -8,7 +8,7 @@ import { Button } from '../../../shared/components/button'
 import { ReadNotice } from '../../../shared/components/reading'
 import { EntryTypeMenu } from '../editor-controls'
 import { Amount } from '../form-fields'
-import { amountSlot } from '../form-draft'
+import { amountSlot, titleSlot } from '../form-draft'
 import type { EntryRequest } from '../../../shared/types'
 import { NameField, NoteField } from './fields'
 import type { FormProps } from './form-shell'
@@ -148,6 +148,7 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
         {simple && amt}
         {!singleNote && (
           <NameField
+            key={titleSlot(mode, true)}
             mode={mode}
             initial={
               mode === 'reversal'

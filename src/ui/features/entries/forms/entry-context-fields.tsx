@@ -2,8 +2,9 @@ import { ChevronDown, Paperclip } from 'lucide-react'
 import { localTime } from '../../../../domain/math'
 import { receiptTypes } from '../../../../data/repository'
 import { Field } from '../../../shared/components/panels'
-import type { ScreenProps } from '../../../shared/types'
+import type { EntryMode, ScreenProps } from '../../../shared/types'
 import { entryField } from '../field-contract'
+import { titleSlot } from '../form-draft'
 import { EntryWhen } from '../editor-controls'
 import { NameField, NoteField } from './fields'
 import type { EntrySectionProps } from './entry-section-props'
@@ -71,14 +72,7 @@ export function EntryMetadata({
   const summary = metadataLabel.slice(0, -1).join(', ') + ' & ' + metadataLabel.at(-1)
   return (
     <>
-      {singleNote && (
-        <details className="wide form-details custom-description">
-          <summary>
-            Custom description (optional) <ChevronDown size={15} aria-hidden="true" />
-          </summary>
-          <NameField mode={mode} caption="Description" required={false} />
-        </details>
-      )}
+      {singleNote && <CustomDescription key={titleSlot(mode, false)} mode={mode} initial={state.draftCustomTitle} />}
       {mode !== 'reversal' && (
         <details className="wide form-details" open={mode === 'amend' || undefined}>
           <summary>
@@ -132,5 +126,17 @@ export function EntryMetadata({
         </details>
       )}
     </>
+  )
+}
+
+/** A restored custom title must be visible because it overrides the automatic label. */
+export function CustomDescription({ mode, initial }: { mode: EntryMode; initial?: string }) {
+  return (
+    <details className="wide form-details custom-description" open={Boolean(initial?.trim()) || undefined}>
+      <summary>
+        Custom description (optional) <ChevronDown size={15} aria-hidden="true" />
+      </summary>
+      <NameField mode={mode} caption="Description" required={false} initial={initial} />
+    </details>
   )
 }
