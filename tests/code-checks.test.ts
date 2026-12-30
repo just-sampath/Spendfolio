@@ -89,3 +89,18 @@ test('screens stay apart: only entries and statements are shared between feature
   assert.equal(await count(cards, '../../shared/chart'), 0)
   assert.equal(await count('src/ui/shell/app.tsx', '../features/accounts/accounts'), 0)
 })
+
+test('drawing belongs outside components and a component has at most 150 lines', async () => {
+  const rules = await lint('src/ui/shared/components/common.tsx', `
+    export function Example() {
+      const Item = () => <span />
+      return <>{[1].map(() => <span />)}<Item /></>
+    }
+    export function Long() {
+      ${Array(148).fill('String(1)').join('\n')}
+      return <span />
+    }
+  `)
+  assert.equal(count(rules, 'spendfolio/no-inner-drawing'), 1)
+  assert.equal(count(rules, 'max-lines-per-function'), 1)
+})

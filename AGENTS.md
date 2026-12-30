@@ -15,14 +15,24 @@ Spendfolio is a local-only money book. Read [Financial invariants](docs/financia
 2. **An answer belongs to one selection.** Never show it under another account, month, card or plan.
 3. **No silent failure.** Handle every failed read, or write down why it is safe to ignore.
 4. **Saved and refreshed are two results.** If the save worked and the refresh failed, say both.
-5. **Money rules live in `src/domain`,** in a named function with a test. Screens only show the result.
+5. **Money rules live in `src/domain`,** in a named function with a test. Screens only show the result. **Turning a form into a command is also a named function, outside the screen.**
 6. **Ask for today's date when the user acts,** not when the screen was drawn. The sample book keeps its own date.
 7. **Read shared data once per action.** No storage read inside a loop when one read serves every step.
-8. **One screen or form per file,** and no component defined inside another. Give a new family of commands its own file.
+8. **One screen, form or dialog per file.** No component, and no function that draws, inside another. Split a component when it passes about 150 formatted lines. Give a new family of commands its own file.
 9. **Use full names in code you add or change:** `account`, not `a`. Don't rename code you aren't changing.
 10. **A commit moves code or changes what it does,** never both.
+11. **A component takes only what it uses.** Only the screen itself receives the whole screen's props.
+12. **One way to read and one way to save.** Read with `useRead` and save with `useSave`. Don't write loading, busy or error flags by hand.
+13. **A list of kinds is typed,** so a missing kind doesn't compile. Each form names the ids it needs.
+14. **On the second use, share it.** Screen pieces go to `src/ui/shared`, rules go to `src/domain`. Don't build shared pieces in advance.
+15. **The formatter lays out the code.** Never mix formatting with another change.
+
+`bun run lint` checks 8, `bun run check` checks 13 and `bun run format:check` checks 15. The others are for the review.
 
 ## Where files go
+
+- `src/domain/ledger`: one file per family of commands. `src/domain/ledger.ts` starts and finishes every one of them.
+- `src/ui/features/entries/forms` holds one form per file, and `entries/commands` turns each one into its command.
 
 - `src/ui/shell`: the frame around the screens, unlocking, and locking when idle.
 - `src/ui/features/<screen>`: one folder per area of the app, with its own styles. `entries` holds the entry form, details and lists. `statements` holds statement import and review.

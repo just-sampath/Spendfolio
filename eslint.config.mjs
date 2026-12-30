@@ -35,6 +35,10 @@ function sourceName(node) {
   if (node?.type === 'TemplateLiteral' && node.expressions.length === 0) return node.quasis[0].value.cooked
 }
 
+const isDrawing = node => node?.type === 'JSXElement' || node?.type === 'JSXFragment' ||
+  (node?.type === 'ConditionalExpression' && (isDrawing(node.consequent) || isDrawing(node.alternate))) ||
+  (node?.type === 'LogicalExpression' && isDrawing(node.right))
+
 const checks = {
   rules: {
     'no-empty-catch': {
@@ -93,6 +97,28 @@ const checks = {
         }
       },
     },
+    'no-inner-drawing': {
+      meta: {
+        type: 'problem',
+        schema: [],
+        messages: { inner: 'Make {{name}} a component of its own, outside the component that uses it.' },
+      },
+      create(context) {
+        const open = []
+        return {
+          ':function'(node) {
+            // Only a named function inside another one. A callback that draws the items of a list is fine.
+            const name = node.id?.name ?? (node.parent.type === 'VariableDeclarator' ? node.parent.id.name : undefined)
+            open.push({ name, draws: isDrawing(node.body) })
+          },
+          ReturnStatement(node) { if (open.length && isDrawing(node.argument)) open.at(-1).draws = true },
+          ':function:exit'(node) {
+            const { name, draws } = open.pop()
+            if (name && draws && open.length) context.report({ node, messageId: 'inner', data: { name } })
+          },
+        }
+      },
+    },
   },
 }
 
@@ -118,6 +144,8 @@ export default [
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'error',
       'react-hooks/static-components': 'error',
+      'spendfolio/no-inner-drawing': 'error',
+      'max-lines-per-function': ['error', { max: 150, skipBlankLines: true, skipComments: true }],
     },
   },
 ]
