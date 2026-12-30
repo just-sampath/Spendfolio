@@ -7,10 +7,13 @@ A private, India-first money book. Record what you spend, move, owe, share and p
 Requires Node 22.13+ (CI uses Node 24).
 
 ```sh
-npm ci
-npm test
-npm run build
-npm run preview -- --host 127.0.0.1
+npm install --global bun@1.5.0
+bun install --frozen-lockfile
+bun run lint
+bun run check
+bun run test
+bun run build
+bun run preview --host 127.0.0.1
 ```
 
 Open the local preview URL. **Explore with sample data** starts a temporary workspace filled with synthetic amounts. **Create private vault** starts a separate, empty encrypted book in this browser. It needs HTTPS or localhost. To test the offline build, open it online once and wait until **Vault** shows **Offline ready**; then reload the same URL offline.
@@ -18,8 +21,8 @@ Open the local preview URL. **Explore with sample data** starts a temporary work
 ```sh
 npx playwright install chromium
 npm run test:browser
-npm run screenshots
-npm run bench
+bun run screenshots
+bun run bench
 ```
 
 A local Chromium executable can be supplied with the `SPENDFOLIO_CHROMIUM` environment variable. Screenshots are rebuilt from the actual production app, not mockups.

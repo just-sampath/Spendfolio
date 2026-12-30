@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { b64, un64 } from '../src/data/crypto'
 import { enrollQuickUnlock, unwrapQuickUnlock, quickEnvelopeMatches, quickUnlockSupported, type QuickBinding } from '../src/data/quick-unlock'
 const enc=new TextEncoder()
-const url64=(x:Uint8Array)=>b64(x).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
+const url64=(x:Uint8Array<ArrayBuffer>)=>b64(x).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
 const binding:QuickBinding={generation:'generation-1',header:{version:1,salt:b64(new Uint8Array(16)),check:b64(new Uint8Array(42))}}
 const seed=crypto.getRandomValues(new Uint8Array(32)),prf=crypto.getRandomValues(new Uint8Array(32))
 const id=crypto.getRandomValues(new Uint8Array(40))

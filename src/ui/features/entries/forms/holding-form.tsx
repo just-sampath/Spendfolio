@@ -1,0 +1,58 @@
+import { holdingKinds } from '../../../../domain/model'
+import { Field } from '../../../shared/components/panels'
+import type { FormRequest } from '../../../shared/types'
+import { Picker, accOpts, Amount } from '../form-fields'
+import { NameField, NoteField } from './fields'
+import type { FormProps } from './form-shell'
+import { useFormBase, FormShell } from './form-shell'
+import { holdingCommand } from '../commands/records'
+
+export function HoldingForm({
+  form,
+  label,
+}: {
+  form: FormProps<Extract<FormRequest, { kind: 'holding' }>>
+  label: string
+}) {
+  const { p, req } = form
+  const { data } = p
+  const base = useFormBase(p, label, req.id)
+  const hold = data.holdings.find((x) => x.id === req.id)
+  const holders = data.accounts.filter((a) => holdingKinds.includes(a.kind))
+
+  return (
+    <FormShell
+      form={form}
+      title={req.id ? 'Edit ' + label.toLowerCase() : label}
+      ready={true}
+      action="Save"
+      saved="Saved to your money book"
+      command={(f) => holdingCommand(f, base)}
+    >
+      {
+        <>
+          <NameField initial={hold?.name} />
+          <Field label="Holding account">
+            <Picker name="account" initial={hold?.account} items={accOpts(holders)} />
+          </Field>
+          <Amount label="Contributed or insured value (₹)" name="invested" initial={hold?.invested ?? 0} />
+          <Field label="Next schedule date">
+            <input type="date" name="next" defaultValue={hold?.next} />
+          </Field>
+          <Amount label="Maturity or premium amount (₹)" name="expected" initial={hold?.expected} required={false} />
+          <Field label="Schedule">
+            <select name="cadence" defaultValue={hold?.cadence ?? 'once'}>
+              <option value="once">One-time</option>
+              <option value="monthly">Monthly</option>
+              <option value="yearly">Yearly</option>
+            </select>
+          </Field>
+          <Field label="Linked entry reference (optional)">
+            <input name="purchase-id" defaultValue={hold?.entry} />
+          </Field>
+          <NoteField initial={hold?.note} />
+        </>
+      }
+    </FormShell>
+  )
+}

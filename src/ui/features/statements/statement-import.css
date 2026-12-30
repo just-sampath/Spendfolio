@@ -24,6 +24,7 @@
 .import-table .import-diff{font-weight:700}
 .import-staged-list{margin-block-start:.75rem}
 .import-staged-list li{grid-template-columns:minmax(0,1fr) auto auto}
+.import-staged-list li .notice{grid-column:1/-1}
 .import-stage-actions{display:flex;align-items:center;flex-wrap:wrap;gap:.45rem .65rem;justify-content:flex-end}
 .import-stage-actions .text-button{min-height:36px}
 @media(max-width:540px){

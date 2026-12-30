@@ -8,7 +8,7 @@ import type { Write } from '../src/data/repository'
 import { monthReports, monthRolls, queryEvents } from '../src/data/queries'
 import type { Filters, QueryCursor } from '../src/data/queries'
 import { addRollup, monthEnd } from '../src/domain/math'
-import { applyRollup } from '../src/domain/ledger'
+import { applyRollup } from '../src/domain/ledger/rollup'
 import type { Document, Entry, Rollup } from '../src/domain/model'
 
 const december={from:'2026-12-01',through:'2026-12-31'}

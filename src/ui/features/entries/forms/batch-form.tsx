@@ -1,0 +1,136 @@
+import { finance } from '../form-fields'
+import { useRef, useState } from 'react'
+import { holdingKinds, liquidKinds } from '../../../../domain/model'
+import { localTime } from '../../../../domain/math'
+import { ownAccounts } from '../../../shared/arrange'
+import { Field } from '../../../shared/components/panels'
+import type { FormRequest } from '../../../shared/types'
+import type { FormProps } from './form-shell'
+import { useFormBase, FormShell } from './form-shell'
+import { batchCommand } from '../commands/tools'
+
+export function BatchForm({ form }: { form: FormProps<Extract<FormRequest, { kind: 'batch' }>>; label: string }) {
+  const { p } = form
+  const day = p.day
+  const title = 'Batch manual entry'
+  const base = { ...useFormBase(p, title), day }
+  const next = useRef(2),
+    [rows, setRows] = useState([0, 1])
+  const categories = p.data.catalog.categories.filter((c) => !c.archived)
+  const validAccounts = ownAccounts(p.data).filter(
+    (a) => !a.archived && [...liquidKinds, 'card', 'loan', ...holdingKinds].includes(a.kind),
+  )
+  const accountOptions = validAccounts.map((a) => (
+    <option value={a.id} key={a.id}>
+      {a.name}
+    </option>
+  ))
+
+  return (
+    <FormShell
+      form={form}
+      title={title}
+      ready={true}
+      action="Save batch"
+      saved="All batch entries saved together"
+      command={(f) => batchCommand(f, base, rows)}
+      footer="Only confirmed, on-device records"
+    >
+      {' '}
+      <>
+        <p className="notice wide">
+          Record up to 25 actual expenses, income or account transfers at once. Every row is validated and saved
+          together, or nothing changes. Add splits and receipt files separately.
+        </p>
+        {rows.map((id, i) => (
+          <BatchRow
+            key={id}
+            id={id}
+            number={i + 1}
+            day={day}
+            options={accountOptions}
+            categories={categories}
+            remove={() => setRows(rows.filter((x) => x !== id))}
+            removable={rows.length > 1}
+          />
+        ))}
+        {rows.length < 25 && (
+          <button className="button secondary wide" type="button" onClick={() => setRows([...rows, next.current++])}>
+            Add another row
+          </button>
+        )}
+      </>
+    </FormShell>
+  )
+}
+function BatchRow({
+  id,
+  number,
+  day,
+  options,
+  categories,
+  remove,
+  removable,
+}: {
+  id: number
+  number: number
+  day: string
+  options: React.ReactNode
+  categories: { id: string; name: string }[]
+  remove: () => void
+  removable: boolean
+}) {
+  const [kind, setKind] = useState('purchase')
+  return (
+    <fieldset className="wide batch-row">
+      <legend>Posting {number}</legend>
+      <Field label={'Type ' + number}>
+        <select name={'kind-' + id} value={kind} onChange={(e) => setKind(e.target.value)}>
+          <option value="purchase">Expense</option>
+          <option value="income">Income</option>
+          <option value="transfer">Transfer</option>
+        </select>
+      </Field>
+      <Field label={'Date ' + number}>
+        <input required type="date" name={'day-' + id} defaultValue={day} max={day} />
+      </Field>
+      <Field label={'Time ' + number}>
+        <input type="time" name={'time-' + id} defaultValue={localTime()} required />
+      </Field>
+      <Field label={'Description ' + number} wide>
+        <input required name={'label-' + id} maxLength={100} />
+      </Field>
+      {finance('Amount ' + number + ' (₹)', 'amount-' + id)}
+      <Field label={'Account ' + number}>
+        <select required name={'account-' + id}>
+          <option value="">Choose…</option>
+          {options}
+        </select>
+      </Field>
+      {kind === 'purchase' && (
+        <Field label={'Category ' + number}>
+          <select required name={'category-' + id}>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+      {kind === 'transfer' && (
+        <Field label={'To account ' + number}>
+          <select required name={'to-' + id}>
+            <option value="">Choose…</option>
+            {options}
+          </select>
+        </Field>
+      )}
+      {removable && (
+        <button type="button" className="text-button" onClick={remove}>
+          Remove posting {number}
+        </button>
+      )}
+    </fieldset>
+  )
+}

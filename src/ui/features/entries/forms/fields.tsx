@@ -1,0 +1,150 @@
+import type { ReactNode } from 'react'
+import { ChevronDown, Link2 } from 'lucide-react'
+import type { Account, Entry, Statement } from '../../../../domain/model'
+import { dateName, fmt } from '../../../../domain/math'
+import { voidedAs } from '../../../shared/labels'
+import { Field } from '../../../shared/components/panels'
+import type { ScreenProps } from '../../../shared/types'
+import { Picker, accOpts } from '../form-fields'
+import { inPrintedBill } from '../commands/entry'
+
+export function NameField({ initial, caption = 'Name', mode }: { initial?: string; caption?: string; mode?: string }) {
+  return (
+    <Field label={caption} wide>
+      <input
+        name="title"
+        autoComplete="off"
+        list={mode !== undefined && mode === 'purchase' ? 'entry-description-suggestions' : undefined}
+        placeholder={mode !== undefined ? 'Merchant or description' : 'Give it a name'}
+        maxLength={100}
+        defaultValue={initial}
+        required
+      />
+    </Field>
+  )
+}
+// Recent entries follow the header's month, which can turn while the form is open. The purchase already chosen stays.
+export function LinkedPurchase({
+  mandatory = false,
+  purchase,
+  linkedPurchase,
+  setLinkedPurchase,
+  linkedReference,
+  setLinkedReference,
+  recent,
+  voided,
+}: {
+  mandatory?: boolean
+  purchase?: string
+  linkedPurchase?: Entry
+  setLinkedPurchase: (entry: Entry | undefined) => void
+  linkedReference: string
+  setLinkedReference: (value: string) => void
+  recent: Entry[]
+  voided: ScreenProps['data']['voided']
+}) {
+  const recentPurchases = recent.filter((e) => e.kind === 'purchase')
+  const linkable = (
+    linkedPurchase && !recentPurchases.some((e) => e.id === linkedPurchase.id)
+      ? [linkedPurchase, ...recentPurchases]
+      : recentPurchases
+  ).filter((e) => !voidedAs(e, voided))
+  const refOptions = linkable.map((e) => (
+    <option value={e.id} key={e.id}>
+      {dateName(e.day)} · {e.label} · {fmt(e.amount)}
+    </option>
+  ))
+  return (
+    <>
+      {!purchase ? (
+        <>
+          <Field label={mandatory ? 'Original purchase' : 'Linked purchase (optional)'} wide>
+            <Picker
+              name="purchase"
+              items={refOptions}
+              required={false}
+              selected={linkedPurchase?.id ?? ''}
+              onPick={(id) => setLinkedPurchase(linkable.find((e) => e.id === id))}
+            />
+          </Field>
+          <details className="wide form-details">
+            <summary>
+              Use an older entry’s reference <ChevronDown size={15} />
+            </summary>
+            <Field label="Entry reference" hint="Copy it from the original entry’s detail view.">
+              <input
+                name="purchase-id"
+                data-live=""
+                placeholder="Paste entry reference"
+                value={linkedReference}
+                onChange={(event) => setLinkedReference(event.target.value)}
+              />
+            </Field>
+          </details>
+        </>
+      ) : (
+        <p className="notice wide">
+          <Link2 size={16} /> Linked to the selected purchase.
+        </p>
+      )}
+    </>
+  )
+}
+export function NoteField({ initial }: { initial?: string }) {
+  return (
+    <Field label="Note (optional)" wide>
+      <textarea name="note" rows={2} placeholder="Anything worth remembering" maxLength={2000} defaultValue={initial} />
+    </Field>
+  )
+}
+export function CategoryField({ initial, categories }: { initial?: string; categories: ReactNode }) {
+  return (
+    <Field label="Category">
+      <Picker name="category" initial={initial} items={categories} />
+    </Field>
+  )
+}
+export function MoneyAccountField({ initial, liquid }: { initial?: string; liquid: Account[] }) {
+  return (
+    <Field label="Money account">
+      <Picker name="account" initial={initial} items={accOpts(liquid)} />
+    </Field>
+  )
+}
+export function ProjectField({ initial, projectOpts }: { initial?: string; projectOpts: ReactNode }) {
+  return (
+    <Field label="Trip or project">
+      <Picker name="project" initial={initial} items={projectOpts} required={false} />
+    </Field>
+  )
+}
+export function BillField({ initial, card, statements }: { initial?: string; card: string; statements: Statement[] }) {
+  return (
+    <Field
+      label="Link statement (optional)"
+      hint="On the day a bill closes, choose that bill if you paid after it closed."
+      wide
+    >
+      <Picker
+        key={card}
+        name="statement"
+        initial={initial}
+        items={
+          <>
+            {statements
+              .filter((s) => s.card === card)
+              .map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name} · {dateName(s.close)}
+                </option>
+              ))}
+            {statements.some((s) => s.card === card) && (
+              <option value={inPrintedBill}>Already in the bill that closed that day</option>
+            )}
+          </>
+        }
+        required={false}
+      />
+    </Field>
+  )
+}

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Statement } from '../src/domain/model'
-import { blockingAbsoluteCheckpoints } from '../src/domain/ledger'
+import { blockingAbsoluteCheckpoints } from '../src/domain/ledger/checkpoints'
 import type { StatementImport, StatementImportRow } from '../src/domain/statement-import'
 import { statementImportId } from '../src/domain/statement-import'
 import type { ReviewCycle, StatementReconciliation } from '../src/domain/statement-reconciliation'

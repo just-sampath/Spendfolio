@@ -1,0 +1,145 @@
+import { useRef, useState } from 'react'
+import type { Kind } from '../../../../domain/model'
+import { fmt, localTime } from '../../../../domain/math'
+import { OwedCheck, owes, signHint, typedMoney } from '../owed-check'
+import { accountLabels } from '../../../shared/labels'
+import { Field } from '../../../shared/components/panels'
+import type { FormRequest } from '../../../shared/types'
+import { Amount } from '../form-fields'
+import { NameField } from './fields'
+import type { FormProps } from './form-shell'
+import { useFormBase, FormShell } from './form-shell'
+import { accountCommand } from '../commands/records'
+
+export function AccountForm({
+  form,
+  label,
+}: {
+  form: FormProps<Extract<FormRequest, { kind: 'account' }>>
+  label: string
+}) {
+  const { p, req } = form
+  const { data } = p
+  const base = useFormBase(p, label, req.id)
+  const a = data.accounts.find((a) => a.id === req.id)
+  const [accountKind, setAccountKind] = useState<Kind>(
+    (data.accounts.find((a) => a.id === req.id)?.kind ?? req.entryKind ?? 'bank') as Kind,
+  )
+  const [openingText, setOpeningText] = useState('')
+  const amountInput = useRef<HTMLInputElement>(null)
+  const formDate = base.day
+
+  return (
+    <FormShell
+      form={form}
+      title={req.id ? 'Edit ' + label.toLowerCase() : label}
+      ready={true}
+      action="Save"
+      saved="Saved to your money book"
+      command={(f) => accountCommand(f, base, accountKind, a)}
+    >
+      {
+        <>
+          <NameField initial={a?.name} />
+          <Field label="Account type">
+            {a ? (
+              <input value={accountLabels[a.kind]} disabled />
+            ) : (
+              <select
+                className="account-kind-select"
+                value={accountKind}
+                onChange={(e) => setAccountKind(e.target.value as Kind)}
+              >
+                {(
+                  [
+                    ['Day-to-day', ['bank', 'wallet', 'cash']],
+                    ['Credit & people', ['card', 'loan', 'person']],
+                    ['Holdings', ['investment', 'fd', 'insurance']],
+                  ] as [string, Kind[]][]
+                ).map(([label, kinds]) => (
+                  <optgroup key={label} label={label}>
+                    {kinds.map((kind) => (
+                      <option key={kind} value={kind}>
+                        {accountLabels[kind]}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            )}
+          </Field>
+          {!a ? (
+            <>
+              <Amount
+                label="Opening balance (₹)"
+                name="opening"
+                initial={0}
+                suffix={
+                  owes(accountKind)
+                    ? signHint
+                    : accountKind === 'person'
+                      ? 'What they owe you. Use a minus sign for what you owe them.'
+                      : 'Use a minus sign if it is overdrawn.'
+                }
+                onValue={setOpeningText}
+                inputRef={amountInput}
+              />
+              <OwedCheck
+                kind={accountKind}
+                value={typedMoney(openingText)}
+                flip={(text) => {
+                  if (amountInput.current) amountInput.current.value = text
+                  setOpeningText(text)
+                }}
+              />
+            </>
+          ) : (
+            <Field label="Current balance">
+              <input value={fmt(a.balance)} disabled />
+            </Field>
+          )}
+          <Field label="Institution (optional)">
+            <input name="institution" defaultValue={a?.institution} maxLength={100} />
+          </Field>
+          <Field label="Last four digits (optional)">
+            <input name="lastfour" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} defaultValue={a?.lastFour} />
+          </Field>
+          {accountKind === 'card' && (
+            <>
+              <Amount label="Credit limit (₹)" name="limit" initial={a?.limit} />
+              <Field label="Typical cycle day">
+                <input name="cycle" type="number" min={1} max={31} defaultValue={a?.cycleDay} />
+              </Field>
+              <Field label="Typical due day">
+                <input name="due" type="number" min={1} max={31} defaultValue={a?.dueDay} />
+              </Field>
+            </>
+          )}
+          {a && (
+            <label className="check wide">
+              <input type="checkbox" name="archived" defaultChecked={a.archived} /> Archive account (only when all
+              balances and obligations are resolved)
+            </label>
+          )}
+          {!a && (
+            <>
+              <Field
+                label="Opening balance date"
+                hint={
+                  accountKind === 'card'
+                    ? 'To import statements for this card, use the day before the first one starts, with the balance on that day.'
+                    : undefined
+                }
+              >
+                <input type="date" name="day" max={p.day} required defaultValue={formDate} />
+              </Field>
+              <Field label="Time">
+                <input type="time" name="time" required defaultValue={localTime()} />
+              </Field>
+            </>
+          )}
+        </>
+      }
+    </FormShell>
+  )
+}

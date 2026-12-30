@@ -47,3 +47,13 @@ test('a report leaves no worker or listener behind, whatever goes wrong',async t
   assert.deepEqual(await job.promise,[{month:'2026-01'}])
   assert.equal(worker.stopped,1);assert.equal(listeners(),0)
 })
+
+test('a report that cannot open the book says so',async t=>{
+  const scope=globalThis as unknown as {self?:unknown},real=scope.self,answers:{error?:string}[]=[]
+  const worker={postMessage:(answer:{error?:string})=>answers.push(answer)} as {postMessage:unknown;onmessage?:(event:unknown)=>Promise<void>}
+  Object.defineProperty(globalThis,'self',{value:worker,configurable:true,writable:true})
+  t.after(()=>Object.defineProperty(globalThis,'self',{value:real,configurable:true,writable:true}))
+  await import('../src/data/reports.worker')
+  await worker.onmessage!({data:{access:{},kind:'rollups',filters:{}}})
+  assert.equal(answers.length,1);assert.ok(answers[0].error)
+})

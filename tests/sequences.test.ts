@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { Book } from './support/book'
 import { figures } from './support/figures'
 import { day, nextAction, openBook, random } from './support/random'
-import { undoable } from '../src/domain/ledger'
+import { undoable } from '../src/domain/ledger/kinds'
 import type { Entry, Obligation } from '../src/domain/model'
 
 const refused=(e:unknown,where:string)=>assert.equal((e as Error).name,'RuleError',where+': '+(e as Error).stack)

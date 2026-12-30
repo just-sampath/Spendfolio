@@ -1,3 +1,5 @@
+# Windows checkouts keep the line endings that the formatter writes.
+* text=auto eol=lf
 # Sealed files are compared byte for byte, so line endings must not change on Windows.
 *.spendfolio -text
 tests/fixtures/statement-pdf/*.pdf binary

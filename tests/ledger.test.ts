@@ -119,6 +119,10 @@ test('metadata amendments are searchable and a reversal has an immutable, balanc
   assert.equal((await l.month('2026-03'))?.income,0)
   await assert.rejects(l.command({...reverse,id:'again'}),/already been reversed/)
 })
+test('a command type without its own planner is refused',async()=>{
+  const l=await fixture()
+  for(const type of ['toString','constructor','nonsense'])await assert.rejects(l.command({...m(),type} as unknown as Command),/Unknown posting type/)
+})
 test('cursor traversal over several months has no duplicates and supports explicit largest-amount order',async()=>{
   const l=await fixture()
   for(let i=0;i<114;i++)await l.command(purchase(i+1,{label:'Market '+i,day:i<60?'2026-03-10':'2026-04-11'}))

@@ -19,13 +19,77 @@
       "count": 1
     }
   },
+  "src/ui/features/activity/activity.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
   "src/ui/features/cards/card-analytics.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    },
     "react-hooks/exhaustive-deps": {
-      "count": 4
+      "count": 1
+    }
+  },
+  "src/ui/features/cards/cards.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/ui/features/entries/editor-controls.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/ui/features/entries/entry-detail.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/ui/features/entries/entry-list.tsx": {
+    "max-lines-per-function": {
+      "count": 1
     }
   },
   "src/ui/features/entries/entry-parts.tsx": {
     "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/ui/features/entries/forms/entry-form.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/ui/features/holdings/holdings.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/ui/features/overview/overview.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "spendfolio/no-inner-drawing": {
+      "count": 2
+    }
+  },
+  "src/ui/features/planning/budgets.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/ui/features/planning/plans.tsx": {
+    "max-lines-per-function": {
+      "count": 2
+    }
+  },
+  "src/ui/features/reports/reports.tsx": {
+    "max-lines-per-function": {
       "count": 1
     }
   },
@@ -33,32 +97,105 @@
     "@typescript-eslint/no-floating-promises": {
       "count": 1
     },
-    "react-hooks/exhaustive-deps": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/ui/features/statements/bill-box.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 2
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/ui/features/statements/bulk-missing.tsx": {
+    "@typescript-eslint/no-floating-promises": {
       "count": 1
     },
-    "spendfolio/no-empty-catch": {
-      "count": 2
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/ui/features/statements/cycle-form.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    }
+  },
+  "src/ui/features/statements/import-dialog.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/ui/features/statements/issuer-conversion.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "src/ui/features/statements/issuer-installment.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "src/ui/features/statements/opening-box.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    }
+  },
+  "src/ui/features/statements/possible-correction.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    }
+  },
+  "src/ui/features/statements/post-form.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/ui/features/statements/row-editor.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 4
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/ui/features/statements/statement-evidence.tsx": {
+    "max-lines-per-function": {
+      "count": 1
     }
   },
   "src/ui/features/statements/statement-import.tsx": {
     "@typescript-eslint/no-floating-promises": {
-      "count": 4
+      "count": 1
     },
-    "react-hooks/exhaustive-deps": {
-      "count": 2
+    "max-lines-per-function": {
+      "count": 1
     }
   },
   "src/ui/features/statements/statement-issuer.tsx": {
-    "react-hooks/exhaustive-deps": {
-      "count": 3
+    "spendfolio/no-inner-drawing": {
+      "count": 1
     }
   },
   "src/ui/features/statements/statement-reconciliation.tsx": {
     "@typescript-eslint/no-floating-promises": {
-      "count": 14
-    },
-    "react-hooks/exhaustive-deps": {
       "count": 2
+    },
+    "max-lines-per-function": {
+      "count": 1
     }
   },
   "src/ui/features/statements/statement-settings.tsx": {
@@ -67,15 +204,43 @@
     }
   },
   "src/ui/features/statements/statement-validate.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/ui/features/statements/undo-import.tsx": {
     "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    }
+  },
+  "src/ui/features/statements/use-statement-review.ts": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    },
+    "react-hooks/exhaustive-deps": {
       "count": 1
     }
   },
   "src/ui/shell/app.tsx": {
     "@typescript-eslint/no-floating-promises": {
-      "count": 3
+      "count": 2
     },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/ui/shell/unlock.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/ui/shell/use-idle-lock.ts": {
     "react-hooks/exhaustive-deps": {
+      "count": 1
+    }
+  },
+  "src/ui/shell/use-reminders.ts": {
+    "@typescript-eslint/no-floating-promises": {
       "count": 1
     }
   }

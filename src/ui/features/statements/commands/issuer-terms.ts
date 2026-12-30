@@ -1,0 +1,47 @@
+import { parseMoney, rupees } from '../../../../domain/math'
+import type { CardComponents } from '../../../../domain/model'
+import type { InstallmentEvidence, IssuerPlanInput } from '../../../../domain/statement-emi'
+import { emiParts } from '../../../../domain/statement-reconciliation'
+import type { EmiPart } from '../../../../domain/statement-reconciliation'
+import { validIssuerTerms } from '../../../../domain/statement-emi'
+
+export type CashText = Record<EmiPart, string>
+export type DraftTerms = {
+  name: string
+  booked: string
+  first: string
+  months: string
+  rate: string
+  fee: string
+  tax: string
+}
+export const textOf = (money: CardComponents): CashText =>
+  Object.fromEntries(emiParts.map((k) => [k, rupees(money[k])])) as CashText
+export const partValue = (raw: CashText) => {
+  try {
+    const x = Object.fromEntries(emiParts.map((k) => [k, parseMoney(raw[k] || '0')])) as unknown as CardComponents
+    return emiParts.every((k) => (k === 'adjustment' ? Math.abs(x[k]) <= 100 : x[k] >= 0)) ? x : undefined
+  } catch {
+    return undefined
+  }
+}
+export const percentage = (text: string) =>
+  /^\d{1,3}(?:\.\d{1,2})?$/.test(text.trim()) ? Number(parseMoney(text)) : NaN
+export function termsOf(draft: DraftTerms, proof?: InstallmentEvidence) {
+  try {
+    const reference = proof?.identity ?? proof?.reference
+    const t: IssuerPlanInput = {
+      name: draft.name.trim(),
+      booked: parseMoney(draft.booked),
+      first: Number(draft.first),
+      months: Number(draft.months),
+      rateBps: percentage(draft.rate),
+      fee: parseMoney(draft.fee),
+      taxBps: percentage(draft.tax),
+      ...(reference ? { reference } : {}),
+    }
+    if (validIssuerTerms(t)) return t
+  } catch {
+    /* Incomplete drafts never submit */
+  }
+}
