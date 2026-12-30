@@ -32,6 +32,7 @@ const moneyTests = [
   'tests/form-draft.test.tsx',
   'tests/balance-draft.test.tsx',
   'tests/purchase-link.test.tsx',
+  'tests/description-draft.test.tsx',
   'tests/statement-settlement-proof.test.ts',
   'tests/statement-charge-proof.test.ts',
   'tests/statement-cashback-expectation.test.ts',
