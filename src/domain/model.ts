@@ -710,3 +710,6 @@ export const defaultCatalog = (): Catalog => ({
     { id: 'other', name: 'Other', tint: '#cfc6ba', icon: 'dot' },
   ],
 })
+
+/** Every member of a union, as a list. A missing or misspelled one does not compile. */
+export const everyKind = <Kind extends string>(kinds: Record<Kind, true>) => Object.keys(kinds) as Kind[]

@@ -27,7 +27,7 @@ import type {
   Rewards,
   Deletion,
 } from '../domain/model'
-import { defaultCatalog, holdingKinds, liquidKinds } from '../domain/model'
+import { everyKind, defaultCatalog, holdingKinds, liquidKinds } from '../domain/model'
 import {
   addRollup,
   canonical,
@@ -79,95 +79,96 @@ const need = (ok: unknown, message: string): void => must(ok, fail(message))
 const hashLike = (x: unknown) => typeof x === 'string' && /^[a-f0-9]{64}$/.test(x)
 const encoding = new TextEncoder()
 const homeAccountKinds = [...liquidKinds, ...holdingKinds, 'card', 'loan', 'person']
-const eventKinds: EventKind[] = [
-  'purchase',
-  'income',
-  'transfer',
-  'opening',
-  'adjustment',
-  'refund',
-  'cashback',
-  'card-payment',
-  'lend',
-  'borrow',
-  'settle-in',
-  'settle-out',
-  'loan-draw',
-  'emi-payment',
-  'valuation',
-  'reversal',
-  'emi-convert',
-  'emi-bill',
-  'emi-offset',
-  'emi-close',
-  'emi-adopt',
-  'emi-tax',
-  'statement-rounding',
-  'reward-credit',
-  'loan-contribution',
-]
-const metaKinds = [
-  'account',
-  'save',
-  'catalog',
-  'statement',
-  'statement-import',
-  'statement-import-discard',
-  'statement-import-reactivate',
-  'statement-review',
-  'statement-session',
-  'statement-preferences',
-  'card-closing-preference',
-  'statement-payment-allocation',
-  'reward',
-  'plan',
-  'requote',
-  'amend',
-  'receipt-add',
-  'receipt-remove',
-  'correct',
-  'batch',
-  'reconcile',
-  'reward-program',
-  'cashback-expectation',
-  'link-cashback',
-  'loan-revise',
-  'statement-withdraw',
-  'bill-link',
-  'plan-cancel',
-  'remove-budget',
-  'delete',
-  'restore',
-]
-const allDocTypes = [
-  'account',
-  'catalog',
-  'project',
-  'budget',
-  'reserve',
-  'statement',
-  'statement-import',
-  'statement-reconciliation',
-  'statement-preferences',
-  'reward',
-  'subscription',
-  'template',
-  'plan',
-  'holding',
-  'claim',
-  'amendment',
-  'reversed',
-  'obligation',
-  'reconciliation',
-  'correction',
-  'receipt-link',
-  'schedule-revision',
-  'reward-program',
-  'cashback-expectation',
-  'cashback-link',
-  'bill-link',
-  'deletion',
-]
+const eventKinds = everyKind<EventKind>({
+  purchase: true,
+  income: true,
+  transfer: true,
+  opening: true,
+  adjustment: true,
+  refund: true,
+  cashback: true,
+  'card-payment': true,
+  lend: true,
+  borrow: true,
+  'settle-in': true,
+  'settle-out': true,
+  'loan-draw': true,
+  'emi-payment': true,
+  valuation: true,
+  reversal: true,
+  'emi-convert': true,
+  'emi-bill': true,
+  'emi-offset': true,
+  'emi-close': true,
+  'emi-adopt': true,
+  'emi-tax': true,
+  'statement-rounding': true,
+  'reward-credit': true,
+  'loan-contribution': true,
+})
+/** Commands that record something other than one posting of their own kind. */
+const metaKinds = everyKind<Exclude<Command['type'], EventKind>>({
+  account: true,
+  save: true,
+  catalog: true,
+  statement: true,
+  'statement-import': true,
+  'statement-import-discard': true,
+  'statement-import-reactivate': true,
+  'statement-review': true,
+  'statement-session': true,
+  'statement-preferences': true,
+  'card-closing-preference': true,
+  'statement-payment-allocation': true,
+  reward: true,
+  plan: true,
+  requote: true,
+  amend: true,
+  'receipt-add': true,
+  'receipt-remove': true,
+  correct: true,
+  batch: true,
+  reconcile: true,
+  'reward-program': true,
+  'cashback-expectation': true,
+  'link-cashback': true,
+  'loan-revise': true,
+  'statement-withdraw': true,
+  'bill-link': true,
+  'plan-cancel': true,
+  'remove-budget': true,
+  delete: true,
+  restore: true,
+})
+const documentTypes = everyKind<Document['type']>({
+  account: true,
+  catalog: true,
+  project: true,
+  budget: true,
+  reserve: true,
+  statement: true,
+  'statement-import': true,
+  'statement-reconciliation': true,
+  'statement-preferences': true,
+  reward: true,
+  subscription: true,
+  template: true,
+  plan: true,
+  holding: true,
+  claim: true,
+  amendment: true,
+  reversed: true,
+  obligation: true,
+  reconciliation: true,
+  correction: true,
+  'receipt-link': true,
+  'schedule-revision': true,
+  'reward-program': true,
+  'cashback-expectation': true,
+  'cashback-link': true,
+  'bill-link': true,
+  deletion: true,
+})
 const refMap = (parts: { account: Id; delta: number }[]) => Object.fromEntries(parts.map((p) => [p.account, p.delta]))
 const moneyMap = (parts: { account: Id; amount: number }[]) =>
   Object.fromEntries(parts.map((p) => [p.account, p.amount]))
@@ -231,7 +232,7 @@ const plus = (m: Map<string, number>, key: string, n: number) => m.set(key, sum(
 const checkNames = (x: Document) => {
   key(x.id)
   if ('name' in x && x.name !== undefined) label(x.name)
-  need(allDocTypes.includes(x.type), 'Unsupported document type.')
+  need(documentTypes.includes(x.type), 'Unsupported document type.')
 }
 /** Independent projection from authenticated source facts. Keeps only link metadata,
  * current reference records and monthly aggregates, not archive bodies/ciphertext. */
@@ -757,6 +758,22 @@ export async function validateIntegrity(
         integer(d.before)
         need(d.reported - d.before === d.change && sortedDay(d.day), 'Invalid reconciliation.')
         break
+      // Checked where they are read, or by the review checks.
+      case 'account':
+      case 'catalog':
+      case 'claim':
+      case 'statement-reconciliation':
+      case 'statement-preferences':
+      case 'amendment':
+      case 'reversed':
+      case 'correction':
+      case 'receipt-link':
+      case 'schedule-revision':
+      case 'bill-link':
+      case 'deletion':
+        break
+      default:
+        d satisfies never
     }
   }
   const histories = new Map<Id, Statement[]>()

@@ -38,7 +38,7 @@ const finance = (label: string, name: string, initial?: number) => (
     <input required name={name} inputMode="decimal" defaultValue={initial === undefined ? '' : rupees(initial)} />
   </Field>
 )
-const powerTitles: Record<string, string> = {
+const powerTitles: Record<'reconcile' | 'batch' | 'receipt-add' | 'requote', string> = {
   reconcile: 'Reconcile account',
   batch: 'Batch manual entry',
   'receipt-add': 'Attach a receipt',
@@ -98,7 +98,7 @@ export default function PowerForms({ p, req, close, after, beginSave, saving }: 
       let attachment: Attachment | undefined, command: Command
       const meta = {
         id: operation,
-        label: powerTitles[req.kind],
+        label: powerTitles[req.kind as keyof typeof powerTitles],
         day: text(f, 'day') || day,
         ...(req.kind === 'reconcile' ? { time: text(f, 'time'), manual: true } : {}),
         note: text(f, 'note') || undefined,
@@ -196,7 +196,7 @@ export default function PowerForms({ p, req, close, after, beginSave, saving }: 
     </option>
   ))
   return (
-    <Modal title={powerTitles[req.kind]} close={close} saving={saving}>
+    <Modal title={powerTitles[req.kind as keyof typeof powerTitles]} close={close} saving={saving}>
       <form autoComplete="off" className="entry-form" onSubmit={submit}>
         <fieldset className="form-grid editor-fields" disabled={saving}>
           {req.kind === 'reconcile' && (

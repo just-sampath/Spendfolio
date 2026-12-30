@@ -449,7 +449,7 @@ function StandardForms({ p, req, close, after, beginSave, saving }: Props) {
         : req.holding
           ? 'Record insurance premium'
           : req.kind === 'card-emi-post'
-            ? (postingTitles[req.entryKind ?? ''] ?? forms[req.kind])
+            ? (postingTitles[(req.entryKind ?? '') as keyof typeof postingTitles] ?? forms[req.kind])
             : req.kind === 'entry'
               ? req.subscription
                 ? 'Record renewal'

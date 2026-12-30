@@ -121,7 +121,7 @@ export function CardFields({ day }: { day: string }) {
     </>
   )
 }
-export const postingTitles: Record<string, string> = {
+export const postingTitles: Record<'convert' | 'bill' | 'offset' | 'close', string> = {
   convert: 'Confirm card conversion',
   bill: 'Post issuer installment',
   offset: 'Post cashback or clawback',
@@ -147,7 +147,12 @@ export function CardPosting({
   return (
     <>
       <Field label="Ledger description" wide>
-        <input name="title" defaultValue={plan.name + ' · ' + postingTitles[mode]} required maxLength={100} />
+        <input
+          name="title"
+          defaultValue={plan.name + ' · ' + postingTitles[mode as keyof typeof postingTitles]}
+          required
+          maxLength={100}
+        />
       </Field>
       <Field label="Actual issuer date">
         <input name="day" type="date" defaultValue={day} required />
