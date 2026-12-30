@@ -1,11 +1,11 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import type { Claim, Entry } from '../../../../domain/model'
+import type { Account, Claim, Entry } from '../../../../domain/model'
 import { must, rupees } from '../../../../domain/math'
 import { safeValue } from '../../../../domain/rewards'
 import { useRead } from '../../../shared/components/reading'
 import { useSave } from '../../../shared/save'
-import type { EntryMode, EntryRequest } from '../../../shared/types'
+import type { EntryMode, EntryRequest, Workspace } from '../../../shared/types'
 import { entryAmountError, typedMoney } from '../entry-amount'
 import { entryField } from '../field-contract'
 import { keepDraft, rowDraft, amountSlot, fillDraft } from '../form-draft'
@@ -15,6 +15,8 @@ import { entryCommand } from '../commands/entry'
 import { entryDefaults, oneNoteEntry } from '../commands/entry-defaults'
 import type { FormProps } from './form-shell'
 import { useFormBase } from './use-form-base'
+import { balanceAccountSelection, isBalanceMode, requireBalanceAccount } from './balance-account'
+import type { BalanceMode } from './balance-account'
 
 export const entryModeLabels: Record<EntryMode, string> = {
   purchase: 'Expense',
@@ -94,6 +96,12 @@ function useEntryDraft(kind: EntryRequest['kind'], mode: EntryMode, setMode: (mo
     amountInput.current?.setCustomValidity(message)
     if (amountProblem) setAmountProblem(message)
   }
+  function resetAmount(value?: number) {
+    const raw = value === undefined ? '' : rupees(value)
+    if (amountInput.current) amountInput.current.value = raw
+    changeAmount(raw)
+    setAmountProblem('')
+  }
   function showKeypad() {
     setAmountMethod('keypad')
     setKeypadOpen(true)
@@ -148,6 +156,7 @@ function useEntryDraft(kind: EntryRequest['kind'], mode: EntryMode, setMode: (mo
     setAmountProblem,
     typedAmount,
     changeAmount,
+    resetAmount,
     paymentTotal,
     setPaymentTotal,
     keypadOpen,
@@ -162,6 +171,24 @@ function useEntryDraft(kind: EntryRequest['kind'], mode: EntryMode, setMode: (mo
   }
 }
 
+function useBalanceTargets(
+  data: Pick<Workspace, 'accounts' | 'plans'>,
+  mode: EntryMode,
+  initial: string,
+  resetValuation: (account?: Account) => void,
+) {
+  const [targets, setTargets] = useState<Record<BalanceMode, string>>({ adjustment: initial, valuation: initial })
+  const { accounts, account } = balanceAccountSelection(data, mode, targets)
+  function setBalanceAccount(id: string) {
+    if (!isBalanceMode(mode)) return
+    const next = accounts.find((candidate) => candidate.id === id)
+    setTargets((current) => ({ ...current, [mode]: next?.id ?? '' }))
+    // An absolute value belongs to the selected holding, not the earlier holding's default.
+    if (mode === 'valuation' && next?.id !== account?.id) resetValuation(next)
+  }
+  return { balanceAccounts: accounts, balanceAccount: account, setBalanceAccount }
+}
+
 export function useEntryController({
   p,
   req,
@@ -173,18 +200,23 @@ export function useEntryController({
   const [mode, setMode] = useState<EntryMode>(req.entryKind ?? 'purchase')
   const sources = useEntrySources(req, p, mode)
   const editor = useEntryDraft(req.kind, mode, setMode)
-  const { originalEntry, claim, refundReady, sourceBlocked, manualRefund } = sources
+  const { originalEntry, claim, refundReady, manualRefund } = sources
   const { typedAmount, paymentTotal } = editor
   const defaults = entryDefaults(req, data)
   const automaticLabel = oneNoteEntry(req, mode)
   const { sub, template, dup, samePoints, settlement, amountDefault } = defaults
+  const adjusted = dup?.legs.find((leg) => !leg.account.startsWith('@'))
+  const balance = useBalanceTargets(data, mode, req.account ?? adjusted?.account ?? '', (account) =>
+    editor.resetAmount(dup ? undefined : account?.balance),
+  )
+  const sourceBlocked = sources.sourceBlocked || (isBalanceMode(mode) && !balance.balanceAccount)
   const [selectedCard, setCard] = useState(req.account ?? '')
   const [receiptName, setReceiptName] = useState('')
   const entryDefault =
     mode === 'valuation'
       ? dup
         ? undefined
-        : data.accounts.find((a) => a.id === req.account)?.balance
+        : balance.balanceAccount?.balance
       : mode === 'adjustment' && dup
         ? dup.legs.find((l) => !l.account.startsWith('@'))?.delta
         : amountDefault
@@ -194,8 +226,6 @@ export function useEntryController({
   const checkoutProgram = data.rewardPrograms.find((x) => x.card === rewardCard),
     discount = safeValue(checkoutProgram?.checkout, rewardPoints)
   const useReward = mode === 'purchase' && !!rewardCard
-  const adjusted = dup?.legs.find((l) => !l.account.startsWith('@')),
-    [adjustedAccount, setAdjustedAccount] = useState(req.account ?? adjusted?.account ?? '')
   const visibleAmount =
     mode === 'card-payment' ? paymentTotal : typedAmount === undefined ? entryDefault : typedMoney(typedAmount)
   const fundedAmount =
@@ -225,6 +255,7 @@ export function useEntryController({
     const f = new FormData(event.currentTarget)
     await save(
       async () => {
+        requireBalanceAccount(mode, balance.balanceAccount, f)
         const { command, attachment } = await entryCommand(f, { ...base, day: formDate }, p.ledger, {
           ...defaults,
           mode,
@@ -247,7 +278,7 @@ export function useEntryController({
     )
   }
 
-  const adjusting = mode === 'adjustment' ? data.accounts.find((a) => a.id === adjustedAccount) : undefined
+  const adjusting = mode === 'adjustment' ? balance.balanceAccount : undefined
   const showsSaveAmount =
     fundedAmount !== undefined &&
     (mode === 'valuation' ||
@@ -256,6 +287,8 @@ export function useEntryController({
   return {
     ...sources,
     ...editor,
+    ...balance,
+    sourceBlocked,
     defaults,
     automaticLabel,
     mode,
@@ -283,7 +316,6 @@ export function useEntryController({
     visibleAmount,
     fundedAmount,
     adjusted,
-    setAdjustedAccount,
     adjusting,
     saveAmount: showsSaveAmount ? fundedAmount : undefined,
   }

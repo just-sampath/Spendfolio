@@ -87,24 +87,24 @@ function LoanFields({ data, req }: EntrySectionProps) {
   )
 }
 
-function BalanceFields({ data, req, state }: EntrySectionProps) {
-  const { mode, adjusted, setAdjustedAccount, adjusting, typedAmount, entryDefault } = state
-  const own = ownAccounts(data)
-  const holders = data.accounts.filter((a) => holdingKinds.includes(a.kind))
+function BalanceFields({ req, state }: EntrySectionProps) {
+  const { mode, adjusted, balanceAccounts, balanceAccount, setBalanceAccount, adjusting, typedAmount, entryDefault } =
+    state
   return (
     <>
       {(mode === 'valuation' || mode === 'adjustment') && (
         <Field label="Account">
           <Picker
             name={entryField.account}
-            initial={req.account ?? adjusted?.account}
-            items={accOpts(mode === 'valuation' ? holders : own)}
-            onPick={setAdjustedAccount}
+            selected={balanceAccount?.id ?? ''}
+            items={accOpts(balanceAccounts)}
+            onPick={setBalanceAccount}
           />
         </Field>
       )}
       {adjusting && (
         <OwedAfter
+          key={adjusting.id}
           kind={adjusting.kind}
           before={
             adjusting.balance - (req.action === 'correct' && adjusted?.account === adjusting.id ? adjusted.delta : 0)
