@@ -10,8 +10,17 @@ import './ui/features/statements/statement-reconciliation.css'
 import { App } from './ui/shell/app'
 import { startOffline } from './ui/shared/offline'
 import { RecoveryBoundary } from './ui/shared/components/recovery-boundary'
-const mount=document.getElementById('root')
-if(mount)createRoot(mount,{
-  onCaughtError:()=>{ /* Recovery keeps private exception details out of the console. */ },
-}).render(<RecoveryBoundary scope="app"><App/></RecoveryBoundary>)
-window.addEventListener('load',()=>{void startOffline()})
+const mount = document.getElementById('root')
+if (mount)
+  createRoot(mount, {
+    onCaughtError: () => {
+      /* Recovery keeps private exception details out of the console. */
+    },
+  }).render(
+    <RecoveryBoundary scope="app">
+      <App />
+    </RecoveryBoundary>,
+  )
+window.addEventListener('load', () => {
+  void startOffline()
+})

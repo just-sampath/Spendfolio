@@ -1,0 +1,2 @@
+# The redesign replaces the styles, and one test reads them line by line.
+*.css

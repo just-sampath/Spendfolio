@@ -11,6 +11,8 @@
     "build": "node scripts/statement-reader-assets.mjs && tsc --noEmit && vite build && node scripts/precache.mjs",
     "preview": "vite preview --host 0.0.0.0",
     "test": "bun test --parallel --timeout 30000",
+    "format": "bun fmt src",
+    "format:check": "bun fmt --check src",
     "check": "bun check",
     "test:browser": "playwright test",
     "bench": "node --import tsx scripts/benchmark.mjs",
