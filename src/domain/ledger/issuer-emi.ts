@@ -8,6 +8,7 @@ import { closingRuleOn } from '../statement-attribution'
 import type { CommandOf, Write, Planned } from './write'
 import { EQUITY, SPEND, CASHBACK, clone, unique, add } from './write'
 import { cardBills } from './bill-links'
+import { issuerCashbackThroughDates } from './issuer-offsets'
 
 /** The day the issuer moved the purchase into unbilled principal. */
 export const convertedOn = async (write: Write, p: Plan) =>
@@ -295,18 +296,28 @@ export async function planEmiOffset(write: Write, command: CommandOf<'emi-offset
     'Only a separately posted cashback offer can record this adjustment.',
   )
   await write.account(command.account, [...liquidKinds, 'card'])
-  const n = money(command.amount),
-    delta = command.clawback ? -n : n
-  const net = sum([p.offsetNet ?? 0, delta])
-  must(net >= 0, 'A clawback cannot exceed the cashback actually received.')
+  const amount = money(command.amount)
+  const delta = command.clawback ? -amount : amount
   const q = await write.requireDoc<Claim>(p.purchase, 'claim')
+  const purchase = await write.reader.entry(q.id)
+  must(purchase?.kind === 'purchase' && !q.reversed, 'Choose an active purchase for this issuer cashback.')
+  must(command.day >= purchase.day, 'Issuer cashback cannot precede the original purchase.')
+  const history = (await write.reader.linkedEntries(p.id, purchase.day, today())).filter(
+    (entry) => entry.kind === 'emi-offset',
+  )
+  const net = issuerCashbackThroughDates(purchase.day, [...history, { day: command.day, cashback: delta }])
+  must(
+    net !== undefined,
+    'A clawback cannot exceed the cashback actually received by that date or leave a later clawback unfunded.',
+  )
+  must(net === sum([p.offsetNet ?? 0, delta]), 'The plan’s posted issuer cashback does not match its journal.')
   q.cashback = sum([q.cashback, delta])
   must(q.cashback >= 0 && q.cashback <= q.total, 'This linked cashback exceeds the purchase or posted credit.')
   p.offsetNet = net
   p.offsetPosted = command.day
   write.put(p)
   write.put(q)
-  const e = write.record('emi-offset', n)
+  const e = write.record('emi-offset', amount)
   e.linked = p.id
   e.cashback = delta
   add(e, command.account, delta)

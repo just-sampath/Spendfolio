@@ -678,6 +678,8 @@ export interface Reader {
   related?<T extends Document>(kind: T['type'], field: string, value: Id): Promise<T[]>
   /** Every entry that moved this account between two days, both included. */
   movements(account: Id, from: Day, through: Day): Promise<Entry[]>
+  /** Entries linked to one record across all accounts, with inclusive dates. */
+  linkedEntries(linked: Id, from: Day, through: Day): Promise<Entry[]>
   /** The command that recorded an entry, when this book still has it. */
   recorded?(id: Id): Promise<Command | undefined>
   operationRevision?(id: Id): Promise<number | undefined>

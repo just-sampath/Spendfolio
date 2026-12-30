@@ -43,6 +43,8 @@ import {
   validMonth,
 } from '../domain/math'
 import { applyRollup } from '../domain/ledger/rollup'
+import { issuerCashbackThroughDates } from '../domain/ledger/issuer-offsets'
+import type { DatedIssuerCashback } from '../domain/ledger/issuer-offsets'
 import { statementEmiUndoKinds, undoable } from '../domain/ledger/kinds'
 import {
   baseKind,
@@ -271,6 +273,7 @@ export async function validateIntegrity(
     sameDayGrossExtra = new Map<Id, number>()
   const grossExtra = (e: Entry, card: Id) => direction(e) * e.amount - cardDelta(e, card)
   const planEvents = new Map<Id, Entry[]>(),
+    issuerCashback = new Map<Id, DatedIssuerCashback[]>(),
     sameDayPayments = new Map<Id, number>(),
     reversals: Entry[] = [],
     reversedOriginal = new Set<Id>(),
@@ -972,6 +975,9 @@ export async function validateIntegrity(
         must(p?.cardTerms?.offer === 'cashback' && p.purchase, fail('Cashback adjustment has no matching offer.'))
         const s = claim(p.purchase)
         s.cashback = sum([s.cashback, e.cashback])
+        const offsets = issuerCashback.get(p.id) ?? []
+        offsets.push({ day: e.day, cashback: e.cashback })
+        issuerCashback.set(p.id, offsets)
       } else if (e.linked) {
         const s = claim(e.linked)
         s.cashback = sum([s.cashback, e.cashback])
@@ -1543,6 +1549,15 @@ export async function validateIntegrity(
   for (const p of plans.values()) {
     const postings = (planEvents.get(p.id) ?? []).filter((e) => !e.voided && !reversedOriginal.has(e.id))
     if (p.cardTerms) {
+      const offsets = issuerCashback.get(p.id) ?? []
+      const purchaseDay = p.purchase ? claims.get(p.purchase)?.purchase?.day : undefined
+      const cashback = !offsets.length ? 0 : purchaseDay && issuerCashbackThroughDates(purchaseDay, offsets)
+      need(cashback !== undefined, 'Issuer cashback precedes its purchase or a dated clawback exceeds received credit.')
+      need(
+        cashback === (p.offsetNet ?? 0) &&
+          (offsets.length ? offsets.some(({ day }) => day === p.offsetPosted) : !p.offsetPosted),
+        'The plan’s posted issuer cashback does not match its journal.',
+      )
       const converts = postings.filter((e) => e.kind === 'emi-convert' || e.kind === 'emi-adopt')
       need(converts.length === (p.emiAccount ? 1 : 0), 'Duplicate or missing issuer conversion.')
       if (p.converted)
