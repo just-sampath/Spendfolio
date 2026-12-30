@@ -145,7 +145,7 @@ export interface Rollup {
   accounts: Record<Id, Record<Day, Paise>>
   projects: Record<Id, Slice>; cardPayments?:Record<Id,Record<Day,Paise>>; rewardCredits?:Paise; rewardSavings?:Paise
 }
-export interface Attachment { id: Id; name: string; mime: string; bytes: Uint8Array }
+export interface Attachment { id: Id; name: string; mime: string; bytes: Uint8Array<ArrayBuffer> }
 export interface Meta { id: Id; day: Day; time?:string; timeFilled?:true; issuerImport?:true; manual?:boolean; label: string; note?: string; merchant?: string; tags?: string[]; receipt?: Id }
 export type Command =
   | StatementSessionCommand

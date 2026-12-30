@@ -1,5 +1,6 @@
 {
   "compilerOptions": {
+    "types": ["node", "vite/client"],
     "target": "ES2022", "module": "ESNext", "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "moduleResolution": "Bundler", "jsx": "react-jsx", "strict": true,
     "noEmit": true, "isolatedModules": true, "verbatimModuleSyntax": true,

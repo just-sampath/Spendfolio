@@ -95,7 +95,7 @@ async function encryptedWrites(generation:string,keys:Keys,writes:Write[],lookup
     const o=w.store==='documents'?id:w.order??''
     const ad=scope(w.store,id,b,o),terms=w.bucket&&!w.remove?referenceTerms(w.store,w.value):[]
     const x=await Promise.all(terms.map(ref=>lookup(w.store+'/ref/'+w.bucket+'/'+ref).then(k=>generation+'|'+k+'|'+o)))
-    const data=w.remove?new ArrayBuffer(0):w.store==='receipts'?await encrypt(keys.data,w.value as Uint8Array,ad):await seal(keys.data,w.value,ad)
+    const data=w.remove?new ArrayBuffer(0):w.store==='receipts'?await encrypt(keys.data,w.value as Uint8Array<ArrayBuffer>,ad):await seal(keys.data,w.value,ad)
     return {store:w.store,remove:w.remove,row:{pk:rowKey(generation,id),g:generation,id,b,o,data,x}}
   }))
 }
@@ -213,7 +213,7 @@ export class VaultAdapter implements Adapter {
     must(!this.#quickEnrollment,'A device unlock enrollment is already running.')
     const controller=new AbortController(),relay=()=>controller.abort()
     signal?.addEventListener('abort',relay,{once:true});this.#quickEnrollment=controller
-    let seed:Uint8Array|undefined
+    let seed:Uint8Array<ArrayBuffer>|undefined
     const check=()=>{this.#keys();deviceAbort(controller.signal)}
     try {
       const before=await getState(this.db);check()
@@ -384,7 +384,7 @@ export async function unlockVault(passphrase:string):Promise<VaultAdapter>{
 export async function unlockVaultQuick(signal?:AbortSignal):Promise<VaultAdapter> {
   deviceAbort(signal)
   const db=await database()
-  let seed:Uint8Array|undefined
+  let seed:Uint8Array<ArrayBuffer>|undefined
   try{
     const before=await getState(db);deviceAbort(signal)
     must(before?.indexed===2&&quickEnvelopeMatches(before.quick,before),'Device unlock is not enrolled for this vault. Use your passphrase.')
@@ -513,7 +513,7 @@ function recordSource(db:IDBDatabase,g:string,keys:Keys,legacy:boolean,check:()=
   const indexRow=async(store:Store,row:Row,value:unknown)=>{
     const v=value as {id:string;type?:string;day?:string;month?:string}
     let id:string|undefined,bucket='',order=''
-    if(store==='receipts')id=receiptRecord(value as Uint8Array).id
+    if(store==='receipts')id=receiptRecord(value as Uint8Array<ArrayBuffer>).id
     else if(store==='operations')id=(value as Operation).id
     else if(store==='months')id=v.month
     else{id=v.id;bucket=store==='documents'?v.type!:v.day!.slice(0,7);order=store==='documents'?id:v.day!.slice(-2)+':'+id}

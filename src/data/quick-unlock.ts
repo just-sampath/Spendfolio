@@ -17,10 +17,10 @@ export interface QuickEnvelope extends QuickBinding {
 const encoder = new TextEncoder()
 const decoder = new TextDecoder('utf-8', {fatal: true})
 const random = () => crypto.getRandomValues(new Uint8Array(32))
-const url64 = (bytes: Uint8Array|ArrayBuffer) => b64(bytes).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
+const url64 = (bytes: Uint8Array<ArrayBuffer>|ArrayBuffer) => b64(bytes).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
 const fromUrl64 = (s:string) => un64(s.replaceAll('-','+').replaceAll('_','/')+'='.repeat((4-s.length%4)%4))
 const bytes = (v:BufferSource) => v instanceof ArrayBuffer ? new Uint8Array(v) : new Uint8Array(v.buffer,v.byteOffset,v.byteLength)
-const same = (a:Uint8Array,b:Uint8Array) => a.length===b.length&&a.every((v,i)=>v===b[i])
+const same = (a:Uint8Array<ArrayBuffer>,b:Uint8Array<ArrayBuffer>) => a.length===b.length&&a.every((v,i)=>v===b[i])
 const abortCheck = (signal?:AbortSignal) => {if(signal?.aborted)throw new DOMException('Quick unlock cancelled.','AbortError')}
 const supportMessage = 'Device quick unlock is not available here. Use your vault passphrase.'
 const notVerified = 'Device verification did not supply a valid encryption secret. Use your vault passphrase.'
@@ -77,12 +77,12 @@ function aad(q:Omit<QuickEnvelope,'wrapped'>){
   return JSON.stringify(['spendfolio/local-quick-unlock/v1',q.version,q.origin,q.rpId,q.generation,
     q.header.version,q.header.salt,q.header.check,q.credentialId,q.prfSalt])
 }
-async function wrappingKey(prf:Uint8Array,salt:Uint8Array):Promise<CryptoKey>{
+async function wrappingKey(prf:Uint8Array<ArrayBuffer>,salt:Uint8Array<ArrayBuffer>):Promise<CryptoKey>{
   const root=await crypto.subtle.importKey('raw',prf,'HKDF',false,['deriveKey'])
   return crypto.subtle.deriveKey({name:'HKDF',hash:'SHA-256',salt,info:encoder.encode('spendfolio/quick-unlock/v1/wrapping')},
     root,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])
 }
-function checkClientData(credential:PublicKeyCredential,expected:{challenge:Uint8Array;origin:string;type:string}){
+function checkClientData(credential:PublicKeyCredential,expected:{challenge:Uint8Array<ArrayBuffer>;origin:string;type:string}){
   must(credential.type==='public-key'&&credential.rawId.byteLength>0&&credential.rawId.byteLength<=3072,notVerified)
   const raw=credential.response.clientDataJSON
   must(raw.byteLength>0&&raw.byteLength<=8192,notVerified)
@@ -90,7 +90,7 @@ function checkClientData(credential:PublicKeyCredential,expected:{challenge:Uint
   must(data.challenge===url64(expected.challenge)&&data.origin===expected.origin&&data.type===expected.type&&
     (data.crossOrigin===undefined||data.crossOrigin===false)&&(data.topOrigin===undefined||data.topOrigin===expected.origin),notVerified)
 }
-async function assertPrf(q:Omit<QuickEnvelope,'wrapped'>,signal?:AbortSignal):Promise<Uint8Array>{
+async function assertPrf(q:Omit<QuickEnvelope,'wrapped'>,signal?:AbortSignal):Promise<Uint8Array<ArrayBuffer>>{
   abortCheck(signal)
   const challenge=random()
   const credential=await navigator.credentials.get({publicKey:{
@@ -116,7 +116,7 @@ async function assertPrf(q:Omit<QuickEnvelope,'wrapped'>,signal?:AbortSignal):Pr
     return result
   } catch(error){result?.fill(0);throw error}
 }
-export async function enrollQuickUnlock(seed:Uint8Array,binding:QuickBinding,signal?:AbortSignal):Promise<QuickEnvelope>{
+export async function enrollQuickUnlock(seed:Uint8Array<ArrayBuffer>,binding:QuickBinding,signal?:AbortSignal):Promise<QuickEnvelope>{
   abortCheck(signal)
   must(seed.length===32&&validBinding(binding),'Invalid vault key binding.')
   must(await quickUnlockSupported(),supportMessage)
@@ -150,7 +150,7 @@ export async function enrollQuickUnlock(seed:Uint8Array,binding:QuickBinding,sig
     return {...q,wrapped}
   } finally {prf.fill(0)}
 }
-export async function unwrapQuickUnlock(q:QuickEnvelope,binding:QuickBinding,signal?:AbortSignal):Promise<Uint8Array>{
+export async function unwrapQuickUnlock(q:QuickEnvelope,binding:QuickBinding,signal?:AbortSignal):Promise<Uint8Array<ArrayBuffer>>{
   abortCheck(signal)
   must(quickEnvelopeMatches(q,binding),'Quick unlock no longer matches this vault. Use the passphrase.')
   must(await quickUnlockSupported(),supportMessage)

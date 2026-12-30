@@ -63,7 +63,7 @@ function bounded<T>(promise:Promise<T>,signal:AbortSignal):Promise<T>{
   })
 }
 
-function openPdf(bytes:Uint8Array,password:string){
+function openPdf(bytes:Uint8Array<ArrayBuffer>,password:string){
   GlobalWorkerOptions.workerSrc=absolute(pdfWorker)
   GlobalWorkerOptions.rendererSrc=absolute(rendererWorker)
   const assets=absolute('./statement-reader-v1/')
@@ -75,7 +75,7 @@ function openPdf(bytes:Uint8Array,password:string){
 }
 /** Only the masked card number of a text PDF that was read before. A locked or
  * scanned file gives nothing, and the person is told that it was not compared. */
-export async function readCardEnding(bytes:Uint8Array,password:string,outer?:AbortSignal){
+export async function readCardEnding(bytes:Uint8Array<ArrayBuffer>,password:string,outer?:AbortSignal){
   const ended=new AbortController(),{signal}=ended,cancel=()=>ended.abort(),timer=setTimeout(cancel,15_000),loader=openPdf(bytes,password)
   outer?.addEventListener('abort',cancel,{once:true})
   if(outer?.aborted)cancel()
@@ -89,7 +89,7 @@ export async function readCardEnding(bytes:Uint8Array,password:string,outer?:Abo
 /** PDF parsing and rendering use PDF.js workers. OCR and the layout pass run
  * in additional dedicated workers. No document URL, scripts, forms, external
  * links, embedded attachments or password leave this page's installed build. */
-export async function decodeStatementPdf(bytes:Uint8Array,password:string,options:PdfReadOptions={}){
+export async function decodeStatementPdf(bytes:Uint8Array<ArrayBuffer>,password:string,options:PdfReadOptions={}){
   const ended=new AbortController(),signal=ended.signal,outer=options.signal
   const cancel=()=>ended.abort()
   outer?.addEventListener('abort',cancel,{once:true})

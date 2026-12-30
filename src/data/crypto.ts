@@ -5,7 +5,7 @@ const encoder=new TextEncoder()
 export const decoder=new TextDecoder('utf-8',{fatal:true})
 export const PBKDF2_ROUNDS=600_000
 export interface Keys { data:CryptoKey; lookup:CryptoKey }
-export function b64(input:Uint8Array|ArrayBuffer):string {
+export function b64(input:Uint8Array<ArrayBuffer>|ArrayBuffer):string {
   const b=input instanceof Uint8Array ? input : new Uint8Array(input)
   let raw=''
   for (let i=0;i<b.length;i+=8192) raw+=String.fromCharCode(...b.subarray(i,i+8192))
@@ -17,7 +17,7 @@ export function un64(s:string) {
 }
 /** The existing PBKDF2 root is only held as bytes during derivation or
  * explicit, passphrase-verified local device enrollment. Never persist it raw. */
-export async function deriveVaultSeed(passphrase:string,salt:Uint8Array):Promise<Uint8Array> {
+export async function deriveVaultSeed(passphrase:string,salt:Uint8Array<ArrayBuffer>):Promise<Uint8Array<ArrayBuffer>> {
   must(passphrase.length>=12 && passphrase.length<=1024,'Use a passphrase between 12 and 1,024 characters.')
   must(salt.length===16,'The vault has an invalid salt.')
   const pass=encoder.encode(passphrase)
@@ -26,7 +26,7 @@ export async function deriveVaultSeed(passphrase:string,salt:Uint8Array):Promise
     return new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt,iterations:PBKDF2_ROUNDS},base,256))
   } finally { pass.fill(0) }
 }
-export async function keysFromVaultSeed(seed:Uint8Array,salt:Uint8Array):Promise<Keys> {
+export async function keysFromVaultSeed(seed:Uint8Array<ArrayBuffer>,salt:Uint8Array<ArrayBuffer>):Promise<Keys> {
   must(seed.length===32&&salt.length===16,'The vault key is invalid.')
   const root=await crypto.subtle.importKey('raw',seed,'HKDF',false,['deriveKey'])
   const info=(x:string)=>({name:'HKDF',hash:'SHA-256',salt,info:encoder.encode('spendfolio/v1/'+x)})
@@ -36,13 +36,13 @@ export async function keysFromVaultSeed(seed:Uint8Array,salt:Uint8Array):Promise
   ])
   return {data,lookup}
 }
-export async function makeKeys(passphrase:string,salt:Uint8Array):Promise<Keys> {
+export async function makeKeys(passphrase:string,salt:Uint8Array<ArrayBuffer>):Promise<Keys> {
   const seed=await deriveVaultSeed(passphrase,salt)
   try { return await keysFromVaultSeed(seed,salt) }
   finally { seed.fill(0) }
 }
 export const blind=async (k:Keys,text:string)=>bytesHex(await crypto.subtle.sign('HMAC',k.lookup,encoder.encode(text)))
-export async function encrypt(key:CryptoKey,bytes:Uint8Array,ad:string) {
+export async function encrypt(key:CryptoKey,bytes:Uint8Array<ArrayBuffer>,ad:string) {
   const iv=crypto.getRandomValues(new Uint8Array(12))
   const ciphertext=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:encoder.encode(ad),tagLength:128},key,bytes)
   const result=new Uint8Array(iv.length+ciphertext.byteLength); result.set(iv); result.set(new Uint8Array(ciphertext),iv.length)

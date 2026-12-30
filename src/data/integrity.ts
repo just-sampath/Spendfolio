@@ -34,7 +34,7 @@ const rewardValueCheck=(u:RewardUse)=>{rateCheck(u.rate);need(Number.isSafeInteg
 const normalizedCredit=(c:Entry['statementCredit'])=>c?{id:c.id,amount:c.amount,...(c.minimum?{minimum:c.minimum}:{})}:undefined
 const statementCreditCheck=(c:NonNullable<Entry['statementCredit']>)=>{key(c.id);money(c.amount);money(c.minimum??0,true);need((c.minimum??0)<=c.amount,'Minimum-due credit exceeds the statement credit.')}
 
-export function receiptRecord(bytes:Uint8Array):Attachment {
+export function receiptRecord(bytes:Uint8Array<ArrayBuffer>):Attachment {
   const split=bytes.indexOf(10);must(split>0&&split<2048,fail('Malformed receipt metadata.'))
   const info=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,split)))
   must(info&&typeof info==='object',fail('Malformed receipt identity.'))
@@ -480,7 +480,7 @@ export async function validateIntegrity(source:RecordSource,legacy:boolean,check
   need(seenMonths.size===rolls.size,'A journal month has no stored summary.')
   need(eq([...rolls.keys()].sort(),[...cat.months].sort()),'Catalog months do not agree with the journal.')
   const seenReceipts=new Set<Id>(),activeReceiptLinks=new Map(receiptLinks.filter(l=>!l.removed).map(l=>[l.receipt,l]))
-  for await(const {value} of source.scan<Uint8Array>('receipts')){
+  for await(const {value} of source.scan<Uint8Array<ArrayBuffer>>('receipts')){
     check();const att=receiptRecord(value);need(receipts.has(att.id)&&!seenReceipts.has(att.id),'Unlinked or duplicated receipt.');seenReceipts.add(att.id);receiptHashes.set(att.id,await digest(value))
     const link=activeReceiptLinks.get(att.id)
     need((legacy&&!link)||link&&link.name===att.name&&link.mime===att.mime&&link.size===att.bytes.length,'Receipt metadata differs from the authenticated attachment.')

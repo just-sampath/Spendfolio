@@ -27,7 +27,7 @@ export const staleReview='The ledger changed after this review opened. Refresh t
 const encoder=new TextEncoder()
 const decoder=new TextDecoder('utf-8',{fatal:true})
 export function bytesHex(b: ArrayBuffer) { return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('') }
-export async function digest(bytes: Uint8Array) { return bytesHex(await crypto.subtle.digest('SHA-256',bytes)) }
+export async function digest(bytes: Uint8Array<ArrayBuffer>) { return bytesHex(await crypto.subtle.digest('SHA-256',bytes)) }
 
 export class Ledger implements Reader {
   #cached=new Map<string,unknown>();#cacheRev=-1
@@ -152,7 +152,7 @@ export class Ledger implements Reader {
     throw new RuleError('Another tab is busy writing. Retry this same save in a moment.')
   }
   async receipt(id:string):Promise<Attachment|undefined> {
-    const bytes=await this.adapter.get<Uint8Array>('receipts',id)
+    const bytes=await this.adapter.get<Uint8Array<ArrayBuffer>>('receipts',id)
     if(!bytes) return
     const split=bytes.indexOf(10)
     must(split>0 && split<2048,'The receipt metadata cannot be read.')
