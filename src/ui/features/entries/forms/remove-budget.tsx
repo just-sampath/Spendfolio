@@ -6,12 +6,14 @@ import type { BeginEditorSave, ScreenProps } from '../../../shared/types'
 import type { FormProps } from './form-shell'
 
 export function RemoveBudget({
-  p,
+  ledger,
+  day,
   budget,
   after,
   beginSave,
 }: {
-  p: ScreenProps
+  ledger: ScreenProps['ledger']
+  day: ScreenProps['day']
   budget: { id: string }
   after: FormProps['after']
   beginSave: BeginEditorSave
@@ -31,7 +33,7 @@ export function RemoveBudget({
           beginSave={beginSave}
           close={() => setAsking(false)}
           run={async () => {
-            await p.ledger.command({ id, type: 'remove-budget', budget: budget.id, day: p.day, label: 'Remove budget' })
+            await ledger.command({ id, type: 'remove-budget', budget: budget.id, day: day, label: 'Remove budget' })
             after('Budget removed')
           }}
         >

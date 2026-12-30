@@ -1,3 +1,4 @@
+import type { ScreenProps } from '../../shared/types'
 import { isTime, fmt } from '../../../domain/math'
 import { useEffect, useState } from 'react'
 import { ReceiptText } from 'lucide-react'
@@ -10,7 +11,7 @@ import { useStatementDraft } from './statement-drafts'
 import { date, rowTime, choiceId, DateTime } from './statement-issuer'
 import type { Props } from './statement-issuer'
 
-export function IssuerTax({ p, view, row, disabled, act }: Props) {
+export function IssuerTax({ ledger, view, row, disabled, act }: Props & { ledger: ScreenProps['ledger'] }) {
   const [result, setResult] = useState<{ choices: TaxChoice[]; duplicate: boolean; duplicateChoices: TaxChoice[] }>()
   const [selection, setPick] = useStatementDraft<string | undefined>(row.id, 'tax:pick', undefined)
   const pick =
@@ -23,7 +24,7 @@ export function IssuerTax({ p, view, row, disabled, act }: Props) {
   const [filled, setFilled] = useStatementDraft(row.id, 'tax:filled', !statementTime(row, view.source))
   useEffect(() => {
     let alive = true
-    readStatementTaxChoices(p.ledger, view.source, row)
+    readStatementTaxChoices(ledger, view.source, row)
       .then((value) => {
         if (!alive) return
         setResult(value)
@@ -34,7 +35,7 @@ export function IssuerTax({ p, view, row, disabled, act }: Props) {
     return () => {
       alive = false
     }
-  }, [p.ledger, view.source, row, view.revision])
+  }, [ledger, view.source, row, view.revision])
   const choice = result?.choices.find((x) => choiceId(x.plan, x.installment.id) === pick)
   const enabled =
     result &&

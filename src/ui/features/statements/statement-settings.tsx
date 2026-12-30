@@ -11,7 +11,13 @@ import { Field, Panel } from '../../shared/components/panels'
 import { ReadNotice, useRead } from '../../shared/components/reading'
 import type { ScreenProps } from '../../shared/types'
 
-export function StatementImportPreferences({ p }: { p: ScreenProps }) {
+export function StatementImportPreferences({
+  ledger,
+  saved,
+}: {
+  ledger: ScreenProps['ledger']
+  saved: ScreenProps['saved']
+}) {
   const [stored, setStored] = useState<StatementPreferences>(),
     [time, setTime] = useState(''),
     [tolerance, setTolerance] = useState('')
@@ -19,7 +25,7 @@ export function StatementImportPreferences({ p }: { p: ScreenProps }) {
     [error, setError] = useState('')
   useEffect(() => {
     let alive = true
-    p.ledger
+    ledger
       .document<StatementPreferences>('statement-preferences')
       .then((x) => {
         if (alive) {
@@ -35,7 +41,7 @@ export function StatementImportPreferences({ p }: { p: ScreenProps }) {
     return () => {
       alive = false
     }
-  }, [p.ledger])
+  }, [ledger])
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (!stored || pending) return
@@ -52,7 +58,7 @@ export function StatementImportPreferences({ p }: { p: ScreenProps }) {
         missingTime: time,
         tolerance: minutes,
       }
-      await p.ledger.command({
+      await ledger.command({
         type: 'statement-preferences',
         id: newId(),
         day: today(),
@@ -60,7 +66,7 @@ export function StatementImportPreferences({ p }: { p: ScreenProps }) {
         preferences,
       })
       setStored(preferences)
-      p.saved('Statement import defaults saved to this book.')
+      saved('Statement import defaults saved to this book.')
     } catch (err) {
       setError(errorText(err))
     } finally {
@@ -118,15 +124,25 @@ export function StatementImportPreferences({ p }: { p: ScreenProps }) {
 type ClosingChoice = 'default' | 'next' | 'current'
 const choice = (card: Account): ClosingChoice =>
   card.closingDayNextBill === undefined ? 'default' : card.closingDayNextBill ? 'next' : 'current'
-export function CardClosingPreference({ p, card }: { p: ScreenProps; card: Account }) {
+export function CardClosingPreference({
+  ledger,
+  rev,
+  saved,
+  card,
+}: {
+  ledger: ScreenProps['ledger']
+  rev: ScreenProps['rev']
+  saved: ScreenProps['saved']
+  card: Account
+}) {
   const [value, setValue] = useState<ClosingChoice>(() => choice(card)),
     [pending, setPending] = useState(false),
     [error, setError] = useState('')
   useEffect(() => {
     setValue(choice(card))
   }, [card.id, card.closingDayNextBill])
-  const issuerRead = useRead(card.id, p.rev, async () => {
-    const imports = await p.ledger.related<StatementImport>('statement-import', 'card', card.id)
+  const issuerRead = useRead(card.id, rev, async () => {
+    const imports = await ledger.related<StatementImport>('statement-import', 'card', card.id)
     return {
       issuer: imports
         .filter((statement) => !statement.discarded)
@@ -143,7 +159,7 @@ export function CardClosingPreference({ p, card }: { p: ScreenProps; card: Accou
     setPending(true)
     setError('')
     try {
-      await p.ledger.command({
+      await ledger.command({
         type: 'card-closing-preference',
         id: newId(),
         day: today(),
@@ -151,7 +167,7 @@ export function CardClosingPreference({ p, card }: { p: ScreenProps; card: Accou
         card: card.id,
         ...(value === 'default' ? {} : { nextBill: value === 'next' }),
       })
-      p.saved('Closing date preference saved. Recorded bills are unchanged.')
+      saved('Closing date preference saved. Recorded bills are unchanged.')
     } catch (err) {
       setError(errorText(err))
     } finally {

@@ -49,13 +49,15 @@ const signed = (paise: number) => (paise > 0 ? '+' + fmt(paise) : fmt(paise))
 const nice = (p: unknown) =>
   p instanceof StatementPdfError ? errors[p.code] : 'Could not read this PDF on this device. Nothing was saved.'
 export function ImportDialog({
-  p,
+  accounts,
+  ledger,
   card,
   cardName,
   close,
   stored,
 }: {
-  p: ScreenProps
+  accounts: ScreenProps['data']['accounts']
+  ledger: ScreenProps['ledger']
   card: string
   cardName: string
   close: () => void
@@ -84,10 +86,10 @@ export function ImportDialog({
   const hasDraft = Boolean(preview || progress || passwordEntered)
   const effective = preview && assessStatementImport(preview.data)
   const ending = preview?.cardEnding,
-    chosen = p.data.accounts.find((a) => a.id === card)?.lastFour
+    chosen = accounts.find((a) => a.id === card)?.lastFour
   const mismatch = Boolean(ending && chosen && !chosen.endsWith(ending))
   const likely = mismatch
-    ? p.data.accounts.filter((a) => a.kind === 'card' && !a.archived && a.id !== card && a.lastFour?.endsWith(ending!))
+    ? accounts.filter((a) => a.kind === 'card' && !a.archived && a.id !== card && a.lastFour?.endsWith(ending!))
     : []
   useEffect(
     () => () => {
@@ -143,7 +145,7 @@ export function ImportDialog({
     setReviewState()
     try {
       const { bytes, sourceHash } = await readStatementFile(file, signal)
-      const existing = await p.ledger.statementPlacement(sourceHash)
+      const existing = await ledger.statementPlacement(sourceHash)
       if (signal.aborted || live.current !== controller) return
       if (existing) {
         if (existing.discarded) {
@@ -195,7 +197,7 @@ export function ImportDialog({
     setProblem('')
     try {
       const prefs =
-        (await p.ledger.document<StatementPreferences>('statement-preferences')) ?? defaultStatementPreferences
+        (await ledger.document<StatementPreferences>('statement-preferences')) ?? defaultStatementPreferences
       const defaultTime = prefs.missingTime
       if (preview.previous) {
         const c = {
@@ -209,7 +211,7 @@ export function ImportDialog({
           ...(issuerRounding === undefined ? {} : { issuerRounding }),
         }
         const item = reactivateStatementImport(preview.previous, c)
-        await p.ledger.command(c)
+        await ledger.command(c)
         stored(item, 'PDF reused in a fresh review. No transactions or balances changed.')
       } else {
         const item: StatementImport = {
@@ -221,7 +223,7 @@ export function ImportDialog({
           data: preview.data,
           reviewed: { defaultTime, ...(issuerRounding === undefined ? {} : { issuerRounding }) },
         }
-        await p.ledger.command({
+        await ledger.command({
           type: 'statement-import',
           id: newId(),
           day,
@@ -324,9 +326,9 @@ export function ImportDialog({
               {preview.previous && (
                 <p className="notice">
                   This is the same PDF previously discarded on{' '}
-                  {p.data.accounts.find((a) => a.id === preview.previous!.card)?.name ?? 'the earlier card'}. Reuse its
-                  saved figures on <strong>{cardName}</strong> in a fresh review. The earlier placement and dates stay
-                  in history. No money will move.
+                  {accounts.find((a) => a.id === preview.previous!.card)?.name ?? 'the earlier card'}. Reuse its saved
+                  figures on <strong>{cardName}</strong> in a fresh review. The earlier placement and dates stay in
+                  history. No money will move.
                 </p>
               )}
               {mismatch ? (

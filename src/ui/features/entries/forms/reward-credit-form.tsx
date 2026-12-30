@@ -90,7 +90,7 @@ export function RewardCreditForm({
           Converted value: {value === undefined ? 'Enter a valid number of points' : fmt(value)}. Enter the exact credit
           already posted by your issuer, not a request for redemption.
         </p>
-        <CreditApplication key={card} p={p} card={card} />
+        <CreditApplication key={card} statements={p.data.statements} card={card} />
         <label className="check wide">
           <input type="checkbox" required /> Issuer has posted this credit and deducted the points.
         </label>

@@ -206,7 +206,8 @@ export function CardStatementImports({ p, card }: { p: ScreenProps; card: string
       )}
       {open && (
         <ImportDialog
-          p={p}
+          accounts={p.data.accounts}
+          ledger={p.ledger}
           card={card}
           cardName={cardName}
           close={() => setOpen(false)}

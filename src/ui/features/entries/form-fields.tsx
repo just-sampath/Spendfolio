@@ -140,7 +140,7 @@ export interface RowDraft {
 export const asDraft = (rows?: Funding[]): RowDraft[] | undefined =>
   rows?.map((r) => ({ account: r.account, amount: opc(r.amount) }))
 export function FundingRows({
-  p,
+  data,
   mode,
   initial,
   permitted,
@@ -151,7 +151,7 @@ export function FundingRows({
   nextBill = [],
   onTotal,
 }: {
-  p: ScreenProps
+  data: ScreenProps['data']
   mode: 'purchase' | 'payment'
   initial?: string
   permitted: Kind[]
@@ -173,11 +173,11 @@ export function FundingRows({
   )
   const cards =
     mode === 'purchase'
-      ? p.data.accounts.filter(
+      ? data.accounts.filter(
           (a) =>
             a.kind === 'card' &&
             rows.some((id) => sources[id] === a.id) &&
-            (nextBill.includes(a.id) || (day && nearClose(a, p.data.statements, day))),
+            (nextBill.includes(a.id) || (day && nearClose(a, data.statements, day))),
         )
       : []
   const showAmounts = mode === 'payment' || rows.length > 1
@@ -204,7 +204,7 @@ export function FundingRows({
             name="fund-account"
             aria-label={'Funding account ' + (i + 1)}
             initial={prefill?.[id]?.account ?? (i === 0 ? initial : '')}
-            items={accOpts(ownAccounts(p.data).filter((a) => permitted.includes(a.kind)))}
+            items={accOpts(ownAccounts(data).filter((a) => permitted.includes(a.kind)))}
             onPick={(account) => setSources((s) => ({ ...s, [id]: account }))}
           />
           {showAmounts ? (
@@ -263,12 +263,12 @@ export function FundingRows({
   )
 }
 export function ShareRows({
-  p,
+  accounts,
   person,
   prefill,
   gross,
 }: {
-  p: ScreenProps
+  accounts: ScreenProps['data']['accounts']
   person?: string
   prefill?: RowDraft[]
   gross?: number
@@ -281,7 +281,7 @@ export function ShareRows({
   )
   const total = amountSum(rows.map((id) => amounts[id] ?? ''))
   const own = gross !== undefined && total !== undefined ? gross - total : undefined
-  if (!p.data.accounts.some((a) => a.kind === 'person' && !a.archived))
+  if (!accounts.some((a) => a.kind === 'person' && !a.archived))
     return (
       <div className="form-set wide">
         <div className="form-set-head">
@@ -310,7 +310,7 @@ export function ShareRows({
             name="share-person"
             aria-label={'Friend ' + (i + 1)}
             initial={prefill?.[id]?.account ?? (i === 0 ? person : '')}
-            items={peopleOpts(p.data.accounts)}
+            items={peopleOpts(accounts)}
           />
           <input
             aria-label={'Friend share ' + (i + 1)}
@@ -393,8 +393,8 @@ export function Rows({ day, card = false }: { day: string; card?: boolean }) {
     </div>
   )
 }
-export function Categories({ p }: { p: ScreenProps }) {
-  const [rows, setRows] = useState(p.data.catalog.categories)
+export function Categories({ catalog }: { catalog: ScreenProps['data']['catalog'] }) {
+  const [rows, setRows] = useState(catalog.categories)
   return (
     <div className="wide edit-categories">
       <div className="form-set-head">

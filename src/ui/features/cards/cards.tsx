@@ -181,7 +181,7 @@ export function Cards(p: ScreenProps) {
         {main && (
           <>
             <ClosingDayPayments p={p} bill={main} />
-            <ReleasedFromBill p={p} bill={main} />
+            <ReleasedFromBill inspect={p.inspect} p={p} bill={main} />
           </>
         )}
         <div className="card-due-actions">
@@ -299,7 +299,13 @@ export function Cards(p: ScreenProps) {
           </div>
           {mode === 'calendar' ? [cycle, summary] : [summary, cycle]}
           <CardStatementImports key={'statement-imports:' + card.id} p={p} card={card.id} />
-          <CardClosingPreference key={'card-closing:' + card.id} p={p} card={card} />
+          <CardClosingPreference
+            key={'card-closing:' + card.id}
+            ledger={p.ledger}
+            rev={p.rev}
+            saved={p.saved}
+            card={card}
+          />
           <Panel title="Statement history" className="separate" eyebrow="ISSUER SNAPSHOTS">
             <ReadNotice
               read={closingRead}

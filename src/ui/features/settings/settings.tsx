@@ -465,7 +465,7 @@ export function Settings({
           </p>
         </Panel>
       </div>
-      <StatementImportPreferences p={p} />
+      <StatementImportPreferences ledger={p.ledger} saved={p.saved} />
       <Panel
         className="separate"
         title="Ledger preferences"

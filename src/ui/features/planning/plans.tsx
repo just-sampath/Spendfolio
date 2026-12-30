@@ -106,11 +106,15 @@ function UsersLabel() {
 
 /** For a plan that nothing has been posted against yet. */
 function CancelPlan({
-  p,
+  ledger,
+  day,
+  saved,
   plan,
   quote = false,
 }: {
-  p: ScreenProps
+  ledger: ScreenProps['ledger']
+  day: ScreenProps['day']
+  saved: ScreenProps['saved']
   plan: ScreenProps['data']['plans'][number]
   quote?: boolean
 }) {
@@ -129,8 +133,8 @@ function CancelPlan({
           danger
           close={() => setAsking(false)}
           run={async () => {
-            await p.ledger.command({ id, type: 'plan-cancel', plan: plan.id, day: p.day, label: 'Cancel ' + noun })
-            p.saved(quote ? 'EMI quote cancelled' : 'Plan cancelled')
+            await ledger.command({ id, type: 'plan-cancel', plan: plan.id, day: day, label: 'Cancel ' + noun })
+            saved(quote ? 'EMI quote cancelled' : 'Plan cancelled')
           }}
         >
           <p>
@@ -238,7 +242,9 @@ function CardPlan({ p, plan }: { p: ScreenProps; plan: ScreenProps['data']['plan
               Confirm issuer conversion
             </button>
           )}
-          {!plan.emiAccount && !plan.closed && <CancelPlan p={p} plan={plan} quote />}
+          {!plan.emiAccount && !plan.closed && (
+            <CancelPlan ledger={p.ledger} day={p.day} saved={p.saved} plan={plan} quote />
+          )}
           {t.offer === 'cashback' && (
             <button className="button secondary" onClick={() => show('offset')}>
               Post cashback or clawback
@@ -499,7 +505,7 @@ export function Plans(p: ScreenProps) {
                     !plan.closed &&
                     plan.installments.every((i) => !i.paidPrincipal && !i.paidInterest && !i.paidFee) && (
                       <div className="inline-actions">
-                        <CancelPlan p={p} plan={plan} />
+                        <CancelPlan ledger={p.ledger} day={p.day} saved={p.saved} plan={plan} />
                       </div>
                     )}
                 </Panel>

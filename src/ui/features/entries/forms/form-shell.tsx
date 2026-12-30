@@ -8,7 +8,7 @@ import type { BeginEditorSave, FormRequest, ScreenProps } from '../../../shared/
 import { useSave } from '../../../shared/save'
 
 export interface FormProps<Request extends FormRequest = FormRequest> {
-  p: ScreenProps
+  p: Pick<ScreenProps, 'data' | 'ledger' | 'day' | 'month' | 'demo' | 'rev' | 'open' | 'todayForAction'>
   req: Request
   close: () => void
   after: (name: string) => void

@@ -21,7 +21,12 @@ import { reviewPosting } from './commands/posting'
 
 type PurchaseChoice = { e: Entry; claim: Claim }
 export function PostForm({
-  p,
+  accounts: allAccounts,
+  plans: allPlans,
+  catalog,
+  projects,
+  ledger,
+  rev,
   view,
   row,
   refs,
@@ -32,7 +37,12 @@ export function PostForm({
   manual,
   distinct,
 }: {
-  p: ScreenProps
+  accounts: ScreenProps['data']['accounts']
+  plans: ScreenProps['data']['plans']
+  catalog: ScreenProps['data']['catalog']
+  projects: ScreenProps['data']['projects']
+  ledger: ScreenProps['ledger']
+  rev: ScreenProps['rev']
   view: ReviewView
   row: StatementImportRow
   refs: ReviewRowRef[]
@@ -75,8 +85,8 @@ export function PostForm({
   )
   const availableDate = shownDates.includes(pickedDate) ? pickedDate : shownDates.length === 1 ? shownDates[0] : ''
   const amount = sum(sourceRows.map((r) => r.amount))
-  const options = p.data.accounts.filter((a) => !a.archived && [...liquidKinds, 'person'].includes(a.kind))
-  const plans = p.data.plans.filter(
+  const options = allAccounts.filter((a) => !a.archived && [...liquidKinds, 'person'].includes(a.kind))
+  const plans = allPlans.filter(
     (x) =>
       x.debt === view.source.card &&
       x.cardTerms &&
@@ -94,14 +104,14 @@ export function PostForm({
       ? JSON.stringify([view.source.card, effective, liquid.map((account) => [account.id, account.name])])
       : undefined
   const historyScope = needsPurchase ? JSON.stringify([view.source.card, effective]) : undefined
-  const historyRead = useRead(historyScope, p.rev, async () => {
-    const entries = await p.ledger.movements(view.source.card, addMonths(effective, -6), effective)
+  const historyRead = useRead(historyScope, rev, async () => {
+    const entries = await ledger.movements(view.source.card, addMonths(effective, -6), effective)
     return { entries, previousPayer: previousPayer(entries) }
   })
-  const laterAccountsRead = useRead(paymentScope, p.rev, async () => {
+  const laterAccountsRead = useRead(paymentScope, rev, async () => {
     const accounts = await Promise.all(
       liquid.map(async (account) =>
-        (await p.ledger.movements(account.id, effective, today()))
+        (await ledger.movements(account.id, effective, today()))
           .filter((entry) => entry.kind === 'opening')
           .map((entry) => ({ name: account.name, day: entry.day })),
       ),
@@ -114,12 +124,12 @@ export function PostForm({
   const suggestedFrom =
     preferredAccount && liquid.some((account) => account.id === preferredAccount) ? preferredAccount : ''
   const addedLater = laterAccountsRead.updating ? [] : (laterAccountsRead.value ?? [])
-  const purchaseRead = useRead<PurchaseChoice[]>(history ? historyScope : undefined, p.rev, async () => {
+  const purchaseRead = useRead<PurchaseChoice[]>(history ? historyScope : undefined, rev, async () => {
     const active = purchasesToLink(history?.entries ?? [], row.description)
     return (
       await Promise.all(
         active.map(async (entry) => {
-          const claim = await p.ledger.document<Claim>(entry.id)
+          const claim = await ledger.document<Claim>(entry.id)
           return claim?.type === 'claim' && !claim.reversed ? { e: entry, claim } : undefined
         }),
       )
@@ -171,7 +181,7 @@ export function PostForm({
         </button>
       </div>
     )
-  const accounts = new Map<string, Account>(p.data.accounts.map((a) => [a.id, a]))
+  const accounts = new Map<string, Account>(allAccounts.map((a) => [a.id, a]))
   return (
     <form
       autoComplete="off"
@@ -278,7 +288,7 @@ export function PostForm({
                   defaultValue={field('category')}
                 >
                   <option value="">Choose a category</option>
-                  {p.data.catalog.categories
+                  {catalog.categories
                     .filter((x) => !x.archived && x.id !== 'fees')
                     .map((x) => (
                       <option key={x.id} value={x.id}>
@@ -287,11 +297,11 @@ export function PostForm({
                     ))}
                 </select>
               </Field>
-              {!!p.data.projects.length && (
+              {!!projects.length && (
                 <Field label="Trip or project">
                   <select name="project" data-statement-draft="" disabled={disabled} defaultValue={field('project')}>
                     <option value="">None</option>
-                    {p.data.projects.map((x) => (
+                    {projects.map((x) => (
                       <option key={x.id} value={x.id}>
                         {x.name}
                       </option>

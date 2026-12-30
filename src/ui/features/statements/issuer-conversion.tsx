@@ -1,3 +1,4 @@
+import type { ScreenProps } from '../../shared/types'
 import { isTime, addMonths, fmt, rupees } from '../../../domain/math'
 import { useEffect, useMemo, useState } from 'react'
 import { CircleCheck, ReceiptText } from 'lucide-react'
@@ -31,7 +32,14 @@ import {
 } from './statement-issuer'
 import type { Props } from './statement-issuer'
 
-export function IssuerConversion({ p, view, row, disabled, act }: Props) {
+export function IssuerConversion({
+  plans,
+  ledger,
+  view,
+  row,
+  disabled,
+  act,
+}: Props & { plans: ScreenProps['data']['plans']; ledger: ScreenProps['ledger'] }) {
   const [matches, setMatches] = useState<Entry[]>(),
     [later, setLater] = useState<StatementImport[]>([]),
     [error, setError] = useState('')
@@ -50,12 +58,12 @@ export function IssuerConversion({ p, view, row, disabled, act }: Props) {
   const possible = buyer ? onThisStatement(buyer, later) : []
   const actualRow = actualChoice ?? (possible.length === 1 ? possible[0].row.id : '')
   const selected = possible.find((x) => x.row.id === actualRow)
-  const expectedPlan = p.data.plans.find(
+  const expectedPlan = plans.find(
     (x) => x.purchase === purchase && !x.converted && !x.cancelled && !x.closed && x.cardTerms,
   )
   const expectedDraft = (x?: Entry, index?: typeof selected): DraftTerms => {
     const quote = x
-      ? p.data.plans.find((q) => q.purchase === x.id && !q.converted && !q.cancelled && !q.closed && q.cardTerms)
+      ? plans.find((q) => q.purchase === x.id && !q.converted && !q.cancelled && !q.closed && q.cardTerms)
       : undefined
     const terms = quote?.cardTerms
     const loan = view.source.data.issuerLoans?.find(
@@ -95,13 +103,13 @@ export function IssuerConversion({ p, view, row, disabled, act }: Props) {
       return
     let live = true
     Promise.all([
-      p.ledger.movements(view.source.card, addMonths(row.day, -3), row.day),
-      p.ledger.related<StatementImport>('statement-import', 'card', view.source.card),
+      ledger.movements(view.source.card, addMonths(row.day, -3), row.day),
+      ledger.related<StatementImport>('statement-import', 'card', view.source.card),
     ])
       .then(async ([entries, imports]) => {
         if (!live) return
         const active = imports.filter((x) => !x.discarded && x.id !== view.source.id)
-        const found = await readConversionCandidates(p.ledger, view.source, row, entries, p.data.plans, active)
+        const found = await readConversionCandidates(ledger, view.source, row, entries, plans, active)
         if (!live) return
         setLater(active)
         setMatches(found)
@@ -112,7 +120,7 @@ export function IssuerConversion({ p, view, row, disabled, act }: Props) {
     return () => {
       live = false
     }
-  }, [p.ledger, view.source, row, view.revision])
+  }, [ledger, view.source, row, view.revision])
   const estimate = useMemo(() => {
     if (!terms || !selected) return
     if (expectedPlan) return expectedRow(expectedPlan.installments[0])

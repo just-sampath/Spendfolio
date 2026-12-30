@@ -11,8 +11,18 @@ import { QueryRows } from '../entries/entry-list'
 
 const oldestFirst = (a: Obligation, b: Obligation) =>
   a.day.localeCompare(b.day) || a.label.localeCompare(b.label) || a.id.localeCompare(b.id)
-function OpenObligations({ p, person }: { p: ScreenProps; person: string }) {
-  const first = useRead(person, p.rev, () => p.ledger.relatedPage<Obligation>('obligation', 'openPerson', person, 40))
+function OpenObligations({
+  ledger,
+  rev,
+  open,
+  person,
+}: {
+  ledger: ScreenProps['ledger']
+  rev: ScreenProps['rev']
+  open: ScreenProps['open']
+  person: string
+}) {
+  const first = useRead(person, rev, () => ledger.relatedPage<Obligation>('obligation', 'openPerson', person, 40))
   const [loaded, setLoaded] = useState<Page<Obligation>>()
   const [pending, setPending] = useState(false),
     [failure, setFailure] = useState<string>()
@@ -30,7 +40,7 @@ function OpenObligations({ p, person }: { p: ScreenProps; person: string }) {
       setPending(false)
     }
     Promise.resolve()
-      .then(() => p.ledger.relatedPage<Obligation>('obligation', 'openPerson', person, 40, current.next))
+      .then(() => ledger.relatedPage<Obligation>('obligation', 'openPerson', person, 40, current.next))
       .then((page) => {
         if (controller.signal.aborted) return
         setLoaded({ items: [...current.items, ...page.items], next: page.next })
@@ -60,7 +70,7 @@ function OpenObligations({ p, person }: { p: ScreenProps; person: string }) {
               <button
                 className="button small secondary"
                 onClick={() =>
-                  p.open({
+                  open({
                     kind: 'entry',
                     entryKind: obligation.remaining > 0 ? 'settle-in' : 'settle-out',
                     person: obligation.person,
@@ -181,7 +191,13 @@ export function People(p: ScreenProps) {
               <p className="caption">
                 Incoming and outgoing obligations stay separate; the net balance does not prevent a valid repayment.
               </p>
-              <OpenObligations key={person.id + ':' + p.rev} p={p} person={person.id} />
+              <OpenObligations
+                key={person.id + ':' + p.rev}
+                ledger={p.ledger}
+                rev={p.rev}
+                open={p.open}
+                person={person.id}
+              />
               <QueryRows p={p} filters={{ person: person.id }} />
             </Panel>
           </div>

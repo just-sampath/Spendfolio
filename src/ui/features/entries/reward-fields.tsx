@@ -15,9 +15,15 @@ export const moneyInput = (label: string, name: string, initial?: number, requir
     />
   </Field>
 )
-export function CreditApplication({ p, card }: { p: ScreenProps; card: string }) {
+export function CreditApplication({
+  statements,
+  card,
+}: {
+  statements: ScreenProps['data']['statements']
+  card: string
+}) {
   const [id, setId] = useState('')
-  const bills = p.data.statements.filter((s) => s.card === card && remainingBill(s) > 0)
+  const bills = statements.filter((s) => s.card === card && remainingBill(s) > 0)
   if (!bills.length)
     return (
       <p className="caption wide">

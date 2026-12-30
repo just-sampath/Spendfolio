@@ -691,31 +691,35 @@ function Installments({ summary, available }: { summary: AnalyticsSummary; avail
 
 const plainFilters = {} as CardFilters
 function ActivityFilters({
-  p,
+  catalog,
+  accounts,
+  projects,
   data,
   f,
   set,
 }: {
-  p: ScreenProps
+  catalog: ScreenProps['data']['catalog']
+  accounts: ScreenProps['data']['accounts']
+  projects: ScreenProps['data']['projects']
   data: CardAnalyticsData
   f: CardFilters
   set: (f: CardFilters) => void
 }) {
   const facts = [...data.current.movement, ...data.previous.movement, ...data.current.scheduled]
   const merchants = [
-    ...new Set([...p.data.catalog.merchants, ...facts.flatMap((x) => (x.labels.merchant ? [x.labels.merchant] : []))]),
+    ...new Set([...catalog.merchants, ...facts.flatMap((x) => (x.labels.merchant ? [x.labels.merchant] : []))]),
   ].sort(sameOptions)
-  const tags = [...new Set([...p.data.catalog.tags, ...facts.flatMap((x) => x.labels.tags)])].sort(sameOptions)
+  const tags = [...new Set([...catalog.tags, ...facts.flatMap((x) => x.labels.tags)])].sort(sameOptions)
   const active = Object.values(f).filter(Boolean).length
   const options = [
-    { key: 'category', label: 'Category', values: p.data.catalog.categories.map((c) => [c.id, c.name]) },
+    { key: 'category', label: 'Category', values: catalog.categories.map((c) => [c.id, c.name]) },
     { key: 'merchant', label: 'Merchant', values: merchants.map((m) => [m, m]) },
     {
       key: 'person',
       label: 'Person involved',
-      values: p.data.accounts.filter((a) => a.kind === 'person').map((a) => [a.id, a.name]),
+      values: accounts.filter((a) => a.kind === 'person').map((a) => [a.id, a.name]),
     },
-    { key: 'project', label: 'Trip or project', values: p.data.projects.map((x) => [x.id, x.name]) },
+    { key: 'project', label: 'Trip or project', values: projects.map((x) => [x.id, x.name]) },
     { key: 'tag', label: 'Tag', values: tags.map((t) => [t, t]) },
   ] as const
   return (
@@ -833,7 +837,14 @@ function AnalyticsResult({
               : '· Latest known close per card in this month'}
         </span>
       </div>
-      <ActivityFilters p={p} data={data} f={filters} set={setFilters} />
+      <ActivityFilters
+        catalog={p.data.catalog}
+        accounts={p.data.accounts}
+        projects={p.data.projects}
+        data={data}
+        f={filters}
+        set={setFilters}
+      />
       {!calendar && data.scopes.pairs.length > 0 && (
         <details className="ca-window-list">
           <summary>

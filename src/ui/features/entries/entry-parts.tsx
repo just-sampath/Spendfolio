@@ -78,12 +78,16 @@ export function Confirm({
   )
 }
 export function DeleteEntry({
-  p,
+  ledger,
+  day,
+  saved,
   entry,
   close,
   beginSave,
 }: {
-  p: ScreenProps
+  ledger: ScreenProps['ledger']
+  day: ScreenProps['day']
+  saved: ScreenProps['saved']
   entry: Entry
   close: () => void
   beginSave: BeginEditorSave
@@ -97,8 +101,8 @@ export function DeleteEntry({
       beginSave={beginSave}
       close={close}
       run={async () => {
-        await p.ledger.command({ id, type: 'delete', entry: entry.id, day: p.day, label: 'Delete entry' })
-        p.saved('Entry deleted. You can restore it from the end of Activity.')
+        await ledger.command({ id, type: 'delete', entry: entry.id, day: day, label: 'Delete entry' })
+        saved('Entry deleted. You can restore it from the end of Activity.')
       }}
     >
       <p>
@@ -468,14 +472,22 @@ export function ClosingDayPayments({ p, bill }: { p: ScreenProps; bill: Statemen
     </div>
   )
 }
-const EntryLinks = ({ p, entries }: { p: ScreenProps; entries: Entry[] }) =>
+const EntryLinks = ({ inspect, entries }: { inspect: ScreenProps['inspect']; entries: Entry[] }) =>
   entries.map((e) => (
-    <button type="button" key={e.id} className="text-button" onClick={() => p.inspect(e)}>
+    <button type="button" key={e.id} className="text-button" onClick={() => inspect(e)}>
       {e.label} · {fmt(e.amount)} · {dateName(e.day)} <ChevronRight size={14} />
     </button>
   ))
 /** Payments and credits that a changed closing date took off this bill. */
-export function ReleasedFromBill({ p, bill }: { p: ScreenProps; bill: Statement }) {
+export function ReleasedFromBill({
+  inspect,
+  p,
+  bill,
+}: {
+  inspect: ScreenProps['inspect']
+  p: Pick<ScreenProps, 'ledger' | 'rev' | 'data'>
+  bill: Statement
+}) {
   const ids = (bill.released ?? []).map((record) => record.entry)
   const read = useRead(
     ids.length && remainingBill(bill) > 0 ? JSON.stringify([bill.id, bill.close, ids]) : undefined,
@@ -513,7 +525,7 @@ export function ReleasedFromBill({ p, bill }: { p: ScreenProps; bill: Statement 
             {dateName(bill.close, true)}, the bank’s total should already include {inside.length === 1 ? 'it' : 'them'}.
             If that date is wrong, correct it and {inside.length === 1 ? 'it counts' : 'they count'} again.
           </p>
-          <EntryLinks p={p} entries={inside} />
+          <EntryLinks inspect={inspect} entries={inside} />
         </>
       )}
       {left.length > 0 && (
@@ -522,20 +534,32 @@ export function ReleasedFromBill({ p, bill }: { p: ScreenProps; bill: Statement 
             {left.length === 1 ? 'This' : 'These'} came off the bill when it was changed. Open{' '}
             {left.length === 1 ? 'it' : 'each one'} to count it towards the bill again.
           </p>
-          <EntryLinks p={p} entries={left} />
+          <EntryLinks inspect={inspect} entries={left} />
         </>
       )}
     </div>
   )
 }
 /** Before a changed closing date is saved: what will no longer count towards the bill. */
-export function ClosingDateEffect({ p, bill, closing }: { p: ScreenProps; bill: Statement; closing: string }) {
+export function ClosingDateEffect({
+  ledger,
+  rev,
+  voided,
+  bill,
+  closing,
+}: {
+  ledger: ScreenProps['ledger']
+  rev: ScreenProps['rev']
+  voided: ScreenProps['data']['voided']
+  bill: Statement
+  closing: string
+}) {
   const read = useRead(
     closing > bill.close ? JSON.stringify([bill.id, bill.card, bill.close, closing]) : undefined,
-    p.rev,
+    rev,
     async () => {
-      const entries = await p.ledger.movements(bill.card, bill.close, closing)
-      return entries.filter((entry) => !voidedAs(entry, p.data.voided) && offBill(entry, bill, closing))
+      const entries = await ledger.movements(bill.card, bill.close, closing)
+      return entries.filter((entry) => !voidedAs(entry, voided) && offBill(entry, bill, closing))
     },
   )
   if (read.loading || read.error)

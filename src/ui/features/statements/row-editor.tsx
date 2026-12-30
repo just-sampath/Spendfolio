@@ -277,15 +277,24 @@ export function RowEditor({
             </div>
           )}
           {!unsupported && issuerInstallment && (
-            <IssuerInstallment p={p} view={view} row={row} disabled={disabled} act={act} />
+            <IssuerInstallment plans={p.data.plans} view={view} row={row} disabled={disabled} act={act} />
           )}
-          {!unsupported && issuerTax && <IssuerTax p={p} view={view} row={row} disabled={disabled} act={act} />}
+          {!unsupported && issuerTax && (
+            <IssuerTax ledger={p.ledger} view={view} row={row} disabled={disabled} act={act} />
+          )}
           {!unsupported && row.direction === 'credit' && (
-            <IssuerConversion p={p} view={view} row={row} disabled={disabled} act={act} />
+            <IssuerConversion
+              plans={p.data.plans}
+              ledger={p.ledger}
+              view={view}
+              row={row}
+              disabled={disabled}
+              act={act}
+            />
           )}
           {!unsupported && match.status === 'possible' && match.possibleReason === 'amount' && match.entry && (
             <PossibleCorrection
-              p={p}
+              ledger={p.ledger}
               view={view}
               disabled={disabled}
               before={match.entry}
@@ -508,7 +517,12 @@ export function RowEditor({
               ) : (
                 <PostForm
                   key={key}
-                  p={p}
+                  accounts={p.data.accounts}
+                  plans={p.data.plans}
+                  catalog={p.data.catalog}
+                  projects={p.data.projects}
+                  ledger={p.ledger}
+                  rev={p.rev}
                   view={view}
                   row={row}
                   refs={refs}

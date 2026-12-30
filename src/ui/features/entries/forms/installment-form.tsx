@@ -47,7 +47,7 @@ export function InstallmentForm({
             <input type="time" name="time" defaultValue={localTime()} required />
           </Field>
           <FundingRows
-            p={p}
+            data={p.data}
             mode="payment"
             permitted={[...liquidKinds, 'person']}
             firstAmount={installment ? installmentDue(installment) : undefined}

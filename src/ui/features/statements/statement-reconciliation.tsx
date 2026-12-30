@@ -363,7 +363,7 @@ function StatementReview({ p, item, cardName, close, initialNotice }: StatementR
           {undoOpen && view && (
             <UndoImport
               key={'undo:' + view.revision}
-              p={p}
+              ledger={p.ledger}
               view={view}
               disabled={reviewDisabled}
               keep={() => setUndoOpen(false)}

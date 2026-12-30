@@ -52,7 +52,7 @@ export function BudgetForm({
             <input name="month" type="month" required defaultValue={budget?.month ?? p.month} />
           </Field>
           <Amount label="Spending target (₹)" name="amount" initial={budget?.amount} />
-          {budget && <RemoveBudget p={p} budget={budget} after={after} beginSave={beginSave} />}
+          {budget && <RemoveBudget ledger={p.ledger} day={p.day} budget={budget} after={after} beginSave={beginSave} />}
         </>
       }
     </FormShell>

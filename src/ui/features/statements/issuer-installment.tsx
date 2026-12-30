@@ -1,3 +1,4 @@
+import type { ScreenProps } from '../../shared/types'
 import { isTime, fmt, parseMoney, rupees } from '../../../domain/math'
 import { useMemo, useState } from 'react'
 import { ReceiptText } from 'lucide-react'
@@ -31,14 +32,14 @@ import {
 } from './statement-issuer'
 import type { Props } from './statement-issuer'
 
-export function IssuerInstallment(props: Props) {
-  const { p, view, row, disabled, act } = props
+export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['plans'] }) {
+  const { plans, view, row, disabled, act } = props
   const evidence = installmentEvidence(view.source, row)
   const refs = useMemo(() => installmentParts(view.source, row), [view.source, row])
   const parts = partsFor(view.source, refs),
     amount = amountFor(view.source, refs),
     combined = evidence?.part === 'combined'
-  const choices = installmentChoices(view.source, row, p.data.plans, refs)
+  const choices = installmentChoices(view.source, row, plans, refs)
   const pending = choices.filter((x) => !x.installment.actual && x.plan.emiAccount),
     already = choices.filter((x) => x.installment.actual)
   const [mode, setMode] = useStatementDraft<'choose' | 'running' | 'new'>(
@@ -165,7 +166,7 @@ export function IssuerInstallment(props: Props) {
   }
   if (!evidence || !refs.length) return null
   const usable = combined || refs.some((x) => x.component === 'principal')
-  const sameKnown = p.data.plans.some(
+  const sameKnown = plans.some(
     (x) =>
       x.debt === view.source.card &&
       !x.cancelled &&

@@ -5,24 +5,24 @@ import { Modal } from '../../shared/components/dialog'
 import type { ScreenProps } from '../../shared/types'
 
 export function UndoImport({
-  p,
+  ledger,
   view,
   disabled,
   keep,
   undo,
 }: {
-  p: ScreenProps
+  ledger: ScreenProps['ledger']
   view: ReviewView
   disabled: boolean
   keep: () => void
   undo: () => Promise<boolean>
 }) {
-  const [preview, setPreview] = useState<Awaited<ReturnType<typeof p.ledger.statementUndo>>>(),
+  const [preview, setPreview] = useState<Awaited<ReturnType<typeof ledger.statementUndo>>>(),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('')
   useEffect(() => {
     let alive = true
-    p.ledger
+    ledger
       .statementUndo(view.source.id)
       .then((x) => {
         if (alive) setPreview(x)
@@ -33,7 +33,7 @@ export function UndoImport({
     return () => {
       alive = false
     }
-  }, [p.ledger, view.source.id, view.revision])
+  }, [ledger, view.source.id, view.revision])
   async function confirm() {
     if (!preview?.hasChanges || preview.blocked.length || busy || disabled) return
     setBusy(true)

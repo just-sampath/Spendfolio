@@ -7,12 +7,14 @@ import type { BeginEditorSave, ScreenProps } from '../../../shared/types'
 import type { FormProps } from './form-shell'
 
 export function WithdrawStatement({
-  p,
+  ledger,
+  day,
   statement,
   after,
   beginSave,
 }: {
-  p: ScreenProps
+  ledger: ScreenProps['ledger']
+  day: ScreenProps['day']
   statement: Statement
   after: FormProps['after']
   beginSave: BeginEditorSave
@@ -32,11 +34,11 @@ export function WithdrawStatement({
           beginSave={beginSave}
           close={() => setAsking(false)}
           run={async () => {
-            await p.ledger.command({
+            await ledger.command({
               id,
               type: 'statement-withdraw',
               statement: statement.id,
-              day: p.day,
+              day: day,
               label: 'Withdraw statement',
             })
             after('Statement withdrawn')

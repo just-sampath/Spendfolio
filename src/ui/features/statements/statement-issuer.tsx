@@ -11,7 +11,6 @@ import type { StatementSessionAction } from '../../../domain/statement-session'
 import { defaultStatementPreferences, statementTime } from '../../../domain/statement-validation'
 import { Field } from '../../shared/components/panels'
 import { displayTime } from './statement-validate'
-import type { ScreenProps } from '../../shared/types'
 import type { CashText, DraftTerms } from './commands/issuer-terms'
 import { partValue } from './commands/issuer-terms'
 
@@ -47,7 +46,6 @@ export const used = (view: ReviewView, refs: ReviewRowRef[]) =>
   view.review?.decisions.some((d) => isReviewLink(d) && d.rows.some((r) => refs.some((w) => w.row === r.row)))
 
 export type Props = {
-  p: ScreenProps
   view: ReviewView
   row: StatementImportRow
   disabled: boolean

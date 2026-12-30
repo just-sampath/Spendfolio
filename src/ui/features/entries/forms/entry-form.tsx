@@ -469,7 +469,7 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
               <p className="notice wide">Fully covered by points; no payment-account movement.</p>
             ) : (
               <FundingRows
-                p={p}
+                data={p.data}
                 mode="purchase"
                 initial={paidBy}
                 prefill={rows.current.purchase ?? asDraft(sourceFunds)}
@@ -498,7 +498,7 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
               <div className="form-grid">
                 <ProjectField projectOpts={projectOpts} initial={req.project ?? dup?.project} />
                 <ShareRows
-                  p={p}
+                  accounts={p.data.accounts}
                   person={req.person}
                   prefill={
                     rows.current.shares ?? asDraft(dup?.shares?.map((s) => ({ account: s.person, amount: s.amount })))
@@ -558,7 +558,7 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
               mandatory={mode === 'refund'}
             />
             {mode === 'cashback' && cards.some((c) => c.id === cashbackAccount) && (
-              <CreditApplication key={cashbackAccount} p={p} card={cashbackAccount} />
+              <CreditApplication key={cashbackAccount} statements={p.data.statements} card={cashbackAccount} />
             )}
             {mode === 'refund' && (
               <>
@@ -631,7 +631,7 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
             </Field>
             <BillField statements={data.statements} card={selectedCard} initial={req.statement} />
             <FundingRows
-              p={p}
+              data={p.data}
               mode="payment"
               permitted={[...liquidKinds, 'person']}
               firstAmount={typedAmount === undefined ? undefined : typedMoney(typedAmount)}

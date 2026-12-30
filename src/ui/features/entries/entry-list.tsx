@@ -47,16 +47,33 @@ export function QueryRows(props: QueryProps) {
   const queryKey = JSON.stringify(filters)
   return (
     <>
-      {props.totals && <QueryTotals p={props.p} filters={filters} scope={waiting ? undefined : queryKey} />}
+      {props.totals && (
+        <QueryTotals
+          ledger={props.p.ledger}
+          rev={props.p.rev}
+          filters={filters}
+          scope={waiting ? undefined : queryKey}
+        />
+      )}
       <QueryPage {...props} scope={scope} queryKey={queryKey} waiting={waiting} />
     </>
   )
 }
-function QueryTotals({ p, filters, scope }: { p: ScreenProps; filters: Filters; scope: string | undefined }) {
+function QueryTotals({
+  ledger,
+  rev,
+  filters,
+  scope,
+}: {
+  ledger: ScreenProps['ledger']
+  rev: ScreenProps['rev']
+  filters: Filters
+  scope: string | undefined
+}) {
   const read = useRollupRead(
-    p.ledger,
+    ledger,
     scope,
-    p.rev,
+    rev,
     filters.account || filters.accounts?.length ? { ...filters, report: true } : filters,
   )
   const aggregate = read.value

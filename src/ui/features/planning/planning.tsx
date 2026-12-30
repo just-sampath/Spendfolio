@@ -12,7 +12,7 @@ import {
 import { Section, Panel } from '../../shared/components/panels'
 import type { Route, ScreenProps } from '../../shared/types'
 
-export function Planning(p: ScreenProps) {
+export function Planning({ navigate }: Pick<ScreenProps, 'navigate'>) {
   const sections = [
     {
       title: 'People and projects',
@@ -72,7 +72,7 @@ export function Planning(p: ScreenProps) {
             <ul className="plan-links">
               {section.items.map(({ label, detail, route, Icon }) => (
                 <li key={label}>
-                  <button onClick={() => p.navigate(route as Route)}>
+                  <button onClick={() => navigate(route as Route)}>
                     <span className="squared">
                       <Icon size={19} />
                     </span>

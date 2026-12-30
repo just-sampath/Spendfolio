@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Field } from '../../../shared/components/panels'
 import { ClosingDateEffect, ReleasedFromBill } from '../entry-parts'
-import type { FormRequest } from '../../../shared/types'
+import type { FormRequest, ScreenProps } from '../../../shared/types'
 import { accOpts, Amount, optionBlank } from '../form-fields'
 import { NameField } from './fields'
 import type { FormProps } from './form-shell'
@@ -10,9 +10,11 @@ import { WithdrawStatement } from './withdraw-statement'
 import { statementCommand } from '../commands/records'
 
 export function StatementForm({
+  inspect,
   form,
   label,
 }: {
+  inspect: ScreenProps['inspect']
   form: FormProps<Extract<FormRequest, { kind: 'statement' }>>
   label: string
 }) {
@@ -81,9 +83,23 @@ export function StatementForm({
               <p className="caption wide">
                 You can correct the dates too. Payments and credits are counted again from the corrected closing date.
               </p>
-              {closing && <ClosingDateEffect p={p} bill={statement} closing={closing} />}
-              <ReleasedFromBill p={p} bill={statement} />
-              <WithdrawStatement p={p} statement={statement} after={after} beginSave={beginSave} />
+              {closing && (
+                <ClosingDateEffect
+                  ledger={p.ledger}
+                  rev={p.rev}
+                  voided={p.data.voided}
+                  bill={statement}
+                  closing={closing}
+                />
+              )}
+              <ReleasedFromBill inspect={inspect} p={p} bill={statement} />
+              <WithdrawStatement
+                ledger={p.ledger}
+                day={p.day}
+                statement={statement}
+                after={after}
+                beginSave={beginSave}
+              />
             </>
           )}
         </>

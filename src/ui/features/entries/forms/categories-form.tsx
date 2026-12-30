@@ -26,7 +26,7 @@ export function CategoriesForm({
     >
       {
         <>
-          <Categories p={p} />
+          <Categories catalog={p.data.catalog} />
           <Field label="Add merchant suggestion">
             <input name="merchant" maxLength={100} />
           </Field>

@@ -519,7 +519,16 @@ export function Detail({
           </p>
         )}
       </fieldset>
-      {deleting && <DeleteEntry p={p} entry={current} close={() => setDeleting(false)} beginSave={beginSave} />}
+      {deleting && (
+        <DeleteEntry
+          ledger={p.ledger}
+          day={p.day}
+          saved={p.saved}
+          entry={current}
+          close={() => setDeleting(false)}
+          beginSave={beginSave}
+        />
+      )}
     </Modal>
   )
 }

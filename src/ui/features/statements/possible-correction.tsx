@@ -7,14 +7,14 @@ import type { StatementImportRow } from '../../../domain/statement-import'
 import type { ScreenProps } from '../../shared/types'
 
 export function PossibleCorrection({
-  p,
+  ledger,
   view,
   disabled,
   before,
   row,
   correct,
 }: {
-  p: ScreenProps
+  ledger: ScreenProps['ledger']
   view: ReviewView
   disabled: boolean
   before: Entry
@@ -25,7 +25,7 @@ export function PossibleCorrection({
     [allowed, setAllowed] = useState<boolean>()
   useEffect(() => {
     let live = true
-    simpleAmountCorrection(p.ledger, view.source, before.id)
+    simpleAmountCorrection(ledger, view.source, before.id)
       .then((entry) => {
         if (live) setAllowed(Boolean(entry))
       })
@@ -35,7 +35,7 @@ export function PossibleCorrection({
     return () => {
       live = false
     }
-  }, [p.ledger, view.source, before.id, view.revision])
+  }, [ledger, view.source, before.id, view.revision])
   const amount = Math.abs(sum(before.legs.filter((x) => x.account === view.source.card).map((x) => x.delta)))
   return (
     <div className="notice">

@@ -113,7 +113,7 @@ function selectedForm(props: Props) {
     case 'rewards':
       return <PointsForm form={{ ...props, req }} label={forms[req.kind]} />
     case 'statement':
-      return <StatementForm form={{ ...props, req }} label={forms[req.kind]} />
+      return <StatementForm inspect={props.p.inspect} form={{ ...props, req }} label={forms[req.kind]} />
     case 'project':
       return <ProjectForm form={{ ...props, req }} label={forms[req.kind]} />
     case 'account':

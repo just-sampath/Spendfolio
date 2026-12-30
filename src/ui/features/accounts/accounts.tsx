@@ -10,7 +10,17 @@ import { CheckRecord } from '../entries/entry-parts'
 import type { ScreenProps } from '../../shared/types'
 import { useScreenState } from '../../shared/screen-history'
 
-function AccountRows({ p, accounts, actions = true }: { p: ScreenProps; accounts: Account[]; actions?: boolean }) {
+function AccountRows({
+  navigate,
+  open,
+  accounts,
+  actions = true,
+}: {
+  navigate: ScreenProps['navigate']
+  open: ScreenProps['open']
+  accounts: Account[]
+  actions?: boolean
+}) {
   return (
     <ul className="record-list">
       {accounts.map((a) => (
@@ -28,17 +38,17 @@ function AccountRows({ p, accounts, actions = true }: { p: ScreenProps; accounts
           <Money value={a.balance} className={a.balance < 0 ? 'negative' : ''} />
           {actions && (
             <div className="account-actions">
-              <button className="text-button" onClick={() => p.navigate('activity', { account: a.id })}>
+              <button className="text-button" onClick={() => navigate('activity', { account: a.id })}>
                 History
               </button>
               {!a.archived && !a.institution?.startsWith('Card EMI') && (
-                <button className="button small secondary" onClick={() => p.open({ kind: 'reconcile', account: a.id })}>
+                <button className="button small secondary" onClick={() => open({ kind: 'reconcile', account: a.id })}>
                   Reconcile
                 </button>
               )}
               <button
                 className="button small secondary"
-                onClick={() => p.open({ kind: 'account', id: a.id })}
+                onClick={() => open({ kind: 'account', id: a.id })}
                 aria-label={'Edit ' + a.name}
               >
                 Edit
@@ -112,7 +122,7 @@ export function Accounts(p: ScreenProps) {
             }
           >
             {g.items.length ? (
-              <AccountRows p={p} accounts={g.items} />
+              <AccountRows navigate={p.navigate} open={p.open} accounts={g.items} />
             ) : (
               <Empty
                 title={'No ' + g.title.toLowerCase() + ' yet'}
