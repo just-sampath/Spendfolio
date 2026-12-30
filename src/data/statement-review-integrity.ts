@@ -10,6 +10,7 @@ import type {
   Reader,
   Reversed,
   Rollup,
+  Statement,
 } from '../domain/model'
 import { sameImportPeriod, specialStatementRow, statementImportId } from '../domain/statement-import'
 import type { StatementImport } from '../domain/statement-import'
@@ -489,6 +490,22 @@ class StatementReplay implements Reader {
   }
 }
 
+/** The recording, historical rule and closing snapshot are replay-derived.
+ * The allocation totals are mutable and independently checked from the live
+ * repayment, credit and placement journal by integrity validation. */
+function savedClosingSnapshot(s: Statement) {
+  const {
+    paid: _paid,
+    creditApplied: _creditApplied,
+    minimumCreditApplied: _minimumCreditApplied,
+    sameDayCredit: _sameDayCredit,
+    sameDayPayment: _sameDayPayment,
+    deferred: _deferred,
+    ...snapshot
+  } = s
+  return snapshot
+}
+
 /** An authenticated archive can contain many atomic child commands in the same
  * revision. Re-derive them with the production code from the prior book, and
  * verify the final effects, not merely the operation IDs and recorded amounts. */
@@ -644,10 +661,7 @@ export async function verifyStatementSessions(
     check()
     const saved = currentDoc(d.id)
     need(
-      saved?.type === 'statement' &&
-        saved.total === d.total &&
-        saved.ledger === d.ledger &&
-        canonical(saved.closingPayments) === canonical(d.closingPayments),
+      saved?.type === 'statement' && canonical(savedClosingSnapshot(saved)) === canonical(savedClosingSnapshot(d)),
       'A saved closing-payment snapshot differs from its audited state.',
     )
   }
