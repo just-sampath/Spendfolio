@@ -1,7 +1,7 @@
 import type { Entry, Id, Statement, Plan, StatementCredit, Day } from '../model'
 import { money, must, sum, remainingBill, remainingMinimum } from '../math'
 import { canPostNextCycle, cardDelta, isPayment, live, paidCard, statementPaid } from '../statements'
-import { inferredAfterClose, sourcePlacements, explicitChargeBill } from '../statement-attribution'
+import { inferredAfterClose, sourcePlacements } from '../statement-attribution'
 import { EQUITY, unique, add } from './write'
 import type { Write } from './write'
 
@@ -162,6 +162,19 @@ export const coversCharge = async (write: Write, s: Statement, entry: Entry) => 
     .sort((a, b) => a.start.localeCompare(b.start))[0]
   return next?.id === s.id
 }
+/** Change only an active movement whose saved contribution is known. Later
+ * postings, corrections and restores never become members of the old close. */
+function changeSavedClosingSide(
+  statement: Statement,
+  saved: Statement['closingPayments'][number] | undefined,
+  entry: Entry,
+  counted: boolean,
+) {
+  if (!saved || saved.counted === counted) return
+  saved.counted = counted
+  statement.ledger = sum([statement.ledger, (counted ? 1 : -1) * cardDelta(entry, statement.card)])
+}
+
 /** Settlement changes what was paid, not where a verified PDF printed the payment. */
 export function changeClosingDaySettlement(
   statement: Statement,
@@ -174,11 +187,12 @@ export function changeClosingDaySettlement(
   // Only a payment present at the recording can change that historical
   // snapshot. Its current allocation may disagree with its saved side after
   // source evidence was linked or cleared independently.
-  const saved = statement.closingPayments.find((payment) => payment.entry === entry.id)
-  const counted = delta < 0
-  if (!saved || saved.counted === counted) return
-  saved.counted = counted
-  statement.ledger = sum([statement.ledger, -delta])
+  changeSavedClosingSide(
+    statement,
+    statement.closingPayments.find((payment) => payment.entry === entry.id),
+    entry,
+    delta < 0,
+  )
 }
 export const linkPayment = async (write: Write, entry: Entry, id: Id | undefined, evidence?: 'printed') => {
   const card = paidCard(entry)
@@ -239,18 +253,17 @@ export const postNextCycle = async (write: Write, entry: Entry, cards: Id[]) => 
       s = bills.find((x) => x.start <= entry.day && entry.day <= x.close)
     if (!s) continue
     s.deferred = sum([s.deferred ?? 0, amount]) || undefined
-    if (entry !== write.entry) {
+    const saved = s.closingCharges.find((charge) => charge.entry === entry.id)
+    if (entry !== write.entry && saved) {
       const { placement } = await sourcePlacements(write.reader, card)
-      // Source placement still wins over an Activity date override. An
-      // inferred closing-day charge was already deferred, so its count
-      // only changes if the effective ownership (not the label) changes.
+      // The source may have assigned this charge to another cycle after the
+      // snapshot was recorded. Do not recalculate the saved contribution from
+      // current ownership, and never override active printed evidence.
       if (!placement.has(entry.id)) {
-        const pinned = explicitChargeBill(entry, card, new Map(bills.map((b) => [b.id, b])))
         const inferred = Boolean(s.closingDayNextBill && entry.day === s.close && inferredAfterClose(entry))
-        const countedBefore = pinned ? pinned.close <= s.close : !before.includes(card) && !inferred
         // Moving or un-moving clears the old explicit charge link below.
-        const countedAfter = !cards.includes(card) && !inferred
-        if (countedBefore !== countedAfter) s.ledger = sum([s.ledger, (countedAfter ? 1 : -1) * cardDelta(entry, card)])
+        const counted = !cards.includes(card) && !inferred
+        changeSavedClosingSide(s, saved, entry, counted)
       }
     }
     write.put(s)

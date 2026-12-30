@@ -198,7 +198,8 @@ export async function planStatement(write: Write, command: CommandOf<'statement'
   const closingEntries = [
     ...new Map([...movedCharges, ...placed, ...near].map((e) => [e.id, write.touched.get(e.id) ?? e])).values(),
   ]
-  const closingPayments: Statement['closingPayments'] = []
+  const closingPayments: Statement['closingPayments'] = [],
+    closingCharges: Statement['closingCharges'] = []
   const ledger = placedClosingLedger(balance, totals, s, closingEntries, bills, placement, (entry, count) => {
     if (
       entry.day === s.close &&
@@ -208,14 +209,24 @@ export async function planStatement(write: Write, command: CommandOf<'statement'
       cardDelta(entry, s.card) > 0
     )
       closingPayments.push({ entry: entry.id, counted: count === 1 })
+    if (
+      entry.day >= s.start &&
+      entry.day <= s.close &&
+      !entry.voided &&
+      canPostNextCycle(entry.kind) &&
+      cardDelta(entry, s.card) < 0
+    )
+      closingCharges.push({ entry: entry.id, counted: count === 1 })
   })
-  closingPayments.sort((a, b) => (a.entry < b.entry ? -1 : a.entry > b.entry ? 1 : 0))
+  for (const members of [closingPayments, closingCharges])
+    members.sort((a, b) => (a.entry < b.entry ? -1 : a.entry > b.entry ? 1 : 0))
   const snapshot: Statement = {
     ...s,
     type: 'statement',
     recordedBy: command.id,
     ledger,
     closingPayments,
+    closingCharges,
     paid: statementPaid(s.total, creditApplied, after, totals.sameDayPayment),
     roundingEntry: old?.roundingEntry,
     roundingDelta: old?.roundingDelta,
@@ -293,6 +304,7 @@ export async function planStatementWithdraw(write: Write, command: CommandOf<'st
     minimum: s.minimum,
     ledger: s.ledger,
     closingPayments: s.closingPayments,
+    closingCharges: s.closingCharges,
     recordedBy: s.recordedBy,
     rounding: false,
     paid: 0,
