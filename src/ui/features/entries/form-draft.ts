@@ -23,7 +23,7 @@ export function formSnapshot(root: HTMLElement | null): string {
       }),
   )
 }
-/** What was typed so far, by field name. Rows and live choices keep their own. */
+/** What was typed so far, by field name or checkable identity. Rows and live choices keep their own. */
 export type Draft = Map<string, (string | boolean)[]>
 const rows: ReadonlySet<string> = new Set([
   ...fundingFields,
@@ -46,27 +46,42 @@ const checkable = (el: Element): el is HTMLInputElement =>
 export const amountSlot = (mode: string) =>
   ['valuation', 'adjustment'].includes(mode) ? 'amount of ' + mode : entryField.amount
 const slot = (name: string, mode: string) => (name === entryField.amount ? amountSlot(mode) : name)
+// Checkable choices can be reordered or replaced by a different eligible
+// issuer. A saved tick belongs to the same field and value, never its index.
+const checkGroup = (el: HTMLInputElement, mode: string) => JSON.stringify([el.type, slot(el.name, mode)]) + ':'
+const draftKey = (el: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement, mode: string) =>
+  checkable(el) ? checkGroup(el, mode) + el.value : slot(el.name, mode)
+
 export function keepDraft(form: HTMLFormElement, draft: Draft, mode: string) {
   const found: Draft = new Map()
+  const radioGroups = new Set<string>()
   for (const el of draftFields(form)) {
-    const name = slot(el.name, mode)
-    found.set(name, [...(found.get(name) ?? []), checkable(el) ? el.checked : el.value])
+    const key = draftKey(el, mode)
+    if (checkable(el) && el.type === 'radio') radioGroups.add(checkGroup(el, mode))
+    found.set(key, [...(found.get(key) ?? []), checkable(el) ? el.checked : el.value])
   }
-  for (const [name, values] of found) draft.set(name, values)
+  // A radio group represents one current selection. Earlier choices no longer
+  // visible in this snapshot cannot compete with the newly selected value.
+  for (const group of radioGroups) {
+    for (const key of draft.keys()) if (key.startsWith(group)) draft.delete(key)
+  }
+  for (const [key, values] of found) draft.set(key, values)
 }
 export function fillDraft(form: HTMLFormElement, draft: Draft, mode: string) {
   const seen = new Map<string, number>()
   for (const el of draftFields(form)) {
-    const i = seen.get(el.name) ?? 0,
-      value = draft.get(slot(el.name, mode))?.[i]
-    seen.set(el.name, i + 1)
-    if (value === undefined) continue
-    if (checkable(el)) el.checked = Boolean(value)
-    else if (
+    const key = draftKey(el, mode),
+      i = seen.get(key) ?? 0,
+      value = draft.get(key)?.[i]
+    seen.set(key, i + 1)
+    if (checkable(el)) {
+      if (typeof value === 'boolean') el.checked = value
+    } else if (
+      typeof value === 'string' &&
       el.value !== value &&
       (!(el instanceof HTMLSelectElement) || Array.from(el.options).some((o) => o.value === value))
     )
-      el.value = String(value)
+      el.value = value
   }
 }
 export const rowDraft = (form: HTMLFormElement, account: EntryField, amount: EntryField): RowDraft[] => {
