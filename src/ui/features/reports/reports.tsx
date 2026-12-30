@@ -8,7 +8,7 @@ import { dateName, dayInRange, FIRST_DAY, LAST_DAY, monthEnd, monthName, sum, tr
 import { CategoryIcon, Empty, Field, LedgerSum, Money, Panel, ReadNotice, Section } from '../../shared/components/common'
 import { iconStyle } from '../../shared/tint'
 import type { ScreenProps } from '../../shared/types'
-import { Bars } from '../overview/overview'
+import { Bars } from '../../shared/components/cash-chart'
 import { useRollupRead } from '../../shared/rollup-read'
 import { useScreenState } from '../../shared/screen-history'
 

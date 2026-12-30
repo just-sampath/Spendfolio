@@ -1,7 +1,7 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import type { FormEvent, ReactNode, MutableRefObject, Ref } from 'react'
-import { Check, ChevronDown, Delete, Keyboard, Link2, Paperclip, Plus, ShieldCheck, Trash2, Users, Wallet } from 'lucide-react'
-import type { Account, Attachment, Command, Entry, Funding, Kind, Claim, CashbackExpectation, ReceiptLink, Correction, Amendment, SimpleCommand, Plan, Project, Statement, Subscription } from '../../../domain/model'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
+import type { FormEvent, ReactNode, MutableRefObject } from 'react'
+import { Check, ChevronDown, Delete, Keyboard, Link2, Paperclip, ShieldCheck, Trash2 } from 'lucide-react'
+import type { Account, Attachment, Command, Entry, Kind, Claim, SimpleCommand, Plan, Project, Statement, Subscription } from '../../../domain/model'
 import { holdingKinds, liquidKinds } from '../../../domain/model'
 import { dateName, estimatedSchedule, fmt, localTime, installmentDue, must, newId, parseMoney, rupees, sum } from '../../../domain/math'
 import { estimateCardEmi, taxOn } from '../../../domain/card-emi'
@@ -11,16 +11,18 @@ import { LoanPaymentDates } from './loan-fields'
 import { OwedAfter, OwedCheck, owes, signHint, typedMoney } from './owed-check'
 import PowerForms from './power-forms'
 import RewardForm,{CreditApplication,readStatementCredit,safeValue} from './reward-fields'
-import {queryEvents} from '../../../data/queries'
-import { nearClose } from '../../../data/card-activity'
-import { occurrencePaid, renewalDue, undoable } from '../../../domain/ledger'
-import { entryReceipts } from '../../../domain/journal-operations'
+import { occurrencePaid, renewalDue } from '../../../domain/ledger'
 import { MAX_RECEIPT, receiptTypes } from '../../../data/repository'
 import { ownAccounts } from '../../shared/arrange'
-import { accountLabels, Badge, download, entryNames, errorText, Field, Modal, Money, ReadNotice, useRead, voidedAs } from '../../shared/components/common'
-import { BillPosition, ClosingDateEffect, Confirm, DeleteEntry, ReleasedFromBill, VoidedNote } from './entry-parts'
+import { accountLabels, errorText, Field, Modal, Money, ReadNotice, useRead, voidedAs } from '../../shared/components/common'
+import { ClosingDateEffect, Confirm, ReleasedFromBill } from './entry-parts'
 import type { BeginEditorSave, FormRequest, ScreenProps } from '../../shared/types'
-import { EntryTypeMenu, EntryWhen, IconPicker, TintPicker } from './editor-controls'
+import { EntryTypeMenu, EntryWhen, TintPicker } from './editor-controls'
+import { value, amount, entryAmountError, optional, tags, readFunding, select, number, Picker, accOpts, Amount, FundingRows, asDraft, ShareRows, optionBlank, peopleOpts, Rows, Categories } from './form-fields'
+import type { RowDraft } from './form-fields'
+import { formSnapshot, keepDraft, rowDraft, amountSlot, fillDraft, inPrintedBill } from './form-draft'
+import type { Draft } from './form-draft'
+export { Detail } from './entry-detail'
 
 interface Props { p:ScreenProps; req:FormRequest; close:()=>void; after:(name:string)=>void; beginSave:BeginEditorSave; saving:boolean; discardGuard?:MutableRefObject<(()=>boolean)|undefined> }
 const types:Record<string,string>={
@@ -29,117 +31,6 @@ const types:Record<string,string>={
   'loan-draw':'Loan draw',valuation:'Valuation change',reversal:'Reverse posting',amend:'Edit entry details',
 }
 const forms:Record<FormRequest['kind'],string>={entry:'New entry',account:'Account',project:'Trip or project',plan:'Repayment plan',installment:'Record installment payment',statement:'Card statement',rewards:'Reward points',subscription:'Subscription',holding:'Holding schedule',budget:'Monthly budget',reserve:'Money reserve',catalog:'Categories, merchants & tags',template:'Quick template','card-emi-post':'Issuer-confirmed posting',reconcile:'Reconcile account',batch:'Batch entries','receipt-add':'Attach receipt',requote:'Update forecast','reward-program':'Reward program','reward-credit':'Reward credit','cashback-expectation':'Expected cashback','link-cashback':'Link existing cashback','loan-revise':'Update loan forecast','loan-contribution':'Receive loan contribution','loan-payment':'Record actual loan payment'}
-const value=(f:FormData,k:string)=>String(f.get(k)??'').trim()
-const optional=(f:FormData,k:string)=>value(f,k)||undefined
-const amount=(f:FormData,k:string)=>parseMoney(value(f,k))
-const number=(f:FormData,k:string)=>Number(value(f,k))
-const opc=(n:number|undefined)=>n!==undefined?rupees(n):''
-const select=(f:FormData,k:string)=>value(f,k)
-const tags=(f:FormData)=>value(f,'tags').split(',').map(s=>s.trim()).filter(Boolean)
-const moneyProps={inputMode:'decimal' as const,placeholder:'0.00',pattern:'-?[0-9,]+([.][0-9]{1,2})?'}
-const accOpts=(a:Account[])=>a.filter(a=>!a.archived).map(a=><option value={a.id} key={a.id}>{a.name} · {accountLabels[a.kind]}</option>)
-const peopleOpts=(a:Account[])=>a.filter(a=>!a.archived&&a.kind==='person').map(a=><option value={a.id} key={a.id}>{a.name}</option>)
-const optionBlank=<option value="">Choose…</option>
-
-function Picker({items,name,initial='',selected,required=true,onPick,...access}:{items:ReactNode;name:string;initial?:string;selected?:string;required?:boolean;onPick?:(value:string)=>void;id?:string;'aria-labelledby'?:string;'aria-describedby'?:string;'aria-label'?:string}){
-  return <select {...access} name={name} {...(selected===undefined?{defaultValue:initial}:{value:selected,'data-live':''})} required={required} onChange={onPick&&(e=>onPick(e.target.value))}>{required?optionBlank:<option value="">None</option>}{items}</select>
-}
-function amountSum(raw:string[]):number|undefined {
-  try { const parsed=raw.map(typedMoney);return parsed.some(n=>n===undefined||n<=0)?undefined:sum(parsed as number[]) } catch { return undefined }
-}
-function Amount({label,name,initial,required=true,suffix,prominent=false,onValue,inputRef,error}:{label:string;name:string;initial?:number;required?:boolean;suffix?:string;prominent?:boolean;onValue?:(raw:string)=>void;inputRef?:Ref<HTMLInputElement>;error?:string}) {
-  const id=useId()
-  const input=<input ref={inputRef} name={name} {...moneyProps} placeholder={prominent?'—':moneyProps.placeholder} defaultValue={opc(initial)} required={required}
-    aria-invalid={error?true:undefined} aria-describedby={error?id:undefined} onInput={e=>onValue?.(e.currentTarget.value)}/>
-  const field=<Field label={label} hint={suffix}>{input}</Field>
-  return prominent?<div className="fast-amount wide">{field}{error&&<p className="field-error" id={id} role="alert">{error}</p>}</div>:field
-}
-function entryAmountError(raw:string,mode:string){
-  if(!raw.trim())return 'Enter an amount.'
-  const n=typedMoney(raw)
-  if(n===undefined)return 'Enter an amount with no more than two decimal places.'
-  if(mode==='valuation')return n<0?'Enter zero or a positive value.':''
-  if(mode==='adjustment')return n===0?'Enter a non-zero change.':''
-  return n<=0?'Enter an amount greater than zero.':''
-}
-/** One row as typed, so an unfinished amount survives as it stands. */
-interface RowDraft { account:string; amount:string }
-const asDraft=(rows?:Funding[]):RowDraft[]|undefined=>rows?.map(r=>({account:r.account,amount:opc(r.amount)}))
-function FundingRows({p,mode,initial,permitted,firstAmount,prefill,gross,day,nextBill=[],onTotal}:{p:ScreenProps;mode:'purchase'|'payment';initial?:string;permitted:Kind[];firstAmount?:number;prefill?:RowDraft[];gross?:number;day?:string;nextBill?:readonly string[];onTotal?:(n:number|undefined)=>void}) {
-  const start=prefill?.length?prefill.map((_,i)=>i):[0]
-  const [rows,setRows]=useState(start);const next=useRef(start.length)
-  const [amounts,setAmounts]=useState<Record<number,string>>(()=>Object.fromEntries(start.map(id=>[id,prefill?.[id]?.amount??(id===0?opc(firstAmount):'')])))
-  const [sources,setSources]=useState<Record<number,string>>(()=>Object.fromEntries(start.map(id=>[id,prefill?.[id]?.account??(id===0?initial??'':'')])))
-  const cards=mode==='purchase'?p.data.accounts.filter(a=>a.kind==='card'&&rows.some(id=>sources[id]===a.id)&&(nextBill.includes(a.id)||day&&nearClose(a,p.data.statements,day))):[]
-  const showAmounts=mode==='payment'||rows.length>1
-  const total=showAmounts?amountSum(rows.map(id=>amounts[id]??'')):gross
-  useEffect(()=>{onTotal?.(total)},[onTotal,total])
-  const remainder=mode==='purchase'&&gross!==undefined&&total!==undefined?gross-total:undefined
-  return <div className={'form-set wide '+(mode==='purchase'?'fast-funding':'')}><div className="form-set-head"><span><Wallet size={17}/> {mode==='purchase'?'Paid with':'Payment sources'}</span>
-    {rows.length<12&&<button type="button" className="text-button" onClick={()=>setRows([...rows,next.current++])}><Plus size={15}/> Split funding</button>}</div>
-    {rows.map((id,i)=><div className={'repeat-row '+(!showAmounts?'single-fund':'')} key={id}>
-      <Picker name="fund-account" aria-label={'Funding account '+(i+1)} initial={prefill?.[id]?.account??(i===0?initial:'')} items={accOpts(ownAccounts(p.data).filter(a=>permitted.includes(a.kind)))} onPick={account=>setSources(s=>({...s,[id]:account}))}/>
-      {showAmounts?<input aria-label={'Funding amount '+(i+1)} name="fund-value" {...moneyProps} value={amounts[id]??''} onChange={e=>setAmounts(a=>({...a,[id]:e.target.value}))} required/>:<input type="hidden" name="fund-value" value=""/>}
-      {i>0&&<button type="button" aria-label={'Remove funding source '+(i+1)} className="icon-button" onClick={()=>setRows(rows.filter(x=>x!==id))}><Trash2 size={16}/></button>}
-    </div>)}
-    {mode==='purchase'&&(rows.length===1?<small>One account covers the full amount.</small>:<p className={'allocation-hint '+(remainder!==undefined&&remainder!==0?'allocation-warn':'')} role="status">{remainder===undefined?'Enter the exact amount from each account; all sources must add up to the expense.':remainder===0?'Fully allocated · '+fmt(total!):remainder>0?fmt(remainder)+' remaining to allocate':fmt(-remainder)+' over the expense amount'}</p>)}
-    {mode==='payment'&&total!==undefined&&<p className="allocation-hint" role="status">Total payment · {fmt(total)}</p>}
-    {cards.map(a=><label className="check" key={a.id}><input type="checkbox" name="next-cycle" value={a.id} defaultChecked={nextBill.includes(a.id)}/> My bank put this on the next {a.name} bill</label>)}
-  </div>
-}
-function ShareRows({p,person,prefill,gross}:{p:ScreenProps;person?:string;prefill?:RowDraft[];gross?:number}) {
-  const start=prefill?.length?prefill.map((_,i)=>i):person?[0]:[]
-  const [rows,setRows]=useState(start);const next=useRef(start.length||1)
-  const [amounts,setAmounts]=useState<Record<number,string>>(()=>Object.fromEntries(start.map(id=>[id,prefill?.[id]?.amount??''])))
-  const total=amountSum(rows.map(id=>amounts[id]??''))
-  const own=gross!==undefined&&total!==undefined?gross-total:undefined
-  if(!p.data.accounts.some(a=>a.kind==='person'&&!a.archived))return <div className="form-set wide"><div className="form-set-head"><span><Users size={17}/> Shared cost</span></div><small>Add someone under Shared money before assigning a share.</small></div>
-  return <div className="form-set wide"><div className="form-set-head"><span><Users size={17}/> Who will repay you?</span>
-    {rows.length<20&&<button type="button" className="text-button" onClick={()=>setRows([...rows,next.current++])}><Plus size={15}/> Add a friend</button>}</div>
-    {rows.map((id,i)=><div className="repeat-row" key={id}><Picker name="share-person" aria-label={'Friend '+(i+1)} initial={prefill?.[id]?.account??(i===0?person:'')} items={peopleOpts(p.data.accounts)}/>
-      <input aria-label={'Friend share '+(i+1)} name="share-value" value={amounts[id]??''} onChange={e=>setAmounts(a=>({...a,[id]:e.target.value}))} required {...moneyProps}/><button aria-label={'Remove friend '+(i+1)} type="button" className="icon-button" onClick={()=>setRows(rows.filter(x=>x!==id))}><Trash2 size={16}/></button></div>)}
-    {rows.length>0&&own!==undefined?<p className={'allocation-hint '+(own<0?'allocation-warn':'')} role="status">{own<0?fmt(-own)+' over the expense amount':<>Your share <strong>{fmt(own)}</strong> · Requested repayment {fmt(total!)}</>}</p>:<small>Enter the amount each friend will actually repay (any amount or ratio). Any unrequested amount stays part of your personal expense.</small>}
-  </div>
-}
-function readFunding(f:FormData,fallback?:number):Funding[]{
-  const values=f.getAll('fund-value').map(o=>String(o).trim())
-  return f.getAll('fund-account').map((a,i)=>({account:String(a),amount:values[i]?parseMoney(values[i]):(fallback??0)}))
-}
-function Rows({day,card=false}:{day:string;card?:boolean}) {
-  const [rows,setRows]=useState([0]);const next=useRef(1)
-  return <div className="wide manual-rows"><div className="form-set-head"><span>Exact lender rows</span><button className="text-button" type="button" onClick={()=>rows.length<360&&setRows([...rows,next.current++])}><Plus size={16}/> Add installment</button></div>
-    {rows.map((id,i)=><div className="manual-row" key={id}>
-      <Field label="Due"><input name="inst-due" type="date" required defaultValue={i===0?day:''}/></Field>
-      <Amount label="Principal ₹" name="inst-principal" initial={0}/><Amount label="Interest ₹" name="inst-interest" initial={0}/><Amount label="Fees ₹" name="inst-fee" initial={0}/>{card&&<><Amount label="GST on interest ₹" name="inst-gst" required={false}/><Amount label="GST on fee ₹" name="inst-fee-gst" required={false}/></>}
-      {rows.length>1&&<button className="icon-button" type="button" aria-label={'Remove installment '+(i+1)} onClick={()=>setRows(rows.filter(k=>k!==id))}><Trash2 size={16}/></button>}
-    </div>)}
-  </div>
-}
-function Categories({p}:{p:ScreenProps}){
-  const [rows,setRows]=useState(p.data.catalog.categories)
-  return <div className="wide edit-categories"><div className="form-set-head"><span>Category names, colors and icons</span><button className="text-button" type="button" onClick={()=>setRows([...rows,{id:newId(),name:'',icon:'dot',tint:'#dbc9e8'}])}><Plus size={17}/> Add category</button></div>
-    {rows.map((row,i)=><fieldset className="category-edit" key={row.id}><legend>{row.name||'New category '+(i+1)}</legend>
-      <input type="hidden" name="cat-id" value={row.id}/>
-      <Field label="Category name"><input name="cat-name" required maxLength={80} defaultValue={row.name}/></Field>
-      <label className="check"><input type="checkbox" name={'archive-'+row.id} defaultChecked={row.archived}/> Archive</label>
-      <TintPicker name="cat-color" label={(row.name||'New category '+(i+1))+' color'} initial={row.tint} compact/>
-      <IconPicker name="cat-icon" label={(row.name||'New category '+(i+1))+' icon'} initial={row.icon}/>
-    </fieldset>)}
-  </div>
-}
-
-/** Compare the live form to its initial values, including controlled fields and dynamic rows. */
-function formSnapshot(root:HTMLElement|null):string {
-  if(!root)return ''
-  return JSON.stringify(Array.from(root.querySelectorAll<HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement|HTMLButtonElement>('form input, form select, form textarea, form button[aria-pressed]')).filter(el=>!el.closest('[data-draft-ui]')).map(el=>{
-    if(el instanceof HTMLInputElement){
-      if(el.type==='file')return [el.name,Array.from(el.files??[]).map(f=>[f.name,f.size,f.lastModified])]
-      if(el.type==='checkbox'||el.type==='radio')return [el.name,el.value,el.checked]
-    }
-    if(el instanceof HTMLButtonElement)return [el.textContent,el.getAttribute('aria-pressed')]
-    return [el.name,el.getAttribute('aria-label'),el.value]
-  }))
-}
 export default function Forms(props:Props){
   const host=useRef<HTMLDivElement>(null),initial=useRef(''),interacted=useRef(false)
   const dirty=()=>interacted.current&&formSnapshot(host.current)!==initial.current
@@ -154,32 +45,6 @@ export default function Forms(props:Props){
   const mark=()=>{interacted.current=true}
   const child=['reward-program','reward-credit','cashback-expectation','link-cashback'].includes(props.req.kind)?<RewardForm {...props}/>:['reconcile','batch','receipt-add','requote'].includes(props.req.kind)?<PowerForms {...props}/>:<StandardForms {...props}/>
   return <div ref={host} style={{display:'contents'}} onPointerDownCapture={beforeInteraction} onKeyDownCapture={beforeInteraction} onBeforeInputCapture={beforeInteraction} onInputCapture={mark} onChangeCapture={mark} onClickCapture={mark}>{child}</div>
-}
-/** What was typed so far, by field name. Rows and live choices keep their own. */
-type Draft=Map<string,(string|boolean)[]>
-const draftFields=(form:HTMLFormElement)=>Array.from(form.elements).filter((el):el is HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement=>
-  (el instanceof HTMLInputElement||el instanceof HTMLSelectElement||el instanceof HTMLTextAreaElement)&&Boolean(el.name)&&el.type!=='file'&&!('live' in el.dataset)&&!/^(fund|share)-/.test(el.name))
-const checkable=(el:Element):el is HTMLInputElement=>el instanceof HTMLInputElement&&(el.type==='checkbox'||el.type==='radio')
-/** A signed change or a full valuation is never the amount of another entry. */
-const inPrintedBill='in-printed-bill'
-const amountSlot=(mode:string)=>['valuation','adjustment'].includes(mode)?'amount of '+mode:'amount'
-const slot=(name:string,mode:string)=>name==='amount'?amountSlot(mode):name
-function keepDraft(form:HTMLFormElement,draft:Draft,mode:string){
-  const found:Draft=new Map()
-  for(const el of draftFields(form)){const name=slot(el.name,mode);found.set(name,[...found.get(name)??[],checkable(el)?el.checked:el.value])}
-  for(const [name,values] of found)draft.set(name,values)
-}
-function fillDraft(form:HTMLFormElement,draft:Draft,mode:string){
-  const seen=new Map<string,number>()
-  for(const el of draftFields(form)){
-    const i=seen.get(el.name)??0,value=draft.get(slot(el.name,mode))?.[i];seen.set(el.name,i+1)
-    if(value===undefined)continue
-    if(checkable(el))el.checked=Boolean(value)
-    else if(el.value!==value&&(!(el instanceof HTMLSelectElement)||Array.from(el.options).some(o=>o.value===value)))el.value=String(value)
-  }
-}
-const rowDraft=(form:HTMLFormElement,account:string,amount:string):RowDraft[]=>{
-  const f=new FormData(form),amounts=f.getAll(amount).map(String);return f.getAll(account).map((a,i)=>({account:String(a),amount:amounts[i]??''}))
 }
 function WithdrawStatement({p,statement,after,beginSave}:{p:ScreenProps;statement:Statement;after:Props['after'];beginSave:BeginEditorSave}){
   const [asking,setAsking]=useState(false),[id]=useState(newId)
@@ -648,129 +513,5 @@ function StandardForms({p,req,close,after,beginSave,saving}:Props) {
         <button type="submit" className="button primary" disabled={saving||busy||sourceBlocked||(useReward&&(discount===undefined||visibleAmount===undefined||discount>visibleAmount))}>{busy?'Saving…':<><Check size={17}/> {req.action==='correct'?'Save correction':fast&&mode!=='amend'&&mode!=='reversal'?showsSaveAmount?'Save '+fmt(fundedAmount):'Record entry':mode==='reversal'?'Record reversal':'Save'}</>}</button></div>
       </div>
     </form>
-  </Modal>
-}
-
-export function Detail({p,entry,close,beginSave,saving}:{p:ScreenProps;entry:Entry;close:()=>void;beginSave:BeginEditorSave;saving:boolean}) {
-  const [problem,setProblem]=useState(''),[copied,setCopied]=useState(false),[busy,setBusy]=useState(false)
-  const [removedReceipts,setRemovedReceipts]=useState<string[]>([])
-  const cashbackRead=useRead(entry.kind==='purchase'?entry.id:undefined,p.rev,async()=>{
-    const [expectation,credits]=await Promise.all([p.ledger.document<CashbackExpectation>('cashback-expectation:'+entry.id),queryEvents(p.ledger,{kind:'cashback',linked:entry.id})])
-    return {expectation,actualCredits:credits.items}
-  })
-  const {expectation,actualCredits=[]}=cashbackRead.value??{}
-  const detailRead=useRead(entry.id,p.rev,async()=>{
-    const [current,links,amendments,originals,replacements,reversals]=await Promise.all([
-      p.ledger.entry(entry.id),p.ledger.related<ReceiptLink>('receipt-link','entry',entry.id),p.ledger.related<Amendment>('amendment','entry',entry.id),
-      p.ledger.related<Correction>('correction','original',entry.id),p.ledger.related<Correction>('correction','replacement',entry.id),p.ledger.related<Correction>('correction','reversal',entry.id),
-    ])
-    must(current,'The entry could not be found.')
-    return {current,links,amendments,corrections:[...originals,...replacements,...reversals]}
-  })
-  // Keep the already open entry on a failed refresh, but never show a receipt
-  // whose removal this dialog knows committed.
-  const detail=detailRead.value??detailRead.lastValue
-  const loadedEntry=detail?.current??entry
-  const activeReceipts=entryReceipts(loadedEntry).filter(id=>!removedReceipts.includes(id))
-  const current={...loadedEntry,receipt:activeReceipts[0],receipts:activeReceipts}
-  const {links=[],amendments=[],corrections=[]}=detail??{}
-  const unrefreshedRemoval=removedReceipts.some(id=>!links.some(link=>link.receipt===id&&link.removed))
-  const [preview,setPreview]=useState<{id:string;url:string}>(),[remove,setRemove]=useState<string>()
-  const removalOperation=useRef<{id:string;attachment:string;day:string}|undefined>(undefined)
-  const [linkedEntry,setLinkedEntry]=useState<{id:string;error?:string}>()
-  const linkRequest=useRef<AbortController|undefined>(undefined)
-  useEffect(()=>()=>linkRequest.current?.abort(),[])
-  useEffect(()=>()=>{if(preview)URL.revokeObjectURL(preview.url)},[preview])
-  const receipt=async(id:string,wantPreview:boolean)=>{
-    setProblem('')
-    try{
-      const attachment=await p.ledger.receipt(id);must(attachment,'No attached receipt could be found.')
-      if(wantPreview&&attachment.mime.startsWith('image/'))setPreview({id,url:URL.createObjectURL(new Blob([attachment.bytes],{type:attachment.mime}))})
-      else download(new Blob([attachment.bytes],{type:attachment.mime}),attachment.name)
-    }catch(error){setProblem(errorText(error))}
-  }
-  async function removeAttachment(){
-    if(!remove)return
-    const release=beginSave()
-    if(!release)return
-    const attachment=remove
-    setBusy(true);setProblem('')
-    if(removalOperation.current?.attachment!==attachment)removalOperation.current={id:newId(),attachment,day:p.day}
-    const operation=removalOperation.current
-    try{
-      await p.ledger.command({id:operation.id,type:'receipt-remove',entry:current.id,attachment,day:operation.day,label:'Remove receipt'})
-    }catch(error){
-      setProblem(errorText(error));return
-    }finally{release();setBusy(false)}
-    removalOperation.current=undefined
-    setRemovedReceipts(ids=>[...ids,attachment]);setPreview(undefined);setRemove(undefined)
-    // A local read failure cannot undo the successful removal or reuse its id.
-    detailRead.again()
-  }
-  const openEntry=async(id:string)=>{
-    linkRequest.current?.abort()
-    const request=new AbortController()
-    linkRequest.current=request;setLinkedEntry({id})
-    try{
-      const found=await p.ledger.entry(id);must(found,'The linked entry could not be found.')
-      if(!request.signal.aborted){setLinkedEntry(undefined);p.inspect(found)}
-    }catch(error){
-      if(!request.signal.aborted)setLinkedEntry({id,error:error instanceof Error?error.message:'Could not read the linked entry.'})
-    }
-  }
-  const copy=async()=>{try{await navigator.clipboard.writeText(current.id);setCopied(true)}catch{setProblem('Copy the reference shown below.')}}
-  const simple=['purchase','transfer','income','adjustment','valuation'].includes(current.kind)
-  const how=voidedAs(current,p.data.voided),active=!how&&current.kind!=='reversal',[deleting,setDeleting]=useState(false)
-  return <Modal title={current.label} close={close} className="detail-modal" saving={saving}>
-    <fieldset className="entry-detail editor-detail-fields" disabled={saving}><div className="entry-amount"><div><Badge>{entryNames[current.kind]}</Badge><p>{dateName(current.day,true)} · {current.time??'Time not recorded'}</p></div><Money value={current.amount}/></div>
-    {how&&<VoidedNote p={p} entry={current} how={how} openEntry={openEntry} beginSave={beginSave}/>}
-    {current.note&&<p>{current.note}</p>}
-    {current.rewardUse&&<div className="notice">{current.kind==='purchase'?<><strong>Gross checkout {fmt(current.amount+current.rewardUse.value)}</strong><p>Points discount {fmt(current.rewardUse.value)} · {current.rewardUse.points} points</p><p>Net actual checkout {fmt(current.amount)}</p></>:<p>{current.rewardUse.points} points · {fmt(current.rewardUse.value)} converted value</p>}</div>}
-    {current.kind==='loan-contribution'&&<p className="notice">Contribution received for {p.data.plans.find(x=>x.id===current.linked)?.name??'the linked loan'}: {fmt(current.amount)} reserved for principal, not personal income.</p>}
-    {current.kind==='emi-payment'&&p.data.plans.some(x=>x.id===current.linked&&x.loanTerms)&&(()=>{const plan=p.data.plans.find(x=>x.id===current.linked);const row=current.installment===current.id+':actual'?plan?.installments.find(x=>x.id===current.installment):undefined;return <div className="notice"><strong>Actual loan repayment · {plan?.name}</strong><p>Principal {fmt(current.amount-current.spend)} · Interest and fees {fmt(current.spend)}{row?' ('+fmt(row.paidInterest)+' interest / '+fmt(row.paidFee)+' fees)':''}</p>{current.loanReserve&&<p>Principal funded from earmarked contributions: {fmt(current.loanReserve.amount)}</p>}</div>})()}
-    {current.statementCredit&&<p className="notice">Issuer-confirmed application {fmt(current.statementCredit.amount)} to {p.data.statements.find(s=>s.id===current.statementCredit?.id)?.name??'linked statement'}; separate from payment.</p>}
-    {current.kind==='cashback'&&current.linked&&<button className="text-button" onClick={()=>openEntry(current.linked!)}>View original purchase</button>}
-    {linkedEntry&&<ReadNotice read={{loading:!linkedEntry.error,updating:false,error:linkedEntry.error,again:()=>{if(linkedEntry)openEntry(linkedEntry.id).catch(error=>setProblem(errorText(error)))}}} loading="Reading linked entry…"/>}
-    {current.kind==='purchase'&&<section className="receipt-section"><h3>Cashback tracking</h3><ReadNotice read={cashbackRead} loading="Reading cashback tracking…" updating="Updating cashback tracking…"/>{cashbackRead.value&&<><p className="caption">{expectation?.rateBps!==undefined||expectation?.amount!==undefined?('Expected (not posted): '+(expectation.rateBps!==undefined?expectation.rateBps/100+'% ':'')+(expectation.amount!==undefined?fmt(expectation.amount):expectation.rateBps!==undefined?' (approximately '+fmt(Number((BigInt(current.amount)*BigInt(expectation.rateBps)+5000n)/10000n))+')':'')):'No expectation recorded'}</p><h4 className="reward-history-heading">Actual posted cashback</h4>{actualCredits.length===0&&<p className="muted">No actual cashback linked.</p>}{actualCredits.length>0&&<ul className="simple-list">{actualCredits.map(credit=><li key={credit.id}><button className="text-button" onClick={()=>openEntry(credit.id)}>{credit.label} · {dateName(credit.day,true)} · {fmt(credit.amount)}</button></li>)}</ul>}</>}<div className="toolbar inline"><button className="button secondary" onClick={()=>p.open({kind:'cashback-expectation',purchase:current.id})}>Expected cashback</button><button className="button secondary" onClick={()=>p.open({kind:'link-cashback',purchase:current.id})}>Link existing cashback</button></div>{actualCredits.length>=50&&<button className="text-button" onClick={()=>p.navigate('activity',{kind:'cashback',linked:current.id})}>All linked credits</button>}</section>}
-    {(current.merchant||current.tags?.length)?<div className="inline-actions">{current.merchant&&<Badge>{current.merchant}</Badge>}{current.tags?.map(t=><Badge key={t}>#{t}</Badge>)}</div>:null}
-    <ul className="simple-list"><li><strong>Account movements</strong></li>{current.legs.filter(l=>!l.account.startsWith('@')).map(l=><li key={l.account}><span>{p.data.accounts.find(a=>a.id===l.account)?.name??l.account}</span><Money value={l.delta}/></li>)}
-      {current.kind==='purchase'&&<li><strong>Your expense</strong><Money value={current.own}/></li>}</ul>
-    {active&&<BillPosition p={p} entry={current} beginSave={beginSave}/>}
-    <section className="receipt-section"><div className="form-set-head"><strong>Encrypted receipts</strong><button className="text-button" onClick={()=>p.open({kind:'receipt-add',source:current})}><Plus size={16}/> Add receipt</button></div>
-      <ReadNotice read={{...detailRead,error:detailRead.error&&unrefreshedRemoval?'The receipt was removed, but this page could not refresh.':detailRead.error}} loading="Reading entry details…" updating="Updating entry details…"/>
-      {activeReceipts.map((id,i)=>{
-        const l=links.find(x=>x.receipt===id)
-        return <div className="receipt-row" key={id}><Paperclip size={16}/><span>{l?.name??'Receipt '+(i+1)}<small>{l?.size?Math.ceil(l.size/1024)+' KiB · ':''}Encrypted local file</small></span>
-          <button className="button small secondary" disabled={busy} onClick={()=>receipt(id,true)}>{l?.mime==='application/pdf'?'Download':'View'}</button>
-          <button className="text-button" disabled={busy} onClick={()=>receipt(id,false)}>Save file</button>
-          <button className="icon-button" disabled={busy} aria-label={'Remove receipt '+(i+1)} onClick={()=>setRemove(id)}><Trash2 size={16}/></button>
-        </div>
-      })}
-      {!activeReceipts.length&&<p className="muted">No active attachments.</p>}
-      {links.filter(l=>l.removed).map(l=><p className="caption" key={l.id}>Removed {l.name??'attachment'} on {dateName(l.removed!,true)}. Encrypted bytes were deleted; the audit record remains.</p>)}
-      {remove&&<div className="notice"><div>Remove this attachment from the vault? Its bytes are deleted, and its history stays. <div className="toolbar inline">
-        <button className="button small secondary" disabled={busy} onClick={()=>setRemove(undefined)}>Cancel</button><button className="button small primary" disabled={busy} onClick={removeAttachment}>Remove attachment permanently</button>
-      </div></div></div>}
-      {preview&&activeReceipts.includes(preview.id)&&<div className="receipt-preview"><button type="button" className="text-button" onClick={()=>setPreview(undefined)}>Close preview</button><img src={preview.url} alt="Locally decrypted receipt preview"/></div>}
-    </section>
-    <div className="toolbar detail-actions">
-      {how!=='deleted'&&<button className="button secondary" onClick={()=>p.open({kind:'entry',entryKind:'amend',purchase:current.id,source:current})}>Edit details</button>}
-      {simple&&active&&<><button className="button secondary" onClick={()=>p.open({kind:'entry',entryKind:current.kind,source:current,action:'correct'})}>Correct posting</button><button className="button secondary" onClick={()=>p.open({kind:'entry',entryKind:current.kind,source:current,action:'duplicate'})}>Duplicate</button></>}
-      {current.kind==='purchase'&&active&&<><button className="button secondary" onClick={()=>p.open({kind:'entry',entryKind:'refund',purchase:current.id})}>Refund</button>
-        <button className="button secondary" onClick={()=>p.open({kind:'entry',entryKind:'cashback',purchase:current.id,account:current.split?.find(x=>p.data.accounts.some(a=>a.id===x.account&&a.kind==='card'))?.account})}>Cashback</button>
-        {current.shares?.length?<button className="button secondary" onClick={()=>p.open({kind:'entry',entryKind:'settle-in',purchase:current.id})}>Settle a share</button>:null}
-        {current.split?.some(x=>p.data.accounts.some(a=>a.id===x.account&&['card','loan'].includes(a.kind)))&&<button className="button secondary" onClick={()=>p.open({kind:'plan',purchase:current.id,project:current.project})}>Link EMI</button>}</>}
-      {simple&&active&&<button className="button secondary" onClick={()=>p.open({kind:'entry',entryKind:'reversal',purchase:current.id,source:current})}>Reverse</button>}
-      {active&&undoable.has(current.kind)&&<button className="button secondary" onClick={()=>setDeleting(true)}><Trash2 size={16}/> Delete</button>}
-      <button className="text-button" onClick={copy}>{copied?'Reference copied':'Copy reference'}</button>
-    </div>
-    {(corrections.length>0||amendments.length>0)&&<div className="receipt-section"><h3>Audit history</h3>
-      {corrections.map(c=><div key={c.id} className="audit-item"><strong>{dateName(c.day,true)}</strong><small>{c.reason}</small><div className="toolbar inline">
-        <button className="text-button" onClick={()=>openEntry(c.original)}>Original</button><button className="text-button" onClick={()=>openEntry(c.reversal)}>Compensating entry</button>{c.replacement&&<button className="text-button" onClick={()=>openEntry(c.replacement!)}>Corrected entry</button>}</div></div>)}
-      {amendments.map(a=><p key={a.id} className="caption">{dateName(a.day,true)} · Previous description: {a.previous.label}</p>)}
-    </div>}
-    <small className="entry-reference">Ref. <code>{current.id}</code></small>
-    {problem&&<p className="notice error" role="alert">{problem}</p>}</fieldset>
-    {deleting&&<DeleteEntry p={p} entry={current} close={()=>setDeleting(false)} beginSave={beginSave}/>}
   </Modal>
 }
