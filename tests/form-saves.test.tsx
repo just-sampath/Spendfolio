@@ -1,0 +1,615 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { DEMO_DATE, DEMO_MONTH, demoBook } from '../src/data/demo'
+import type { Operation } from '../src/data/repository'
+import type { Account, Attachment, Claim, Command, Plan } from '../src/domain/model'
+import { installmentDue, rupees } from '../src/domain/math'
+import Forms from '../src/ui/features/entries/forms'
+import { entryCommand } from '../src/ui/features/entries/commands/entry'
+import { entryDefaults } from '../src/ui/features/entries/commands/entry-defaults'
+import type { FormBase } from '../src/ui/features/entries/commands/meta'
+import {
+  accountCommand,
+  budgetCommand,
+  categoriesCommand,
+  holdingCommand,
+  pointsCommand,
+  projectCommand,
+  reserveCommand,
+  statementCommand,
+  subscriptionCommand,
+  templateCommand,
+} from '../src/ui/features/entries/commands/records'
+import {
+  emiPostingCommand,
+  installmentCommand,
+  loanContributionCommand,
+  loanPaymentCommand,
+  loanReviseCommand,
+  planCommand,
+  requoteCommand,
+} from '../src/ui/features/entries/commands/repayments'
+import {
+  expectedCashbackCommand,
+  linkCashbackCommand,
+  rewardCreditCommand,
+  rewardProgramCommand,
+} from '../src/ui/features/entries/commands/rewards'
+import { batchCommand, receiptCommand, reconcileCommand } from '../src/ui/features/entries/commands/tools'
+import { loadWorkspace } from '../src/ui/shell/load-workspace'
+import type { EntryMode, EntryRequest, FormMode, FormRequest, ScreenProps } from '../src/ui/shared/types'
+import { renderedForm } from './support/rendered-form'
+import type { FilledFields } from './support/rendered-form'
+
+const noop = () => {}
+const base: FormBase = {
+  operation: 'verified-form-save',
+  record: 'saved-form-record',
+  day: DEMO_DATE,
+  label: 'Sample save',
+}
+const date = DEMO_DATE
+const time = '11:42'
+
+async function workspace(existing?: ScreenProps['ledger']): Promise<ScreenProps> {
+  const ledger = existing ?? (await demoBook())
+  return {
+    data: await loadWorkspace(ledger, DEMO_MONTH),
+    ledger,
+    month: DEMO_MONTH,
+    day: date,
+    demo: true,
+    rev: await ledger.adapter.revision(),
+    todayForAction: () => date,
+    remindersFailed: false,
+    navigate: noop,
+    open: noop,
+    inspect: noop,
+    saved: noop,
+  }
+}
+
+function readControls(p: ScreenProps, req: FormRequest, filled: FilledFields = {}) {
+  const markup = renderToStaticMarkup(
+    <Forms p={p} req={req} after={noop} close={noop} saving={false} beginSave={() => noop} />,
+  )
+  return renderedForm(markup, filled)
+}
+
+type Prepared = Command | { command: Command; attachment?: Attachment }
+async function save(p: ScreenProps, prepared: Prepared, expected: Partial<Record<keyof Command | string, unknown>>) {
+  const { command, attachment } = 'command' in prepared ? prepared : { command: prepared, attachment: undefined }
+  assertSubset(command, expected)
+  const before = await p.ledger.adapter.revision()
+  await p.ledger.command(command, attachment)
+  assert.equal(await p.ledger.adapter.revision(), before + 1, 'Exactly one committed operation')
+  const history = await p.ledger.adapter.get<Operation>('operations', command.id)
+  assert.ok(history, 'Command is in the journal')
+  assertSubset(history.command, expected)
+  return p.ledger.entry(command.id)
+}
+
+function assertSubset(actual: unknown, expected: unknown, location = '') {
+  if (expected && typeof expected === 'object' && !Array.isArray(expected)) {
+    assert.ok(actual && typeof actual === 'object', location)
+    for (const [key, value] of Object.entries(expected)) {
+      assertSubset((actual as Record<string, unknown>)[key], value, location + '.' + key)
+    }
+  } else assert.deepEqual(actual, expected, location)
+}
+
+const entryOptions = (p: ScreenProps, req: EntryRequest, claim?: Claim) => ({
+  ...entryDefaults(req, p.data),
+  mode: req.entryKind ?? 'purchase',
+  correct: req.action === 'correct',
+  purchase: req.purchase,
+  obligation: req.obligation,
+  statements: p.data.statements,
+  useReward: false,
+  rewardCard: '',
+  rewardPoints: '',
+  refundReady: Boolean(claim),
+  manualRefund: false,
+  claim,
+})
+
+test('rendered purchase saves ₹600 own, ₹400 owed and the note from a ₹1,000 checkout', async () => {
+  const p = await workspace()
+  const req: EntryRequest = { kind: 'entry', entryKind: 'purchase', account: 'main', person: 'mira' }
+  const data = readControls(p, req, {
+    title: 'Shared lunch',
+    amount: '1000.00',
+    time,
+    category: 'food',
+    note: 'Lunch & coffee',
+    'share-person': 'mira',
+    'share-value': '400.00',
+  })
+  const before = (await p.ledger.document<Account>('mira'))!.balance
+  const entry = await save(p, await entryCommand(data, base, p.ledger, entryOptions(p, req)), {
+    type: 'purchase',
+    time,
+    note: 'Lunch & coffee',
+    funding: [{ account: 'main', amount: 100000 }],
+    shares: [{ person: 'mira', amount: 40000 }],
+  })
+  assert.equal(entry?.amount, 100000)
+  assert.equal(entry?.own, 60000)
+  assert.equal(entry?.spend, 60000)
+  assert.equal((await p.ledger.document<Account>('mira'))!.balance - before, 40000)
+})
+
+type EntryCase = {
+  req?: Omit<EntryRequest, 'kind' | 'entryKind'>
+  fill?: FilledFields
+  amount?: number
+  expected: Record<string, unknown>
+}
+const entryCases = {
+  purchase: {
+    req: { account: 'main' },
+    fill: { amount: '9.31', category: 'food' },
+    amount: 931,
+    expected: { shares: [], funding: [{ account: 'main', amount: 931 }] },
+  },
+  income: { req: { account: 'main' }, fill: { amount: '10.11' }, amount: 1011, expected: { account: 'main' } },
+  transfer: {
+    req: { account: 'main' },
+    fill: { amount: '20.12', to: 'savings' },
+    amount: 2012,
+    expected: { from: 'main', to: 'savings' },
+  },
+  refund: {
+    req: { account: 'card', purchase: 'stand' },
+    fill: { amount: '50.86' },
+    amount: 5086,
+    expected: { purchase: 'stand', account: 'card' },
+  },
+  cashback: {
+    req: { account: 'card' },
+    fill: { amount: '7.75' },
+    amount: 775,
+    expected: { account: 'card', purchase: undefined },
+  },
+  'card-payment': {
+    req: { account: 'card', statement: 'dec-hdfc' },
+    fill: { 'fund-account': 'main', 'fund-value': '100.42' },
+    amount: 10042,
+    expected: { card: 'card', funding: [{ account: 'main', amount: 10042 }], statement: 'dec-hdfc' },
+  },
+  adjustment: {
+    req: { account: 'main' },
+    fill: { amount: '-4.55' },
+    expected: { account: 'main', amount: -455, absolute: false },
+  },
+  valuation: {
+    req: { account: 'fund' },
+    fill: { amount: '388888.91' },
+    expected: { account: 'fund', amount: 38888891, absolute: true },
+  },
+  lend: {
+    req: { account: 'main', person: 'rohan' },
+    fill: { amount: '12.89' },
+    amount: 1289,
+    expected: { person: 'rohan', account: 'main' },
+  },
+  borrow: {
+    req: { account: 'wallet', person: 'asha' },
+    fill: { amount: '23.97' },
+    amount: 2397,
+    expected: { person: 'asha', account: 'wallet' },
+  },
+  'settle-in': {
+    req: { account: 'main', person: 'mira', purchase: 'homestay' },
+    fill: { amount: '30.09' },
+    amount: 3009,
+    expected: { person: 'mira', purchase: 'homestay' },
+  },
+  'settle-out': {
+    req: { account: 'wallet', person: 'asha' },
+    fill: { amount: '40.44' },
+    amount: 4044,
+    expected: { person: 'asha', account: 'wallet' },
+  },
+  'loan-draw': {
+    req: { account: 'loan' },
+    fill: { account: 'main', amount: '51.01' },
+    amount: 5101,
+    expected: { loan: 'loan', account: 'main' },
+  },
+  reversal: { req: { purchase: 'form-source' }, expected: { entry: 'form-source' } },
+  amend: {
+    req: { purchase: 'form-source' },
+    fill: { note: 'Metadata only' },
+    expected: { entry: 'form-source', note: 'Metadata only' },
+  },
+} satisfies Record<EntryMode, EntryCase>
+
+for (const [mode, entryCase] of Object.entries(entryCases) as [EntryMode, EntryCase][]) {
+  test('rendered entry ' + mode + ' saves through the ledger', async () => {
+    const ledger = await demoBook()
+    const req: EntryRequest = { kind: 'entry', entryKind: mode, ...entryCase.req }
+    if (mode === 'reversal' || mode === 'amend') {
+      await ledger.command({
+        type: 'income',
+        id: 'form-source',
+        day: date,
+        time,
+        label: 'Original',
+        account: 'main',
+        amount: 5000,
+      })
+      req.source = await ledger.entry('form-source')
+    }
+    const p = await workspace(ledger)
+    const data = readControls(p, req, { title: 'Test ' + mode, time, ...entryCase.fill })
+    const claim = mode === 'refund' ? await ledger.document<Claim>(req.purchase!) : undefined
+    const entry = await save(p, await entryCommand(data, base, ledger, entryOptions(p, req, claim)), {
+      type: mode,
+      time,
+      ...entryCase.expected,
+    })
+    if (entryCase.amount !== undefined) assert.equal(entry?.amount, entryCase.amount)
+  })
+}
+
+async function rewardPlan(p: ScreenProps) {
+  await p.ledger.command({
+    id: 'configured-rewards',
+    day: date,
+    label: 'Rewards setup',
+    type: 'reward-program',
+    program: {
+      type: 'reward-program',
+      id: 'reward-program:card',
+      card: 'card',
+      name: 'Example rewards',
+      checkout: { points: 2, value: 200 },
+      statement: { points: 10, value: 1200, minimumPoints: 10 },
+    },
+  })
+  return workspace(p.ledger)
+}
+
+async function prepareLoan(p: ScreenProps) {
+  await p.ledger.command({
+    id: 'configured-loan',
+    day: date,
+    label: 'Loan setup',
+    type: 'loan-revise',
+    plan: 'edu-emi',
+    terms: { aprBps: 900, emi: 1000000, months: 12, first: '2027-01-07', mode: 'emi', effective: date },
+  })
+  return workspace(p.ledger)
+}
+
+type FormCase = (p: ScreenProps) => Promise<unknown>
+const forms: Record<Exclude<FormMode, 'entry'>, FormCase> = {
+  async account(p) {
+    const data = readControls(p, { kind: 'account' }, { title: 'Sample bank', opening: '100.37', time })
+    return save(p, accountCommand(data, base, 'bank'), {
+      type: 'account',
+      opening: 10037,
+      account: { name: 'Sample bank' },
+    })
+  },
+  async project(p) {
+    const data = readControls(
+      p,
+      { kind: 'project', id: 'coorg' },
+      { goal: '35000.41', note: 'Shared trip & transport' },
+    )
+    return save(p, projectCommand(data, { ...base, record: 'coorg' }), {
+      type: 'save',
+      record: {
+        type: 'project',
+        goal: 3500041,
+        people: ['asha', 'mira', 'rohan'].sort(),
+        notes: 'Shared trip & transport',
+      },
+    })
+  },
+  async plan(p) {
+    const data = readControls(
+      p,
+      { kind: 'plan', account: 'card', purchase: 'stand' },
+      { title: 'Stand schedule', 'inst-principal': '900.21', 'inst-interest': '13.11', 'inst-fee': '0.00' },
+    )
+    return save(p, planCommand(data, base, false, 'exact', 'stand'), {
+      type: 'plan',
+      plan: {
+        debt: 'card',
+        purchase: 'stand',
+        installments: [
+          {
+            id: base.operation + ':0',
+            due: date,
+            principal: 90021,
+            interest: 1311,
+            fee: 0,
+            interestGst: undefined,
+            feeGst: undefined,
+            paidPrincipal: 0,
+            paidInterest: 0,
+            paidFee: 0,
+          },
+        ],
+      },
+    })
+  },
+  async installment(p) {
+    const plan = p.data.plans.find((plan) => plan.id === 'edu-emi')!
+    const next = plan.installments[1]
+    const funded = installmentDue(next)
+    const data = readControls(
+      p,
+      { kind: 'installment', id: plan.id, schedule: next.id },
+      { 'fund-account': 'main', time },
+    )
+    return save(p, installmentCommand(data, base, p.data.statements, plan, next), {
+      type: 'emi-payment',
+      plan: plan.id,
+      installment: next.id,
+      funding: [{ account: 'main', amount: funded }],
+    })
+  },
+  async statement(p) {
+    const bill = p.data.statements.find(({ id }) => id === 'dec-hdfc')!
+    const data = readControls(
+      p,
+      { kind: 'statement', id: bill.id, account: bill.card },
+      { title: 'Verified December bill' },
+    )
+    return save(p, statementCommand(data, { ...base, record: bill.id }, bill.card), {
+      type: 'statement',
+      statement: { card: bill.card, close: bill.close, total: bill.total, minimum: bill.minimum, rounding: true },
+    })
+  },
+  async rewards(p) {
+    const data = readControls(p, { kind: 'rewards', account: 'card' }, { points: '83' })
+    return save(p, pointsCommand(data, base), { type: 'reward', card: 'card', points: 83, kind: 'earn' })
+  },
+  async subscription(p) {
+    const data = readControls(
+      p,
+      { kind: 'subscription' },
+      { title: 'Cloud storage', amount: '125.43', category: 'tools', account: 'cash', next: '2027-01-02' },
+    )
+    return save(p, subscriptionCommand(data, base), {
+      type: 'save',
+      record: { type: 'subscription', amount: 12543, account: 'cash', next: '2027-01-02', reminder: false },
+    })
+  },
+  async holding(p) {
+    const data = readControls(p, { kind: 'holding', id: 'fd-note' }, { expected: '430500.64' })
+    return save(p, holdingCommand(data, { ...base, record: 'fd-note' }), {
+      type: 'save',
+      record: { type: 'holding', account: 'fd', invested: 37500000, expected: 43050064 },
+    })
+  },
+  async budget(p) {
+    const data = readControls(p, { kind: 'budget', id: 'budget:2026-12:food' }, { amount: '8500.85' })
+    return save(p, budgetCommand(data, base), {
+      type: 'save',
+      record: { type: 'budget', id: 'budget:2026-12:food', amount: 850085 },
+    })
+  },
+  async reserve(p) {
+    const data = readControls(p, { kind: 'reserve', id: 'reserve' }, { amount: '50000.22', goal: '' })
+    return save(p, reserveCommand(data, { ...base, record: 'reserve' }), {
+      type: 'save',
+      record: { type: 'reserve', amount: 5000022, goal: undefined },
+    })
+  },
+  async catalog(p) {
+    const data = readControls(p, { kind: 'catalog' }, { merchant: 'New café', tag: 'example' })
+    const command = categoriesCommand(data, base)
+    assert.equal(command.type, 'catalog')
+    assert.ok(command.categories)
+    assert.equal(command.categories.length, p.data.catalog.categories.length)
+    assert.ok(command.categories.some((category) => category.id === 'food' && category.icon && category.tint))
+    return save(p, command, { type: 'catalog', merchant: 'New café', tag: 'example', categories: command.categories })
+  },
+  async template(p) {
+    const data = readControls(p, { kind: 'template', id: 'coffee-template' }, { amount: '120.33', note: '0' })
+    return save(p, templateCommand(data, { ...base, record: 'coffee-template' }), {
+      type: 'save',
+      record: { type: 'template', amount: 12033, note: '0' },
+    })
+  },
+  async 'card-emi-post'(p) {
+    const plan = p.data.plans.find((plan) => plan.id === 'display-emi')!
+    const installment = plan.installments.find((row) => !row.actual)!
+    const data = readControls(
+      p,
+      { kind: 'card-emi-post', id: plan.id, entryKind: 'bill', schedule: installment.id },
+      { time },
+    )
+    return save(p, emiPostingCommand(data, base, 'bill', plan, installment), {
+      type: 'emi-bill',
+      plan: plan.id,
+      installment: installment.id,
+      time,
+      actual: { principal: installment.principal, day: date },
+    })
+  },
+  async reconcile(p) {
+    const account = p.data.accounts.find((account) => account.id === 'main')!
+    const data = readControls(
+      p,
+      { kind: 'reconcile', account: account.id },
+      { reported: rupees(account.balance), time, note: 'Exact balance' },
+    )
+    return save(p, reconcileCommand(data, base, account), {
+      type: 'reconcile',
+      reported: account.balance,
+      note: 'Exact balance',
+      time,
+    })
+  },
+  async batch(p) {
+    const data = readControls(
+      p,
+      { kind: 'batch' },
+      {
+        'label-0': 'Coffee',
+        'label-1': 'Bun',
+        'amount-0': '12.03',
+        'amount-1': '4.86',
+        'account-0': 'main',
+        'account-1': 'cash',
+        'category-0': 'food',
+        'category-1': 'food',
+        'time-0': time,
+        'time-1': time,
+      },
+    )
+    return save(p, batchCommand(data, base, [0, 1]), {
+      type: 'batch',
+      postings: [0, 1].map((id) => ({
+        id: base.operation + ':' + id,
+        day: date,
+        time,
+        manual: true,
+        label: ['Coffee', 'Bun'][id],
+        type: 'purchase',
+        funding: [{ account: ['main', 'cash'][id], amount: [1203, 486][id] }],
+        category: 'food',
+        shares: [],
+      })),
+    })
+  },
+  async 'receipt-add'(p) {
+    const source = (await p.ledger.entry('stand'))!
+    const receipt = new File(['synthetic image'], 'receipt.png', { type: 'image/png' })
+    const data = readControls(p, { kind: 'receipt-add', source }, { receipt })
+    const prepared = await receiptCommand(data, base, source)
+    await save(p, prepared, { type: 'receipt-add', entry: 'stand', receipt: 'receipt:' + base.operation })
+    assert.equal((await p.ledger.entry('stand'))!.receipt, 'receipt:' + base.operation)
+  },
+  async requote(p) {
+    const plan = p.data.plans.find((plan) => plan.id === 'display-emi')!
+    const rows = plan.installments.filter((item) => !item.actual)
+    const data = readControls(p, { kind: 'requote', id: plan.id })
+    const command = requoteCommand(data, base, rows, plan)
+    assert.equal(command.type, 'requote')
+    assert.deepEqual(
+      command.installments.map((row) => row.principal),
+      rows.map((row) => row.principal),
+    )
+    return save(p, command, { type: 'requote', certainty: 'exact', plan: plan.id, installments: command.installments })
+  },
+  async 'reward-program'(p) {
+    p = await rewardPlan(p)
+    const data = readControls(
+      p,
+      { kind: 'reward-program', account: 'card' },
+      { 'statement-value': '1.23', 'checkout-value': '2.34' },
+    )
+    return save(p, rewardProgramCommand(data, base, 'card', true, true), {
+      type: 'reward-program',
+      program: { checkout: { points: 2, value: 234 }, statement: { points: 10, value: 123, minimumPoints: 10 } },
+    })
+  },
+  async 'reward-credit'(p) {
+    p = await rewardPlan(p)
+    const data = readControls(p, { kind: 'reward-credit', account: 'card' }, { 'actual-credit': '12.00', time })
+    return save(p, rewardCreditCommand(data, base, 'card', '10'), {
+      type: 'reward-credit',
+      points: 10,
+      amount: 1200,
+      time,
+    })
+  },
+  async 'cashback-expectation'(p) {
+    // This screen waits for a live read before mounting editable fields. The
+    // existing browser workflow exercises those controls and their submit.
+    const markup = renderToStaticMarkup(
+      <Forms
+        p={p}
+        req={{ kind: 'cashback-expectation', purchase: 'stand' }}
+        after={noop}
+        close={noop}
+        saving={false}
+        beginSave={() => noop}
+      />,
+    )
+    assert.match(markup, /Reading expectation/)
+    const data = new FormData()
+    data.set('rate', '2.50')
+    data.set('expected', '10.34')
+    return save(p, expectedCashbackCommand(data, base, 'stand'), {
+      type: 'cashback-expectation',
+      purchase: 'stand',
+      rateBps: 250,
+      amount: 1034,
+    })
+  },
+  async 'link-cashback'(p) {
+    await p.ledger.command({
+      id: 'example-credit',
+      day: date,
+      label: 'Recorded credit',
+      type: 'cashback',
+      account: 'card',
+      amount: 352,
+    })
+    p = await workspace(p.ledger)
+    const data = readControls(p, { kind: 'link-cashback', purchase: 'stand' }, { 'credit-reference': 'example-credit' })
+    return save(p, linkCashbackCommand(data, base, 'stand'), {
+      type: 'link-cashback',
+      purchase: 'stand',
+      credit: 'example-credit',
+    })
+  },
+  async 'loan-revise'(p) {
+    const plan = p.data.plans.find((plan) => plan.id === 'edu-emi')!
+    const data = readControls(
+      p,
+      { kind: 'loan-revise', id: plan.id },
+      { apr: '8.25', emi: '10000.77', first: '2027-01-07' },
+    )
+    return save(p, loanReviseCommand(data, base, plan), {
+      type: 'loan-revise',
+      plan: plan.id,
+      terms: { aprBps: 825, emi: 1000077, first: '2027-01-07' },
+    })
+  },
+  async 'loan-contribution'(p) {
+    const plan = p.data.plans.find((plan) => plan.id === 'edu-emi')!
+    const data = readControls(
+      p,
+      { kind: 'loan-contribution', id: plan.id },
+      { account: 'main', amount: '201.09', time },
+    )
+    return save(p, loanContributionCommand(data, base, plan), {
+      type: 'loan-contribution',
+      plan: plan.id,
+      account: 'main',
+      amount: 20109,
+      time,
+    })
+  },
+  async 'loan-payment'(p) {
+    p = await prepareLoan(p)
+    const plan = p.data.plans.find((plan) => plan.id === 'edu-emi')! as Plan
+    const data = readControls(
+      p,
+      { kind: 'loan-payment', id: plan.id },
+      { account: 'main', principal: '500.25', interest: '10.32', fee: '0.00', first: '2027-01-07', time },
+    )
+    return save(p, loanPaymentCommand(data, base, plan), {
+      type: 'emi-payment',
+      plan: plan.id,
+      funding: [{ account: 'main', amount: 51057 }],
+      loanActual: { principal: 50025, interest: 1032, fee: 0, reserve: 0, next: '2027-01-07' },
+    })
+  },
+}
+
+for (const [kind, run] of Object.entries(forms)) {
+  test('rendered form ' + kind + ' prepares and saves its command', async () => {
+    await run(await workspace())
+  })
+}
