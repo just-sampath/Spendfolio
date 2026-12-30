@@ -5,7 +5,7 @@ import type { Filters } from '../../../data/queries'
 import { allMeasures } from '../../../data/report-scope'
 import type { ReportMeasure } from '../../../data/report-scope'
 import { dateName, dayInRange, FIRST_DAY, LAST_DAY, monthEnd, monthName, sum, trailingSixMonths } from '../../../domain/math'
-import { CategoryIcon, Empty, Field, LedgerSum, Money, Panel, ReadNotice, Section } from '../../shared/components/common'
+import { CategoryIcon, download, Empty, Field, LedgerSum, Money, Panel, ReadNotice, Section } from '../../shared/components/common'
 import { iconStyle } from '../../shared/tint'
 import type { ScreenProps } from '../../shared/types'
 import { Bars } from '../../shared/components/cash-chart'
@@ -30,7 +30,7 @@ export function Reports(p:ScreenProps) {
   const exportTotals=()=>{
     if(!rolls||read.updating)return
     const csv=['Month,Income INR,Personal spending INR,Reimbursements INR,Earmarked loan contributions (not income) INR,Net income less personal spending INR,Cashback INR,Refunds INR,Cash in INR,Cash out INR,Net liquid cash flow INR,Checkout reward savings INR,Issuer reward credit INR',...rolls.map(r=>[r.month,...[r.income,r.spend,r.reimbursements??0,r.loanContributions??0,r.net??r.income-r.spend,r.cashback,r.refund,r.cashIn,r.cashOut,r.cashIn-r.cashOut,r.rewardSavings??0,r.rewardCredits??0].map(n=>(n/100).toFixed(2))].join(','))].join('\n')
-    const file=new Blob([csv],{type:'text/csv'});const url=URL.createObjectURL(file);const a=document.createElement('a');a.download='spendfolio-report.csv';a.href=url;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
+    download(new Blob([csv],{type:'text/csv'}),'spendfolio-report.csv')
   }
   return <>
     <Section eyebrow="THE BIG PICTURE" title="Insights" description="Look back over your cash flow, category spending and account composition." action={<button className="button secondary" disabled={!rolls?.length||read.updating} onClick={exportTotals}><ArrowDownToLine size={17}/> Export totals CSV</button>}/>

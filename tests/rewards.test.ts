@@ -5,7 +5,7 @@ import { Ledger, MemoryAdapter, type Adapter } from '../src/data/repository'
 import { queryEvents } from '../src/data/queries'
 import type { Account, Claim, Rewards, Statement, CashbackExpectation, RewardProgram } from '../src/domain/model'
 import { remainingBill, remainingMinimum } from '../src/domain/math'
-import { rewardValue } from '../src/domain/rewards'
+import { expectedCashback, rewardValue } from '../src/domain/rewards'
 
 const day=(n:number)=>`2026-01-${String(n).padStart(2,'0')}`
 const m=(id:string,date=1)=>({id,label:id,day:day(date)})
@@ -141,4 +141,14 @@ test('three actual funding sources and cashpoints preserve exact independent col
   assert.equal(e.amount,10000);assert.equal(e.own,5766);assert.equal(e.rewardUse?.value,3000);assert.equal(q.shares[0].amount,3000);assert.equal(q.shares[1].amount,1234)
   assert.equal(await balance(l,'card'),-12000);assert.equal(await balance(l,'bank'),95000);assert.equal(await balance(l,'cash'),7000);assert.equal(await balance(l,'friend'),3000);assert.equal(await balance(l,'friend2'),1234);assert.equal(await points(l),70)
   assert.equal((await l.month('2026-01'))!.spend,5766)
+})
+
+test('expected cashback is rounded to the nearest paisa, halves up',()=>{
+  assert.equal(expectedCashback(1_000_00,500),50_00)
+  assert.equal(expectedCashback(99_99,150),1_50)
+  assert.equal(expectedCashback(50,100),1)
+  assert.equal(expectedCashback(49,100),0)
+  assert.equal(expectedCashback(1_234_56,0),0)
+  // Larger than a plain number can multiply exactly.
+  assert.equal(expectedCashback(9_00_00_00_00_000_00,9_999),8_99_91_00_00_000_00)
 })

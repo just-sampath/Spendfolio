@@ -11,13 +11,22 @@ export function work(book:Ledger,kind:'events'|'rollups',filters:Filters,cursor?
   if (!(book.adapter instanceof VaultAdapter)) return {promise:kind==='events'?queryEvents(book,filters,cursor,limit):monthReports(book,filters),cancel:()=>{}}
   const adapter=book.adapter
   const worker=new Worker(new URL('./reports.worker.ts',import.meta.url),{type:'module'})
-  let abort:()=>void=()=>{},unsubscribe:()=>void=()=>{}
+  let cancel:()=>void=()=>{},unsubscribe:()=>void=()=>{},settled=false
+  const cleanup=()=>{worker.terminate();unsubscribe();settled=true}
   const promise=new Promise<QueryResult|ReportRollup[]>((resolve,reject)=>{
-    abort=()=>{worker.terminate();unsubscribe();reject(new DOMException('Report cancelled.','AbortError'))}
-    unsubscribe=adapter.subscribe(locked=>{if(locked)abort()})
-    worker.onmessage=({data})=>{worker.terminate();unsubscribe();if(data.error)reject(new Error(data.error));else adapter.revision().then(revision=>{if(revision!==data.revision)throw new Error('Your ledger changed. Run the report again.');resolve(data.value)}).catch(reject)}
-    worker.onerror=()=>{worker.terminate();unsubscribe();reject(new Error('The report worker could not start.'))}
-    worker.postMessage({access:(book.adapter as VaultAdapter).access(),kind,filters,cursor,limit})
+    function fail(error:unknown){if(!settled){cleanup();reject(error)}}
+    cancel=()=>fail(new DOMException('Report cancelled.','AbortError'))
+    unsubscribe=adapter.subscribe(locked=>{if(locked)cancel()})
+    worker.onerror=worker.onmessageerror=()=>fail(new Error('The report worker could not start.'))
+    worker.onmessage=({data})=>{
+      if(data.error){fail(new Error(data.error));return}
+      void adapter.revision().then(revision=>{
+        if(settled)return
+        if(revision!==data.revision){fail(new Error('Your ledger changed. Run the report again.'));return}
+        cleanup();resolve(data.value)
+      }).catch(fail)
+    }
+    try{worker.postMessage({access:adapter.access(),kind,filters,cursor,limit})}catch(error){fail(error)}
   })
-  return {promise,cancel:abort}
+  return {promise,cancel}
 }
