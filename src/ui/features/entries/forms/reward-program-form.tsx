@@ -1,3 +1,4 @@
+import { entryField } from '../field-contract'
 import { RateInputs } from '../reward-fields'
 import { useState } from 'react'
 import { Field } from '../../../shared/components/panels'
@@ -51,7 +52,12 @@ export function RewardProgramForm({
       </Field>
       <>
         <Field label="Program name" wide>
-          <input name="program-name" defaultValue={program?.name ?? 'Reward points'} required maxLength={100} />
+          <input
+            name={entryField.programName}
+            defaultValue={program?.name ?? 'Reward points'}
+            required
+            maxLength={100}
+          />
         </Field>
         <fieldset className="wide reward-fieldset">
           <legend>Checkout rewards</legend>
@@ -73,7 +79,7 @@ export function RewardProgramForm({
               <Field label="Minimum points to redeem">
                 <input
                   type="number"
-                  name="minimum-points"
+                  name={entryField.minimumPoints}
                   min="1"
                   step="1"
                   required

@@ -1,13 +1,6 @@
 import type { Account } from '../../../domain/model'
-import { fmt, parseMoney, rupees } from '../../../domain/math'
+import { fmt, rupees } from '../../../domain/math'
 
-export const typedMoney = (raw: string | undefined): number | undefined => {
-  try {
-    return raw?.trim() ? parseMoney(raw) : undefined
-  } catch {
-    return undefined
-  }
-}
 export const owes = (kind: Account['kind'] | undefined) => kind === 'card' || kind === 'loan'
 export const signHint = 'Money you owe needs a minus sign: -5000 means you owe ₹5,000.00.'
 /** Says what a typed balance means on a card or loan. Banks show what you owe

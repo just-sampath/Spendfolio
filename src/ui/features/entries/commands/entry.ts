@@ -1,15 +1,18 @@
+import { hasFormRowCount } from '../../../shared/form-data'
+import { checkEditorSubmission, entryField, refundShareField } from '../field-contract'
 import type { Command, Entry, Claim, SimpleCommand, Statement, Subscription, Holding } from '../../../../domain/model'
 import { must, parseMoney, sum } from '../../../../domain/math'
 import { occurrencePaid, renewalDue } from '../../../../domain/ledger/renewals'
 import type { FormBase } from './meta'
 import { formMeta } from './meta'
-import { value, optional, amount, readFunding, readStatementCredit, readReceipt } from './read'
+import { value, values, optional, amount, readFunding, readStatementCredit, readReceipt } from './read'
 import type { Ledger } from '../../../../data/repository'
+import type { EntryMode } from '../../../shared/types'
 
 export const inPrintedBill = 'in-printed-bill'
 /** Only its owner knows which side of the close a closing-day payment fell on. */
 export const billChoice = (f: FormData, card: string, day: string, statements: Statement[]) => {
-  const choice = optional(f, 'statement'),
+  const choice = optional(f, entryField.statement),
     closed = statements.find((s) => s.card === card && s.close === day)
   if (choice === inPrintedBill) return closed ? { beforeClose: true as const } : {}
   if (closed && !choice)
@@ -45,7 +48,7 @@ async function purchaseCommand(
   choices: PurchaseChoices,
 ): Promise<Command> {
   const { sub, insurance, renewed, dup, useReward, discount, rewardCard, rewardPoints } = choices
-  const gross = amount(f, 'amount'),
+  const gross = amount(f, entryField.amount),
     net = useReward ? gross - (discount ?? NaN) : gross
   must(
     Number.isSafeInteger(net) && net >= 0,
@@ -58,25 +61,31 @@ async function purchaseCommand(
       ? 'Split funding amounts must add up to the net expense.'
       : 'Split funding amounts must add up to the full expense.',
   )
-  const portions = f.getAll('share-value')
+  const people = values(f, entryField.sharePerson)
+  const portions = values(f, entryField.shareValue)
+  must(
+    hasFormRowCount(f, entryField.shareCount, people.length) && people.length === portions.length,
+    'Each friend must have a matching share amount. Review the shared costs before saving.',
+  )
+  const shares = people.map((person, index) => {
+    must(person, 'Choose the friend for each shared amount.')
+    return { person, amount: parseMoney(portions[index]) }
+  })
   // A corrected renewal pays the date it paid before, unless a later one was recorded since.
   const schedule = sub ?? insurance,
     before = renewed && dup && !dup.occurrence ? await reader.recorded(dup.id) : undefined
   const again =
       renewed && dup && schedule && !(sub && sub.status !== 'active') ? renewalDue(dup, schedule, before) : undefined,
     due = renewed ? (again ?? (dup && occurrencePaid(dup, before)?.due)) : schedule?.next
-  const nextCycle = f
-    .getAll('next-cycle')
-    .map(String)
-    .filter((card) => funding.some((x) => x.account === card))
+  const nextCycle = values(f, entryField.nextCycle).filter((card) => funding.some((x) => x.account === card))
   return {
     ...m,
     type: 'purchase',
     funding,
     ...(useReward ? { checkout: gross, redemption: { card: rewardCard, points: Number(rewardPoints) } } : {}),
-    category: value(f, 'category'),
-    project: optional(f, 'project'),
-    shares: f.getAll('share-person').map((x, i) => ({ person: String(x), amount: parseMoney(String(portions[i])) })),
+    category: value(f, entryField.category),
+    project: optional(f, entryField.project),
+    shares,
     ...(sub
       ? { subscription: sub.id, subscriptionDue: due }
       : insurance
@@ -94,24 +103,24 @@ function creditCommand(
   choices: CreditChoices,
 ): Command {
   const { claim, refundReady, manualRefund } = choices
-  const purchase = choices.purchase ?? optional(f, 'purchase-id') ?? optional(f, 'purchase')
+  const purchase = choices.purchase ?? optional(f, entryField.purchaseId) ?? optional(f, entryField.purchase)
   if (mode === 'refund')
     must(claim && refundReady && claim.id === purchase, 'Read the original purchase before recording this refund.')
   return {
     ...m,
     type: mode,
-    account: value(f, 'account'),
-    amount: amount(f, 'amount'),
+    account: value(f, entryField.account),
+    amount: amount(f, entryField.amount),
     purchase,
     statementCredit: mode === 'cashback' ? readStatementCredit(f) : undefined,
-    category: optional(f, 'refund-category'),
+    category: optional(f, entryField.refundCategory),
     allocation:
       mode === 'refund' && manualRefund
         ? {
-            own: amount(f, 'own-refund'),
+            own: amount(f, entryField.ownRefund),
             shares: (claim?.shares ?? []).map((share) => ({
               person: share.person,
-              amount: amount(f, 'refund-' + share.person),
+              amount: amount(f, refundShareField(share.person)),
             })),
           }
         : undefined,
@@ -122,9 +131,9 @@ function transferCommand(f: FormData, m: PostingMeta): Command {
   return {
     ...m,
     type: 'transfer',
-    from: value(f, 'from'),
-    to: value(f, 'to'),
-    amount: amount(f, 'amount'),
+    from: value(f, entryField.from),
+    to: value(f, entryField.to),
+    amount: amount(f, entryField.amount),
   }
 }
 
@@ -132,8 +141,8 @@ function balanceCommand(f: FormData, m: PostingMeta, mode: 'valuation' | 'adjust
   return {
     ...m,
     type: mode,
-    account: value(f, 'account'),
-    amount: amount(f, 'amount'),
+    account: value(f, entryField.account),
+    amount: amount(f, entryField.amount),
     absolute: mode === 'valuation',
   }
 }
@@ -142,10 +151,10 @@ function cardPaymentCommand(f: FormData, m: PostingMeta, statements: Statement[]
   return {
     ...m,
     type: 'card-payment',
-    card: value(f, 'card'),
+    card: value(f, entryField.card),
     funding: readFunding(f),
-    ...billChoice(f, value(f, 'card'), m.day, statements),
-    purchase: purchase ?? optional(f, 'purchase-id') ?? optional(f, 'purchase'),
+    ...billChoice(f, value(f, entryField.card), m.day, statements),
+    purchase: purchase ?? optional(f, entryField.purchaseId) ?? optional(f, entryField.purchase),
   }
 }
 
@@ -158,12 +167,12 @@ function personCommand(
   return {
     ...m,
     type: mode,
-    account: value(f, 'account'),
-    person: value(f, 'person'),
-    amount: amount(f, 'amount'),
+    account: value(f, entryField.account),
+    person: value(f, entryField.person),
+    amount: amount(f, entryField.amount),
     obligation: choices.obligation,
     purchase: mode.startsWith('settle')
-      ? (choices.purchase ?? optional(f, 'purchase-id') ?? optional(f, 'purchase'))
+      ? (choices.purchase ?? optional(f, entryField.purchaseId) ?? optional(f, entryField.purchase))
       : undefined,
   }
 }
@@ -172,9 +181,9 @@ function loanDrawCommand(f: FormData, m: PostingMeta): Command {
   return {
     ...m,
     type: 'loan-draw',
-    loan: value(f, 'loan'),
-    account: value(f, 'account'),
-    amount: amount(f, 'amount'),
+    loan: value(f, entryField.loan),
+    account: value(f, entryField.account),
+    amount: amount(f, entryField.amount),
   }
 }
 
@@ -194,9 +203,14 @@ export async function entryCommand(
   base: FormBase,
   reader: Pick<Ledger, 'recorded'>,
   choices: PurchaseChoices &
-    CreditChoices & { mode: string; obligation?: string; statements: Statement[]; correct: boolean },
+    CreditChoices & { mode: EntryMode; obligation?: string; statements: Statement[]; correct: boolean },
 ) {
   const mode = choices.mode
+  const shareKeys =
+    mode === 'refund' && choices.manualRefund
+      ? (choices.claim?.shares ?? []).map((share) => refundShareField(share.person))
+      : []
+  checkEditorSubmission(f, 'entry', mode, shareKeys)
   const meta = formMeta(f, base, mode !== 'amend')
   const attachment = await readReceipt(f, base.operation)
   const m = { ...meta, receipt: attachment?.id }

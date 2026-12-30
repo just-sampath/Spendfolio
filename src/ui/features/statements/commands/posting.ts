@@ -1,7 +1,16 @@
 import type { CardComponents, Claim } from '../../../../domain/model'
-import { parseMoney } from '../../../../domain/math'
+import { must, parseMoney } from '../../../../domain/math'
 import { emiParts } from '../../../../domain/statement-reconciliation'
 import type { ReviewPosting } from '../../../../domain/statement-reconciliation'
+import { checkFormFields, fieldText } from '../../../shared/form-data'
+import {
+  statementField as field,
+  statementFundingAccount,
+  statementFundingAmount,
+  statementFundingLimit,
+  statementRefundShare,
+} from '../field-contract'
+import type { StatementPostingField } from '../field-contract'
 
 export function reviewPosting(
   f: FormData,
@@ -10,59 +19,106 @@ export function reviewPosting(
     availableDate: string
     timeFilled: boolean
     paidSources: number
-    pickedPurchase?: { claim: Claim }
+    pickedPurchase?: { claim: Pick<Claim, 'shares'> }
     grouped: boolean
     plan: string
   },
 ): ReviewPosting | undefined {
   const { kind, availableDate, timeFilled, paidSources, pickedPurchase, grouped, plan } = choices
-  const get = (k: string) => String(f.get(k) ?? ''),
-    money = (k: string) => parseMoney(get(k) || '0')
+  if (kind === 'emi-tax') return
+  const get = (name: StatementPostingField) => fieldText(f, name)
+  const required = (name: StatementPostingField) => {
+    const entered = get(name)
+    must(entered.trim(), 'Complete all required posting fields before saving.')
+    return entered
+  }
+  const confirm = (fields: readonly StatementPostingField[]) =>
+    checkFormFields(f, [field.label, field.time, field.confirmPost, ...fields])
   const meta = {
     day: availableDate,
-    time: get('time'),
-    label: get('label'),
+    time: required(field.time),
+    label: required(field.label),
     ...(timeFilled ? { timeFilled: true as const } : {}),
   }
-  let posting: ReviewPosting
-  if (kind === 'purchase')
-    posting = { ...meta, kind, category: get('category'), ...(get('project') ? { project: get('project') } : {}) }
-  else if (kind === 'fees') posting = { ...meta, kind }
-  else if (kind === 'payment') {
-    const funding = Array.from({ length: paidSources }, (_, i) => ({
-      account: get('fund-account-' + i),
-      amount: money('fund-amount-' + i),
-    }))
-    const link = get('purchase')
-    posting = { ...meta, kind, funding, ...(link ? { purchase: link } : {}) }
-  } else if (kind === 'refund') {
-    const shared = pickedPurchase?.claim.shares ?? []
-    posting = {
+  if (kind === 'purchase') {
+    confirm([field.category, field.project])
+    return {
       ...meta,
       kind,
-      purchase: get('purchase'),
+      category: required(field.category),
+      ...(get(field.project) ? { project: get(field.project) } : {}),
+    }
+  }
+  if (kind === 'fees') {
+    confirm([])
+    return { ...meta, kind }
+  }
+  if (kind === 'payment') {
+    must(
+      Number.isInteger(paidSources) && paidSources > 0 && paidSources <= statementFundingLimit,
+      'Confirm the payment funding sources.',
+    )
+    const sources = Array.from({ length: paidSources }, (_, index) => ({
+      account: statementFundingAccount(index),
+      amount: statementFundingAmount(index),
+    }))
+    confirm([field.purchase, ...sources.flatMap(({ account, amount }) => [account, amount])])
+    const funding = sources.map(({ account, amount }) => ({
+      account: required(account),
+      amount: parseMoney(required(amount)),
+    }))
+    const purchase = get(field.purchase)
+    return { ...meta, kind, funding, ...(purchase ? { purchase } : {}) }
+  }
+  if (kind === 'refund') {
+    const shared = pickedPurchase?.claim.shares ?? []
+    confirm([
+      field.purchase,
+      ...(shared.length ? [field.own, ...shared.map((s) => statementRefundShare(s.person))] : []),
+    ])
+    return {
+      ...meta,
+      kind,
+      purchase: required(field.purchase),
       ...(shared.length
         ? {
             allocation: {
-              own: money('own'),
-              shares: shared.map((s) => ({ person: s.person, amount: money(s.person) })),
+              own: parseMoney(required(field.own)),
+              shares: shared.map(({ person }) => ({
+                person,
+                amount: parseMoney(required(statementRefundShare(person))),
+              })),
             },
           }
         : {}),
     }
-  } else if (kind === 'cashback') posting = { ...meta, kind, ...(get('purchase') ? { purchase: get('purchase') } : {}) }
-  else if (kind === 'reward-credit') posting = { ...meta, kind, points: Number(get('points')) }
-  else if (kind === 'emi-tax') return
-  else
-    posting = {
-      ...meta,
-      kind,
-      plan,
-      installment: get('installment'),
-      ...(!grouped
-        ? { components: Object.fromEntries(emiParts.map((k) => [k, money(k)])) as unknown as CardComponents }
-        : {}),
-      ...(get('remaining') ? { remaining: money('remaining') } : {}),
-    }
-  return posting
+  }
+  if (kind === 'cashback') {
+    confirm([field.purchase])
+    const purchase = get(field.purchase)
+    return { ...meta, kind, ...(purchase ? { purchase } : {}) }
+  }
+  if (kind === 'reward-credit') {
+    confirm([field.points])
+    return { ...meta, kind, points: Number(required(field.points)) }
+  }
+  confirm([field.installment, field.remaining, ...(!grouped ? emiParts : [])])
+  // A blank component is a deliberate zero. A missing control is not.
+  const components = grouped
+    ? undefined
+    : (Object.fromEntries(
+        emiParts.map((key) => {
+          must(f.has(key), 'Complete every installment component field.')
+          return [key, parseMoney(get(key) || '0')]
+        }),
+      ) as unknown as CardComponents)
+  const remaining = get(field.remaining)
+  return {
+    ...meta,
+    kind,
+    plan,
+    installment: required(field.installment),
+    ...(components ? { components } : {}),
+    ...(remaining ? { remaining: parseMoney(remaining) } : {}),
+  }
 }

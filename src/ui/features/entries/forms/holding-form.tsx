@@ -1,3 +1,4 @@
+import { entryField } from '../field-contract'
 import { holdingKinds } from '../../../../domain/model'
 import { Field } from '../../../shared/components/panels'
 import type { FormRequest } from '../../../shared/types'
@@ -33,22 +34,27 @@ export function HoldingForm({
         <>
           <NameField initial={hold?.name} />
           <Field label="Holding account">
-            <Picker name="account" initial={hold?.account} items={accOpts(holders)} />
+            <Picker name={entryField.account} initial={hold?.account} items={accOpts(holders)} />
           </Field>
-          <Amount label="Contributed or insured value (₹)" name="invested" initial={hold?.invested ?? 0} />
+          <Amount label="Contributed or insured value (₹)" name={entryField.invested} initial={hold?.invested ?? 0} />
           <Field label="Next schedule date">
-            <input type="date" name="next" defaultValue={hold?.next} />
+            <input type="date" name={entryField.next} defaultValue={hold?.next} />
           </Field>
-          <Amount label="Maturity or premium amount (₹)" name="expected" initial={hold?.expected} required={false} />
+          <Amount
+            label="Maturity or premium amount (₹)"
+            name={entryField.expected}
+            initial={hold?.expected}
+            required={false}
+          />
           <Field label="Schedule">
-            <select name="cadence" defaultValue={hold?.cadence ?? 'once'}>
+            <select name={entryField.cadence} defaultValue={hold?.cadence ?? 'once'}>
               <option value="once">One-time</option>
               <option value="monthly">Monthly</option>
               <option value="yearly">Yearly</option>
             </select>
           </Field>
           <Field label="Linked entry reference (optional)">
-            <input name="purchase-id" defaultValue={hold?.entry} />
+            <input name={entryField.purchaseId} defaultValue={hold?.entry} />
           </Field>
           <NoteField initial={hold?.note} />
         </>

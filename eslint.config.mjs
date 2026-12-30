@@ -97,6 +97,27 @@ const checks = {
         }
       },
     },
+    'form-field-names': {
+      meta: {
+        type: 'problem',
+        schema: [],
+        messages: { raw: 'Use the typed form field contract for this name, not an inline string.' },
+      },
+      create(context) {
+        const formControls = new Set(['input', 'select', 'textarea', 'Amount', 'Amt', 'Picker', 'EntryWhen', 'IconPicker', 'TintPicker'])
+        return {
+          JSXAttribute(node) {
+            if (node.name.type !== 'JSXIdentifier' || node.name.name !== 'name') return
+            const tag = node.parent.name
+            if (tag.type !== 'JSXIdentifier' || !formControls.has(tag.name)) return
+            const value = node.value?.type === 'JSXExpressionContainer' ? node.value.expression : node.value
+            if (value?.type === 'Literal' || value?.type === 'TemplateLiteral' || value?.type === 'BinaryExpression') {
+              context.report({ node, messageId: 'raw' })
+            }
+          },
+        }
+      },
+    },
     'no-inner-drawing': {
       meta: {
         type: 'problem',
@@ -136,6 +157,10 @@ export default [
       '@typescript-eslint/no-floating-promises': ['error', { ignoreVoid: false }],
       '@typescript-eslint/no-misused-promises': ['error', { checksVoidReturn: { attributes: false } }],
     },
+  },
+  {
+    files: ['src/ui/features/{entries,statements}/**/*.tsx'],
+    rules: { 'spendfolio/form-field-names': 'error' },
   },
   {
     files: ['src/ui/**/*.{ts,tsx}'],

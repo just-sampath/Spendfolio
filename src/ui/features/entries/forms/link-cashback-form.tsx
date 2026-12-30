@@ -1,3 +1,4 @@
+import { entryField } from '../field-contract'
 import { dateName, fmt } from '../../../../domain/math'
 import { Field } from '../../../shared/components/panels'
 import type { FormRequest } from '../../../shared/types'
@@ -31,7 +32,7 @@ export function LinkCashbackForm({
           Link a cashback credit already recorded in Activity. No new money movement will be made.
         </p>
         <Field label="Recent unlinked cashback" wide>
-          <select name="credit">
+          <select name={entryField.credit}>
             <option value="">Choose or paste a reference…</option>
             {p.data.recent
               .filter((e) => e.kind === 'cashback' && !e.linked)
@@ -47,7 +48,7 @@ export function LinkCashbackForm({
           hint="Open the older credit in Activity and copy its reference."
           wide
         >
-          <input name="credit-reference" placeholder="Paste reference" />
+          <input name={entryField.creditReference} placeholder="Paste reference" />
         </Field>
       </>
     </FormShell>

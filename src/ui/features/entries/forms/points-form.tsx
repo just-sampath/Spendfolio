@@ -1,3 +1,4 @@
+import { entryField } from '../field-contract'
 import { Field } from '../../../shared/components/panels'
 import type { FormRequest } from '../../../shared/types'
 import { Picker, accOpts } from '../form-fields'
@@ -32,20 +33,20 @@ export function PointsForm({
         <>
           <NameField initial={'Points earned'} caption={'Description'} />
           <Field label="Card">
-            <Picker name="card" initial={req.account} items={accOpts(cards)} />
+            <Picker name={entryField.card} initial={req.account} items={accOpts(cards)} />
           </Field>
           <Field label="Reward event">
-            <select name="reward-kind">
+            <select name={entryField.rewardKind}>
               <option value="earn">Earned</option>
               <option value="adjust">Manual adjustment</option>
               <option value="expire">Expired</option>
             </select>
           </Field>
           <Field label="Points change" hint="Earned/expired: positive quantity. Adjustment: signed change.">
-            <input type="number" name="points" step={1} required />
+            <input type="number" name={entryField.points} step={1} required />
           </Field>
           <Field label="Date">
-            <input name="day" type="date" defaultValue={formDate} required />
+            <input name={entryField.day} type="date" defaultValue={formDate} required />
           </Field>
         </>
       }

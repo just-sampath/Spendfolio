@@ -26,6 +26,11 @@ const moneyTests = [
   'tests/card-emi.test.ts',
   'tests/round2-friend-payments.test.ts',
   'tests/rewards.test.ts',
+  'tests/financial-chronology.test.ts',
+  'tests/issuer-offset-chronology.test.ts',
+  'tests/form-saves.test.tsx',
+  'tests/statement-posting.test.ts',
+  'tests/code-checks.test.ts',
 ]
 const [mode, ...args] = process.argv.slice(2)
 const extra = args[0] === '--' ? args.slice(1) : args

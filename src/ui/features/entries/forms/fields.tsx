@@ -1,3 +1,4 @@
+import { entryField } from '../field-contract'
 import type { ReactNode } from 'react'
 import { ChevronDown, Link2 } from 'lucide-react'
 import type { Account, Entry, Statement } from '../../../../domain/model'
@@ -12,7 +13,7 @@ export function NameField({ initial, caption = 'Name', mode }: { initial?: strin
   return (
     <Field label={caption} wide>
       <input
-        name="title"
+        name={entryField.title}
         autoComplete="off"
         list={mode !== undefined && mode === 'purchase' ? 'entry-description-suggestions' : undefined}
         placeholder={mode !== undefined ? 'Merchant or description' : 'Give it a name'}
@@ -60,7 +61,7 @@ export function LinkedPurchase({
         <>
           <Field label={mandatory ? 'Original purchase' : 'Linked purchase (optional)'} wide>
             <Picker
-              name="purchase"
+              name={entryField.purchase}
               items={refOptions}
               required={false}
               selected={linkedPurchase?.id ?? ''}
@@ -73,7 +74,7 @@ export function LinkedPurchase({
             </summary>
             <Field label="Entry reference" hint="Copy it from the original entry’s detail view.">
               <input
-                name="purchase-id"
+                name={entryField.purchaseId}
                 data-live=""
                 placeholder="Paste entry reference"
                 value={linkedReference}
@@ -93,28 +94,34 @@ export function LinkedPurchase({
 export function NoteField({ initial }: { initial?: string }) {
   return (
     <Field label="Note (optional)" wide>
-      <textarea name="note" rows={2} placeholder="Anything worth remembering" maxLength={2000} defaultValue={initial} />
+      <textarea
+        name={entryField.note}
+        rows={2}
+        placeholder="Anything worth remembering"
+        maxLength={2000}
+        defaultValue={initial}
+      />
     </Field>
   )
 }
 export function CategoryField({ initial, categories }: { initial?: string; categories: ReactNode }) {
   return (
     <Field label="Category">
-      <Picker name="category" initial={initial} items={categories} />
+      <Picker name={entryField.category} initial={initial} items={categories} />
     </Field>
   )
 }
 export function MoneyAccountField({ initial, liquid }: { initial?: string; liquid: Account[] }) {
   return (
     <Field label="Money account">
-      <Picker name="account" initial={initial} items={accOpts(liquid)} />
+      <Picker name={entryField.account} initial={initial} items={accOpts(liquid)} />
     </Field>
   )
 }
 export function ProjectField({ initial, projectOpts }: { initial?: string; projectOpts: ReactNode }) {
   return (
     <Field label="Trip or project">
-      <Picker name="project" initial={initial} items={projectOpts} required={false} />
+      <Picker name={entryField.project} initial={initial} items={projectOpts} required={false} />
     </Field>
   )
 }
@@ -127,7 +134,7 @@ export function BillField({ initial, card, statements }: { initial?: string; car
     >
       <Picker
         key={card}
-        name="statement"
+        name={entryField.statement}
         initial={initial}
         items={
           <>

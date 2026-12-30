@@ -1,3 +1,4 @@
+import { entryField } from '../field-contract'
 import { liquidKinds } from '../../../../domain/model'
 import { Field } from '../../../shared/components/panels'
 import type { FormRequest } from '../../../shared/types'
@@ -41,31 +42,31 @@ export function SubscriptionForm({
       {
         <>
           <NameField initial={sub?.name} />
-          <Amount label="Renewal amount (₹)" name="amount" initial={sub?.amount} />
+          <Amount label="Renewal amount (₹)" name={entryField.amount} initial={sub?.amount} />
           <CategoryField categories={categories} initial={sub?.category ?? 'tools'} />
           <Field label="Payment account">
-            <Picker name="account" initial={sub?.account} items={accOpts([...liquid, ...cards])} />
+            <Picker name={entryField.account} initial={sub?.account} items={accOpts([...liquid, ...cards])} />
           </Field>
           <Field label="Next renewal">
-            <input type="date" name="next" required defaultValue={sub?.next ?? formDate} />
+            <input type="date" name={entryField.next} required defaultValue={sub?.next ?? formDate} />
           </Field>
           <Field label="Cycle">
-            <select name="cadence" defaultValue={sub?.cadence ?? 'monthly'}>
+            <select name={entryField.cadence} defaultValue={sub?.cadence ?? 'monthly'}>
               <option value="monthly">Monthly</option>
               <option value="quarterly">Quarterly</option>
               <option value="yearly">Yearly</option>
             </select>
           </Field>
           <Field label="Status">
-            <select name="status" defaultValue={sub?.status ?? 'active'}>
+            <select name={entryField.status} defaultValue={sub?.status ?? 'active'}>
               <option value="active">Active</option>
               <option value="paused">Paused</option>
               <option value="cancelled">Cancelled</option>
             </select>
           </Field>
           <label className="check wide">
-            <input type="checkbox" name="reminder" defaultChecked={sub?.reminder} /> Opt into reminders for this
-            subscription while the app is open
+            <input type="checkbox" name={entryField.reminder} defaultChecked={sub?.reminder} /> Opt into reminders for
+            this subscription while the app is open
           </label>
         </>
       }

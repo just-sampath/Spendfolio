@@ -1,3 +1,4 @@
+import { entryField, scheduleField } from '../field-contract'
 import { finance } from '../form-fields'
 import { useRef, useState } from 'react'
 import { dateName, fmt, principalLeft, addMonths, dayInUse } from '../../../../domain/math'
@@ -63,7 +64,7 @@ export function RequoteForm({ form }: { form: FormProps<Extract<FormRequest, { k
           old forecast rows are kept in history.
         </p>
         <Field label="Source" wide>
-          <select name="certainty" defaultValue="exact">
+          <select name={entryField.certainty} defaultValue="exact">
             <option value="exact">Confirmed lender schedule</option>
             <option value="estimated">Updated estimate</option>
           </select>
@@ -74,17 +75,21 @@ export function RequoteForm({ form }: { form: FormProps<Extract<FormRequest, { k
               Instalment {i + 1} · {dateName(row.due, true)}
             </legend>
             <Field label="Due date">
-              <input required type="date" name={'due-' + row.id} defaultValue={row.due} />
+              <input required type="date" name={scheduleField('due', row.id)} defaultValue={row.due} />
             </Field>
-            {finance('Remaining principal (₹)', 'principal-' + row.id, row.principal)}
-            {finance('Interest (₹)', 'interest-' + row.id, row.interest)}
+            {finance('Remaining principal (₹)', scheduleField('principal', row.id), row.principal)}
+            {finance('Interest (₹)', scheduleField('interest', row.id), row.interest)}
             {finance(
               'Interest GST (₹)',
-              'tax-' + row.id,
+              scheduleField('tax', row.id),
               row.interestGst ?? taxOn(row.interest, plan?.cardTerms?.gstBps ?? 0),
             )}
-            {finance('Fee (₹)', 'fee-' + row.id, row.fee)}
-            {finance('Fee GST (₹)', 'fee-tax-' + row.id, row.feeGst ?? taxOn(row.fee, plan?.cardTerms?.gstBps ?? 0))}
+            {finance('Fee (₹)', scheduleField('fee', row.id), row.fee)}
+            {finance(
+              'Fee GST (₹)',
+              scheduleField('fee-tax', row.id),
+              row.feeGst ?? taxOn(row.fee, plan?.cardTerms?.gstBps ?? 0),
+            )}
             {pendingRows.length > 1 && (
               <button
                 type="button"

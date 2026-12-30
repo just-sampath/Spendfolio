@@ -1,9 +1,11 @@
+import type { EntryField } from './field-contract'
+import { archiveCategoryField, entryField } from './field-contract'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode, Ref } from 'react'
 import { Plus, Trash2, Users, Wallet } from 'lucide-react'
 import type { Account, Funding, Kind } from '../../../domain/model'
 import { fmt, newId, rupees, sum } from '../../../domain/math'
-import { typedMoney } from './owed-check'
+import { typedMoney } from './entry-amount'
 import { nearClose } from '../../../data/card-activity'
 import { ownAccounts } from '../../shared/arrange'
 import { accountLabels } from '../../shared/labels'
@@ -40,7 +42,7 @@ export function Picker({
   ...access
 }: {
   items: ReactNode
-  name: string
+  name: EntryField
   initial?: string
   selected?: string
   required?: boolean
@@ -83,7 +85,7 @@ export function Amount({
   error,
 }: {
   label: string
-  name: string
+  name: EntryField
   initial?: number
   required?: boolean
   suffix?: string
@@ -123,14 +125,6 @@ export function Amount({
   ) : (
     field
   )
-}
-export function entryAmountError(raw: string, mode: string) {
-  if (!raw.trim()) return 'Enter an amount.'
-  const n = typedMoney(raw)
-  if (n === undefined) return 'Enter an amount with no more than two decimal places.'
-  if (mode === 'valuation') return n < 0 ? 'Enter zero or a positive value.' : ''
-  if (mode === 'adjustment') return n === 0 ? 'Enter a non-zero change.' : ''
-  return n <= 0 ? 'Enter an amount greater than zero.' : ''
 }
 /** One row as typed, so an unfinished amount survives as it stands. */
 export interface RowDraft {
@@ -188,6 +182,7 @@ export function FundingRows({
   const remainder = mode === 'purchase' && gross !== undefined && total !== undefined ? gross - total : undefined
   return (
     <div className={'form-set wide ' + (mode === 'purchase' ? 'fast-funding' : '')}>
+      <input type="hidden" name={entryField.fundCount} value={rows.length} />
       <div className="form-set-head">
         <span>
           <Wallet size={17} /> {mode === 'purchase' ? 'Paid with' : 'Payment sources'}
@@ -201,7 +196,7 @@ export function FundingRows({
       {rows.map((id, i) => (
         <div className={'repeat-row ' + (!showAmounts ? 'single-fund' : '')} key={id}>
           <Picker
-            name="fund-account"
+            name={entryField.fundAccount}
             aria-label={'Funding account ' + (i + 1)}
             initial={prefill?.[id]?.account ?? (i === 0 ? initial : '')}
             items={accOpts(ownAccounts(data).filter((a) => permitted.includes(a.kind)))}
@@ -210,14 +205,14 @@ export function FundingRows({
           {showAmounts ? (
             <input
               aria-label={'Funding amount ' + (i + 1)}
-              name="fund-value"
+              name={entryField.fundValue}
               {...moneyProps}
               value={amounts[id] ?? ''}
               onChange={(e) => setAmounts((a) => ({ ...a, [id]: e.target.value }))}
               required
             />
           ) : (
-            <input type="hidden" name="fund-value" value="" />
+            <input type="hidden" name={entryField.fundValue} value="" />
           )}
           {i > 0 && (
             <button
@@ -255,8 +250,8 @@ export function FundingRows({
       )}
       {cards.map((a) => (
         <label className="check" key={a.id}>
-          <input type="checkbox" name="next-cycle" value={a.id} defaultChecked={nextBill.includes(a.id)} /> My bank put
-          this on the next {a.name} bill
+          <input type="checkbox" name={entryField.nextCycle} value={a.id} defaultChecked={nextBill.includes(a.id)} /> My
+          bank put this on the next {a.name} bill
         </label>
       ))}
     </div>
@@ -289,7 +284,12 @@ export function ShareRows({
             <Users size={17} /> Shared cost
           </span>
         </div>
-        <small>Add someone under Shared money before assigning a share.</small>
+        <input type="hidden" name={entryField.shareCount} value={rows.length} />
+        <small>
+          {rows.length
+            ? 'Unarchive the friend under Shared money before saving these shares.'
+            : 'Add someone under Shared money before assigning a share.'}
+        </small>
       </div>
     )
   return (
@@ -304,17 +304,18 @@ export function ShareRows({
           </button>
         )}
       </div>
+      <input type="hidden" name={entryField.shareCount} value={rows.length} />
       {rows.map((id, i) => (
         <div className="repeat-row" key={id}>
           <Picker
-            name="share-person"
+            name={entryField.sharePerson}
             aria-label={'Friend ' + (i + 1)}
             initial={prefill?.[id]?.account ?? (i === 0 ? person : '')}
             items={peopleOpts(accounts)}
           />
           <input
             aria-label={'Friend share ' + (i + 1)}
-            name="share-value"
+            name={entryField.shareValue}
             value={amounts[id] ?? ''}
             onChange={(e) => setAmounts((a) => ({ ...a, [id]: e.target.value }))}
             required
@@ -354,6 +355,7 @@ export function Rows({ day, card = false }: { day: string; card?: boolean }) {
   const next = useRef(1)
   return (
     <div className="wide manual-rows">
+      <input type="hidden" name={entryField.instCount} value={rows.length} />
       <div className="form-set-head">
         <span>Exact lender rows</span>
         <button
@@ -367,15 +369,15 @@ export function Rows({ day, card = false }: { day: string; card?: boolean }) {
       {rows.map((id, i) => (
         <div className="manual-row" key={id}>
           <Field label="Due">
-            <input name="inst-due" type="date" required defaultValue={i === 0 ? day : ''} />
+            <input name={entryField.instDue} type="date" required defaultValue={i === 0 ? day : ''} />
           </Field>
-          <Amount label="Principal ₹" name="inst-principal" initial={0} />
-          <Amount label="Interest ₹" name="inst-interest" initial={0} />
-          <Amount label="Fees ₹" name="inst-fee" initial={0} />
+          <Amount label="Principal ₹" name={entryField.instPrincipal} initial={0} />
+          <Amount label="Interest ₹" name={entryField.instInterest} initial={0} />
+          <Amount label="Fees ₹" name={entryField.instFee} initial={0} />
           {card && (
             <>
-              <Amount label="GST on interest ₹" name="inst-gst" required={false} />
-              <Amount label="GST on fee ₹" name="inst-fee-gst" required={false} />
+              <Amount label="GST on interest ₹" name={entryField.instGst} required={false} />
+              <Amount label="GST on fee ₹" name={entryField.instFeeGst} required={false} />
             </>
           )}
           {rows.length > 1 && (
@@ -397,6 +399,7 @@ export function Categories({ catalog }: { catalog: ScreenProps['data']['catalog'
   const [rows, setRows] = useState(catalog.categories)
   return (
     <div className="wide edit-categories">
+      <input type="hidden" name={entryField.catCount} value={rows.length} />
       <div className="form-set-head">
         <span>Category names, colors and icons</span>
         <button
@@ -410,27 +413,31 @@ export function Categories({ catalog }: { catalog: ScreenProps['data']['catalog'
       {rows.map((row, i) => (
         <fieldset className="category-edit" key={row.id}>
           <legend>{row.name || 'New category ' + (i + 1)}</legend>
-          <input type="hidden" name="cat-id" value={row.id} />
+          <input type="hidden" name={entryField.catId} value={row.id} />
           <Field label="Category name">
-            <input name="cat-name" required maxLength={80} defaultValue={row.name} />
+            <input name={entryField.catName} required maxLength={80} defaultValue={row.name} />
           </Field>
           <label className="check">
-            <input type="checkbox" name={'archive-' + row.id} defaultChecked={row.archived} /> Archive
+            <input type="checkbox" name={archiveCategoryField(row.id)} defaultChecked={row.archived} /> Archive
           </label>
           <TintPicker
-            name="cat-color"
+            name={entryField.catColor}
             label={(row.name || 'New category ' + (i + 1)) + ' color'}
             initial={row.tint}
             compact
           />
-          <IconPicker name="cat-icon" label={(row.name || 'New category ' + (i + 1)) + ' icon'} initial={row.icon} />
+          <IconPicker
+            name={entryField.catIcon}
+            label={(row.name || 'New category ' + (i + 1)) + ' icon'}
+            initial={row.icon}
+          />
         </fieldset>
       ))}
     </div>
   )
 }
 
-export const finance = (label: string, name: string, initial?: number) => (
+export const finance = (label: string, name: EntryField, initial?: number) => (
   <Field label={label}>
     <input required name={name} inputMode="decimal" defaultValue={initial === undefined ? '' : rupees(initial)} />
   </Field>
