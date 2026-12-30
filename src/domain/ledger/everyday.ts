@@ -2,7 +2,7 @@ import { holdingKinds, liquidKinds } from '../model'
 import type { Claim, Entry, Id, Subscription, Holding } from '../model'
 import { allocate, integer, key, LIMIT, money, must, sum } from '../math'
 import { makeShare } from '../obligations'
-import { balanceAt } from './rollup'
+import { balanceAtOrAfterLastMovement } from './rollup'
 import { payDue } from './renewals'
 import type { CommandOf, Write, Planned } from './write'
 import { EQUITY, SPEND, INCOME, CASHBACK, unique, add, pay } from './write'
@@ -170,24 +170,29 @@ export async function planBalanceChange(
   write: Write,
   command: CommandOf<'reconcile' | 'adjustment' | 'valuation'>,
 ): Planned {
-  const a = await write.account(command.account, command.type === 'valuation' ? holdingKinds : undefined)
-  await write.issuerOnly(a.id)
-  const before = await balanceAt(write.reader, (await write.catalog()).months, a.id, command.day)
+  const account = await write.account(command.account, command.type === 'valuation' ? holdingKinds : undefined)
+  await write.issuerOnly(account.id)
   const target = command.type === 'reconcile' ? command.reported : command.amount
   integer(target, LIMIT)
   const absolute = command.type === 'reconcile' || command.absolute
-  if (absolute)
+  let change = target
+  if (absolute) {
+    const before = await balanceAtOrAfterLastMovement(
+      write.reader,
+      (await write.catalog()).months,
+      account.id,
+      command.day,
+    )
     must(
-      a.balance === before,
+      before === account.balance,
       'Use an effective date at or after the account’s latest movement before entering an absolute balance.',
     )
-  const change = absolute ? sum([target, -before]) : target
-  if (absolute)
+    change = sum([target, -before])
     write.put({
       type: 'reconciliation',
       mode: command.type === 'valuation' ? 'valuation' : 'reconciliation',
       id: command.id,
-      account: a.id,
+      account: account.id,
       day: command.day,
       reported: target,
       before,
@@ -195,16 +200,17 @@ export async function planBalanceChange(
       entry: change ? command.id : undefined,
       note: command.note ?? command.label,
     })
+  }
   if (!change) {
-    must(command.type === 'reconcile' || absolute, 'Enter the signed change from the recorded balance.')
+    must(absolute, 'Enter the signed change from the recorded balance.')
     return
   }
   integer(change, LIMIT)
-  if (a.kind === 'person')
+  if (account.kind === 'person')
     await addObligation(write, {
       type: 'obligation',
       id: 'adjustment:' + command.id,
-      person: a.id,
+      person: account.id,
       source: command.id,
       day: command.day,
       label: command.label,
@@ -213,7 +219,7 @@ export async function planBalanceChange(
       remaining: change,
     })
   const e = write.record(command.type === 'valuation' ? 'valuation' : 'adjustment', Math.abs(change))
-  add(e, a.id, change)
+  add(e, account.id, change)
   add(e, EQUITY, -change)
 }
 
