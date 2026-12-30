@@ -33,7 +33,7 @@ const cacheName=(source:string,scope=origin)=>'spendfolio-shell-'+encodeURICompo
 function start(
   {source,files:site}:{source:string;files:Record<string,string>},
   scope=origin,caches=new Map<string,Map<string,Stored>>(),
-  options:{quota?:number;mime?:Record<string,string>}={},
+  options:{quota?:number;mime?:Record<string,string>;gate?:Promise<void>;started?:()=>void;installing?:boolean;waiting?:boolean}={},
 ){
   const handlers:Record<string,(e:unknown)=>void>={},asked:Asked[]=[]
   const busy={now:0,most:0}
@@ -55,8 +55,8 @@ function start(
       delete:async(x:unknown)=>files.delete(url(x)),
     }
   }
-  const network=async(request:Request)=>{busy.most=Math.max(busy.most,++busy.now);try{await new Promise(done=>setTimeout(done,1));asked.push({url:request.url,cache:request.cache,mode:request.mode});return served(request.url)}finally{busy.now--}}
-  runInNewContext(source,{self:{registration:{scope},location:new URL(scope),addEventListener:(type:string,handler:(e:unknown)=>void)=>{handlers[type]=handler},clients:{claim:async()=>{}}},caches:{open,keys:async()=>[...caches.keys()],delete:async(k:string)=>caches.delete(k)},URL,Request,Response,Headers,Promise,crypto,fetch:network})
+  const network=async(request:Request)=>{busy.most=Math.max(busy.most,++busy.now);try{options.started?.();await options.gate;await new Promise(done=>setTimeout(done,1));asked.push({url:request.url,cache:request.cache,mode:request.mode});return served(request.url)}finally{busy.now--}}
+  runInNewContext(source,{self:{registration:{scope,installing:options.installing?{}:null,waiting:options.waiting?{}:null},location:new URL(scope),addEventListener:(type:string,handler:(e:unknown)=>void)=>{handlers[type]=handler},clients:{claim:async()=>{}}},caches:{open,keys:async()=>[...caches.keys()],delete:async(k:string)=>caches.delete(k)},URL,Request,Response,Headers,Promise,crypto,fetch:network})
   const run=async(type:string,event:Record<string,unknown>={})=>{let work:unknown;handlers[type]({...event,waitUntil:(p:unknown)=>{work=p},respondWith:(p:unknown)=>{work=p}});return await work}
   const message=async(data:string)=>{let response:unknown;await run('message',{data,ports:[{postMessage:(answer:unknown)=>{response=answer}}]});return response}
   const fetch=async(address:string,mode='cors')=>run('fetch',{request:{url:address,method:'GET',mode}}) as Promise<Stored|undefined>
@@ -72,9 +72,9 @@ test('built files become web addresses on Windows and in folders with spaces',as
 test('an update fetches every file past the browser cache and replaces the old version as a whole',async()=>{
   const first=await build({'index.html':'one','assets/app-1.js':'1'}),second=await build({'index.html':'two','assets/app-2.js':'2'})
   assert.notEqual(cacheName(first.source),cacheName(second.source))
-  const worker=start(second);worker.caches.set('spendfolio-shell-'+encodeURIComponent(origin)+':old',new Map());worker.caches.set('spendfolio-shell-old',new Map());worker.caches.set('someone-else',new Map())
+  const worker=start(second);worker.caches.set('spendfolio-shell-'+encodeURIComponent(origin)+':000000000000000000',new Map());worker.caches.set('spendfolio-shell-old',new Map());worker.caches.set('someone-else',new Map())
   await worker.run('install');assert.equal(worker.asked.length,3);assert.ok(worker.asked.every(x=>x.cache==='reload'&&x.mode==='same-origin'&&x.url.startsWith(origin)),JSON.stringify(worker.asked))
-  await worker.run('activate');assert.ok(!worker.caches.has('spendfolio-shell-'+encodeURIComponent(origin)+':old'));assert.ok(worker.caches.has('spendfolio-shell-old'),'old unscoped cache ownership is unknown');assert.ok(worker.caches.has('someone-else'),'another app on the same address keeps its files')
+  await worker.run('activate');assert.ok(!worker.caches.has('spendfolio-shell-'+encodeURIComponent(origin)+':000000000000000000'));assert.ok(worker.caches.has('spendfolio-shell-old'),'old unscoped cache ownership is unknown');assert.ok(worker.caches.has('someone-else'),'another app on the same address keeps its files')
   assert.equal(await body((await worker.fetch(origin,'navigate'))!),'two')
 })
 test('a large first download asks for a few files at a time and still saves every one',async()=>{
@@ -166,11 +166,77 @@ test('same-origin registrations keep separate caches, including identical releas
   assert.equal(await body((await next.fetch(liveScope,'navigate'))!),'second')
   assert.equal(await next.fetch(previewScope,'navigate'),undefined)
 })
+test('activation after worker restart only cleans predecessors, not a newer installing release',async()=>{
+  const first=await build({'index.html':'one','assets/app.js':'first script'})
+  const second=await build({'index.html':'two','assets/app.js':'second script'})
+  const third=await build({'index.html':'three','assets/app.js':'third script'})
+  const storage=new Map<string,Map<string,Stored>>()
+  const live=start(first,origin,storage);await live.run('install');await live.run('activate')
+  const waiting=start(second,origin,storage);await waiting.run('install')
+  let release!:()=>void,started!:()=>void
+  const gate=new Promise<void>(done=>{release=done}),pendingFetch=new Promise<void>(done=>{started=done})
+  const next=start(third,origin,storage,{gate,started})
+  const installing=next.run('install')
+  await pendingFetch
+  assert.equal(storage.has(cacheName(third.source)),true)
+  // B's process may have been terminated while it waited. Activate a new
+  // instance of the same worker, sharing only CacheStorage with the old one.
+  const restarted=start(second,origin,storage)
+  await restarted.run('activate')
+  release();await installing
+  assert.equal(storage.has(cacheName(first.source)),false)
+  assert.equal(storage.has(cacheName(second.source)),true)
+  assert.equal(storage.has(cacheName(third.source)),true,'B cannot delete C while C is installing')
+  assert.equal(await next.message('offline-files'),true)
+  assert.equal(await restarted.message('offline-files'),true)
+  const restartedThird=start(third,origin,storage)
+  await restartedThird.run('activate')
+  assert.equal(storage.has(cacheName(second.source)),false)
+  assert.equal(await restartedThird.message('offline-files'),true)
+})
+test('an active promotion leaves a concurrent rollback using the same older release cache alone',async()=>{
+  const first=await build({'index.html':'one','assets/app.js':'first script'})
+  const second=await build({'index.html':'two','assets/app.js':'second script'})
+  const storage=new Map<string,Map<string,Stored>>()
+  const live=start(first,origin,storage);await live.run('install');await live.run('activate')
+  const waiting=start(second,origin,storage);await waiting.run('install')
+  // A rollback to the exact first build reuses that release key. Make one
+  // asset missing so the new installer is definitely still filling it.
+  storage.get(cacheName(first.source))!.delete(origin+'assets/app.js')
+  let release!:()=>void,started!:()=>void
+  const gate=new Promise<void>(done=>{release=done}),pendingFetch=new Promise<void>(done=>{started=done})
+  const rollback=start(first,origin,storage,{gate,started})
+  const installing=rollback.run('install');await pendingFetch
+  const active=start(second,origin,storage,{installing:true});await active.run('activate')
+  assert.equal(storage.has(cacheName(first.source)),true)
+  release();await installing
+  const restored=start(first,origin,storage);await restored.run('activate')
+  assert.equal(await restored.message('offline-files'),true)
+  assert.equal(storage.has(cacheName(second.source)),false)
+  assert.equal(await body((await restored.fetch(origin,'navigate'))!),'one')
+})
+test('cleanup metadata is not a served asset and cannot remove other or current caches',async()=>{
+  const first=await build({'index.html':'one','assets/app.js':'first'})
+  const second=await build({'index.html':'two','assets/app.js':'second'})
+  const storage=new Map<string,Map<string,Stored>>()
+  const older=start(first,origin,storage);await older.run('install')
+  const newer=start(second,origin,storage);await newer.run('install')
+  const current=cacheName(second.source),other=cacheName(first.source,'https://money.example/other/'),unknown='spendfolio-shell-'+encodeURIComponent(origin)+':not-a-build',unscoped='spendfolio-shell-old'
+  for(const name of [other,unknown,unscoped])storage.set(name,new Map())
+  const metadata=origin+'index.html?spendfolio-cache-predecessors'
+  storage.get(current)!.set(metadata,stored(JSON.stringify([cacheName(first.source),other,unknown,unscoped,current,42]),200,'application/json'))
+  assert.equal(await newer.fetch(metadata),undefined)
+  assert.equal(await body((await newer.fetch(metadata,'navigate'))!),'two')
+  await newer.run('activate')
+  assert.equal(storage.has(cacheName(first.source)),false)
+  for(const name of [current,other,unknown,unscoped])assert.equal(storage.has(name),true)
+  assert.equal(await newer.message('offline-files'),true)
+})
 test('failed new installation releases only its own staging space; a valid later release fits',async()=>{
   const first=await build({'index.html':'first','assets/app.js':'first','assets/extra.js':'extra'})
   const second=await build({'index.html':'second','assets/app.js':'second','assets/extra.js':'extra'})
   const third=await build({'index.html':'third','assets/app.js':'third','assets/extra.js':'extra'})
-  const storage=new Map<string,Map<string,Stored>>(),options={quota:9},live=start(first,origin,storage,options)
+  const storage=new Map<string,Map<string,Stored>>(),options={quota:11},live=start(first,origin,storage,options)
   await live.run('install');await live.run('activate')
   const stale=start({...second,files:{...second.files,'assets/app.js':'stale shell'}},origin,storage,options)
   await assert.rejects(stale.run('install'),/does not match this release/)
