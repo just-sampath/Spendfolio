@@ -23,23 +23,44 @@ async function build(files:Record<string,string>){
   return {source,assets:JSON.parse(/ASSETS=(.*);/.exec(source)![1]) as string[],files}
 }
 interface Asked { url:string; cache:string; mode:string }
-interface Stored { clone:()=>Stored; arrayBuffer:()=>Promise<ArrayBuffer>; text:string; ok:boolean; status:number }
-const stored=(text:string,status=200):Stored=>({text,status,ok:status>=200&&status<300,clone:()=>stored(text,status),arrayBuffer:async()=>new TextEncoder().encode(text).buffer})
-/** The generated worker with stand-ins for the browser's caches and messages. */
-function start({source,files:site}:{source:string;files:Record<string,string>}){
-  const handlers:Record<string,(e:unknown)=>void>={},caches=new Map<string,Map<string,Stored>>(),asked:Asked[]=[]
+type Stored = Response
+const typeFor=(url:string)=>/\.m?js$/.test(url)?'text/javascript':/\.css$/.test(url)?'text/css':url.endsWith('/')||url.endsWith('.html')?'text/html':'application/octet-stream'
+const stored=(text:string,status=200,type='text/javascript',extra?:HeadersInit):Stored=>new Response(text,{status,headers:{'content-type':type,...extra}})
+const body=(response:Stored)=>response.clone().text()
+const cacheName=(source:string,scope=origin)=>'spendfolio-shell-'+encodeURIComponent(new URL(scope).href)+':'+/RELEASE="(.*)"/.exec(source)![1]
+/** The generated worker with stand-ins for the browser's caches and messages.
+ * Multiple registrations share one CacheStorage, just like real browsers. */
+function start(
+  {source,files:site}:{source:string;files:Record<string,string>},
+  scope=origin,caches=new Map<string,Map<string,Stored>>(),
+  options:{quota?:number;mime?:Record<string,string>}={},
+){
+  const handlers:Record<string,(e:unknown)=>void>={},asked:Asked[]=[]
   const busy={now:0,most:0}
-  const served=(address:string)=>{const text=site[decodeURIComponent(address.slice(origin.length))||'index.html'];return text===undefined?stored('Missing file',404):stored(text)}
+  const served=(address:string)=>{
+    const name=decodeURIComponent(address.slice(scope.length))||'index.html',text=site[name]
+    return text===undefined?stored('Missing file',404,'text/plain'):stored(text,200,options.mime?.[name]??typeFor(address))
+  }
   class Request { cache:string; mode:string; constructor(readonly url:string,init?:{cache?:string;mode?:string}){this.cache=init?.cache??'default';this.mode=init?.mode??'cors'} }
   const url=(x:unknown)=>x instanceof Request?x.url:String(x)
   const open=async(name:string)=>{
     const files=caches.get(name)??new Map<string,Stored>();caches.set(name,files)
-    return {put:async(x:unknown,file:Stored)=>{files.set(url(x),file)},match:async(x:unknown)=>files.get(url(x))}
+    return {
+      put:async(x:unknown,file:Stored)=>{
+        const address=url(x)
+        if(!files.has(address)&&[...caches.values()].reduce((count,cache)=>count+cache.size,0)>=(options.quota??Infinity))throw new Error('Quota exceeded')
+        files.set(address,file.clone())
+      },
+      match:async(x:unknown)=>files.get(url(x))?.clone(),
+      delete:async(x:unknown)=>files.delete(url(x)),
+    }
   }
   const network=async(request:Request)=>{busy.most=Math.max(busy.most,++busy.now);try{await new Promise(done=>setTimeout(done,1));asked.push({url:request.url,cache:request.cache,mode:request.mode});return served(request.url)}finally{busy.now--}}
-  runInNewContext(source,{self:{registration:{scope:origin},location:new URL(origin),addEventListener:(type:string,handler:(e:unknown)=>void)=>{handlers[type]=handler},clients:{claim:async()=>{}}},caches:{open,keys:async()=>[...caches.keys()],delete:async(k:string)=>caches.delete(k)},URL,Request,Response,Promise,crypto,fetch:network})
+  runInNewContext(source,{self:{registration:{scope},location:new URL(scope),addEventListener:(type:string,handler:(e:unknown)=>void)=>{handlers[type]=handler},clients:{claim:async()=>{}}},caches:{open,keys:async()=>[...caches.keys()],delete:async(k:string)=>caches.delete(k)},URL,Request,Response,Headers,Promise,crypto,fetch:network})
   const run=async(type:string,event:Record<string,unknown>={})=>{let work:unknown;handlers[type]({...event,waitUntil:(p:unknown)=>{work=p},respondWith:(p:unknown)=>{work=p}});return await work}
-  return {run,caches,asked,busy}
+  const message=async(data:string)=>{let response:unknown;await run('message',{data,ports:[{postMessage:(answer:unknown)=>{response=answer}}]});return response}
+  const fetch=async(address:string,mode='cors')=>run('fetch',{request:{url:address,method:'GET',mode}}) as Promise<Stored|undefined>
+  return {run,caches,asked,busy,message,fetch}
 }
 test('built files become web addresses on Windows and in folders with spaces',async()=>{
   assert.equal(assetPath('C:\\Users\\Me\\my app\\dist','C:\\Users\\Me\\my app\\dist\\assets\\app-1.js',path.win32),'assets/app-1.js')
@@ -50,11 +71,11 @@ test('built files become web addresses on Windows and in folders with spaces',as
 })
 test('an update fetches every file past the browser cache and replaces the old version as a whole',async()=>{
   const first=await build({'index.html':'one','assets/app-1.js':'1'}),second=await build({'index.html':'two','assets/app-2.js':'2'})
-  assert.notEqual(/CACHE="(.*)"/.exec(first.source)![1],/CACHE="(.*)"/.exec(second.source)![1])
-  const worker=start(second);worker.caches.set('spendfolio-shell-old',new Map());worker.caches.set('someone-else',new Map())
+  assert.notEqual(cacheName(first.source),cacheName(second.source))
+  const worker=start(second);worker.caches.set('spendfolio-shell-'+encodeURIComponent(origin)+':old',new Map());worker.caches.set('spendfolio-shell-old',new Map());worker.caches.set('someone-else',new Map())
   await worker.run('install');assert.equal(worker.asked.length,3);assert.ok(worker.asked.every(x=>x.cache==='reload'&&x.mode==='same-origin'&&x.url.startsWith(origin)),JSON.stringify(worker.asked))
-  await worker.run('activate');assert.ok(!worker.caches.has('spendfolio-shell-old'));assert.ok(worker.caches.has('someone-else'),'another app on the same address keeps its files')
-  assert.equal((await worker.run('fetch',{request:{url:origin,method:'GET',mode:'navigate'}}) as Stored).text,'two')
+  await worker.run('activate');assert.ok(!worker.caches.has('spendfolio-shell-'+encodeURIComponent(origin)+':old'));assert.ok(worker.caches.has('spendfolio-shell-old'),'old unscoped cache ownership is unknown');assert.ok(worker.caches.has('someone-else'),'another app on the same address keeps its files')
+  assert.equal(await body((await worker.fetch(origin,'navigate'))!),'two')
 })
 test('a large first download asks for a few files at a time and still saves every one',async()=>{
   const site=Object.fromEntries(Array.from({length:40},(_,i)=>['assets/part-'+i+'.js','part '+i])),worker=start(await build({'index.html':'one',...site}))
@@ -65,13 +86,13 @@ test('an update downloads only the files whose content changed, and never trusts
   const old=await build(site),next=await build({...site,'index.html':'two','assets/reader.js':'reader fixed'})
   const before=start(old);await before.run('install');assert.equal(before.asked.length,5)
   const worker=start(next);for(const [name,files] of before.caches)worker.caches.set(name,new Map(files))
-  worker.caches.get(/CACHE="(.*)"/.exec(old.source)![1])!.set(origin+'assets/font.woff2',stored('damaged'))
+  worker.caches.get(cacheName(old.source))!.set(origin+'assets/font.woff2',stored('damaged'))
   await worker.run('install')
   assert.deepEqual(worker.asked.map(x=>x.url.slice(origin.length)).sort(),['','assets/font.woff2','assets/reader.js','index.html'])
   await worker.run('activate')
-  const kept=worker.caches.get(/CACHE="(.*)"/.exec(next.source)![1])!
-  assert.equal(worker.caches.size,1);assert.deepEqual([kept.get(origin+'assets/app-1.js')!.text,kept.get(origin+'assets/font.woff2')!.text,kept.get(origin+'assets/reader.js')!.text],['1','letters','reader fixed'])
-  const again=start(next);again.caches.set(/CACHE="(.*)"/.exec(next.source)![1],new Map([...kept].slice(0,3)))
+  const kept=worker.caches.get(cacheName(next.source))!
+  assert.equal(worker.caches.size,1);assert.deepEqual(await Promise.all(['assets/app-1.js','assets/font.woff2','assets/reader.js'].map(file=>body(kept.get(origin+file)!))),['1','letters','reader fixed'])
+  const again=start(next);again.caches.set(cacheName(next.source),new Map([...kept].slice(0,3)))
   await again.run('install');assert.equal(again.asked.length,2,'an interrupted download continues where it stopped')
 })
 test('the worker says whether every file is still stored',async()=>{
@@ -83,19 +104,19 @@ test('the worker says whether every file is still stored',async()=>{
 test('a stale HTTP 200 script cannot finish installing a new shell or replace the old one',async()=>{
   const first=await build({'index.html':'one','assets/app-1.js':'1'}),second=await build({'index.html':'two','assets/app-2.js':'2'})
   const before=start(first);await before.run('install')
-  const oldName=/CACHE="(.*)"/.exec(first.source)![1],newName=/CACHE="(.*)"/.exec(second.source)![1]
+  const oldName=cacheName(first.source),newName=cacheName(second.source)
   const delivered={...second.files,'assets/app-2.js':'<html>fallback</html>'},worker=start({...second,files:delivered})
   worker.caches.set(oldName,new Map(before.caches.get(oldName)))
   await assert.rejects(worker.run('install'),/does not match this release/)
-  assert.equal(worker.caches.get(oldName)!.get(origin+'assets/app-1.js')!.text,'1')
-  assert.equal(worker.caches.get(newName)!.has(origin+'assets/app-2.js'),false)
+  assert.equal(await body(worker.caches.get(oldName)!.get(origin+'assets/app-1.js')!),'1')
+  assert.equal(worker.caches.has(newName),false,'a failed new install must release its staging cache')
   const answers:boolean[]=[]
   await worker.run('message',{data:'offline-files',ports:[{postMessage:(value:boolean)=>answers.push(value)}]})
   assert.deepEqual(answers,[false])
   delivered['assets/app-2.js']='2'
   await worker.run('install');await worker.run('activate')
   assert.equal(worker.caches.has(oldName),false)
-  assert.equal(worker.caches.get(newName)!.get(origin+'assets/app-2.js')!.text,'2')
+  assert.equal(await body(worker.caches.get(newName)!.get(origin+'assets/app-2.js')!),'2')
 })
 test('missing shell files are repaired only with verified same-release bytes',async()=>{
   const current=await build({'index.html':'one','assets/app-1.js':'script','assets/unused.js':'unused'})
@@ -110,8 +131,8 @@ test('missing shell files are repaired only with verified same-release bytes',as
   assert.equal((await worker.run('fetch',request(origin+'assets/app-1.js')) as Response).status,503)
   assert.equal(files.has(origin+'assets/app-1.js'),false)
   delivered['assets/app-1.js']='script'
-  assert.equal((await worker.run('fetch',request(origin+'assets/app-1.js')) as Stored).text,'script')
-  assert.equal(files.get(origin+'assets/app-1.js')!.text,'script')
+  assert.equal(await body((await worker.fetch(origin+'assets/app-1.js'))!),'script')
+  assert.equal(await body(files.get(origin+'assets/app-1.js')!),'script')
   assert.equal(await port('offline-files'),false)
   delivered['assets/unused.js']='wrong bytes'
   assert.equal(await port('repair-offline-files'),false)
@@ -125,11 +146,96 @@ test('missing shell files are repaired only with verified same-release bytes',as
   assert.equal(await worker.run('fetch',request(origin+'not-a-build-file')),undefined)
   assert.equal(files.size,saved)
 })
+test('same-origin registrations keep separate caches, including identical releases and updates',async()=>{
+  const first=await build({'index.html':'first','assets/app.js':'first script'}),second=await build({'index.html':'second','assets/app.js':'second script'})
+  const liveScope='https://money.example/spendfolio/',previewScope='https://money.example/spendfolio-preview/',storage=new Map<string,Map<string,Stored>>()
+  const preview=start(first,previewScope,storage),live=start(first,liveScope,storage)
+  const unrelated='other-app',ambiguous='spendfolio-shell-unscoped'
+  storage.set(unrelated,new Map());storage.set(ambiguous,new Map())
+  await preview.run('install');await preview.run('activate')
+  await live.run('install');await live.run('activate')
+  assert.equal(storage.size,4)
+  assert.equal(live.asked.length,3,'never reuse another registration cache')
+  assert.equal(await preview.message('offline-files'),true);assert.equal(await live.message('offline-files'),true)
+  const next=start(second,liveScope,storage);await next.run('install');await next.run('activate')
+  assert.equal(storage.has(cacheName(first.source,liveScope)),false)
+  assert.equal(storage.has(cacheName(second.source,liveScope)),true)
+  assert.equal(storage.has(cacheName(first.source,previewScope)),true)
+  assert.equal(storage.has(unrelated),true);assert.equal(storage.has(ambiguous),true)
+  assert.equal(await body((await preview.fetch(previewScope,'navigate'))!),'first')
+  assert.equal(await body((await next.fetch(liveScope,'navigate'))!),'second')
+  assert.equal(await next.fetch(previewScope,'navigate'),undefined)
+})
+test('failed new installation releases only its own staging space; a valid later release fits',async()=>{
+  const first=await build({'index.html':'first','assets/app.js':'first','assets/extra.js':'extra'})
+  const second=await build({'index.html':'second','assets/app.js':'second','assets/extra.js':'extra'})
+  const third=await build({'index.html':'third','assets/app.js':'third','assets/extra.js':'extra'})
+  const storage=new Map<string,Map<string,Stored>>(),options={quota:9},live=start(first,origin,storage,options)
+  await live.run('install');await live.run('activate')
+  const stale=start({...second,files:{...second.files,'assets/app.js':'stale shell'}},origin,storage,options)
+  await assert.rejects(stale.run('install'),/does not match this release/)
+  assert.equal(storage.has(cacheName(second.source)),false)
+  assert.equal(await live.message('offline-files'),true)
+  const next=start(third,origin,storage,options)
+  await next.run('install');await next.run('activate')
+  assert.equal(storage.size,1);assert.equal(await next.message('offline-files'),true)
+
+  // An installation using an existing cache must not destroy it on failure.
+  const current=storage.get(cacheName(third.source))!;current.delete(origin+'assets/app.js')
+  const same=start({...third,files:{...third.files,'assets/app.js':'wrong'}},origin,storage,options)
+  await assert.rejects(same.run('install'),/does not match this release/)
+  assert.equal(storage.get(cacheName(third.source)),current)
+  assert.equal(await body(current.get(origin+'index.html')!),'third')
+})
+test('valid bytes with wrong HTML, script or stylesheet MIME cannot activate',async()=>{
+  const buildResult=await build({'index.html':'one','assets/app.js':'script','assets/app.css':'style'})
+  for(const name of ['index.html','assets/app.js','assets/app.css']){
+    const worker=start(buildResult,origin,undefined,{mime:{[name]:'text/plain'}})
+    await assert.rejects(worker.run('install'),/does not match this release/)
+    assert.equal(worker.caches.size,0)
+  }
+})
+test('actual corrupt bytes fail readiness; cached scripts cannot bypass verification with a copied marker',async()=>{
+  const buildResult=await build({'index.html':'one','assets/app.js':'script','assets/reader.wasm':'reader binary'})
+  const site={...buildResult.files},worker=start({...buildResult,files:site})
+  await worker.run('install')
+  const files=worker.caches.get(cacheName(buildResult.source))!,js=origin+'assets/app.js',data=origin+'assets/reader.wasm'
+  const marker='x-spendfolio-build-digest',copied=files.get(js)!.headers.get(marker)!
+  assert.ok(copied)
+  files.set(js,stored('wrong cached script',200,'text/javascript',{[marker]:copied}))
+  assert.equal(await worker.message('offline-files'),false)
+  site['assets/app.js']='wrong host script'
+  assert.equal((await worker.fetch(js))?.status,503)
+  assert.equal(files.has(js),false)
+  site['assets/app.js']='script'
+  assert.equal(await body((await worker.fetch(js))!),'script')
+
+  // Data responses are stamped on verified writes; a headerless replacement
+  // cannot be mistaken for the verified response on a routine reader request.
+  files.set(data,stored('corrupt binary',200,'application/wasm'))
+  assert.equal(await worker.message('offline-files'),false)
+  assert.equal(await body((await worker.fetch(data))!),'reader binary')
+  assert.ok(files.get(data)!.headers.get(marker))
+  files.set(data,stored('different binary',200,'application/wasm',{[marker]:files.get(data)!.headers.get(marker)!}))
+  assert.equal(await worker.message('offline-files'),false,'readiness hashes data as well as scripts')
+  assert.equal(await worker.message('repair-offline-files'),true)
+  assert.equal(await body(files.get(data)!),'reader binary')
+})
+test('simultaneous retries share one bounded download and each client receives the result',async()=>{
+  const files=Object.fromEntries(Array.from({length:12},(_,i)=>['assets/part-'+i+'.js','part '+i]))
+  const built=await build({'index.html':'one',...files}),worker=start(built)
+  await worker.run('install')
+  const cache=worker.caches.get(cacheName(built.source))!
+  for(const name of Object.keys(files))cache.delete(origin+name)
+  worker.asked.length=0;worker.busy.most=0
+  assert.deepEqual(await Promise.all([worker.message('repair-offline-files'),worker.message('repair-offline-files')]),[true,true])
+  assert.equal(worker.asked.length,12);assert.equal(worker.busy.most,6)
+})
 test('offline status is only ready once the files are stored',async()=>{
   const seen:string[]=[],stop=watchOffline(()=>seen.push(offlineState())),original=Object.getOwnPropertyDescriptor(globalThis,'navigator')
   const use=(serviceWorker:unknown)=>Object.defineProperty(globalThis,'navigator',{value:serviceWorker===undefined?{}:{serviceWorker},configurable:true})
   const worker=(answer:unknown,state='activated')=>Object.assign(new EventTarget(),{state,postMessage:(_:unknown,[port]:MessagePort[])=>{if(answer!==undefined)port.postMessage(answer);port.close()}})
-  const check=async(serviceWorker:unknown,published=true)=>{use(serviceWorker);seen.length=0;await prepareOffline(published,'./sw.js',30);return seen.join(' ')}
+  const check=async(serviceWorker:unknown,published=true)=>{use(serviceWorker);seen.length=0;await prepareOffline(published,'./sw.js',30,false,30);return seen.join(' ')}
   let options:unknown
   try{
     assert.equal(await check({register:async(_:unknown,o:unknown)=>{options=o;return {active:worker(true)}}}),'checking ready');assert.deepEqual(options,{updateViaCache:'none'})
@@ -140,6 +246,8 @@ test('offline status is only ready once the files are stored',async()=>{
     assert.deepEqual(messages,['offline-files','repair-offline-files']);assert.equal(seen.join(' '),'checking ready')
     assert.equal(await check({register:async()=>({active:worker(undefined)})}),'checking missing')
     assert.equal(await check({register:async()=>({active:null,installing:worker(true,'redundant')})}),'checking failed')
+    assert.equal(await check({register:async()=>({active:null,installing:worker(true,'installing')})}),'checking failed','stalled installer has a bounded wait')
+    assert.equal(await check({register:async()=>new Promise(()=>{})}),'checking failed','stalled registration has a bounded wait')
     assert.equal(await check({register:async()=>{throw new Error('blocked')}}),'checking failed')
     assert.equal(await check(undefined),'unsupported');assert.equal(await check(undefined,false),'off')
     const installing=worker(true,'installing');setTimeout(()=>{installing.state='activated';installing.dispatchEvent(new Event('statechange'))},5)

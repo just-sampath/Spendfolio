@@ -31,16 +31,33 @@ const filesStored = (worker: ServiceWorker, wait: number, repair = false) =>
       finish(false)
     }
   })
-const settled = (worker: ServiceWorker) =>
+const settled = (worker: ServiceWorker, wait: number) =>
   new Promise<boolean>((resolve) => {
-    const look = () => {
-      if (worker.state === 'activated' || worker.state === 'redundant') {
-        worker.removeEventListener('statechange', look)
-        resolve(worker.state === 'activated')
-      }
+    const finish = (activated: boolean) => {
+      clearTimeout(timer)
+      worker.removeEventListener('statechange', look)
+      resolve(activated)
     }
+    const look = () => {
+      if (worker.state === 'activated' || worker.state === 'redundant') finish(worker.state === 'activated')
+    }
+    const timer = setTimeout(() => finish(false), wait)
     worker.addEventListener('statechange', look)
     look()
+  })
+const registered = (script: string | URL, wait: number) =>
+  new Promise<ServiceWorkerRegistration>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Offline registration timed out.')), wait)
+    navigator.serviceWorker.register(script, { updateViaCache: 'none' }).then(
+      (registration) => {
+        clearTimeout(timer)
+        resolve(registration)
+      },
+      (error: unknown) => {
+        clearTimeout(timer)
+        reject(error)
+      },
+    )
   })
 /** Set up offline use and report what actually happened. Update checks skip the
  * browser's own cache, so a new version is found as soon as it is published. */
@@ -49,14 +66,16 @@ export async function prepareOffline(
   script: string | URL,
   wait = 8000,
   repair = false,
+  installationWait = 60_000,
 ): Promise<void> {
   if (!published) return report('off')
   if (!('serviceWorker' in navigator) || !navigator.serviceWorker) return report('unsupported')
   report('checking')
   try {
-    const registration = await navigator.serviceWorker.register(script, { updateViaCache: 'none' })
+    const registration = await registered(script, installationWait)
     const worker = registration.active ?? registration.waiting ?? registration.installing
-    if (!worker || (worker !== registration.active && !(await settled(worker)))) return report('failed')
+    if (!worker || (worker !== registration.active && !(await settled(worker, installationWait))))
+      return report('failed')
     const ready = await filesStored(worker, wait)
     // An unchanged worker does not install again when registered. Repair only
     // its own build on an explicit retry; a waiting update has its own cache.

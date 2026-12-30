@@ -9,7 +9,7 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import { nav } from './navigation'
 
-const types:Record<string,string>={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2','.webmanifest':'application/manifest+json'}
+const types:Record<string,string>={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2','.webmanifest':'application/manifest+json'}
 /** The next release: its main script has a new name, and the old one is gone. */
 async function nextRelease(from:string,to:string){
   await cp(from,to,{recursive:true});await rm(path.join(to,'sw.js'))
@@ -72,10 +72,11 @@ test('offline repair and an installed-mode update preserve the encrypted private
     expect(await page.evaluate(async()=>{
       const key=(await caches.keys()).find(name=>name.startsWith('spendfolio-shell-'))!
       const cache=await caches.open(key)
+      await cache.put(new URL('./statement-reader-v1/PDFJS-LICENSE.txt',location.href),new Response('wrong cached bytes'))
       return cache.delete(new URL('./statement-reader-v1/TESSERACT-LICENSE.txt',location.href))
     })).toBe(true)
     await page.reload();await unlock(page);await nav(page,'Settings')
-    await expect(page.getByText('Not ready for offline use. Some app files are missing from this browser.')).toBeVisible()
+    await expect(page.getByText('Not ready for offline use. Some app files are missing or could not be verified.')).toBeVisible()
     await page.locator('.device-status').getByRole('button',{name:'Try again'}).click()
     await expect(page.getByText('Offline ready',{exact:true})).toBeVisible()
 
@@ -84,6 +85,20 @@ test('offline repair and an installed-mode update preserve the encrypted private
     await page.evaluate(async()=>{const registration=(await navigator.serviceWorker.getRegistration())!;await registration.update()})
     await page.waitForFunction(async()=>Boolean((await navigator.serviceWorker.getRegistration())?.waiting))
     await expect(page).toHaveTitle('Spendfolio · Your money book')
+    // If the old deployment loses its entry module while an update is waiting,
+    // the old HTML must show actionable guidance instead of an empty screen.
+    expect(await page.evaluate(async()=>{
+      const index=document.querySelector<HTMLScriptElement>('script[type="module"]')!
+      const cacheNames=await caches.keys()
+      const old=cacheNames.filter(name=>name.startsWith('spendfolio-shell-'))
+      for(const name of old){const cache=await caches.open(name);if(await cache.delete(index.src))return true}
+      return false
+    })).toBe(true)
+    const interrupted=await context.newPage()
+    await interrupted.goto(address)
+    await expect(interrupted.getByRole('heading',{name:'Opening Spendfolio…'})).toBeVisible()
+    await expect(interrupted.getByText(/Your money book is stored separately/)).toBeVisible()
+    await interrupted.close()
     await page.close()
     await context.setOffline(true)
     // An older worker may briefly be activating. Close unsuccessful clients so
