@@ -9,18 +9,21 @@ async function sample(page:Page){
 }
 const row=(page:Page,label:string)=>page.locator('.entry-row').filter({has:page.getByText(label,{exact:true})}).first()
 
-test('changing the entry type keeps what was typed, also when it is changed back',async({page})=>{
+test('changing the entry type keeps shared fields and restores the description for that type',async({page})=>{
   await sample(page);await page.getByRole('button',{name:'New entry',exact:true}).first().click()
   const d=page.getByRole('dialog',{name:'New entry'})
   await (await entryDescription(d)).fill('Auto to station');await d.getByLabel('Full amount (₹)').fill('84.50')
   await d.getByLabel('Category',{exact:true}).selectOption('transport');await d.getByLabel('Funding account').selectOption('wallet')
   await d.getByLabel('Note (optional)').fill('Two of us');await d.getByText('Merchant, tags & receipt').click();await d.getByLabel('Merchant',{exact:true}).fill('City autos')
   await d.getByRole('button',{name:'Income',exact:true}).click()
-  await expect(d.getByLabel('Description')).toHaveValue('Auto to station');await expect(d.getByLabel('Amount (₹)')).toHaveValue('84.50');await expect(d.getByLabel('Merchant',{exact:true})).toHaveValue('City autos')
+  await expect(d.getByLabel('Description',{exact:true})).toBeHidden()
+  await expect(await entryDescription(d)).toHaveValue('')
+  await expect(d.getByLabel('Amount (₹)')).toHaveValue('84.50');await expect(d.getByLabel('Merchant',{exact:true})).toHaveValue('City autos');await expect(d.getByLabel('Note (optional)')).toHaveValue('Two of us')
   await d.getByText('More entry types',{exact:true}).click();await d.getByRole('button',{name:'Card payment',exact:true}).click()
   await expect(d.getByLabel('Funding amount 1')).toHaveValue('84.50');await expect(d.getByLabel('Note (optional)')).toHaveValue('Two of us')
   await d.getByRole('button',{name:'Expense',exact:true}).click()
-  await expect(d.getByLabel('Description')).toHaveValue('Auto to station');await expect(d.getByLabel('Full amount (₹)')).toHaveValue('84.50')
+  await expect(d.getByLabel('Description',{exact:true})).toBeVisible()
+  await expect(d.getByLabel('Description',{exact:true})).toHaveValue('Auto to station');await expect(d.getByLabel('Full amount (₹)')).toHaveValue('84.50')
   await expect(d.getByLabel('Category',{exact:true})).toHaveValue('transport');await expect(d.getByLabel('Funding account')).toHaveValue('wallet');await expect(d.getByLabel('Note (optional)')).toHaveValue('Two of us')
   await d.getByRole('button',{name:'Save ₹84.50',exact:true}).click();await expect(d).toHaveCount(0)
   await expect(row(page,'Auto to station')).toContainText('₹84.50')
