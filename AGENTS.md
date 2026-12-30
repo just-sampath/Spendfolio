@@ -35,6 +35,8 @@ bun run test:browser tests/browser/app.spec.ts    # one browser test file, after
 2. **Before a commit:** format, check and lint. Together they take a few seconds.
 3. **Once, when the work is finished:** `bun run test`, about ten seconds. Add `bun run build` if you changed dependencies, workers, `scripts/`, `public/` or `index.html`.
 
+A change to documents only needs none of this.
+
 GitHub runs the browser tests on every PR. Run one yourself only if it failed there. No benchmark, new screenshots or extra review rounds unless the task asks for them.
 
 A new or changed money rule needs a test. Layout and wording don't. If the task changes behaviour on purpose, update its tests, but never loosen a money test to make it pass.
