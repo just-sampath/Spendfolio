@@ -10,6 +10,19 @@ const forbiddenLayers = {
   domain: ['data', 'ui'],
   data: ['ui'],
 }
+// Features that other features may use. They must not use other features themselves.
+const sharedFeatures = ['entries', 'statements']
+
+function uiProblem(from, to) {
+  const [area, feature] = from, [target, targetFeature] = to
+  if (area === 'shared' && target !== 'shared' && target !== undefined) return 'src/ui/shared must not import src/ui/' + target
+  if (area !== 'features') return
+  if (target === 'shell') return 'A feature must not import src/ui/shell'
+  if (target !== 'features' || targetFeature === feature) return
+  if (sharedFeatures.includes(feature) || !sharedFeatures.includes(targetFeature)) {
+    return 'The ' + feature + ' feature must not import the ' + targetFeature + ' feature. Move what both need to src/ui/shared'
+  }
+}
 
 function memberName(member) {
   if (member?.type !== 'MemberExpression') return
@@ -49,12 +62,12 @@ const checks = {
       meta: {
         type: 'problem',
         schema: [],
-        messages: { layer: '{{layer}} must not import {{dependency}}.' },
+        messages: { layer: '{{layer}} must not import {{dependency}}.', ui: '{{problem}}.' },
       },
       create(context) {
-        const layer = relative(sourceDirectory, context.filename).split(sep)[0]
+        const [layer, ...inside] = relative(sourceDirectory, context.filename).split(sep)
         const forbidden = forbiddenLayers[layer]
-        if (!forbidden) return {}
+        if (!forbidden && layer !== 'ui') return {}
         function check(node) {
           const name = sourceName(node)
           if (!name) return
@@ -62,8 +75,10 @@ const checks = {
           if (name.startsWith('./') || name.startsWith('../')) destination = resolve(dirname(context.filename), name)
           else if (name.startsWith('/src/')) destination = resolve(sourceDirectory, name.slice('/src/'.length))
           else return
-          const dependency = relative(sourceDirectory, destination).split(sep)[0]
-          if (forbidden.includes(dependency)) context.report({ node, messageId: 'layer', data: { layer, dependency } })
+          const [dependency, ...target] = relative(sourceDirectory, destination).split(sep)
+          if (forbidden?.includes(dependency)) context.report({ node, messageId: 'layer', data: { layer, dependency } })
+          const problem = layer === 'ui' && dependency === 'ui' && uiProblem(inside, target)
+          if (problem) context.report({ node, messageId: 'ui', data: { problem } })
         }
         return {
           ImportDeclaration(node) { check(node.source) },

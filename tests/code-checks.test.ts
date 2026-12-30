@@ -53,7 +53,7 @@ test('code checks accept documented fallbacks and allowed dependency directions'
 })
 
 test('hook rules report violations in UI files', async () => {
-  const rules = await lint('src/ui/common.tsx', `
+  const rules = await lint('src/ui/shared/components/common.tsx', `
     import { useEffect, useState } from 'react'
     export function Example({ enabled }: { enabled: boolean }) {
       if (enabled) useState(0)
@@ -74,4 +74,18 @@ test('hook rules report violations in UI files', async () => {
   for (const rule of ['rules-of-hooks', 'static-components', 'exhaustive-deps']) {
     assert.ok(rules.includes('react-hooks/' + rule), JSON.stringify(rules))
   }
+})
+
+test('screens stay apart: only entries and statements are shared between features', async () => {
+  const count = async (file: string, name: string) =>
+    (await lint(file, `export * from '${name}'`)).filter(rule => rule === 'spendfolio/layer-imports').length
+  const accounts = 'src/ui/features/accounts/accounts.tsx', cards = 'src/ui/features/cards/cards.tsx'
+  assert.equal(await count(accounts, '../reports/reports'), 1)
+  assert.equal(await count(accounts, '../../shell/app'), 1)
+  assert.equal(await count('src/ui/features/entries/entry-list.tsx', '../statements/statement-settings'), 1)
+  assert.equal(await count('src/ui/shared/chart.ts', '../features/overview/overview'), 1)
+  assert.equal(await count(accounts, '../entries/entry-parts'), 0)
+  assert.equal(await count(cards, '../statements/statement-import'), 0)
+  assert.equal(await count(cards, '../../shared/chart'), 0)
+  assert.equal(await count('src/ui/shell/app.tsx', '../features/accounts/accounts'), 0)
 })

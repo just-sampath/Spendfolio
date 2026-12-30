@@ -68,3 +68,11 @@ test('reminders use the installed app first and say when a device cannot show th
     device(undefined,true,true);assert.equal(reminderState(),'unsupported');assert.equal(shown.length,2)
   }finally{for(const [name,old] of [['navigator',nav],['Notification',note]] as const)if(old)Object.defineProperty(globalThis,name,old);else delete (globalThis as Record<string,unknown>)[name]}
 })
+
+test('the two copies of the dark colours are the same',async()=>{
+  const tokens=await readFile(new URL('../src/ui/styles/tokens.css',import.meta.url),'utf8')
+  const colours=(selector:string)=>{const start=tokens.indexOf('{',tokens.indexOf(selector));return tokens.slice(start+1,tokens.indexOf('}',start)).split(';').map(line=>line.trim()).filter(Boolean)}
+  const chosen=colours(':root[data-theme=dark]')
+  assert.ok(chosen.length>20)
+  assert.deepEqual(colours(':root:not([data-theme=light])'),chosen)
+})
