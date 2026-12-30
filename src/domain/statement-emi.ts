@@ -17,6 +17,22 @@ export interface IssuerPlanInput {
   taxBps: number
   reference?: string
 }
+export function validIssuerTerms(terms: IssuerPlanInput) {
+  return Boolean(
+    terms.name &&
+    terms.booked > 0 &&
+    Number.isInteger(terms.first) &&
+    Number.isInteger(terms.months) &&
+    terms.first >= 1 &&
+    terms.months >= terms.first &&
+    terms.months <= 360 &&
+    terms.rateBps >= 0 &&
+    terms.rateBps <= 15000 &&
+    terms.taxBps >= 0 &&
+    terms.taxBps <= 10000 &&
+    terms.fee >= 0,
+  )
+}
 type IssuerSource = StatementImport | ParsedStatement
 type Issuer = 'hdfc' | 'scapia' | 'slice'
 type Part = keyof CardComponents
