@@ -29,18 +29,18 @@ import { defaultStatementPreferences, normalizeMerchant } from '../../../domain/
 import { issuerNames, unsupportedStatementType } from '../../../domain/statement-import'
 import type { StatementImport, StatementImportRow } from '../../../domain/statement-import'
 import { staleReview } from '../../../data/repository'
-import { Badge, entryNames, errorText, Field, Modal, ReadNotice, useRead } from '../../shared/components/common'
+import { Badge, Field } from '../../shared/components/panels'
+import { entryNames } from '../../shared/labels'
+import { errorText } from '../../shared/errors'
+import { Modal } from '../../shared/components/dialog'
+import { ReadNotice, useRead } from '../../shared/components/reading'
 import { IssuerConversion, IssuerInstallment, IssuerTax } from './statement-issuer'
 import { StatementEvidence } from './statement-evidence'
 import { displayTime, printedTime, StatementValidate } from './statement-validate'
 import type { ReviewPosition, ValidatedRow } from './statement-validate'
-import {
-  DiscardStatementDraft,
-  StatementDraftContext,
-  StatementDrafts,
-  useStatementDraft,
-  useStatementDraftWarning,
-} from './statement-drafts'
+import { DiscardDraft } from '../../shared/components/discard-dialog'
+import { StatementDraftContext, StatementDrafts, useStatementDraft } from './statement-drafts'
+import { useLeaveWarning } from '../../shared/leave-warning'
 import type { ScreenProps } from '../../shared/types'
 
 const statusNames = {
@@ -113,7 +113,7 @@ function StatementReview({ p, item, cardName, close, initialNotice }: StatementR
   const [drafts] = useState(() => new StatementDrafts())
   const [position, setPosition] = useState<ReviewPosition>({ filter: 'all', page: 0 })
   const [discard, setDiscard] = useState<{ leave: () => void }>()
-  useStatementDraftWarning(useCallback(() => drafts.dirty, [drafts]))
+  useLeaveWarning(useCallback(() => drafts.dirty, [drafts]))
   const [view, setView] = useState<ReviewView>(),
     [pending, setPending] = useState(false),
     [saving, setSaving] = useState(false),
@@ -554,7 +554,7 @@ function StatementReview({ p, item, cardName, close, initialNotice }: StatementR
             </button>
           </div>
         </div>
-        {discard && <DiscardStatementDraft keep={() => setDiscard(undefined)} discard={discard.leave} />}
+        {discard && <DiscardDraft keep={() => setDiscard(undefined)} discard={discard.leave} />}
       </Modal>
     </StatementDraftContext.Provider>
   )

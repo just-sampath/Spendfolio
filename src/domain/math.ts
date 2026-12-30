@@ -58,8 +58,11 @@ export function validDay(date: Day) {
 }
 export const monthInRange = (month: string): boolean =>
   /^\d{4}-(0[1-9]|1[0-2])$/.test(month) && month >= FIRST_MONTH && month <= LAST_MONTH
+export const addDays = (day: Day, days = 1) =>
+  new Date(Date.parse(day + 'T00:00:00Z') + 86_400_000 * days).toISOString().slice(0, 10)
+export const isTime = (text: unknown) => typeof text === 'string' && /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(text)
 export function validTime(time: string) {
-  must(typeof time === 'string' && /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(time), 'Enter a valid local time (HH:mm).')
+  must(isTime(time), 'Enter a valid local time (HH:mm).')
   return time
 }
 export function localTime(date = new Date()) {

@@ -3,19 +3,9 @@ import { balances } from '../../../data/queries'
 import type { Account, Reconciliation } from '../../../domain/model'
 import { holdingKinds, liquidKinds } from '../../../domain/model'
 import { dateName, fmt } from '../../../domain/math'
-import {
-  Add,
-  AccountIcon,
-  accountLabels,
-  Badge,
-  Empty,
-  Field,
-  Money,
-  Panel,
-  ReadNotice,
-  Section,
-  useRead,
-} from '../../shared/components/common'
+import { Add, AccountIcon, Badge, Empty, Field, Money, Panel, Section } from '../../shared/components/panels'
+import { accountLabels } from '../../shared/labels'
+import { ReadNotice, useRead } from '../../shared/components/reading'
 import { CheckRecord } from '../entries/entry-parts'
 import type { ScreenProps } from '../../shared/types'
 import { useScreenState } from '../../shared/screen-history'

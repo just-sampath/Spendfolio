@@ -1,3 +1,4 @@
+import { isTime } from '../../../domain/math'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { newId, today } from '../../../domain/math'
@@ -5,7 +6,9 @@ import type { Account } from '../../../domain/model'
 import type { StatementImport } from '../../../domain/statement-import'
 import { defaultStatementPreferences, userClosingRule } from '../../../domain/statement-validation'
 import type { StatementPreferences } from '../../../domain/statement-validation'
-import { errorText, Field, Panel, ReadNotice, useRead } from '../../shared/components/common'
+import { errorText } from '../../shared/errors'
+import { Field, Panel } from '../../shared/components/panels'
+import { ReadNotice, useRead } from '../../shared/components/reading'
 import type { ScreenProps } from '../../shared/types'
 
 export function StatementImportPreferences({ p }: { p: ScreenProps }) {
@@ -37,13 +40,7 @@ export function StatementImportPreferences({ p }: { p: ScreenProps }) {
     e.preventDefault()
     if (!stored || pending) return
     const minutes = Number(tolerance)
-    if (
-      !/^([01]\d|2[0-3]):[0-5]\d$/.test(time) ||
-      !/^\d+$/.test(tolerance) ||
-      !Number.isInteger(minutes) ||
-      minutes < 0 ||
-      minutes > 60
-    ) {
+    if (!isTime(time) || !/^\d+$/.test(tolerance) || !Number.isInteger(minutes) || minutes < 0 || minutes > 60) {
       setError('Choose a time and a whole match window from 0 to 60 minutes.')
       return
     }

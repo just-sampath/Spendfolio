@@ -3,7 +3,7 @@ import type { Account, ActualBill, CardTerms, Installment, Plan, Statement } fro
 import { liquidKinds } from '../../../domain/model'
 import { offerNames, expectedRow } from '../../../domain/card-emi'
 import { dateName, fmt, localTime, parseMoney, principalLeft, rupees } from '../../../domain/math'
-import { Field } from '../../shared/components/common'
+import { Field } from '../../shared/components/panels'
 
 const read = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
 const n = (f: FormData, k: string) => (read(f, k) ? parseMoney(read(f, k)) : 0)

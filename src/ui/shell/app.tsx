@@ -1,3 +1,5 @@
+import { useLeaveWarning } from '../shared/leave-warning'
+import { DiscardDraft } from '../shared/components/discard-dialog'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
@@ -40,7 +42,10 @@ import { monthRolls, queryEvents } from '../../data/queries'
 import { Ledger } from '../../data/repository'
 import { VaultAdapter, vaultExists } from '../../data/vault'
 import { DEMO_DATE, DEMO_MONTH, demoBook } from '../../data/demo'
-import { errorText, Mark, Modal, ReadNotice, useRead } from '../shared/components/common'
+import { errorText } from '../shared/errors'
+import { Mark } from '../shared/components/panels'
+import { Modal } from '../shared/components/dialog'
+import { ReadNotice, useRead } from '../shared/components/reading'
 import { Overview } from '../features/overview/overview'
 import { MonthControl } from '../shared/components/month-control'
 import { Planning } from '../features/planning/planning'
@@ -425,19 +430,12 @@ function MoneyBook({
     setView(next)
     setMore(false)
   }
+  useLeaveWarning(() => !!editor.current?.saving)
   useLayoutEffect(() => {
     const stopHistory = screenHistory.start()
-    const keepPending = (event: BeforeUnloadEvent) => {
-      if (editor.current?.saving) {
-        event.preventDefault()
-        event.returnValue = ''
-      }
-    }
-    window.addEventListener('beforeunload', keepPending)
     return () => {
       editor.current = undefined
       pendingEditorBack.current = undefined
-      window.removeEventListener('beforeunload', keepPending)
       stopHistory()
     }
   }, [screenHistory])
@@ -806,37 +804,13 @@ function MoneyBook({
         </Modal>
       )}
       {discard && (
-        <Modal
-          title="Discard this draft?"
-          role="alertdialog"
-          describedBy="discard-draft-message"
-          className="discard-dialog"
-          close={() => setDiscard(null)}
-        >
-          <div className="discard-body">
-            <p id="discard-draft-message">Your unsaved changes will be lost.</p>
-            <div className="discard-actions">
-              <button
-                type="button"
-                className="button secondary"
-                data-dialog-initial-focus
-                onClick={() => setDiscard(null)}
-              >
-                Keep editing
-              </button>
-              <button
-                type="button"
-                className="button danger"
-                onClick={() => {
-                  setDiscard(null)
-                  discard()
-                }}
-              >
-                Discard
-              </button>
-            </div>
-          </div>
-        </Modal>
+        <DiscardDraft
+          keep={() => setDiscard(null)}
+          discard={() => {
+            setDiscard(null)
+            discard()
+          }}
+        />
       )}
       <div className="app-save-status" role="status" aria-atomic="true">
         {notice && (

@@ -1,3 +1,5 @@
+import { addDays } from './math'
+import { isRewardCreditText } from './statement-rows'
 import type { Account, Entry, Id, Paise } from './model'
 import { must, validTime } from './math'
 import {
@@ -36,10 +38,9 @@ export function validateStatementPreferences(p: StatementPreferences) {
   )
   validTime(p.missingTime)
 }
-const DAY = 86_400_000
 const minutes = (day: string, time: string) =>
   Date.parse(day) / 60_000 + Number(time.slice(0, 2)) * 60 + Number(time.slice(3))
-export const priorDay = (d: string) => new Date(Date.parse(d) - DAY).toISOString().slice(0, 10)
+export const priorDay = (d: string) => addDays(d, -1)
 export const normalizeMerchant = (s: string) =>
   s
     .normalize('NFKC')
@@ -77,10 +78,6 @@ export const sourceDefaultClosingRule = (source: StatementImport, close: string)
     : source.data.issuer === 'hdfc'
 export const sourceClosingRule = (a: Account, source: StatementImport, close: string) =>
   a.closingDayNextBill ?? sourceDefaultClosingRule(source, close)
-const reward = (r: StatementImportRow) =>
-  /\b(?:reward\s+(?:points|redemption)|points\s+(?:redemption|redeemed)|redeemed\s+(?:reward\s+)?points)\b/i.test(
-    r.description,
-  )
 const conversion = (r: StatementImportRow) => /\bemi\s+conversion\b|\bconverted\s+to\s+emi\b/i.test(r.description)
 const offset = (r: StatementImportRow) => /\b(?:emi|interest)\s+(?:offset|subvention)\b/i.test(r.description)
 const tax = (r: StatementImportRow) => /\b[ICSU]?GST\b/i.test(r.description)
@@ -110,7 +107,7 @@ export function sourceReviewKinds(r: StatementImportRow, source?: StatementImpor
   const bad = unsupportedStatementType(r)
   if (bad) return []
   if (r.direction === 'credit') {
-    if (reward(r)) return ['reward-credit']
+    if (isRewardCreditText(r.description)) return ['reward-credit']
     if (conversion(r)) return ['emi-conversion', 'refund']
     if (offset(r)) return ['emi-offset', 'cashback']
     if (r.kind === 'other-credit')
@@ -132,7 +129,7 @@ export function sourceReviewKinds(r: StatementImportRow, source?: StatementImpor
 }
 export function explicitReviewKind(r: StatementImportRow, source?: StatementImport): ReviewKind | undefined {
   if (unsupportedStatementType(r) || (r.direction === 'charge' && isSpecialCharge(r.description))) return
-  if (r.direction === 'credit' && reward(r)) return 'reward-credit'
+  if (r.direction === 'credit' && isRewardCreditText(r.description)) return 'reward-credit'
   if (r.direction === 'credit' && conversion(r)) return 'emi-conversion'
   if (r.direction === 'credit' && offset(r)) return 'emi-offset'
   if (source && hdfcLaterTax(source, r)) return 'emi-tax'

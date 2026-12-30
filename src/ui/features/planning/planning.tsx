@@ -9,7 +9,7 @@ import {
   Shield,
   Users,
 } from 'lucide-react'
-import { Section, Panel } from '../../shared/components/common'
+import { Section, Panel } from '../../shared/components/panels'
 import type { Route, ScreenProps } from '../../shared/types'
 
 export function Planning(p: ScreenProps) {

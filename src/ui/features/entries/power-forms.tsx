@@ -17,7 +17,9 @@ import {
 import { taxOn } from '../../../domain/card-emi'
 import { MAX_RECEIPT, receiptTypes } from '../../../data/repository'
 import { ownAccounts } from '../../shared/arrange'
-import { Field, Modal, errorText } from '../../shared/components/common'
+import { Field } from '../../shared/components/panels'
+import { Modal } from '../../shared/components/dialog'
+import { errorText } from '../../shared/errors'
 import { OwedCheck, owes, signHint, typedMoney } from './owed-check'
 import type { BeginEditorSave, FormRequest, ScreenProps } from '../../shared/types'
 

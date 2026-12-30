@@ -6,17 +6,12 @@ import { queryEvents } from '../../../data/queries'
 import { undoable } from '../../../domain/ledger'
 import { expectedCashback } from '../../../domain/rewards'
 import { entryReceipts } from '../../../domain/journal-operations'
-import {
-  Badge,
-  download,
-  entryNames,
-  errorText,
-  Modal,
-  Money,
-  ReadNotice,
-  useRead,
-  voidedAs,
-} from '../../shared/components/common'
+import { Badge, Money } from '../../shared/components/panels'
+import { download } from '../../shared/download'
+import { entryNames, voidedAs } from '../../shared/labels'
+import { errorText } from '../../shared/errors'
+import { Modal } from '../../shared/components/dialog'
+import { ReadNotice, useRead } from '../../shared/components/reading'
 import { BillPosition, DeleteEntry, VoidedNote } from './entry-parts'
 import type { BeginEditorSave, ScreenProps } from '../../shared/types'
 

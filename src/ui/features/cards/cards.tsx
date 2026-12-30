@@ -21,18 +21,8 @@ import {
   placedMovements,
   sourcePlacements,
 } from '../../../domain/statement-attribution'
-import {
-  Add,
-  Badge,
-  Empty,
-  Field,
-  LedgerSum,
-  Money,
-  Panel,
-  ReadNotice,
-  Section,
-  useRead,
-} from '../../shared/components/common'
+import { Add, Badge, Empty, Field, LedgerSum, Money, Panel, Section } from '../../shared/components/panels'
+import { ReadNotice, useRead } from '../../shared/components/reading'
 import { ClosingDayPayments, ReleasedFromBill } from '../entries/entry-parts'
 import type { ScreenProps } from '../../shared/types'
 import { MonthInput } from '../../shared/components/month-control'

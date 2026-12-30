@@ -134,8 +134,6 @@ export type PlacementIndex = ReadonlyMap<Id, SourcePlacement>
 type ClosingCard = Pick<Account, 'closingDayNextBill' | 'institution' | 'cycleDay'> & Partial<Pick<Account, 'name'>>
 type ClosingBill = IssuerBill & Pick<Statement, 'closingDayNextBill'>
 
-export const nextBillingDay = (day: Day, days = 1) =>
-  new Date(Date.parse(day + 'T00:00:00Z') + 86_400_000 * days).toISOString().slice(0, 10)
 /** Only confirmed bills freeze a rule. A staged PDF cannot move old entries. */
 export function closingRuleOn(card: ClosingCard, bills: readonly ClosingBill[], day: Day, provisionalIssuer?: string) {
   const confirmed = bills.find((s) => !s.withdrawn && s.close === day)

@@ -53,7 +53,7 @@ test('code checks accept documented fallbacks and allowed dependency directions'
 })
 
 test('hook rules report violations in UI files', async () => {
-  const rules = await lint('src/ui/shared/components/common.tsx', `
+  const rules = await lint('src/ui/shared/components/panels.tsx', `
     import { useEffect, useState } from 'react'
     export function Example({ enabled }: { enabled: boolean }) {
       if (enabled) useState(0)
@@ -91,7 +91,7 @@ test('screens stay apart: only entries and statements are shared between feature
 })
 
 test('drawing belongs outside components and a component has at most 150 lines', async () => {
-  const rules = await lint('src/ui/shared/components/common.tsx', `
+  const rules = await lint('src/ui/shared/components/panels.tsx', `
     export function Example() {
       const Item = () => <span />
       return <>{[1].map(() => <span />)}<Item /></>

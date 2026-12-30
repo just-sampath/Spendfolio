@@ -1,3 +1,4 @@
+import { isTime } from '../../../domain/math'
 import { useEffect, useMemo, useState } from 'react'
 import { CircleCheck, ReceiptText } from 'lucide-react'
 import { billTotal, expectedRow } from '../../../domain/card-emi'
@@ -22,7 +23,8 @@ import { readStatementTaxChoices } from '../../../domain/statement-reconciliatio
 import type { ReviewView } from '../../../domain/statement-reconciliation-work'
 import type { InstallmentAction, StatementSessionAction } from '../../../domain/statement-session'
 import { defaultStatementPreferences, statementTime } from '../../../domain/statement-validation'
-import { errorText, Field } from '../../shared/components/common'
+import { errorText } from '../../shared/errors'
+import { Field } from '../../shared/components/panels'
 import { displayTime } from './statement-validate'
 import { useStatementDraft } from './statement-drafts'
 import type { ScreenProps } from '../../shared/types'
@@ -46,7 +48,6 @@ const fieldTime = (view: ReviewView, row: StatementImportRow) => ({
   ...(!statementTime(row, view.source) ? { timeFilled: true as const } : {}),
 })
 const choiceId = (plan: Plan, installment: string) => plan.id + '|' + installment
-const validTime = (time: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(time)
 const amountFor = (source: StatementImport, refs: ReviewRowRef[]) =>
   sum(refs.map((r) => sourceRow(source, r.row).amount))
 const partsFor = (source: StatementImport, refs: ReviewRowRef[]) =>
@@ -349,7 +350,7 @@ export function IssuerInstallment(props: Props) {
   const enable =
     activeMode &&
     validSplit &&
-    validTime(time) &&
+    isTime(time) &&
     confirmed &&
     !disabled &&
     !busy &&
@@ -645,7 +646,7 @@ export function IssuerTax({ p, view, row, disabled, act }: Props) {
     !disabled &&
     !busy &&
     checked &&
-    validTime(time) &&
+    isTime(time) &&
     Boolean(choice || (pick === 'unlinked' && !result.choices.length))
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -856,7 +857,7 @@ export function IssuerConversion({ p, view, row, disabled, act }: Props) {
     !selected ||
     Boolean(actual && actual.principal > 0 && actual.principal <= row.amount && billTotal(actual) === amount)
   const isEnabled =
-    !disabled && !busy && checked && terms && buyer && (!actualRow || selected) && validTime(time) && printedMatches
+    !disabled && !busy && checked && terms && buyer && (!actualRow || selected) && isTime(time) && printedMatches
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (!isEnabled || !terms) return

@@ -1,3 +1,4 @@
+import { addDays } from './math'
 import type {
   Command,
   Correction,
@@ -99,8 +100,7 @@ export class Overlay implements Reader {
 }
 export const RESTORE_DAYS = 30
 /** The last day on which a deleted entry can be brought back. */
-export const restorableUntil = (day: string) =>
-  new Date(Date.parse(day + 'T00:00:00Z') + RESTORE_DAYS * 86_400_000).toISOString().slice(0, 10)
+export const restorableUntil = (day: string) => addDays(day, RESTORE_DAYS)
 const simple = (c: SimpleCommand, renewal = false) =>
   ['purchase', 'income', 'transfer', 'adjustment', 'valuation'].includes(c.type) &&
   !c.receipt &&

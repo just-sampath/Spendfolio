@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import type { Plan } from '../../../domain/model'
 import { dateName, dayInRange, FIRST_DAY, fmt, installmentDue, LAST_DAY } from '../../../domain/math'
 import { loanPaymentGuess, nextLoanDue } from '../../../domain/loans'
-import { Field } from '../../shared/components/common'
+import { Field } from '../../shared/components/panels'
 import { typedMoney } from './owed-check'
 
 type Amounts = Record<'principal' | 'interest', string>

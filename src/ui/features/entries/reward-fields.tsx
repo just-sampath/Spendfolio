@@ -3,7 +3,9 @@ import type { FormEvent } from 'react'
 import type { Command, RewardRate, CashbackExpectation, RewardProgram } from '../../../domain/model'
 import { fmt, localTime, newId, parseMoney, rupees, dateName, remainingBill } from '../../../domain/math'
 import { rewardValue } from '../../../domain/rewards'
-import { Field, Modal, errorText } from '../../shared/components/common'
+import { Field } from '../../shared/components/panels'
+import { Modal } from '../../shared/components/dialog'
+import { errorText } from '../../shared/errors'
 import type { BeginEditorSave, ScreenProps, FormRequest } from '../../shared/types'
 
 const val = (f: FormData, k: string) => String(f.get(k) ?? '').trim()

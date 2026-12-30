@@ -1,4 +1,6 @@
-import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react'
+import { useLeaveWarning } from '../../shared/leave-warning'
+import { DiscardDraft } from '../../shared/components/discard-dialog'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ArrowUpFromLine, FileCheck2, FileText, LockKeyhole } from 'lucide-react'
 import { dateName, fmt, newId, today } from '../../../domain/math'
@@ -13,7 +15,9 @@ import {
 import type { ParsedStatement, StatementImport } from '../../../domain/statement-import'
 import { readStatementFile, StatementPdfError } from '../../../data/statement-pdf/protocol'
 import type { ReadProgress, StatementPdfCode } from '../../../data/statement-pdf/protocol'
-import { Badge, errorText, Field, Modal, Panel } from '../../shared/components/common'
+import { Badge, Field, Panel } from '../../shared/components/panels'
+import { errorText } from '../../shared/errors'
+import { Modal } from '../../shared/components/dialog'
 import type { ScreenProps } from '../../shared/types'
 import type { Statement } from '../../../domain/model'
 import { canDiscardStatementReview, reviewCreatedBill, reviewId } from '../../../domain/statement-reconciliation'
@@ -342,8 +346,7 @@ function ImportDialog({
     [passwordEntered, setPasswordEntered] = useState(false)
   const live = useRef<AbortController | undefined>(undefined),
     saveRequest = useRef(false)
-  const passwordInput = useRef<HTMLInputElement>(null),
-    discardMessageId = useId()
+  const passwordInput = useRef<HTMLInputElement>(null)
   const hasDraft = Boolean(preview || progress || passwordEntered)
   const effective = preview && assessStatementImport(preview.data)
   const ending = preview?.cardEnding,
@@ -361,15 +364,7 @@ function ImportDialog({
   useEffect(() => {
     if (password) passwordInput.current?.focus()
   }, [password])
-  useEffect(() => {
-    if (!hasDraft) return
-    const warnBeforeUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault()
-      event.returnValue = ''
-    }
-    window.addEventListener('beforeunload', warnBeforeUnload)
-    return () => window.removeEventListener('beforeunload', warnBeforeUnload)
-  }, [hasDraft])
+  useLeaveWarning(() => hasDraft)
   function reset() {
     live.current?.abort()
     live.current = undefined
@@ -681,32 +676,7 @@ function ImportDialog({
           )}
         </div>
       </Modal>
-      {confirmDiscard && (
-        <Modal
-          title="Discard this draft?"
-          role="alertdialog"
-          describedBy={discardMessageId}
-          className="discard-dialog"
-          close={() => setConfirmDiscard(false)}
-        >
-          <div className="discard-body">
-            <p id={discardMessageId}>Your unsaved changes will be lost.</p>
-            <div className="discard-actions">
-              <button
-                type="button"
-                className="button secondary"
-                data-dialog-initial-focus
-                onClick={() => setConfirmDiscard(false)}
-              >
-                Keep editing
-              </button>
-              <button type="button" className="button danger" onClick={discardDraft}>
-                Discard
-              </button>
-            </div>
-          </div>
-        </Modal>
-      )}
+      {confirmDiscard && <DiscardDraft keep={() => setConfirmDiscard(false)} discard={discardDraft} />}
     </>
   )
 }

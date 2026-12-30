@@ -1,3 +1,4 @@
+import { useLeaveWarning } from '../../shared/leave-warning'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactNode, MutableRefObject } from 'react'
 import { Check, ChevronDown, Delete, Keyboard, Link2, Paperclip, ShieldCheck, Trash2 } from 'lucide-react'
@@ -37,16 +38,11 @@ import RewardForm, { CreditApplication, readStatementCredit, safeValue } from '.
 import { occurrencePaid, renewalDue } from '../../../domain/ledger'
 import { MAX_RECEIPT, receiptTypes } from '../../../data/repository'
 import { ownAccounts } from '../../shared/arrange'
-import {
-  accountLabels,
-  errorText,
-  Field,
-  Modal,
-  Money,
-  ReadNotice,
-  useRead,
-  voidedAs,
-} from '../../shared/components/common'
+import { accountLabels, voidedAs } from '../../shared/labels'
+import { errorText } from '../../shared/errors'
+import { Field, Money } from '../../shared/components/panels'
+import { Modal } from '../../shared/components/dialog'
+import { ReadNotice, useRead } from '../../shared/components/reading'
 import { ClosingDateEffect, Confirm, ReleasedFromBill } from './entry-parts'
 import type { BeginEditorSave, FormRequest, ScreenProps } from '../../shared/types'
 import { EntryTypeMenu, EntryWhen, TintPicker } from './editor-controls'
@@ -136,18 +132,11 @@ export default function Forms(props: Props) {
   useLayoutEffect(() => {
     initial.current = formSnapshot(host.current)
     if (props.discardGuard) props.discardGuard.current = dirty
-    const unload = (e: BeforeUnloadEvent) => {
-      if (dirty()) {
-        e.preventDefault()
-        e.returnValue = ''
-      }
-    }
-    window.addEventListener('beforeunload', unload)
     return () => {
-      window.removeEventListener('beforeunload', unload)
       if (props.discardGuard) props.discardGuard.current = undefined
     }
   }, [props.discardGuard])
+  useLeaveWarning(dirty)
   const beforeInteraction = () => {
     if (!interacted.current) initial.current = formSnapshot(host.current)
   }

@@ -33,7 +33,9 @@ import type {
   CardTotals,
 } from '../../../domain/card-analytics'
 import { dateName, monthName, sum } from '../../../domain/math'
-import { Badge, Empty, errorText, Field, Modal, Panel, Section } from '../../shared/components/common'
+import { Badge, Empty, Field, Panel, Section } from '../../shared/components/panels'
+import { errorText } from '../../shared/errors'
+import { Modal } from '../../shared/components/dialog'
 import type { ScreenProps } from '../../shared/types'
 import { useScreenState } from '../../shared/screen-history'
 import { loadView } from '../../shared/components/recovery-boundary'

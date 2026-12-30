@@ -1,3 +1,4 @@
+import { isRewardCreditText } from './statement-rows'
 import type {
   ActualBill,
   CardComponents,
@@ -284,8 +285,6 @@ const roundingValue = (value: Paise | undefined) => {
 const rowInDirection = (as: ReviewKind, row: StatementImportRow) =>
   as === 'emi-offset' ||
   (['purchase', 'fees', 'emi', 'emi-tax'].includes(as) ? row.direction === 'charge' : row.direction === 'credit')
-export const isRewardCreditText = (text: string) =>
-  /\b(?:reward\s+(?:points|redemption)|points\s+(?:redemption|redeemed)|redeemed\s+(?:reward\s+)?points)\b/i.test(text)
 // The original shape checks remain frozen for authenticated operation replay.
 export const possibleEmiRow = (row: StatementImportRow) =>
   !specialStatementRow(row) &&

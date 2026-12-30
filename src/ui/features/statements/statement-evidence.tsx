@@ -7,7 +7,7 @@ import {
   statementFieldLabels,
 } from '../../../domain/statement-import'
 import type { ImportIssueCode, ParsedStatement, StatementRowKind } from '../../../domain/statement-import'
-import { Badge } from '../../shared/components/common'
+import { Badge } from '../../shared/components/panels'
 
 const issueLabels: Record<ImportIssueCode, string> = {
   'unreadable-page': 'No text could be read on this page.',

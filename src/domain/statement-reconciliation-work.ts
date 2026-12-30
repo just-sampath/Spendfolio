@@ -1,3 +1,4 @@
+import { addDays } from './math'
 import type {
   Account,
   ActualBill,
@@ -85,8 +86,7 @@ const related = async <T extends Statement | StatementImport | StatementReconcil
   kind: T['type'],
   card: Id,
 ) => (r.related ? await r.related<T>(kind, 'card', card) : (await r.list<T>(kind)).filter((x) => x.card === card))
-const dayBy = (day: Day, amount: number) => new Date(Date.parse(day) + amount * 86_400_000).toISOString().slice(0, 10)
-const priorDay = (day: Day) => dayBy(day, -1)
+const priorDay = (day: Day) => addDays(day, -1)
 const boundsEqual = (a: ReviewCycle, b: ReviewCycle) => a.start === b.start && a.close === b.close
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 const afterClosing = (e: Entry, s: Statement | undefined) =>
@@ -223,9 +223,9 @@ async function context(r: Reader, card: Id, cycle: ReviewCycle, source?: Stateme
     overlap = all.find((s) => overlaps(s, cycle) && s.id !== existing?.id)
   const previous = all.find((s) => s.close === priorDay(cycle.start)),
     bills = new Map(all.map((b) => [b.id, b]))
-  const start = dayBy(cycle.start, -matchDays),
+  const start = addDays(cycle.start, -matchDays),
     guardStart = previous && previous.start < start ? previous.start : start,
-    guardEnd = dayBy(cycle.close, matchDays)
+    guardEnd = addDays(cycle.close, matchDays)
   const entryMap = new Map((await r.movements(card, guardStart, guardEnd)).map((e) => [e.id, e])),
     cancels = new Map<Id, Entry>()
   for (const e of await movedIssuerCharges(r, card, bills, priorDay(guardStart), cycle.start)) entryMap.set(e.id, e)
@@ -1481,7 +1481,7 @@ export async function readStatementReview(r: Reader, id: Id, revision: number, v
             '. Review the checked balance before posting this row.',
         )
     }
-    const history = await r.movements(source.card, dayBy(review.cycle.start, -366), review.cycle.close),
+    const history = await r.movements(source.card, addDays(review.cycle.start, -366), review.cycle.close),
       merchantHistory = new Map<string, Entry>()
     const shops = new Set(source.data.rows.map((x) => normalizeMerchant(x.description))),
       importsById = new Map(sources.map((s) => [s.id, s]))
@@ -1590,8 +1590,8 @@ async function movementGuard(r: Reader, c: Context, rows: readonly StatementImpo
   const more = new Set<string>()
   for (const row of rows)
     for (const day of new Set([row.day, row.postedDay ?? row.day])) {
-      const from = dayBy(day, -matchDays),
-        through = dayBy(day, matchDays)
+      const from = addDays(day, -matchDays),
+        through = addDays(day, matchDays)
       if (from < c.guardStart || through > c.guardEnd) more.add(from + '|' + through)
     }
   for (const span of more) {

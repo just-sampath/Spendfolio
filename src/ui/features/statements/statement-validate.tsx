@@ -1,3 +1,4 @@
+import { isTime } from '../../../domain/math'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ArrowDownCircle, ArrowRight, CheckCircle2, CircleHelp, ListFilter, Plus, TriangleAlert } from 'lucide-react'
@@ -9,7 +10,9 @@ import { normalizeMerchant, statementTime } from '../../../domain/statement-vali
 import type { ReviewRowProjection } from '../../../domain/statement-reconciliation-work'
 import type { BulkStatementRow } from '../../../domain/statement-session'
 import type { StatementValidation, ValidationItem } from '../../../domain/statement-validation'
-import { Badge, entryNames, Field, Modal } from '../../shared/components/common'
+import { Badge, Field } from '../../shared/components/panels'
+import { entryNames } from '../../shared/labels'
+import { Modal } from '../../shared/components/dialog'
 import { useStatementDraft } from './statement-drafts'
 
 const pageSize = 12
@@ -482,7 +485,7 @@ function BulkMissing({
     if (!enabled || (!selected.length && !link)) return
     const invalid = selected.find((x) => {
       const d = drafts[x.row.id]
-      return !/^([01]\d|2[0-3]):[0-5]\d$/.test(d.time) || !d.name.trim() || (x.autoKind === 'purchase' && !d.category)
+      return !isTime(d.time) || !d.name.trim() || (x.autoKind === 'purchase' && !d.category)
     })
     if (invalid) {
       setPage(Math.floor(rows.findIndex((x) => x.row.id === invalid.row.id) / pageSize))

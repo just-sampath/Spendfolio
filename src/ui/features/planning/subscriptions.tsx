@@ -1,6 +1,6 @@
 import { ChevronRight } from 'lucide-react'
 import { dateName, sum } from '../../../domain/math'
-import { Add, Badge, Empty, Money, Panel, Section } from '../../shared/components/common'
+import { Add, Badge, Empty, Money, Panel, Section } from '../../shared/components/panels'
 import { reminderState } from '../../shared/reminders'
 import type { ScreenProps } from '../../shared/types'
 

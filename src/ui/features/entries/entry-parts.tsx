@@ -8,17 +8,11 @@ import { dateName, fmt, newId, parseMoney, remainingBill, remainingMinimum, toda
 import { restorableUntil } from '../../../domain/journal-operations'
 import { canCreditBill, canPostNextCycle, cardDelta, isPayment, paidCard } from '../../../domain/statements'
 import { onNextBill } from '../../../data/card-activity'
-import {
-  Badge,
-  errorText,
-  Field,
-  Modal,
-  Money,
-  ReadNotice,
-  useRead,
-  voidedAs,
-  voidedNames,
-} from '../../shared/components/common'
+import { Badge, Field, Money } from '../../shared/components/panels'
+import { errorText } from '../../shared/errors'
+import { Modal } from '../../shared/components/dialog'
+import { ReadNotice, useRead } from '../../shared/components/reading'
+import { voidedAs, voidedNames } from '../../shared/labels'
 import type { BeginEditorSave, ScreenProps } from '../../shared/types'
 import { restoreEntryOutcome } from './restore-entry'
 

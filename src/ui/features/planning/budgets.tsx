@@ -1,17 +1,9 @@
 import { ChevronRight, Plus } from 'lucide-react'
 import { monthRolls } from '../../../data/queries'
 import { fmt, monthEnd, monthName, sum } from '../../../domain/math'
-import {
-  Add,
-  Badge,
-  CategoryIcon,
-  Empty,
-  Money,
-  Panel,
-  ReadNotice,
-  Section,
-  useRead,
-} from '../../shared/components/common'
+import { Add, Badge, Empty, Money, Panel, Section } from '../../shared/components/panels'
+import { CategoryIcon } from '../../shared/components/category-icon'
+import { ReadNotice, useRead } from '../../shared/components/reading'
 import { iconStyle } from '../../shared/tint'
 import type { ScreenProps } from '../../shared/types'
 import { useScreenState } from '../../shared/screen-history'

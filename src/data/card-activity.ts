@@ -1,3 +1,4 @@
+import { addDays } from '../domain/math'
 import type { Account, Day, Entry, Id, Statement } from '../domain/model'
 import { addMonths, monthEnd, validMonth } from '../domain/math'
 import { isPayment, live } from '../domain/statements'
@@ -65,7 +66,6 @@ export function inMovementCycle(e: Entry, cycle: MovementCycle | undefined, plac
         Boolean(cycle.after?.closingDayNextBill && e.day === cycle.after.close && inferredAfterClose(e))
     : true
 }
-const nextDay = (day: string) => new Date(Date.parse(day + 'T00:00:00Z') + 86_400_000).toISOString().slice(0, 10)
 const bounds = (s: Statement | undefined): CycleBill | undefined =>
   s && { id: s.id, start: s.start, close: s.close, closingDayNextBill: s.closingDayNextBill }
 export function cardMovementSelection(
@@ -91,7 +91,7 @@ export function cardMovementSelection(
     // Only an adjacent immediately preceding cycle can contribute closing-day
     // after-close movements. Do not invent dates for a missing statement period.
     const before = newest.find((s) => s.close < statement.start),
-      previous = before && nextDay(before.close) === statement.start ? before : undefined
+      previous = before && addDays(before.close) === statement.start ? before : undefined
     return select(
       {
         card,
@@ -106,7 +106,7 @@ export function cardMovementSelection(
   }
   if (choice === 'unbilled' && latest)
     return select(
-      { card, start: nextDay(latest.close), carriedFrom: latest.start, after: bounds(latest), recorded },
+      { card, start: addDays(latest.close), carriedFrom: latest.start, after: bounds(latest), recorded },
       today,
     )
   return { filters: { account: card } }

@@ -9,7 +9,8 @@ import {
   quickUnlockStatus,
   VaultAdapter,
 } from '../../data/vault'
-import { errorText, Field, Mark } from '../shared/components/common'
+import { errorText } from '../shared/errors'
+import { Field, Mark } from '../shared/components/panels'
 import { deviceErrorText } from '../shared/device-unlock-text'
 
 export function Gate({

@@ -1,6 +1,5 @@
-import { createContext, useContext, useEffect, useId, useRef, useState } from 'react'
+import { createContext, useContext, useRef, useState } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
-import { Modal } from '../../shared/components/common'
 
 type Stored = { value: unknown; dirty: boolean }
 
@@ -58,37 +57,4 @@ export function useStatementDraft<T>(
       setValue(next)
     },
   ]
-}
-
-/** Read the latest dirtiness at unload time, including edits in unmounted rows. */
-export function useStatementDraftWarning(isDirty: () => boolean) {
-  useEffect(() => {
-    const warn = (event: BeforeUnloadEvent) => {
-      if (isDirty()) {
-        event.preventDefault()
-        event.returnValue = ''
-      }
-    }
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [isDirty])
-}
-
-export function DiscardStatementDraft({ keep, discard }: { keep: () => void; discard: () => void }) {
-  const message = useId()
-  return (
-    <Modal title="Discard this draft?" role="alertdialog" describedBy={message} className="discard-dialog" close={keep}>
-      <div className="discard-body">
-        <p id={message}>Your unsaved changes will be lost.</p>
-        <div className="discard-actions">
-          <button type="button" className="button secondary" data-dialog-initial-focus onClick={keep}>
-            Keep editing
-          </button>
-          <button type="button" className="button danger" onClick={discard}>
-            Discard
-          </button>
-        </div>
-      </div>
-    </Modal>
-  )
 }

@@ -14,17 +14,10 @@ import {
   sum,
   trailingSixMonths,
 } from '../../../domain/math'
-import {
-  CategoryIcon,
-  download,
-  Empty,
-  Field,
-  LedgerSum,
-  Money,
-  Panel,
-  ReadNotice,
-  Section,
-} from '../../shared/components/common'
+import { CategoryIcon } from '../../shared/components/category-icon'
+import { download } from '../../shared/download'
+import { Empty, Field, LedgerSum, Money, Panel, Section } from '../../shared/components/panels'
+import { ReadNotice } from '../../shared/components/reading'
 import { iconStyle } from '../../shared/tint'
 import type { ScreenProps } from '../../shared/types'
 import { Bars } from '../../shared/components/cash-chart'

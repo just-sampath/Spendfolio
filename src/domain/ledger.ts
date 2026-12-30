@@ -1,3 +1,4 @@
+import { addDays } from './math'
 import {
   reactivateStatementImport,
   sameImportPeriod,
@@ -93,7 +94,6 @@ import {
   sourceLineage,
   inferredAfterClose,
   earlierChargeDates,
-  nextBillingDay,
   placedClosingLedger,
   placedMovements,
   movedIssuerCharges,
@@ -2314,7 +2314,7 @@ export async function planWrite(r: Reader, cmd: Command, was?: Entry): Promise<P
         closingRuleOn(card, bills, cmd.day)
       ) {
         actual.issuerDay = cmd.day
-        actual.day = nextBillingDay(cmd.day, -1)
+        actual.day = addDays(cmd.day, -1)
       }
       for (const n of [actual.principal, actual.interest, actual.interestGst, actual.fee, actual.feeGst]) money(n, true)
       integer(actual.adjustment, 100)

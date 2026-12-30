@@ -32,3 +32,6 @@ export function movementKind(e: Entry, card: Id): ReviewKind | undefined {
   }
 }
 export const dayDistance = (a: Day, b: Day) => Math.abs(Date.parse(a) - Date.parse(b)) / 86_400_000
+
+export const isRewardCreditText = (text: string) =>
+  /\b(?:reward\s+(?:points|redemption)|points\s+(?:redemption|redeemed)|redeemed\s+(?:reward\s+)?points)\b/i.test(text)

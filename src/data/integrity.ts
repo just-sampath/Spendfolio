@@ -1,3 +1,4 @@
+import { addDays, isTime } from '../domain/math'
 import { ReviewIntegrity, verifyStatementSessions } from './statement-review-integrity'
 import {
   reactivateStatementImport,
@@ -54,7 +55,7 @@ import {
   paidCard,
   statementPaid,
 } from '../domain/statements'
-import { issuerClosingLedger, nextBillingDay } from '../domain/statement-attribution'
+import { issuerClosingLedger } from '../domain/statement-attribution'
 import { loanReserveId, loanForecast } from '../domain/loans'
 import { billTotal, financeCost, reconcileForecast, taxOn, validateTerms } from '../domain/card-emi'
 import { makeShare, shareId } from '../domain/obligations'
@@ -177,7 +178,6 @@ const sortedDay = (s: string) => {
   validDay(s)
   return s <= today()
 }
-const clock = (t: unknown) => typeof t === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t)
 const rateCheck = (r: RewardRate) => {
   need(r && Number.isSafeInteger(r.points) && r.points > 0 && r.points <= 10_000_000, 'Invalid reward conversion rate.')
   money(r.value)
@@ -595,7 +595,7 @@ export async function validateIntegrity(
             integer(a.adjustment, 100)
             if (a.issuerDay)
               need(
-                sortedDay(a.issuerDay) && nextBillingDay(a.issuerDay, -1) === a.day,
+                sortedDay(a.issuerDay) && addDays(a.issuerDay, -1) === a.day,
                 'Invalid original issuer installment date.',
               )
             if (a.laterTax) {
@@ -780,11 +780,11 @@ export async function validateIntegrity(
     money(e.amount, zeroCheckout)
     money(e.own, true)
     need(e.own <= e.amount, 'Personal share exceeds the movement.')
-    need(e.time === undefined || clock(e.time), 'Invalid local transaction time.')
-    need(e.timeFilled === undefined || (e.timeFilled === true && clock(e.time)), 'Invalid filled transaction time.')
+    need(e.time === undefined || isTime(e.time), 'Invalid local transaction time.')
+    need(e.timeFilled === undefined || (e.timeFilled === true && isTime(e.time)), 'Invalid filled transaction time.')
     if (e.issuerDay !== undefined)
       need(
-        baseKind(e) === 'emi-bill' && sortedDay(e.issuerDay) && nextBillingDay(e.issuerDay, -1) === e.day,
+        baseKind(e) === 'emi-bill' && sortedDay(e.issuerDay) && addDays(e.issuerDay, -1) === e.day,
         'Invalid issuer date on an installment.',
       )
     if (e.rewardUse) {
@@ -1876,9 +1876,9 @@ export async function validateIntegrity(
         validateStatementImportDiscardCommand(c)
         need(!actual && !op.parent && !op.attachmentHash, 'A discard operation cannot contain a posting or attachment.')
       }
-      need(c.time === undefined || clock(c.time), 'Invalid command local time.')
-      need(c.timeFilled === undefined || (c.timeFilled === true && clock(c.time)), 'Invalid filled command time.')
-      if (c.manual && actual) need(clock(c.time), 'Manual actual posting has no valid local time.')
+      need(c.time === undefined || isTime(c.time), 'Invalid command local time.')
+      need(c.timeFilled === undefined || (c.timeFilled === true && isTime(c.time)), 'Invalid filled command time.')
+      if (c.manual && actual) need(isTime(c.time), 'Manual actual posting has no valid local time.')
       if (actual) {
         originalTimes.set(c.id, c.time)
         if (actual.rewardUse)
@@ -1894,7 +1894,7 @@ export async function validateIntegrity(
           fail('Time amendment does not match its audit record.'),
         )
         need(
-          audit.previous.time === undefined || clock(audit.previous.time),
+          audit.previous.time === undefined || isTime(audit.previous.time),
           'Invalid prior local time in amendment audit.',
         )
         const history = timeHistory.get(c.entry) ?? []
@@ -2036,7 +2036,7 @@ export async function validateIntegrity(
               (c.type === 'emi-bill' &&
                 !c.issuerImport &&
                 actual.issuerDay === c.day &&
-                actual.day === nextBillingDay(c.day, -1))),
+                actual.day === addDays(c.day, -1))),
           'Operation kind or effective date differs from the journal.',
         )
         if (c.type === 'purchase') {

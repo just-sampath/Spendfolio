@@ -4,17 +4,8 @@ import type { Claim, ScheduleRevision } from '../../../domain/model'
 import { dateName, fmt, installmentDue, newId, principalLeft, remainingBill, sum } from '../../../domain/math'
 import { billTotal, cardQuote, expectedRow, offerNames } from '../../../domain/card-emi'
 import { openShare } from '../../../domain/obligations'
-import {
-  Add,
-  Badge,
-  Empty,
-  LedgerSum,
-  Money,
-  Panel,
-  ReadNotice,
-  Section,
-  useRead,
-} from '../../shared/components/common'
+import { Add, Badge, Empty, LedgerSum, Money, Panel, Section } from '../../shared/components/panels'
+import { ReadNotice, useRead } from '../../shared/components/reading'
 import { Confirm } from '../entries/entry-parts'
 import type { ScreenProps } from '../../shared/types'
 import { useScreenState } from '../../shared/screen-history'

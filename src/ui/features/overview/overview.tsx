@@ -16,7 +16,8 @@ import { addMonths, dateName, FIRST_MONTH, installmentDue, monthName, remainingB
 import { billTotal, expectedRow } from '../../../domain/card-emi'
 import { balances } from '../../../data/queries'
 import type { ScreenProps } from '../../shared/types'
-import { Badge, Empty, EntryList, LedgerSum, Money, Panel, Section } from '../../shared/components/common'
+import { Badge, Empty, LedgerSum, Money, Panel, Section } from '../../shared/components/panels'
+import { EntryList } from '../../shared/components/entry-rows'
 import { Bars } from '../../shared/components/cash-chart'
 
 export function upcoming(p: ScreenProps) {
