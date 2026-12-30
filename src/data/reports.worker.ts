@@ -9,10 +9,11 @@ self.onmessage = async ({
 }: {
   data: { access: WorkerAccess; kind: 'events' | 'rollups'; filters: Filters; cursor?: QueryCursor; limit?: number }
 }) => {
-  const db = await database()
-  const adapter = new VaultAdapter(db, data.access.generation, data.access.keys, false)
-  const book = new Ledger(adapter)
+  let adapter: VaultAdapter | undefined
   try {
+    const db = await database()
+    adapter = new VaultAdapter(db, data.access.generation, data.access.keys, false)
+    const book = new Ledger(adapter)
     const revision = await adapter.revision()
     const value =
       data.kind === 'events'
@@ -24,6 +25,6 @@ self.onmessage = async ({
   } catch (error) {
     self.postMessage({ error: error instanceof Error ? error.message : 'The report could not be read.' })
   } finally {
-    adapter.lock(false)
+    adapter?.lock(false)
   }
 }
