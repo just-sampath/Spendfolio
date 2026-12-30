@@ -34,12 +34,13 @@ export function RewardCreditForm({
       ready={!!program?.statement}
       action="Record credit"
       saved="Saved to your money book"
-      command={(f) => rewardCreditCommand(f, base, card, points)}
+      command={(f) => rewardCreditCommand(f, base)}
       footer="On-device records only"
     >
       {' '}
       <Field label="Credit card" wide>
         <select
+          name={entryField.card}
           value={card}
           required
           onChange={(e) => {
@@ -79,6 +80,7 @@ export function RewardCreditForm({
         <Field label="Points redeemed">
           <input
             type="number"
+            name={entryField.points}
             min={Math.max(1, program?.statement?.minimumPoints ?? 1)}
             step="1"
             required

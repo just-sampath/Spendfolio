@@ -239,7 +239,7 @@ const forms = {
     fields.statementValue,
     fields.minimumPoints,
   ],
-  'reward-credit': [fields.actualCredit, ...statementCredit],
+  'reward-credit': [fields.card, fields.points, fields.actualCredit, ...statementCredit],
   reconcile: [fields.reported],
   plan: [
     ...linked,

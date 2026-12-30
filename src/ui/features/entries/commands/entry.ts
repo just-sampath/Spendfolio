@@ -62,9 +62,13 @@ async function purchaseCommand(
   )
   const people = values(f, entryField.sharePerson)
   const portions = values(f, entryField.shareValue)
-  const expectedShares = Number(value(f, entryField.shareCount))
+  const shareCount = value(f, entryField.shareCount)
+  const expectedShares = Number(shareCount)
   must(
-    Number.isSafeInteger(expectedShares) && expectedShares === people.length && people.length === portions.length,
+    /^\d+$/.test(shareCount) &&
+      Number.isSafeInteger(expectedShares) &&
+      expectedShares === people.length &&
+      people.length === portions.length,
     'Each friend must have a matching share amount. Review the shared costs before saving.',
   )
   const shares = people.map((person, index) => {

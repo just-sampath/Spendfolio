@@ -38,23 +38,28 @@ export function ExpectedCashbackForm({
           <ReadNotice read={read} loading="Reading expectation…" />
         </div>
       )}
-      {ready && (
-        <>
-          <p className="notice wide">
-            An expected cashback is a note only. It does not change any account balance or statement outstanding. Link
-            or record the actual credit separately when it arrives.
-          </p>
-          <Field label="Expected cashback rate (%)">
-            <input
-              name={entryField.rate}
-              inputMode="decimal"
-              defaultValue={expectation?.rateBps === undefined ? '' : rupees(expectation.rateBps)}
-            />
-          </Field>
-          {moneyInput('Expected amount (₹)', entryField.expected, expectation?.amount)}
-          <p className="caption wide">Both fields are optional. Leave both blank to remove the expectation.</p>
-        </>
-      )}
+      {ready && <ExpectedCashbackFields expectation={expectation} />}
     </FormShell>
+  )
+}
+
+/** The editor waits for the read; the content and its form contract are independent. */
+export function ExpectedCashbackFields({ expectation }: { expectation?: CashbackExpectation }) {
+  return (
+    <>
+      <p className="notice wide">
+        An expected cashback is a note only. It does not change any account balance or statement outstanding. Link or
+        record the actual credit separately when it arrives.
+      </p>
+      <Field label="Expected cashback rate (%)">
+        <input
+          name={entryField.rate}
+          inputMode="decimal"
+          defaultValue={expectation?.rateBps === undefined ? '' : rupees(expectation.rateBps)}
+        />
+      </Field>
+      {moneyInput('Expected amount (₹)', entryField.expected, expectation?.amount)}
+      <p className="caption wide">Both fields are optional. Leave both blank to remove the expectation.</p>
+    </>
   )
 }

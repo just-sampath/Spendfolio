@@ -1,3 +1,4 @@
+import type { EntryMode } from '../../shared/types'
 import type { EntryField } from './field-contract'
 import { useId, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
@@ -234,9 +235,9 @@ export function EntryTypeMenu({
   selected,
   pick,
 }: {
-  types: Record<string, string>
-  selected: string
-  pick: (id: string) => void
+  types: Record<EntryMode, string>
+  selected: EntryMode
+  pick: (id: EntryMode) => void
 }) {
   const menu = useRef<HTMLDetailsElement>(null)
   const summary = useRef<HTMLElement>(null)

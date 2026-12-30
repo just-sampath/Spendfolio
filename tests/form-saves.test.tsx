@@ -7,6 +7,8 @@ import type { Operation } from '../src/data/repository'
 import type { Account, Attachment, Claim, Command, Plan } from '../src/domain/model'
 import { installmentDue, rupees } from '../src/domain/math'
 import Forms from '../src/ui/features/entries/forms'
+import { ExpectedCashbackFields } from '../src/ui/features/entries/forms/expected-cashback-form'
+import { entryAmountError } from '../src/ui/features/entries/entry-amount'
 import { entryCommand } from '../src/ui/features/entries/commands/entry'
 import { entryDefaults } from '../src/ui/features/entries/commands/entry-defaults'
 import type { FormBase } from '../src/ui/features/entries/commands/meta'
@@ -174,6 +176,11 @@ test('drifted note, missing or mismatched split fields cannot post a partial pur
     }),
     changed((draft) => draft.delete(entryField.shareValue)),
     changed((draft) => {
+      draft.delete(entryField.sharePerson)
+      draft.delete(entryField.shareValue)
+    }),
+    changed((draft) => {
+      draft.delete(entryField.shareCount)
       draft.delete(entryField.sharePerson)
       draft.delete(entryField.shareValue)
     }),
@@ -590,8 +597,12 @@ const forms: Record<Exclude<FormMode, 'entry'>, FormCase> = {
   },
   async 'reward-credit'(p) {
     p = await rewardPlan(p)
-    const data = readControls(p, { kind: 'reward-credit', account: 'card' }, { 'actual-credit': '12.00', time })
-    return save(p, rewardCreditCommand(data, base, 'card', '10'), {
+    const data = readControls(
+      p,
+      { kind: 'reward-credit', account: 'card' },
+      { 'actual-credit': '12.00', points: '10', time },
+    )
+    return save(p, rewardCreditCommand(data, base), {
       type: 'reward-credit',
       points: 10,
       amount: 1200,
@@ -599,8 +610,8 @@ const forms: Record<Exclude<FormMode, 'entry'>, FormCase> = {
     })
   },
   async 'cashback-expectation'(p) {
-    // This screen waits for a live read before mounting editable fields. The
-    // existing browser workflow exercises those controls and their submit.
+    // Server rendering first shows the pending read. Exercise the production
+    // editable fields independently once that read has resolved.
     const markup = renderToStaticMarkup(
       <Forms
         p={p}
@@ -612,9 +623,18 @@ const forms: Record<Exclude<FormMode, 'entry'>, FormCase> = {
       />,
     )
     assert.match(markup, /Reading expectation/)
-    const data = new FormData()
-    data.set('rate', '2.50')
-    data.set('expected', '10.34')
+    const data = renderedForm(
+      renderToStaticMarkup(
+        <form>
+          <ExpectedCashbackFields />
+        </form>,
+      ),
+      {
+        rate: '2.50',
+        expected: '10.34',
+      },
+    )
+    checkEditorSubmission(data, 'cashback-expectation')
     return save(p, expectedCashbackCommand(data, base, 'stand'), {
       type: 'cashback-expectation',
       purchase: 'stand',
@@ -689,3 +709,14 @@ for (const [kind, run] of Object.entries(forms)) {
     await run(await workspace())
   })
 }
+
+test('entry editor amount feedback preserves normal, signed, and absolute-zero input rules', () => {
+  assert.equal(entryAmountError('125.50', 'purchase'), '')
+  assert.match(entryAmountError('125.501', 'purchase'), /no more than two decimal places/)
+  assert.match(entryAmountError('0', 'purchase'), /greater than zero/)
+  assert.match(entryAmountError('', 'purchase'), /Enter an amount/)
+  assert.equal(entryAmountError('-125.50', 'adjustment'), '')
+  assert.match(entryAmountError('0', 'adjustment'), /non-zero/)
+  assert.equal(entryAmountError('0', 'valuation'), '')
+  assert.match(entryAmountError('-1', 'valuation'), /zero or a positive value/)
+})

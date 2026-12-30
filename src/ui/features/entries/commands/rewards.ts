@@ -1,6 +1,6 @@
 import { entryField } from '../field-contract'
 import type { Command, RewardProgram } from '../../../../domain/model'
-import { parseMoney } from '../../../../domain/math'
+import { must, parseMoney } from '../../../../domain/math'
 import type { FormBase } from './meta'
 import { value, optional, amount, optionalAmount, readStatementCredit } from './read'
 
@@ -35,7 +35,10 @@ export function rewardProgramCommand(
   }
   return { ...meta, type: 'reward-program', program }
 }
-export function rewardCreditCommand(f: FormData, base: FormBase, card: string, points: string): Command {
+export function rewardCreditCommand(f: FormData, base: FormBase): Command {
+  const card = value(f, entryField.card)
+  const points = value(f, entryField.points)
+  must(card && points, 'Choose the card and enter the actual points redeemed.')
   const meta = {
     id: base.operation,
     day: value(f, entryField.day) || base.day,

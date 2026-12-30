@@ -1,35 +1,18 @@
 import { entryField, refundShareField } from '../field-contract'
-import { useLayoutEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
 import { Check, ChevronDown, Paperclip, ShieldCheck } from 'lucide-react'
-import type { Entry, Claim } from '../../../../domain/model'
 import { holdingKinds, liquidKinds } from '../../../../domain/model'
-import { dateName, fmt, localTime, must, rupees, sum } from '../../../../domain/math'
-import { OwedAfter, owes, typedMoney } from '../owed-check'
+import { dateName, fmt, localTime, sum } from '../../../../domain/math'
+import { OwedAfter, owes } from '../owed-check'
 import { CreditApplication } from '../reward-fields'
 import { receiptTypes } from '../../../../data/repository'
 import { ownAccounts } from '../../../shared/arrange'
 import { Field, Money } from '../../../shared/components/panels'
 import { Modal } from '../../../shared/components/dialog'
-import { ReadNotice, useRead } from '../../../shared/components/reading'
+import { ReadNotice } from '../../../shared/components/reading'
 import { EntryTypeMenu, EntryWhen } from '../editor-controls'
-import {
-  entryAmountError,
-  Picker,
-  accOpts,
-  Amount,
-  FundingRows,
-  asDraft,
-  ShareRows,
-  optionBlank,
-  peopleOpts,
-} from '../form-fields'
-import type { RowDraft } from '../form-fields'
-import { keepDraft, rowDraft, amountSlot, fillDraft } from '../form-draft'
-import type { Draft } from '../form-draft'
-import { safeValue } from '../../../../domain/rewards'
-import { useSave } from '../../../shared/save'
-import type { EntryMode, EntryRequest } from '../../../shared/types'
+import { Picker, accOpts, Amount, FundingRows, asDraft, ShareRows, optionBlank, peopleOpts } from '../form-fields'
+import { amountSlot } from '../form-draft'
+import type { EntryRequest } from '../../../shared/types'
 import {
   NameField,
   LinkedPurchase,
@@ -40,62 +23,73 @@ import {
   BillField,
 } from './fields'
 import type { FormProps } from './form-shell'
-import { useFormBase } from './form-shell'
-import { entryDefaults } from '../commands/entry-defaults'
-import { entryCommand } from '../commands/entry'
 import { AmountKeypad } from './amount-keypad'
 
-const types: Record<EntryMode, string> = {
-  purchase: 'Expense',
-  income: 'Income',
-  transfer: 'Transfer',
-  refund: 'Refund',
-  cashback: 'Cashback',
-  'card-payment': 'Card payment',
-  adjustment: 'Balance adjustment',
-  lend: 'Lend money',
-  borrow: 'Borrow money',
-  'settle-in': 'Receive reimbursement',
-  'settle-out': 'Repay someone',
-  'loan-draw': 'Loan draw',
-  valuation: 'Valuation change',
-  reversal: 'Reverse posting',
-  amend: 'Edit entry details',
-}
+import { useEntryController, entryModeLabels as types } from './use-entry-controller'
+import { typedMoney } from '../entry-amount'
+
 export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
-  const { p, req, close, after, beginSave, saving } = form
-  const { busy, problem, save } = useSave(beginSave)
-  const defaults = entryDefaults(req, p.data)
-  const { sub, template, insurance, dup, sourceFunds, paidBy, spent, samePoints, settlement, amountDefault } = defaults
+  const { p, req, close, saving } = form
   const { data } = p
-  const [mode, setMode] = useState(req.entryKind ?? 'purchase')
-  const needsOriginal = req.kind === 'entry' && (mode === 'amend' || mode === 'reversal')
-  const original = req.source ?? (needsOriginal ? data.recent.find((entry) => entry.id === req.purchase) : undefined)
-  const originalRead = useRead(needsOriginal && !original ? req.purchase : undefined, p.rev, async () => {
-    const entry = await p.ledger.entry(req.purchase!)
-    must(entry, 'The original entry could not be found.')
-    return entry
-  })
-  const originalEntry = original ?? originalRead.value
-  const [linkedPurchase, setLinkedPurchase] = useState<Entry>(),
-    [linkedReference, setLinkedReference] = useState('')
-  const refundPurchase =
-    req.kind === 'entry' && mode === 'refund'
-      ? (req.purchase ?? (linkedReference.trim() || linkedPurchase?.id))
-      : undefined
-  const refundRead = useRead(refundPurchase, p.rev, async () => {
-    const claim = await p.ledger.document<Claim>(refundPurchase!)
-    must(claim?.type === 'claim' && !claim.reversed, 'A refund must link to an active original purchase.')
-    return claim
-  })
-  const claim = refundRead.value
-  const displayedClaim = claim ?? (refundRead.lastValue?.id === refundPurchase ? refundRead.lastValue : undefined)
-  const [refundOwner, setRefundOwner] = useState<{ purchase: string; manual: boolean }>()
-  const manualRefund = refundOwner?.purchase === refundPurchase && Boolean(refundOwner?.manual)
-  const refundReady = Boolean(claim && !refundRead.error && !refundRead.loading && !refundRead.updating)
-  const sourceBlocked = (needsOriginal && !originalEntry) || (req.kind === 'entry' && mode === 'refund' && !refundReady)
-  const [selectedCard, setCard] = useState(req.account ?? '')
-  const [receiptName, setReceiptName] = useState('')
+  const {
+    defaults,
+    mode,
+    busy,
+    problem,
+    title,
+    formDate,
+    entryDay,
+    setEntryDay,
+    submit,
+    needsOriginal,
+    original,
+    originalRead,
+    originalEntry,
+    claim,
+    displayedClaim,
+    refundPurchase,
+    refundRead,
+    sourceBlocked,
+    linkedPurchase,
+    setLinkedPurchase,
+    linkedReference,
+    setLinkedReference,
+    manualRefund,
+    setRefundOwner,
+    selectedCard,
+    setCard,
+    receiptName,
+    setReceiptName,
+    entryDefault,
+    rewardCard,
+    setRewardCard,
+    rewardPoints,
+    setRewardPoints,
+    cashbackAccount,
+    setCashbackAccount,
+    checkoutProgram,
+    discount,
+    useReward,
+    visibleAmount,
+    fundedAmount,
+    adjusted,
+    setAdjustedAccount,
+    adjusting,
+    amountInput,
+    amountProblem,
+    setAmountProblem,
+    typedAmount,
+    changeAmount,
+    setPaymentTotal,
+    keypadOpen,
+    setKeypadOpen,
+    formRef,
+    rows,
+    draftProject,
+    selectMode,
+    saveAmount,
+  } = useEntryController(form)
+  const { sub, template, insurance, dup, sourceFunds, paidBy, spent, samePoints, settlement } = defaults
   const categories = data.catalog.categories
     .filter((c) => !c.archived)
     .map((c) => (
@@ -107,119 +101,14 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
   const cards = data.accounts.filter((a) => a.kind === 'card')
   const own = ownAccounts(data)
   const holders = data.accounts.filter((a) => holdingKinds.includes(a.kind))
-  const entryDefault =
-    mode === 'valuation'
-      ? dup
-        ? undefined
-        : data.accounts.find((a) => a.id === req.account)?.balance
-      : mode === 'adjustment' && dup
-        ? dup.legs.find((l) => !l.account.startsWith('@'))?.delta
-        : amountDefault
-  const [typedAmount, setTypedAmount] = useState<string>(),
-    [amountProblem, setAmountProblem] = useState('')
-  const [keypadOpen, setKeypadOpen] = useState(false)
-  const amountInput = useRef<HTMLInputElement>(null)
-  function changeAmount(raw: string) {
-    setTypedAmount(raw)
-    const message = entryAmountError(raw, mode)
-    amountInput.current?.setCustomValidity(message)
-    if (amountProblem) setAmountProblem(message)
-  }
-  const [rewardCard, setRewardCard] = useState(samePoints?.card ?? ''),
-    [rewardPoints, setRewardPoints] = useState(samePoints ? String(samePoints.points) : ''),
-    [cashbackAccount, setCashbackAccount] = useState(req.account ?? '')
-  const checkoutProgram = data.rewardPrograms.find((x) => x.card === rewardCard),
-    discount = safeValue(checkoutProgram?.checkout, rewardPoints)
-  const useReward = mode === 'purchase' && !!rewardCard
-  const [paymentTotal, setPaymentTotal] = useState<number>()
-  const adjusted = dup?.legs.find((l) => !l.account.startsWith('@')),
-    [adjustedAccount, setAdjustedAccount] = useState(req.account ?? adjusted?.account ?? '')
-  const visibleAmount =
-    mode === 'card-payment' ? paymentTotal : typedAmount === undefined ? entryDefault : typedMoney(typedAmount)
-  const fundedAmount =
-    useReward && visibleAmount !== undefined && discount !== undefined ? visibleAmount - discount : visibleAmount
-  const formRef = useRef<HTMLFormElement>(null),
-    draft = useRef<Draft>(new Map()),
-    rows = useRef<Record<string, RowDraft[] | undefined>>({})
-  /** Changing the type keeps everything typed, also for when it is changed back. */
-  const selectMode = (k: string) => {
-    const form = formRef.current
-    if (form && k !== mode) {
-      keepDraft(form, draft.current, mode)
-      if (mode === 'purchase') {
-        rows.current.purchase = rowDraft(form, entryField.fundAccount, entryField.fundValue)
-        rows.current.shares = rowDraft(form, entryField.sharePerson, entryField.shareValue)
-      }
-      if (mode === 'card-payment') {
-        rows.current.payment = rowDraft(form, entryField.fundAccount, entryField.fundValue)
-        if (paymentTotal !== undefined) draft.current.set(entryField.amount, [rupees(paymentTotal)])
-      }
-      setTypedAmount(String(draft.current.get(amountSlot(k))?.[0] ?? '') || undefined)
-    }
-    setMode(k as EntryMode)
-    setPaymentTotal(undefined)
-    setAmountProblem('')
-    setKeypadOpen(false)
-  }
-  useLayoutEffect(() => {
-    if (formRef.current && draft.current.size) fillDraft(formRef.current, draft.current, mode)
-    const input = amountInput.current
-    if (req.kind === 'entry' && input) input.setCustomValidity(entryAmountError(input.value, mode))
-  }, [mode, req.kind])
   const projectOpts = data.projects.map((s) => (
     <option value={s.id} key={s.id}>
       {s.name}
     </option>
   ))
-  const [entryDay, setEntryDay] = useState<string>()
-  const title =
-    req.action === 'correct'
-      ? 'Correct posting'
-      : req.action === 'duplicate'
-        ? 'Duplicate posting'
-        : req.holding
-          ? 'Record insurance premium'
-          : req.subscription
-            ? 'Record renewal'
-            : req.entryKind && (mode === 'amend' || mode === 'reversal')
-              ? types[mode]
-              : 'New entry'
-  // The date fields keep the day the form opened on, so everything worked out from it must too.
-  const [openingDate] = useState(settlement || p.demo || p.month >= p.day.slice(0, 7) ? p.day : p.month + '-01')
-  const formDate =
-    req.action === 'correct' && dup ? dup.day : mode === 'reversal' && originalEntry ? originalEntry.day : openingDate
-
-  const base = useFormBase(p, sub?.name ?? template?.name ?? types[mode])
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (sourceBlocked) return
-    const f = new FormData(event.currentTarget)
-    await save(
-      async () => {
-        const { command, attachment } = await entryCommand(f, { ...base, day: formDate }, p.ledger, {
-          ...defaults,
-          mode,
-          correct: req.action === 'correct',
-          obligation: req.obligation,
-          purchase: req.purchase,
-          statements: data.statements,
-          claim,
-          refundReady,
-          manualRefund,
-          useReward,
-          discount,
-          rewardCard,
-          rewardPoints,
-        })
-        await p.ledger.command(command, attachment)
-      },
-      () => after(mode === 'amend' ? 'Entry details saved' : 'Entry recorded'),
-    )
-  }
   const fast = req.kind === 'entry'
   const quickType = fast && ['purchase', 'income', 'transfer'].includes(mode)
   const useTemplates = quickType && !req.action && !req.holding && !req.subscription && mode === 'purchase'
-  const adjusting = mode === 'adjustment' ? data.accounts.find((a) => a.id === adjustedAccount) : undefined
   const simple = [
     'purchase',
     'income',
@@ -488,7 +377,7 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
                 req.person ||
                 dup?.shares?.length ||
                 rows.current.shares?.length ||
-                draft.current.get('project')?.[0]
+                draftProject
                   ? true
                   : undefined
               }
@@ -790,27 +679,7 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
       )}
     </>
   )
-  const showsSaveAmount =
-    fundedAmount !== undefined &&
-    (mode === 'valuation' ||
-      (mode === 'adjustment' ? fundedAmount !== 0 : fundedAmount > 0) ||
-      (useReward && fundedAmount === 0 && !!visibleAmount))
-  const hasKeypad =
-    fast &&
-    [
-      'purchase',
-      'income',
-      'transfer',
-      'refund',
-      'cashback',
-      'adjustment',
-      'lend',
-      'borrow',
-      'settle-in',
-      'settle-out',
-      'loan-draw',
-      'valuation',
-    ].includes(mode)
+  const hasKeypad = fast && simple
   return (
     <Modal title={title} className={fast ? 'fast-entry-modal' : ''} close={close} saving={saving}>
       <form
@@ -904,8 +773,8 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
                   {req.action === 'correct'
                     ? 'Save correction'
                     : fast && mode !== 'amend' && mode !== 'reversal'
-                      ? showsSaveAmount
-                        ? 'Save ' + fmt(fundedAmount)
+                      ? saveAmount !== undefined
+                        ? 'Save ' + fmt(saveAmount)
                         : 'Record entry'
                       : mode === 'reversal'
                         ? 'Record reversal'

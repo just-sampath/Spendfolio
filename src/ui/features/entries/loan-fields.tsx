@@ -5,7 +5,7 @@ import type { Plan } from '../../../domain/model'
 import { dateName, dayInRange, FIRST_DAY, fmt, installmentDue, LAST_DAY } from '../../../domain/math'
 import { loanPaymentGuess, nextLoanDue } from '../../../domain/loans'
 import { Field } from '../../shared/components/panels'
-import { typedMoney } from './owed-check'
+import { typedMoney } from './entry-amount'
 
 type Amounts = Record<'principal' | 'interest', string>
 /** The dates of a loan payment. One made before the next instalment is due either
