@@ -14,7 +14,7 @@ export const watchOffline = (listener: () => void) => {
 }
 
 /** Ask the worker whether every file of its version is really stored. */
-const filesStored = (worker: ServiceWorker, wait: number) =>
+const filesStored = (worker: ServiceWorker, wait: number, repair = false) =>
   new Promise<boolean>((resolve) => {
     const { port1, port2 } = new MessageChannel(),
       timer = setTimeout(() => finish(false), wait)
@@ -24,20 +24,32 @@ const filesStored = (worker: ServiceWorker, wait: number) =>
       resolve(stored)
     }
     port1.onmessage = (e) => finish(e.data === true)
-    worker.postMessage('offline-files', [port2])
+    try {
+      worker.postMessage(repair ? 'repair-offline-files' : 'offline-files', [port2])
+    } catch {
+      port2.close()
+      finish(false)
+    }
   })
 const settled = (worker: ServiceWorker) =>
   new Promise<boolean>((resolve) => {
     const look = () => {
-      if (worker.state === 'activated') resolve(true)
-      else if (worker.state === 'redundant') resolve(false)
+      if (worker.state === 'activated' || worker.state === 'redundant') {
+        worker.removeEventListener('statechange', look)
+        resolve(worker.state === 'activated')
+      }
     }
     worker.addEventListener('statechange', look)
     look()
   })
 /** Set up offline use and report what actually happened. Update checks skip the
  * browser's own cache, so a new version is found as soon as it is published. */
-export async function prepareOffline(published: boolean, script: string | URL, wait = 8000): Promise<void> {
+export async function prepareOffline(
+  published: boolean,
+  script: string | URL,
+  wait = 8000,
+  repair = false,
+): Promise<void> {
   if (!published) return report('off')
   if (!('serviceWorker' in navigator) || !navigator.serviceWorker) return report('unsupported')
   report('checking')
@@ -45,12 +57,17 @@ export async function prepareOffline(published: boolean, script: string | URL, w
     const registration = await navigator.serviceWorker.register(script, { updateViaCache: 'none' })
     const worker = registration.active ?? registration.waiting ?? registration.installing
     if (!worker || (worker !== registration.active && !(await settled(worker)))) return report('failed')
-    report((await filesStored(worker, wait)) ? 'ready' : 'missing')
+    const ready = await filesStored(worker, wait)
+    // An unchanged worker does not install again when registered. Repair only
+    // its own build on an explicit retry; a waiting update has its own cache.
+    const recovered = ready || (repair && (await filesStored(worker, Math.max(wait, 60_000), true)))
+    report(recovered ? 'ready' : 'missing')
   } catch {
     report('failed')
   }
 }
-export const startOffline = () => prepareOffline(import.meta.env.PROD, new URL('./sw.js', location.href))
+export const startOffline = (repair = false) =>
+  prepareOffline(import.meta.env.PROD, new URL('./sw.js', location.href), 8000, repair)
 
 // iOS standalone is a navigator property; installed desktop and Android apps
 // expose a display mode. Neither one implies the offline cache is complete.

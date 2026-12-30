@@ -139,7 +139,7 @@ test('installed-mode Vault hides directions offline too; browser mode keeps dire
   await sample(page);await nav(page,'Vault')
   const hint=page.getByText(/To install it, use your browser/)
   await expect(hint).toBeVisible()
-  await expect(page.getByText('Works offline. Every app file is saved on this device.',{exact:false})).toBeVisible()
+  await expect(page.getByText('Works offline. Required app files are saved on this device.',{exact:false})).toBeVisible()
   let child=await context.newPage()
   await child.addInitScript(()=>{
     const media=window.matchMedia.bind(window)
@@ -152,7 +152,7 @@ test('installed-mode Vault hides directions offline too; browser mode keeps dire
   await context.setOffline(true)
   await sample(child);await nav(child,'Vault')
   await expect(child.getByText(/To install it, use your browser/)).toHaveCount(0)
-  await expect(child.getByText('Works offline. Every app file is saved on this device.',{exact:false})).toBeVisible()
+  await expect(child.getByText('Works offline. Required app files are saved on this device.',{exact:false})).toBeVisible()
   await openEntry(child);const form=when(child)
   await form.getByLabel('Full amount (₹)').fill('20')
   await form.getByLabel('Description').fill('Offline sample')
