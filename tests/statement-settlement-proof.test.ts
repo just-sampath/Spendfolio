@@ -312,6 +312,20 @@ test('A compensated payment was not part of the recorded active close and restor
   await book.restorable()
 })
 
+function archiveWithBill(book: Book, changed?: Statement): RecordSource {
+  const original = book.adapter.source()
+  return {
+    ...original,
+    async *scan<T>(store: Store) {
+      for await (const row of original.scan<T>(store)) {
+        if (store === 'documents' && (row.value as Statement)?.id === 'bill') {
+          if (changed) yield { ...row, value: changed as T }
+        } else yield row
+      }
+    },
+  }
+}
+
 test('A manual-only archive cannot bypass closing replay with empty or inaccurate saved membership', async () => {
   const book = await cardBook()
   await purchase(book)
@@ -319,16 +333,6 @@ test('A manual-only archive cannot bypass closing replay with empty or inaccurat
   await recordNovember(book)
   const initial = await book.bill()
   const later = await closeDayPayment(book)
-  const originalSource = book.adapter.source()
-  const archiveWithBill = (changed: Statement): RecordSource => ({
-    ...originalSource,
-    async *scan<T>(store: Store) {
-      for await (const row of originalSource.scan<T>(store))
-        yield store === 'documents' && (row.value as Statement)?.id === changed.id
-          ? { ...row, value: changed as T }
-          : row
-    },
-  })
   await book.restorable()
   const invalid: Statement[] = [
     { ...initial, closingPayments: [] },
@@ -336,10 +340,76 @@ test('A manual-only archive cannot bypass closing replay with empty or inaccurat
     { ...initial, closingPayments: [{ entry: later, counted: true }] },
     { ...initial, ledger: initial.ledger - 1 },
     { ...initial, total: initial.total + 1 },
+    { ...initial, minimum: 7_00 },
+    { ...initial, start: '2026-11-02' },
+    { ...initial, due: '2026-12-20' },
+    { ...initial, name: 'Changed printed bill' },
+    { ...initial, closingDayNextBill: true },
+    { ...initial, rounding: true },
+    { ...initial, withdrawn: actionDay },
   ]
   for (const changed of invalid)
     await assert.rejects(
-      validateIntegrity(archiveWithBill(changed)),
+      validateIntegrity(archiveWithBill(book, changed)),
       /saved closing-payment snapshot|membership must refer|printed total or recorded cycle/i,
     )
+})
+
+for (const closeDay of [false, true]) {
+  test(`A manual-only bill with ${closeDay ? 'only a late-entered closing-day' : 'no closing-day'} payment must have an audited saved close`, async () => {
+    const book = await cardBook()
+    await purchase(book)
+    await book.run(bill(closingAmount, { ...november, minimum: 100_00 }))
+    const recording = await book.bill()
+    const payment = closeDay ? await closeDayPayment(book) : await book.run(pay(paidAmount, december.start))
+    if (closeDay) await book.run({ type: 'bill-link', day: actionDay, entry: payment, statement: 'bill' })
+    const after = await book.bill()
+    assert.equal(after.ledger, -closingAmount)
+    assert.equal(after.paid, paidAmount)
+    assert.deepEqual(after.closingPayments, [])
+    assert.equal(after.recordedBy, recording.recordedBy)
+    await book.restorable()
+    for (const changed of [
+      { ...after, ledger: -closingAmount - paidAmount },
+      { ...after, minimum: 700_00 },
+      { ...after, closingDayNextBill: !after.closingDayNextBill },
+    ]) {
+      await assert.rejects(
+        validateIntegrity(archiveWithBill(book, changed)),
+        /saved closing-payment snapshot|printed total or recorded cycle/i,
+      )
+    }
+  })
+}
+
+test('The recorded rule is inherited from the first recording even after card rename and explicit bill edit', async () => {
+  const book = await cardBook()
+  const card = (await book.ledger.document<Account>('card'))!
+  await book.run({ type: 'account', account: { ...card, name: 'HDFC fictional card' }, opening: 0 })
+  await purchase(book)
+  await book.run(bill(closingAmount, { ...november, minimum: 100_00 }))
+  const before = await book.bill()
+  assert.equal(before.closingDayNextBill, true)
+  await book.run({ type: 'account', account: { ...card, name: 'New name', closingDayNextBill: false }, opening: 0 })
+  await book.run(bill(closingAmount, { ...november, due: '2026-12-22', minimum: 90_00, closingDayNextBill: false }))
+  const after = await book.bill()
+  assert.equal(after.closingDayNextBill, true)
+  assert.notEqual(after.recordedBy, before.recordedBy)
+  assert.equal(after.minimum, 90_00)
+  assert.equal(after.due, '2026-12-22')
+  await book.restorable()
+  await assert.rejects(
+    validateIntegrity(archiveWithBill(book, { ...after, closingDayNextBill: false })),
+    /saved closing-payment snapshot/i,
+  )
+  await assert.rejects(
+    validateIntegrity(archiveWithBill(book, { ...after, ledger: after.ledger - 1 })),
+    /saved closing-payment snapshot/i,
+  )
+  await assert.rejects(validateIntegrity(archiveWithBill(book)), /saved closing-payment snapshot/i)
+  await book.run({ type: 'statement-withdraw', day: actionDay, statement: 'bill' })
+  const withdrawn = await book.bill()
+  assert.equal(withdrawn.withdrawn, actionDay)
+  assert.equal(withdrawn.recordedBy, after.recordedBy)
+  await book.restorable()
 })

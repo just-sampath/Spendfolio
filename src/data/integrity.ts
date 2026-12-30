@@ -58,7 +58,6 @@ import {
   paidCard,
   statementPaid,
 } from '../domain/statements'
-import { issuerClosingLedger } from '../domain/statement-attribution'
 import { loanReserveId, loanForecast } from '../domain/loans'
 import { billTotal, financeCost, taxOn, validateTerms } from '../domain/card-emi'
 import { makeShare, shareId } from '../domain/obligations'
@@ -265,8 +264,7 @@ export async function validateIntegrity(source: RecordSource, check: () => void 
   }
   // Previous editions credited the whole direct-EMI debit to its debt. Keep
   // only the exact, independently derived difference for restoring old books.
-  const grossExtras = new Map<string, NonNullable<Rollup['cardPayments']>>(),
-    sameDayGrossExtra = new Map<Id, number>()
+  const grossExtras = new Map<string, NonNullable<Rollup['cardPayments']>>()
   const grossExtra = (e: Entry, card: Id) => direction(e) * e.amount - cardDelta(e, card)
   const planEvents = new Map<Id, Entry[]>(),
     issuerCashback = new Map<Id, DatedIssuerCashback[]>(),
@@ -1321,7 +1319,6 @@ export async function validateIntegrity(source: RecordSource, check: () => void 
       )
       if (s!.close === e.day) {
         plus(sameDayPayments, a.id, cardDelta(e, s!.card))
-        plus(sameDayGrossExtra, a.id, grossExtra(e, s!.card))
       }
     }
     if (e.statementAllocations && baseKind(e) === 'emi-payment' && paidCard(e)) {
@@ -1644,51 +1641,10 @@ export async function validateIntegrity(source: RecordSource, check: () => void 
           (d.sameDayCredit ?? 0) === (sameDayCredits.get(d.id) ?? 0),
         'Statement credits disagree with their actual issuer postings.',
       )
-      const oldSameDay = sum([sameDay, sameDayGrossExtra.get(d.id) ?? 0])
-      const oldAfter = sum([
-        after,
-        ...[...grossExtras.values()].flatMap((r) =>
-          Object.entries(r[d.card] ?? {})
-            .filter(([day]) => day > d.close)
-            .map(([, v]) => v),
-        ),
-      ])
-      const oldExpected = statementPaid(d.total, credit, oldAfter, oldSameDay)
-      const sameDayChanged = (d.sameDayPayment ?? 0) !== sameDay
-      // Do not accept arbitrary changed figures: an overstated repayment must
-      // agree with the old gross-funding calculation, not merely be plausible.
       need(
-        !sameDayChanged || (d.sameDayPayment ?? 0) === oldSameDay,
+        (d.sameDayPayment ?? 0) === sameDay && d.paid === expected && (d.deferred ?? 0) === (deferred.get(d.id) ?? 0),
         'Statement repayments disagree with the source journal.',
       )
-      need((d.deferred ?? 0) === (deferred.get(d.id) ?? 0), 'Statement repayments disagree with the source journal.')
-      if (d.paid !== expected)
-        need(
-          d.paid === oldExpected || (d.paid < expected && d.paid >= statementPaid(d.total, credit, after, 0)),
-          'Statement repayments disagree with the source journal.',
-        )
-      if (sameDayChanged || d.paid !== expected) {
-        const balance = sum(
-          [...rolls.values()].flatMap((r) =>
-            Object.entries(r.accounts[d.card] ?? {})
-              .filter(([day]) => day <= d.close)
-              .map(([, v]) => v),
-          ),
-        )
-        const related = sameDayChanged
-          ? [...plans.values()].filter((p) => p.debt === d.card).flatMap((p) => planEvents.get(p.id) ?? [])
-          : []
-        rebuiltDocuments.push({
-          ...d,
-          paid: expected,
-          sameDayPayment: sameDay || undefined,
-          ...(sameDayChanged
-            ? {
-                ledger: issuerClosingLedger(balance, { ...d, sameDayPayment: sameDay }, d, related, bills),
-              }
-            : {}),
-        })
-      }
     }
   }
   // Source monthly summaries are checked, then replaced by independent projection.
@@ -1740,8 +1696,6 @@ export async function validateIntegrity(source: RecordSource, check: () => void 
       statement: Extract<Command, { type: 'statement' }>['statement']
     }
   >()
-  const billCloseKeys = new Set([...bills.values()].map((bill) => bill.card + '|' + bill.close))
-  const firstClosingPayment = new Map<string, number>()
   // A receipt follows an entry that was deleted and then restored.
   const owns = (now: Id, then: Id) => {
     for (let id: Id | undefined = then, i = 0; id && i <= deletions.size; id = deletions.get(id)?.restored, i++)
@@ -1807,14 +1761,8 @@ export async function validateIntegrity(source: RecordSource, check: () => void 
         if (original && statementEmiUndoKinds.includes(original.kind))
           need(op.parent && c.statementUndo, 'A dependent issuer reversal has no owning statement confirmation.')
       }
-      if (actual && reviewAudit.hasReviews) actual.revision = op.revision
-      if (actual && (actual.kind === 'card-payment' || actual.kind === 'emi-payment')) {
-        const closeKey = (actual.card ?? actual.creditAccount) + '|' + actual.day
-        if (billCloseKeys.has(closeKey)) {
-          actual.revision = op.revision
-          firstClosingPayment.set(closeKey, Math.min(firstClosingPayment.get(closeKey) ?? Infinity, op.revision!))
-        }
-      }
+      if (actual && (reviewAudit.hasReviews || actual.kind === 'card-payment' || actual.kind === 'emi-payment'))
+        actual.revision = op.revision
       if (actual?.kind === 'statement-rounding') {
         const rounding = roundings.get(c.id)
         need(
@@ -2184,7 +2132,6 @@ export async function validateIntegrity(source: RecordSource, check: () => void 
     } else need(false, 'A current operation is missing its canonical command.')
   }
   await flushFingerprints()
-  let replayClosingPayments = false
   for (const b of bills.values()) {
     const recording = statementRecordings.get(b.id)
     must(
@@ -2193,8 +2140,12 @@ export async function validateIntegrity(source: RecordSource, check: () => void 
     )
     need(
       b.card === recording.statement.card &&
+        b.name === recording.statement.name &&
+        b.start === recording.statement.start &&
         b.close === recording.statement.close &&
-        b.total === recording.statement.total,
+        b.due === recording.statement.due &&
+        b.total === recording.statement.total &&
+        b.minimum === recording.statement.minimum,
       'A bill’s printed total or recorded cycle differs from its canonical statement operation.',
     )
     for (const payment of b.closingPayments) {
@@ -2209,10 +2160,6 @@ export async function validateIntegrity(source: RecordSource, check: () => void 
         'Saved closing-payment membership must refer to a payment present at recording.',
       )
     }
-    // An empty or changed saved list cannot opt out of verification. Most
-    // manual-only books have no payment on any recorded bill's closing day.
-    if ((firstClosingPayment.get(b.card + '|' + b.close) ?? Infinity) <= recording.revision)
-      replayClosingPayments = true
   }
   billLinked.sort((a, b) => a.revision - b.revision)
   for (const { command: c } of billLinked) {
@@ -2434,7 +2381,10 @@ export async function validateIntegrity(source: RecordSource, check: () => void 
     }
   }
   if (!sessionArchive) await reviewAudit.validate((id) => sourceMeta.get(id)?.revision, check)
-  if (sessionArchive || replayClosingPayments)
+  // A recorded bill carries a historic projection even without a payment on
+  // its closing day. The verified recording commands, not its saved document
+  // or membership, decide whether the archive must replay that projection.
+  if (sessionArchive || statementRecordings.size)
     await verifyStatementSessions(
       replayOperations,
       (id) => docs.get(id) ?? claims.get(id)?.q,

@@ -272,7 +272,7 @@ test('authenticated internally balanced source still cannot overpay a standalone
   adapter.lock(false)
 })
 
-test('authenticated gross direct-card EMI projections restore to principal-only balances and survive re-export',async()=>{
+test('inconsistent gross-funded statement projections are rejected; current principal-only balances restore and survive re-export',async()=>{
   const a=await createVault(phrase),l=new Ledger(a),meta=(id:string,day='2026-12-20')=>({id,day,label:'Synthetic direct repayment'})
   await l.command({...meta('bank','2026-01-01'),type:'account',account:{id:'bank',type:'account',name:'Bank',kind:'bank',balance:0},opening:100000})
   await l.command({...meta('card','2026-01-01'),type:'account',account:{id:'card',type:'account',name:'Card',kind:'card',balance:0,limit:500000},opening:0})
@@ -280,14 +280,22 @@ test('authenticated gross direct-card EMI projections restore to principal-only 
   await l.command({...meta('bill-op'),type:'statement',statement:{id:'bill',name:'December',card:'card',start:'2026-11-11',close:'2026-12-10',due:'2026-12-28',total:100000,minimum:0,rounding:false}})
   await l.command({...meta('plan-op'),type:'plan',plan:{type:'plan',id:'direct',name:'Direct repayment',debt:'card',certainty:'exact',noCost:false,subsidy:0,installments:[{id:'i1',due:'2026-12-10',principal:50000,interest:8000,fee:2000,paidPrincipal:0,paidInterest:0,paidFee:0}]}})
   await l.command({...meta('paid','2026-12-10'),type:'emi-payment',plan:'direct',installment:'i1',funding:[{account:'bank',amount:60000}],statement:'bill'})
-  const old=await rewrite(await a.backup(),(store,r)=>{
+  const valid=await a.backup()
+  const old=await rewrite(valid,(store,r)=>{
     // Reproduce the earlier version's authenticated gross-funding projections;
     // keep the original command, journal legs, expenditure and debt unchanged.
     if(store==='documents'&&r.id==='bill')return {...r,ledger:-110000,sameDayPayment:60000,paid:60000}
     if(store==='months'&&r.month==='2026-12')return {...r,cardPayments:{card:{'2026-12-10':60000}}}
     if(store==='entries'&&r.id==='paid')return {...r,statementAllocations:[{id:'bill',amount:60000}]}
   })
-  const b=await restoreVault(old,phrase,true),restored=new Ledger(b)
+  // The historical closing debt is inconsistent with its actual recording.
+  // We no longer support silently upgrading unused old financial snapshots.
+  await assert.rejects(restoreVault(old,phrase,true),/Statement repayments disagree/)
+  const original=(await l.document<Statement>('bill'))!
+  assert.deepEqual([original.ledger,original.sameDayPayment,original.paid],[-100000,50000,50000])
+  assert.equal((await l.document<Account>('card'))!.balance,-50000)
+  assert.equal((await l.document<Account>('bank'))!.balance,40000)
+  const b=await restoreVault(valid,phrase,true),restored=new Ledger(b)
   const bill=(await restored.document<Statement>('bill'))!
   assert.deepEqual([bill.ledger,bill.sameDayPayment,bill.paid,bill.total-bill.paid],[-100000,50000,50000,50000])
   assert.equal((await restored.document<Account>('card'))!.balance,-50000)
