@@ -1,4 +1,5 @@
-import { entryField, scheduleField } from '../field-contract'
+import { hasFormRowCount } from '../../../shared/form-data'
+import { checkEditorSubmission, entryField, scheduleField, scheduleRowFields } from '../field-contract'
 import type { Command, Plan, Statement, Installment } from '../../../../domain/model'
 import { estimatedSchedule, must, parseMoney, sum } from '../../../../domain/math'
 import { estimateCardEmi, taxOn } from '../../../../domain/card-emi'
@@ -42,7 +43,9 @@ export function planCommand(
       ? [principalValues, interestValues, fees, interestTax, feeTax]
       : [principalValues, interestValues, fees]
     must(
-      dates.length > 0 && columns.every((column) => column.length === dates.length),
+      dates.length > 0 &&
+        hasFormRowCount(f, entryField.instCount, dates.length) &&
+        columns.every((column) => column.length === dates.length),
       'Complete every lender schedule row.',
     )
     installments = dates.map((due, i) => {
@@ -98,7 +101,6 @@ export function emiPostingCommand(
 ): Command {
   const meta = formMeta(f, base, true)
   must(plan?.cardTerms, 'Choose an Indian credit card EMI plan.')
-  const actual = readActual(f, meta.day)
   if (mode === 'convert') return { ...meta, type: 'emi-convert', plan: plan.id }
   else if (mode === 'offset')
     return {
@@ -109,11 +111,10 @@ export function emiPostingCommand(
       amount: amount(f, entryField.offsetAmount),
       clawback: f.has(entryField.clawback),
     }
-  else if (mode === 'close') return { ...meta, type: 'emi-close', plan: plan.id, actual }
-  else {
-    must(installment, 'Choose an installment.')
-    return { ...meta, type: 'emi-bill', plan: plan.id, installment: installment.id, actual }
-  }
+  const actual = readActual(f, meta.day)
+  if (mode === 'close') return { ...meta, type: 'emi-close', plan: plan.id, actual }
+  must(installment, 'Choose an installment.')
+  return { ...meta, type: 'emi-bill', plan: plan.id, installment: installment.id, actual }
 }
 export function loanReviseCommand(f: FormData, base: FormBase, plan?: Plan): Command {
   const meta = formMeta(f, base)
@@ -190,6 +191,12 @@ export function requoteCommand(f: FormData, base: FormBase, pendingRows: Install
     note: optional(f, entryField.note),
   }
   must(plan?.cardTerms, 'Choose a card plan.')
+  checkEditorSubmission(
+    f,
+    'requote',
+    undefined,
+    pendingRows.flatMap((row) => scheduleRowFields(row.id)),
+  )
   const installments: Installment[] = pendingRows.map((row) => ({
     id: row.id,
     due: value(f, scheduleField('due', row.id)),

@@ -18,6 +18,12 @@ export function textColumn(data: FormData, field: string) {
   })
 }
 
+/** A rendered row count distinguishes no rows from lost controls. */
+export function hasFormRowCount(data: FormData, field: string, rows: number) {
+  const count = fieldText(data, field).trim()
+  return /^\d+$/.test(count) && Number(count) === rows
+}
+
 /** Reject unmapped data rather than passing a partial instruction to the journal.
  * Allowed columns/checkbox groups can have multiple values; other keys cannot. */
 export function checkFormFields(

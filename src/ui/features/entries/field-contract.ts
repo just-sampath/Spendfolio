@@ -26,6 +26,7 @@ export const entryField = {
   card: 'card',
   catColor: 'cat-color',
   catIcon: 'cat-icon',
+  catCount: 'cat-count',
   catId: 'cat-id',
   catName: 'cat-name',
   category: 'category',
@@ -58,9 +59,11 @@ export const entryField = {
   firstDays: 'first-days',
   from: 'from',
   fundAccount: 'fund-account',
+  fundCount: 'fund-count',
   fundValue: 'fund-value',
   goal: 'goal',
   gst: 'gst',
+  instCount: 'inst-count',
   instDue: 'inst-due',
   instFee: 'inst-fee',
   instFeeGst: 'inst-fee-gst',
@@ -130,6 +133,8 @@ const scheduleColumns = ['due', 'principal', 'interest', 'fee', 'tax', 'fee-tax'
 
 export const batchField = (column: (typeof batchColumns)[number], row: number) => `${column}-${row}` as const
 export const scheduleField = (column: (typeof scheduleColumns)[number], row: string) => `${column}-${row}` as const
+export const batchRowFields = (row: number) => batchColumns.map((column) => batchField(column, row))
+export const scheduleRowFields = (row: string) => scheduleColumns.map((column) => scheduleField(column, row))
 export const archiveCategoryField = (id: string) => `archive-${id}` as const
 export const refundShareField = (person: string) => `refund-${person}` as const
 export type EntryField =
@@ -190,6 +195,7 @@ const entryModes = {
     fields.amount,
     fields.category,
     fields.project,
+    fields.fundCount,
     ...fundingFields,
     ...shareFields,
     fields.shareCount,
@@ -199,7 +205,7 @@ const entryModes = {
   transfer: [fields.amount, fields.from, fields.to],
   refund: [...paid, ...linked, fields.ownRefund, fields.refundCategory],
   cashback: [...paid, ...linked, ...statementCredit],
-  'card-payment': [fields.card, fields.statement, ...fundingFields, ...linked],
+  'card-payment': [fields.card, fields.statement, fields.fundCount, ...fundingFields, ...linked],
   adjustment: paid,
   valuation: paid,
   lend: person,
@@ -227,7 +233,7 @@ const forms = {
   budget: [fields.category, fields.month, fields.amount],
   reserve: [...paid, fields.goal],
   template: [...paid, fields.category],
-  catalog: [...categoryRows, fields.tag],
+  catalog: [fields.catCount, ...categoryRows, fields.tag],
   batch: [],
   statement: [fields.start, fields.close, fields.due, fields.amount, fields.minimum, fields.rounding],
   rewards: [fields.card, fields.points, fields.rewardKind],
@@ -249,6 +255,7 @@ const forms = {
     fields.noCost,
     fields.subsidy,
     ...quote,
+    fields.instCount,
     ...planRows,
     fields.count,
     fields.first,
@@ -257,7 +264,7 @@ const forms = {
     fields.fee,
   ],
   'card-emi-post': [...actual, fields.offsetAccount, fields.offsetAmount, fields.clawback],
-  installment: [...fundingFields, fields.statement],
+  installment: [fields.fundCount, ...fundingFields, fields.statement],
   'loan-payment': [
     fields.account,
     fields.principal,
@@ -279,10 +286,22 @@ const multiple = [...fundingFields, ...shareFields, ...planRows, ...categoryRows
 const dynamicColumns = (field: string, columns: readonly string[], suffix: RegExp) =>
   columns.some((column) => field.startsWith(column + '-') && suffix.test(field.slice(column.length + 1)))
 
-export function checkEditorSubmission(data: FormData, form: FormMode, mode: EntryMode = 'purchase') {
+export function checkEditorSubmission(
+  data: FormData,
+  form: FormMode,
+  mode: EntryMode = 'purchase',
+  boundRows?: readonly EntryField[],
+) {
+  const known = form === 'entry' ? [...meta, fields.receipt, ...entryModes[mode]] : [...meta, ...forms[form]]
+  if (boundRows) {
+    checkFormFields(data, [...known, ...boundRows], multiple)
+    return
+  }
+  // A generic form shell does not own the current row IDs. Dynamic command
+  // readers call this again with the exact keys from their rendered rows.
   checkFormFields(
     data,
-    form === 'entry' ? [...meta, fields.receipt, ...entryModes[mode]] : [...meta, ...forms[form]],
+    known,
     multiple,
     (name) =>
       (form === 'batch' && dynamicColumns(name, batchColumns, /^\d+$/)) ||

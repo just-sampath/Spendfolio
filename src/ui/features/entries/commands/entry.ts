@@ -1,3 +1,4 @@
+import { hasFormRowCount } from '../../../shared/form-data'
 import { checkEditorSubmission, entryField, refundShareField } from '../field-contract'
 import type { Command, Entry, Claim, SimpleCommand, Statement, Subscription, Holding } from '../../../../domain/model'
 import { must, parseMoney, sum } from '../../../../domain/math'
@@ -62,13 +63,8 @@ async function purchaseCommand(
   )
   const people = values(f, entryField.sharePerson)
   const portions = values(f, entryField.shareValue)
-  const shareCount = value(f, entryField.shareCount)
-  const expectedShares = Number(shareCount)
   must(
-    /^\d+$/.test(shareCount) &&
-      Number.isSafeInteger(expectedShares) &&
-      expectedShares === people.length &&
-      people.length === portions.length,
+    hasFormRowCount(f, entryField.shareCount, people.length) && people.length === portions.length,
     'Each friend must have a matching share amount. Review the shared costs before saving.',
   )
   const shares = people.map((person, index) => {
@@ -210,7 +206,11 @@ export async function entryCommand(
     CreditChoices & { mode: EntryMode; obligation?: string; statements: Statement[]; correct: boolean },
 ) {
   const mode = choices.mode
-  checkEditorSubmission(f, 'entry', mode)
+  const shareKeys =
+    mode === 'refund' && choices.manualRefund
+      ? (choices.claim?.shares ?? []).map((share) => refundShareField(share.person))
+      : []
+  checkEditorSubmission(f, 'entry', mode, shareKeys)
   const meta = formMeta(f, base, mode !== 'amend')
   const attachment = await readReceipt(f, base.operation)
   const m = { ...meta, receipt: attachment?.id }

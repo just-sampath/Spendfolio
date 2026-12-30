@@ -182,6 +182,7 @@ export function FundingRows({
   const remainder = mode === 'purchase' && gross !== undefined && total !== undefined ? gross - total : undefined
   return (
     <div className={'form-set wide ' + (mode === 'purchase' ? 'fast-funding' : '')}>
+      <input type="hidden" name={entryField.fundCount} value={rows.length} />
       <div className="form-set-head">
         <span>
           <Wallet size={17} /> {mode === 'purchase' ? 'Paid with' : 'Payment sources'}
@@ -283,7 +284,12 @@ export function ShareRows({
             <Users size={17} /> Shared cost
           </span>
         </div>
-        <small>Add someone under Shared money before assigning a share.</small>
+        <input type="hidden" name={entryField.shareCount} value={rows.length} />
+        <small>
+          {rows.length
+            ? 'Unarchive the friend under Shared money before saving these shares.'
+            : 'Add someone under Shared money before assigning a share.'}
+        </small>
       </div>
     )
   return (
@@ -349,6 +355,7 @@ export function Rows({ day, card = false }: { day: string; card?: boolean }) {
   const next = useRef(1)
   return (
     <div className="wide manual-rows">
+      <input type="hidden" name={entryField.instCount} value={rows.length} />
       <div className="form-set-head">
         <span>Exact lender rows</span>
         <button
@@ -392,6 +399,7 @@ export function Categories({ catalog }: { catalog: ScreenProps['data']['catalog'
   const [rows, setRows] = useState(catalog.categories)
   return (
     <div className="wide edit-categories">
+      <input type="hidden" name={entryField.catCount} value={rows.length} />
       <div className="form-set-head">
         <span>Category names, colors and icons</span>
         <button

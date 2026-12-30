@@ -1,4 +1,12 @@
-import { checkEditorSubmission, entryField } from '../src/ui/features/entries/field-contract'
+import {
+  archiveCategoryField,
+  batchField,
+  batchRowFields,
+  checkEditorSubmission,
+  entryField,
+  refundShareField,
+  scheduleField,
+} from '../src/ui/features/entries/field-contract'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -198,7 +206,7 @@ test('drifted note, missing or mismatched split fields cannot post a partial pur
   assert.equal(await p.ledger.entry(base.operation), undefined)
 })
 
-test('fee tax and explicit zero survive complete rendered schedule columns', async () => {
+test('explicit zero survives complete schedule and category columns', async () => {
   const p = await workspace()
   const schedule = readControls(
     p,
@@ -220,6 +228,8 @@ test('fee tax and explicit zero survive complete rendered schedule columns', asy
   assert.throws(() => planCommand(schedule, base, false, 'exact', 'stand'), /Complete every lender schedule row/)
   const catalog = readControls(p, { kind: 'catalog' })
   catalog.delete(entryField.catIcon)
+  assert.throws(() => categoriesCommand(catalog, base), /Complete every category row/)
+  for (const field of [entryField.catId, entryField.catName, entryField.catColor]) catalog.delete(field)
   assert.throws(() => categoriesCommand(catalog, base), /Complete every category row/)
 })
 
@@ -709,6 +719,140 @@ for (const [kind, run] of Object.entries(forms)) {
     await run(await workspace())
   })
 }
+
+test('a purchase with no saved friends submits an explicit zero share count', async () => {
+  const p = await workspace()
+  const solo = { ...p, data: { ...p.data, accounts: p.data.accounts.filter((account) => account.kind !== 'person') } }
+  const req: EntryRequest = { kind: 'entry', entryKind: 'purchase', account: 'main' }
+  const data = readControls(solo, req, { title: 'Coffee', amount: '172.09', time, category: 'food' })
+  assert.equal(data.get(entryField.shareCount), '0')
+  const entry = await save(p, await entryCommand(data, base, p.ledger, entryOptions(p, req)), {
+    type: 'purchase',
+    shares: [],
+    funding: [{ account: 'main', amount: 17209 }],
+  })
+  assert.equal(entry?.own, 17209)
+})
+
+test('a card payment cannot silently lose both fields of an entire funding row', async () => {
+  const p = await workspace()
+  const req: EntryRequest = { kind: 'entry', entryKind: 'card-payment', account: 'card' }
+  const data = readControls(p, req, { title: 'Split payment', 'fund-account': 'main', 'fund-value': '900.51', time })
+  const split = new FormData()
+  for (const [key, value] of data) split.append(key, value)
+  split.set(entryField.fundCount, '2')
+  split.append(entryField.fundAccount, 'cash')
+  split.append(entryField.fundValue, '122.09')
+  const { command } = await entryCommand(split, base, p.ledger, entryOptions(p, req))
+  assert.equal(command.type, 'card-payment')
+  assert.deepEqual(command.funding, [
+    { account: 'main', amount: 90051 },
+    { account: 'cash', amount: 12209 },
+  ])
+  data.set(entryField.fundCount, '2')
+  await assert.rejects(entryCommand(data, base, p.ledger, entryOptions(p, req)), /Complete every funding/)
+})
+
+test('manual EMI bill and close distinguish missing components from confirmed blank and zero', async () => {
+  const p = await workspace()
+  const plan = p.data.plans.find((item) => item.id === 'display-emi')!
+  const row = plan.installments.find((item) => !item.actual)!
+  const amounts = {
+    [entryField.actualPrincipal]: '500.51',
+    [entryField.actualInterest]: '100.00',
+    [entryField.actualInterestGst]: '18.00',
+    [entryField.actualFee]: '',
+    [entryField.actualFeeGst]: '0.00',
+    [entryField.actualRounding]: '-0.11',
+  }
+  for (const mode of ['bill', 'close'] as const) {
+    const data = readControls(
+      p,
+      { kind: 'card-emi-post', id: plan.id, entryKind: mode, schedule: row.id },
+      { ...amounts, [entryField.remaining]: '0.00', time },
+    )
+    const command = emiPostingCommand(data, base, mode, plan, row)
+    assert.ok(command.type === 'emi-bill' || command.type === 'emi-close')
+    assert.deepEqual(command.actual, {
+      day: date,
+      principal: 50051,
+      interest: 10000,
+      interestGst: 1800,
+      fee: 0,
+      feeGst: 0,
+      adjustment: -11,
+      remaining: 0,
+      statement: undefined,
+    })
+    for (const [field, value] of Object.entries(amounts)) {
+      data.delete(field)
+      assert.throws(() => emiPostingCommand(data, base, mode, plan, row), /every actual installment component/)
+      data.set(field, value)
+    }
+  }
+  const convert = readControls(p, { kind: 'card-emi-post', id: plan.id, entryKind: 'convert' }, { time })
+  assert.equal(emiPostingCommand(convert, base, 'convert', plan).type, 'emi-convert')
+  const offset = readControls(
+    p,
+    { kind: 'card-emi-post', id: plan.id, entryKind: 'offset' },
+    {
+      [entryField.offsetAccount]: 'main',
+      [entryField.offsetAmount]: '3.01',
+      time,
+    },
+  )
+  assert.equal(emiPostingCommand(offset, base, 'offset', plan).type, 'emi-offset')
+})
+
+test('only actual batch row IDs are accepted and every rendered type is explicit', async () => {
+  const p = await workspace()
+  const data = readControls(
+    p,
+    { kind: 'batch' },
+    {
+      'label-0': 'Coffee',
+      'label-1': 'Transport',
+      'amount-0': '123.45',
+      'amount-1': '567.89',
+      'account-0': 'main',
+      'account-1': 'main',
+      'time-0': time,
+      'time-1': time,
+    },
+  )
+  const second = new Map(batchRowFields(1).map((field) => [field, data.get(field)]))
+  for (const [field, value] of second) if (value !== null) data.set(field.replace(/-1$/, '-2'), value)
+  assert.throws(() => batchCommand(data, base, [0, 1]), /fields do not match/)
+  for (const field of second.keys()) data.delete(field)
+  const command = batchCommand(data, base, [0, 2])
+  assert.equal(command.type, 'batch')
+  assert.equal(command.postings.length, 2)
+  assert.equal(command.postings[1].label, 'Transport')
+  assertSubset(command.postings[1], { type: 'purchase', funding: [{ account: 'main', amount: 56789 }] })
+  data.delete(batchField('kind', 0))
+  assert.throws(() => batchCommand(data, base, [0, 2]), /type for each batch row/)
+})
+
+test('unused category, schedule and refund row keys are rejected rather than ignored', async () => {
+  const p = await workspace()
+  const catalog = readControls(p, { kind: 'catalog' })
+  catalog.set(archiveCategoryField('food'), 'on')
+  const accepted = categoriesCommand(catalog, base)
+  assert.equal(accepted.type, 'catalog')
+  assert.equal(accepted.categories?.find((category) => category.id === 'food')?.archived, true)
+  catalog.set(archiveCategoryField('not-a-rendered-category'), 'on')
+  assert.throws(() => categoriesCommand(catalog, base), /fields do not match/)
+  const plan = p.data.plans.find((plan) => plan.id === 'display-emi')!
+  const rows = plan.installments.filter((item) => !item.actual)
+  const schedule = readControls(p, { kind: 'requote', id: plan.id })
+  schedule.set(scheduleField('fee-tax', 'not-a-pending-installment'), '18.23')
+  assert.throws(() => requoteCommand(schedule, base, rows, plan), /fields do not match/)
+  const req: EntryRequest = { kind: 'entry', entryKind: 'refund', account: 'card', purchase: 'stand' }
+  const refund = readControls(p, req, { title: 'Refund', amount: '10', time })
+  const claim = await p.ledger.document<Claim>('stand')
+  refund.set(refundShareField('not-a-purchase-share'), '5.50')
+  await assert.rejects(entryCommand(refund, base, p.ledger, entryOptions(p, req, claim)), /fields do not match/)
+})
 
 test('entry editor amount feedback preserves normal, signed, and absolute-zero input rules', () => {
   assert.equal(entryAmountError('125.50', 'purchase'), '')

@@ -25,7 +25,12 @@ export function formSnapshot(root: HTMLElement | null): string {
 }
 /** What was typed so far, by field name. Rows and live choices keep their own. */
 export type Draft = Map<string, (string | boolean)[]>
-const rows: ReadonlySet<string> = new Set([...fundingFields, ...shareFields, entryField.shareCount])
+const rows: ReadonlySet<string> = new Set([
+  ...fundingFields,
+  ...shareFields,
+  entryField.fundCount,
+  entryField.shareCount,
+])
 const draftFields = (form: HTMLFormElement) =>
   Array.from(form.elements).filter(
     (el): el is HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement =>

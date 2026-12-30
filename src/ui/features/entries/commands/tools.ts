@@ -1,4 +1,4 @@
-import { batchField, entryField } from '../field-contract'
+import { batchField, batchRowFields, checkEditorSubmission, entryField } from '../field-contract'
 import type { Account, Command, Entry, SimpleCommand } from '../../../../domain/model'
 import { must, parseMoney } from '../../../../domain/math'
 import type { FormBase } from './meta'
@@ -17,6 +17,7 @@ export function reconcileCommand(f: FormData, base: FormBase, account?: Account)
   return { ...meta, type: 'reconcile', account: account.id, reported: amount(f, entryField.reported) }
 }
 export function batchCommand(f: FormData, base: FormBase, rows: number[]): Command {
+  checkEditorSubmission(f, 'batch', undefined, rows.flatMap(batchRowFields))
   const meta = {
     id: base.operation,
     label: base.label,
@@ -34,6 +35,7 @@ export function batchCommand(f: FormData, base: FormBase, rows: number[]): Comma
     const amount = parseMoney(value(f, batchField('amount', id))),
       account = value(f, batchField('account', id)),
       kind = value(f, batchField('kind', id))
+    must(kind === 'purchase' || kind === 'income' || kind === 'transfer', 'Choose a type for each batch row.')
     if (kind === 'income') return { ...item, type: 'income', amount, account }
     if (kind === 'transfer')
       return { ...item, type: 'transfer', amount, from: account, to: value(f, batchField('to', id)) }

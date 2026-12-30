@@ -65,6 +65,7 @@ To add a screen, form, command or kind of record, start with its type: `Route` o
 - Read with `useRead` and `ReadNotice` (`src/ui/shared/components/reading.tsx`). Save with `useSave` (`src/ui/shared/save.ts`) or `FormShell`. Don't write loading, busy or error flags by hand.
 - A figure is read, still being read, or failed. Never show a missing one as zero, or one under another account, month, card or plan.
 - Use the feature's typed field contract for a form's controls, draft and command parser. Do not invent a literal `name` in JSX. Add or update a save test when changing a control; confirm the saved ledger record, not just the submitted field. Reject incomplete repeated rows, and preserve the difference between a blank field and zero.
+- For repeated amounts, bind the submitted columns to the rendered row count or exact row IDs. Test a whole missing row, not just one missing cell. A blank amount can be an intentional zero; an absent required control cannot.
 - Handle every failed read, or write down why it is safe to ignore. If a save worked and the refresh failed, say both.
 - Ask for today's date when the user acts (`todayForAction`), not when the screen was drawn. The sample book keeps its own date.
 - Read shared data once per action, never inside a loop.

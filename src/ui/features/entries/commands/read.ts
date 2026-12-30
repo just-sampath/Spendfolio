@@ -1,4 +1,4 @@
-import { fieldText, textColumn } from '../../../shared/form-data'
+import { fieldText, hasFormRowCount, textColumn } from '../../../shared/form-data'
 import type { EntryField } from '../field-contract'
 import { entryField } from '../field-contract'
 import type { Attachment, ActualBill, CardTerms, Funding } from '../../../../domain/model'
@@ -18,7 +18,12 @@ export const tags = (f: FormData) =>
 export function readFunding(f: FormData, fallback?: number): Funding[] {
   const accounts = values(f, entryField.fundAccount)
   const amounts = values(f, entryField.fundValue)
-  must(accounts.length > 0 && accounts.length === amounts.length, 'Complete every funding source and amount.')
+  must(
+    accounts.length > 0 &&
+      accounts.length === amounts.length &&
+      hasFormRowCount(f, entryField.fundCount, accounts.length),
+    'Complete every funding source and amount.',
+  )
   return accounts.map((account, index) => {
     must(account, 'Choose an account for every funding source.')
     const entered = amounts[index].trim()
@@ -48,14 +53,18 @@ export function readTerms(f: FormData): CardTerms {
   }
 }
 export function readActual(f: FormData, day: string): ActualBill {
+  const actualAmount = (field: EntryField) => {
+    must(f.has(field), 'Complete every actual installment component.')
+    return amountOrZero(f, field)
+  }
   return {
     day,
-    principal: amountOrZero(f, entryField.actualPrincipal),
-    interest: amountOrZero(f, entryField.actualInterest),
-    interestGst: amountOrZero(f, entryField.actualInterestGst),
-    fee: amountOrZero(f, entryField.actualFee),
-    feeGst: amountOrZero(f, entryField.actualFeeGst),
-    adjustment: amountOrZero(f, entryField.actualRounding),
+    principal: actualAmount(entryField.actualPrincipal),
+    interest: actualAmount(entryField.actualInterest),
+    interestGst: actualAmount(entryField.actualInterestGst),
+    fee: actualAmount(entryField.actualFee),
+    feeGst: actualAmount(entryField.actualFeeGst),
+    adjustment: actualAmount(entryField.actualRounding),
     remaining: optionalAmount(f, entryField.remaining),
     statement: value(f, entryField.actualStatement) || undefined,
   }

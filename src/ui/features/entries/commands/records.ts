@@ -1,4 +1,5 @@
-import { archiveCategoryField, entryField } from '../field-contract'
+import { hasFormRowCount } from '../../../shared/form-data'
+import { archiveCategoryField, checkEditorSubmission, entryField } from '../field-contract'
 import type { Account, Command, Kind, Project, Subscription, Budget } from '../../../../domain/model'
 import { must } from '../../../../domain/math'
 import type { FormBase } from './meta'
@@ -148,11 +149,13 @@ export function reserveCommand(f: FormData, base: FormBase): Command {
 export function categoriesCommand(f: FormData, base: FormBase): Command {
   const meta = formMeta(f, base)
   const ids = values(f, entryField.catId)
+  checkEditorSubmission(f, 'catalog', undefined, ids.map(archiveCategoryField))
   const names = values(f, entryField.catName)
   const colors = values(f, entryField.catColor)
   const icons = values(f, entryField.catIcon)
   must(
-    [names, colors, icons].every((column) => column.length === ids.length),
+    hasFormRowCount(f, entryField.catCount, ids.length) &&
+      [names, colors, icons].every((column) => column.length === ids.length),
     'Complete every category row.',
   )
   return {
