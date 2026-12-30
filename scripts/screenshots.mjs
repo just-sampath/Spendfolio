@@ -19,7 +19,7 @@ async function expense(page) {
   await page.getByRole('button',{name:'New entry',exact:true}).click()
   const d=page.getByRole('dialog',{name:'New entry'})
   await d.getByLabel('Full amount (₹)').fill('1450.50')
-  await d.getByLabel('Description').fill('Coorg cafe & breakfast')
+  await d.getByLabel('Note (optional)').fill('Coorg cafe & breakfast')
   await d.getByLabel('Category',{exact:true}).selectOption('food')
   await d.locator('select[name=fund-account]').selectOption('card')
   await d.getByRole('button',{name:'Save ₹1,450.50',exact:true}).waitFor()

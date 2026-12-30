@@ -83,13 +83,35 @@ function useEntrySources(req: EntryRequest, p: Pick<FormProps['p'], 'data' | 're
 function useEntryDraft(kind: EntryRequest['kind'], mode: EntryMode, setMode: (mode: EntryMode) => void) {
   const [typedAmount, setTypedAmount] = useState<string>(),
     [amountProblem, setAmountProblem] = useState('')
-  const [keypadOpen, setKeypadOpen] = useState(false)
+  const [amountMethod, setAmountMethod] = useState<'keypad' | 'keyboard'>(() =>
+    typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches ? 'keypad' : 'keyboard',
+  )
+  const [keypadOpen, setKeypadOpen] = useState(amountMethod === 'keypad')
   const amountInput = useRef<HTMLInputElement>(null)
   function changeAmount(raw: string) {
     setTypedAmount(raw)
     const message = entryAmountError(raw, mode)
     amountInput.current?.setCustomValidity(message)
     if (amountProblem) setAmountProblem(message)
+  }
+  function showKeypad() {
+    setAmountMethod('keypad')
+    setKeypadOpen(true)
+    const input = amountInput.current
+    if (input) input.inputMode = 'none'
+    // This explicit action dismisses a keyboard left open by another field.
+    if (document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement)
+      document.activeElement.blur()
+  }
+  function useDeviceKeyboard() {
+    setAmountMethod('keyboard')
+    setKeypadOpen(false)
+    const input = amountInput.current
+    if (input) {
+      // Set synchronously within the user's tap before asking the platform to open its keyboard.
+      input.inputMode = 'decimal'
+      input.focus()
+    }
   }
   const [paymentTotal, setPaymentTotal] = useState<number>()
   const formRef = useRef<HTMLFormElement>(null),
@@ -113,7 +135,7 @@ function useEntryDraft(kind: EntryRequest['kind'], mode: EntryMode, setMode: (mo
     setMode(k)
     setPaymentTotal(undefined)
     setAmountProblem('')
-    setKeypadOpen(false)
+    setKeypadOpen(amountMethod === 'keypad')
   }
   useLayoutEffect(() => {
     if (formRef.current && draft.current.size) fillDraft(formRef.current, draft.current, mode)
@@ -130,6 +152,9 @@ function useEntryDraft(kind: EntryRequest['kind'], mode: EntryMode, setMode: (mo
     setPaymentTotal,
     keypadOpen,
     setKeypadOpen,
+    amountMethod,
+    showKeypad,
+    useDeviceKeyboard,
     formRef,
     rows,
     draftProject: draft.current.get(entryField.project)?.[0],

@@ -1,7 +1,7 @@
 import { test,expect } from '@playwright/test'
 import type { Locator,Page,TestInfo } from '@playwright/test'
 import { fileURLToPath } from 'node:url'
-import { nav } from './navigation'
+import { nav, entryDescription } from './navigation'
 
 const pdf=fileURLToPath(new URL('../fixtures/statement-pdf/reconciliation.pdf',import.meta.url))
 const phrase='entirely fictional analytics test phrase'
@@ -30,7 +30,7 @@ async function purchase(page:Page,card:string,label:string,amount:string,date:st
   await page.getByRole('button',{name:'New entry',exact:true}).filter({visible:true}).first().click()
   const d=page.getByRole('dialog',{name:'New entry'})
   await d.getByLabel('Full amount (₹)').fill(amount)
-  await d.getByLabel('Description',{exact:true}).fill(label)
+  await (await entryDescription(d)).fill(label)
   await d.getByLabel('Date',{exact:true}).fill(date)
   await d.getByLabel('Time',{exact:true}).fill('12:15')
   await d.getByLabel('Category',{exact:true}).selectOption(category)
@@ -160,7 +160,7 @@ test('card analytics stays read-only: offline PDF staging, explicit reconciliati
   await expect(banner).toContainText('₹645.37')
   await banner.getByRole('button',{name:'Record payment'}).click()
   const payment=page.getByRole('dialog',{name:'New entry'})
-  await payment.getByLabel('Description',{exact:true}).fill('Fictional after-close payment')
+  await (await entryDescription(payment)).fill('Fictional after-close payment')
   await payment.getByLabel('Date',{exact:true}).fill('2026-12-05')
   await payment.getByLabel('Time',{exact:true}).fill('11:35')
   await payment.getByLabel('Funding account').selectOption({label:'Fictional bank · Bank account'})

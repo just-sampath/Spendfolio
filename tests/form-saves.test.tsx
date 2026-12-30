@@ -153,6 +153,32 @@ test('rendered purchase saves ₹600 own, ₹400 owed and the note from a ₹1,0
   assert.equal((await p.ledger.document<Account>('mira'))!.balance - before, 40000)
 })
 
+test('one everyday note supplies the journal label without losing complete detail or merchant identity', async () => {
+  const p = await workspace()
+  const req: EntryRequest = { kind: 'entry', entryKind: 'purchase', account: 'main' }
+  const note = 'A'.repeat(99) + '🪴 after a long first line\nSecond line of the actual note'
+  const data = readControls(p, req, { amount: '91.37', category: 'food', time, note, merchant: 'Distinct merchant' })
+  assert.equal(data.get(entryField.title), '')
+  const entry = await save(p, await entryCommand(data, base, p.ledger, entryOptions(p, req)), {
+    type: 'purchase',
+    label: 'A'.repeat(99),
+    note,
+    merchant: 'Distinct merchant',
+    funding: [{ account: 'main', amount: 9137 }],
+  })
+  assert.equal(entry?.note, note)
+  assert.equal(entry?.label, 'A'.repeat(99))
+})
+test('an intentionally blank everyday note is valid and falls back to the entry label', async () => {
+  const p = await workspace()
+  const req: EntryRequest = { kind: 'entry', entryKind: 'income', account: 'main' }
+  const data = readControls(p, req, { amount: '7.01', time })
+  const entry = await save(p, await entryCommand(data, base, p.ledger, entryOptions(p, req)), {
+    type: 'income', label: base.label, amount: 701, note: undefined,
+  })
+  assert.equal(entry?.amount, 701)
+})
+
 test('drifted note, missing or mismatched split fields cannot post a partial purchase', async () => {
   const p = await workspace()
   const req: EntryRequest = { kind: 'entry', entryKind: 'purchase', account: 'main', person: 'mira' }

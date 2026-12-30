@@ -54,6 +54,7 @@ export function NativeAmount<Name extends string>({
   prominent = false,
   onValue,
   inputRef,
+  inputMode = amountInputProps.inputMode,
   error,
 }: {
   label: string
@@ -64,6 +65,7 @@ export function NativeAmount<Name extends string>({
   prominent?: boolean
   onValue?: (raw: string) => void
   inputRef?: Ref<HTMLInputElement>
+  inputMode?: 'decimal' | 'none'
   error?: string
 }) {
   const id = useId()
@@ -72,6 +74,7 @@ export function NativeAmount<Name extends string>({
       ref={inputRef}
       name={name}
       {...amountInputProps}
+      inputMode={inputMode}
       placeholder={prominent ? '—' : amountInputProps.placeholder}
       defaultValue={opc(initial)}
       required={required}

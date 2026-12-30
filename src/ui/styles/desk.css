@@ -9,7 +9,7 @@ input::placeholder,textarea::placeholder {color:var(--muted)}
 input[type=checkbox],input[type=radio] {min-height:0;accent-color:var(--link)}
 button,summary,input,select,textarea {touch-action:manipulation}
 :where(button,input,select,textarea,summary,a):focus-visible {outline:3px solid var(--focus);outline-offset:2px}
-.button,.icon-button,.quick-template,.calculator-keys button {
+.button,.icon-button,.quick-template {
   border-radius:8px;min-height:44px;transition:transform var(--key-time) ease,box-shadow var(--key-time) ease,background-color .14s ease;
 }
 .button:not(.plain),.icon-button:not(.plain),.quick-template:not(.manage-template) {border:1px solid var(--line-2);background:var(--key);color:var(--ink);box-shadow:0 2px 0 var(--edge)}
@@ -267,15 +267,6 @@ button,summary,input,select,textarea {touch-action:manipulation}
 .fast-entry .modal-foot p {max-width:none}
 .fast-entry .modal-foot .button.primary {min-width:128px;max-width:100%;font-size:.88rem}
 .fast-entry>.notice {margin:0 12px 6px;align-self:stretch;flex:none}
-.fast-entry .calculator-deck {display:grid;grid-template-columns:minmax(0,1.55fr) minmax(112px,1fr);gap:9px}
-.calculator-keys {display:grid;min-width:0;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
-.calculator-keys button {padding:0;min-width:0;min-height:44px;font-family:var(--figures);font-size:1.14rem;line-height:1.02}
-.calculator-keys .key-backspace {grid-column:4;grid-row:1/4;align-self:stretch;font-size:.87rem}
-.fast-entry .calculator-deck .save-actions {display:flex;flex-direction:column;align-items:stretch;justify-content:stretch;gap:5px}
-.fast-entry .calculator-deck .save-actions .primary {flex:1;min-width:0;overflow-wrap:anywhere;min-height:44px}
-.fast-entry .calculator-deck .save-actions .secondary {order:2}
-.fast-entry .calculator-deck .save-actions p {display:none}
-.fast-entry .calculator-deck .save-actions .button {width:100%}
 @media(min-width:1360px){
   .has-entry-desk .app-content {margin-right:var(--drawer-width)}
   .has-entry-desk .topbar {padding-inline:clamp(13px,2vw,26px)}
@@ -369,17 +360,10 @@ button,summary,input,select,textarea {touch-action:manipulation}
   .fast-entry .entry-type>select {max-width:none}
   .fast-entry .entry-type>.segmented button {min-height:44px}
   .fast-entry {flex:1}
-  .fast-entry .calculator-deck {padding-inline:max(10px,env(safe-area-inset-left)) max(10px,env(safe-area-inset-right));grid-template-columns:minmax(0,1.7fr) minmax(91px,1fr)}
   .fast-entry .fast-amount input {font-size:clamp(1.9rem,8vw,2.65rem)}
   .fast-entry .entry-tape :is(input,select,textarea),.gate :is(input,select) {font-size:16px}
   .fast-entry .entry-tape .fast-amount input {font-size:clamp(1.9rem,8vw,2.65rem)}
   .fast-entry .modal-foot p {display:none}
-}
-@media(max-width:699px) and (max-height:640px) {
-  .fast-entry .calculator-deck {display:block}
-  .fast-entry .calculator-keys {display:none}
-  .fast-entry .calculator-deck .save-actions {flex-direction:row}
-  .fast-entry .calculator-deck .save-actions .secondary {order:0;width:auto}
 }
 @media(max-width:375px){
   .month-control .icon-button {min-width:27px}
@@ -405,10 +389,6 @@ button,summary,input,select,textarea {touch-action:manipulation}
   .fast-entry .fast-funding .repeat-row.single-fund {margin-top:0}
   .fast-entry .fast-funding:has(.single-fund)>small {display:none}
 }
-:root[data-keyboard=visible] .fast-entry .calculator-deck {display:block}
-:root[data-keyboard=visible] .fast-entry .calculator-keys {display:none}
-:root[data-keyboard=visible] .fast-entry .calculator-deck .save-actions {flex-direction:row}
-:root[data-keyboard=visible] .fast-entry .calculator-deck .save-actions .secondary {order:0;width:auto}
 
 .plan-cost {margin:13px 0 0;padding:11px 12px;background:var(--well);border:1px solid var(--line);border-radius:8px}
 .plan-cost h3 {font-size:1rem;margin:0 0 3px}

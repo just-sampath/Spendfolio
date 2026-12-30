@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { nav } from './navigation'
+import { nav, entryDescription } from './navigation'
 
 type GateMode='normal'|'fail'|'pause'
 declare global {
@@ -52,7 +52,7 @@ async function createBook(page:Page){
 async function record(page:Page,name:string,amount:string,day?:string){
   await page.getByRole('button',{name:'New entry',exact:true}).filter({visible:true}).first().click()
   const form=page.getByRole('dialog',{name:'New entry'})
-  await form.getByLabel('Description').fill(name)
+  await (await entryDescription(form)).fill(name)
   if(day)await form.getByLabel('Date',{exact:true}).fill(day)
   await form.getByLabel('Full amount (₹)').fill(amount)
   await form.getByLabel('Category',{exact:true}).selectOption('food')

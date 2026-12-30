@@ -9,3 +9,15 @@ export async function nav(page:Page,name:string){
   await page.locator('.desk-nav, .mobile-tools').getByRole('button',{name:'More sections',exact:true}).filter({visible:true}).click()
   await page.getByRole('dialog',{name:'All tools'}).getByRole('button',{name:label,exact:true}).click()
 }
+
+/** An explicit title is optional for daily entries; disclose it before editing.
+ * Old financial scenarios deliberately set their descriptions rather than
+ * assuming what the single note will generate. */
+export async function entryDescription(dialog: import('@playwright/test').Locator) {
+  const description = dialog.getByLabel('Description',{exact:true})
+  if (!(await description.isVisible())) {
+    const custom = dialog.getByText('Custom description (optional)',{exact:true})
+    if (await custom.isVisible()) await custom.click()
+  }
+  return description
+}

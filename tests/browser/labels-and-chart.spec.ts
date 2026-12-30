@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { nav } from './navigation'
+import { nav, entryDescription } from './navigation'
 
 async function sample(page:Page) {
   await page.goto('./')
@@ -90,7 +90,7 @@ test('named control groups and numbered selectors work in a split shared purchas
   await page.getByRole('button',{name:'New entry',exact:true}).filter({visible:true}).first().click()
   const entry=page.getByRole('dialog',{name:'New entry',exact:true})
   await expect(entry.getByRole('group',{name:'Common entry types',exact:true}).getByRole('button',{name:'Expense',exact:true})).toBeVisible()
-  await entry.getByLabel('Description',{exact:true}).fill('Numbered sample funding and shares')
+  await (await entryDescription(entry)).fill('Numbered sample funding and shares')
   await entry.getByLabel('Full amount (₹)',{exact:true}).fill('150.26')
   await entry.getByLabel('Category',{exact:true}).selectOption('food')
   await entry.getByRole('combobox',{name:'Funding account 1',exact:true}).selectOption('card')

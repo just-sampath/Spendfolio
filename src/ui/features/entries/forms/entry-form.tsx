@@ -8,6 +8,7 @@ import { receiptTypes } from '../../../../data/repository'
 import { ownAccounts } from '../../../shared/arrange'
 import { Field, Money } from '../../../shared/components/panels'
 import { Modal } from '../../../shared/components/dialog'
+import { Button } from '../../../shared/components/button'
 import { ReadNotice } from '../../../shared/components/reading'
 import { EntryTypeMenu, EntryWhen } from '../editor-controls'
 import { Picker, accOpts, Amount, FundingRows, asDraft, ShareRows, optionBlank, peopleOpts } from '../form-fields'
@@ -83,6 +84,9 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
     setPaymentTotal,
     keypadOpen,
     setKeypadOpen,
+    amountMethod,
+    showKeypad,
+    useDeviceKeyboard,
     formRef,
     rows,
     draftProject,
@@ -108,6 +112,7 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
   ))
   const fast = req.kind === 'entry'
   const quickType = fast && ['purchase', 'income', 'transfer'].includes(mode)
+  const singleNote = quickType && !req.action && !req.template && !req.holding && !req.subscription
   const useTemplates = quickType && !req.action && !req.holding && !req.subscription && mode === 'purchase'
   const simple = [
     'purchase',
@@ -140,6 +145,7 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
       prominent
       onValue={changeAmount}
       inputRef={amountInput}
+      inputMode={amountMethod === 'keypad' ? 'none' : 'decimal'}
       error={amountProblem}
       suffix={
         mode === 'valuation'
@@ -212,26 +218,28 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
             )}
           </div>
         )}
-        <NameField
-          mode={mode}
-          initial={
-            mode === 'reversal'
-              ? 'Reversal · ' + (originalEntry?.label ?? 'entry')
-              : mode === 'amend'
-                ? originalEntry?.label
-                : (dup?.label ??
-                  sub?.name ??
-                  insurance?.name ??
-                  template?.name ??
-                  (settlement
-                    ? ((settlement.remaining > 0 ? 'Reimbursement · ' : 'Repayment · ') + settlement.label).slice(
-                        0,
-                        100,
-                      )
-                    : undefined))
-          }
-          caption="Description"
-        />
+        {!singleNote && (
+          <NameField
+            mode={mode}
+            initial={
+              mode === 'reversal'
+                ? 'Reversal · ' + (originalEntry?.label ?? 'entry')
+                : mode === 'amend'
+                  ? originalEntry?.label
+                  : (dup?.label ??
+                    sub?.name ??
+                    insurance?.name ??
+                    template?.name ??
+                    (settlement
+                      ? ((settlement.remaining > 0 ? 'Reimbursement · ' : 'Repayment · ') + settlement.label).slice(
+                          0,
+                          100,
+                        )
+                      : undefined))
+            }
+            caption="Description"
+          />
+        )}
         {mode === 'purchase' && (
           <datalist id="entry-description-suggestions">
             {data.catalog.merchants.map((m) => (
@@ -239,17 +247,7 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
             ))}
           </datalist>
         )}
-        {quickType && (
-          <Field label="Note (optional)" wide>
-            <textarea
-              name={entryField.note}
-              rows={1}
-              maxLength={2000}
-              placeholder="Anything worth remembering"
-              defaultValue={dup?.note ?? template?.note}
-            />
-          </Field>
-        )}
+        {singleNote && <NoteField initial={dup?.note ?? template?.note} />}
         {mode !== 'amend' && (
           <EntryWhen
             label="Date"
@@ -619,6 +617,14 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
             </p>
           </>
         )}
+        {singleNote && (
+          <details className="wide form-details custom-description">
+            <summary>
+              Custom description (optional) <ChevronDown size={15} aria-hidden="true" />
+            </summary>
+            <NameField mode={mode} caption="Description" required={false} />
+          </details>
+        )}
         {mode !== 'reversal' && (
           <details className="wide form-details" open={mode === 'amend' || undefined}>
             <summary>
@@ -652,7 +658,7 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
                   <option key={t} value={t} />
                 ))}
               </datalist>
-              {!quickType && <NoteField initial={originalEntry?.note ?? dup?.note ?? template?.note} />}
+              {!singleNote && <NoteField initial={originalEntry?.note ?? dup?.note ?? template?.note} />}
               {mode !== 'amend' && req.action !== 'correct' && (
                 <label className="receipt-file wide">
                   <Paperclip size={17} />
@@ -686,11 +692,12 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
         autoComplete="off"
         ref={formRef}
         onSubmit={submit}
-        onFocusCapture={(e) => {
-          const target = e.target as HTMLElement
-          if (
+        onFocusCapture={(event) => {
+          const target = event.target as HTMLElement
+          if (target === amountInput.current && target instanceof HTMLInputElement && target.inputMode === 'none')
+            setKeypadOpen(true)
+          else if (
             keypadOpen &&
-            target !== amountInput.current &&
             (target instanceof HTMLInputElement ||
               target instanceof HTMLSelectElement ||
               target instanceof HTMLTextAreaElement)
@@ -740,7 +747,10 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
           {hasKeypad && (
             <AmountKeypad
               keypadOpen={keypadOpen}
-              setKeypadOpen={setKeypadOpen}
+              amountMethod={amountMethod}
+              showKeypad={showKeypad}
+              hideKeypad={() => setKeypadOpen(false)}
+              useDeviceKeyboard={useDeviceKeyboard}
               saving={saving}
               busy={busy}
               mode={mode}
@@ -752,12 +762,12 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
             <p>
               <ShieldCheck size={15} /> Stays on this device
             </p>
-            <button type="button" className="button secondary" disabled={saving || busy} onClick={close}>
+            <Button tone="secondary" disabled={saving || busy} onClick={close}>
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
-              className="button primary"
+              tone="primary"
               disabled={
                 saving ||
                 busy ||
@@ -781,7 +791,7 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
                         : 'Save'}
                 </>
               )}
-            </button>
+            </Button>
           </div>
         </div>
       </form>

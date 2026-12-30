@@ -1,4 +1,4 @@
-import { nav } from './navigation'
+import { nav, entryDescription } from './navigation'
 import { expect,test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
@@ -37,7 +37,7 @@ test('Today prioritises actual balances, due dates and reviewing an editable tem
   await expect(d.getByLabel('Description')).toHaveValue('Filter coffee');await expect(d.getByLabel('Full amount (₹)')).toHaveValue('120.00')
   await expect(d.getByRole('button',{name:'Save ₹120.00',exact:true})).toBeVisible()
   await d.getByLabel('Full amount (₹)').fill('121.35');await expect(d.getByRole('button',{name:'Save ₹121.35',exact:true})).toBeVisible()
-  await d.getByLabel('Description').fill('Unsaved template edit');await d.getByRole('button',{name:'Cancel'}).click()
+  await (await entryDescription(d)).fill('Unsaved template edit');await d.getByRole('button',{name:'Cancel'}).click()
   await page.getByRole('alertdialog',{name:'Discard this draft?'}).getByRole('button',{name:'Discard',exact:true}).click()
   await expect(d).toHaveCount(0)
   await expect(page.getByText('Unsaved template edit',{exact:true})).toHaveCount(0)
@@ -50,7 +50,7 @@ test('Fast entry validates split funding and exact purchase shares; collapsed in
   const pos=await amount.boundingBox();const pen=await context.newCDPSession(page)
   await pen.send('Input.dispatchMouseEvent',{type:'mousePressed',x:pos!.x+20,y:pos!.y+12,button:'left',pointerType:'pen',clickCount:1,force:.6})
   await pen.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:pos!.x+20,y:pos!.y+12,button:'left',pointerType:'pen',clickCount:1})
-  await expect(amount).toBeFocused();await amount.fill('1450.25');await d.getByLabel('Description').fill('Verified partitioned expense');await d.getByLabel('Category',{exact:true}).selectOption('food')
+  await expect(amount).toBeFocused();await amount.fill('1450.25');await (await entryDescription(d)).fill('Verified partitioned expense');await d.getByLabel('Category',{exact:true}).selectOption('food')
   await d.locator('select[name=fund-account]').selectOption('card');await d.getByRole('button',{name:'Split funding'}).click()
   await d.locator('select[name=fund-account]').nth(1).selectOption('cash')
   await d.getByLabel('Funding amount 1').fill('1000');await d.getByLabel('Funding amount 2').fill('400')
@@ -69,7 +69,7 @@ test('Bill remaining and installment posting are independent from real linked fr
   const bill=page.getByRole('article',{name:'Latest card bill'});await expect(bill.getByText('₹13,990.35',{exact:true})).toBeVisible();await expect(bill.getByText('30 Dec 2026',{exact:true})).toBeVisible()
   await expect(page.getByRole('region',{name:'Current card position'}).getByText('Unbilled linked EMI principal')).toBeVisible()
   await bill.getByRole('button',{name:'Record payment'}).click();const d=page.getByRole('dialog');await expect(d.getByText('A card payment moves money. It is not another expense.')).toBeVisible()
-  await d.getByLabel('Description').fill('Additional synthetic card payment');await d.locator('select[name=fund-account]').selectOption('main');await d.getByLabel('Funding amount 1').fill('123.45')
+  await (await entryDescription(d)).fill('Additional synthetic card payment');await d.locator('select[name=fund-account]').selectOption('main');await d.getByLabel('Funding amount 1').fill('123.45')
   await d.getByRole('button',{name:'Save ₹123.45',exact:true}).click();await expect(d).toHaveCount(0);await expect(bill.getByText('₹13,866.90',{exact:true})).toBeVisible()
   for(const viewport of [{width:390,height:844},{width:800,height:1280},{width:1280,height:800},{width:1440,height:900}]) {
     await page.setViewportSize(viewport);await nav(page,'Plans & EMIs');await page.getByRole('button',{name:/Studio display/}).click()

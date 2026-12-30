@@ -1,4 +1,4 @@
-import { nav } from './navigation'
+import { nav, entryDescription } from './navigation'
 import {expect,test} from '@playwright/test'
 import type {Page} from '@playwright/test'
 
@@ -23,7 +23,7 @@ test('reward program, checkout points and actual cashback credits remain differe
   await page.getByRole('button',{name:'New entry',exact:true}).first().click()
   d=page.getByRole('dialog',{name:'New entry'})
   await d.getByLabel('Full amount (₹)').fill('35')
-  await d.getByLabel('Description').fill('Synthetic reward checkout')
+  await (await entryDescription(d)).fill('Synthetic reward checkout')
   await d.getByLabel('Time',{exact:true}).fill('14:21');await d.getByLabel('Time',{exact:true}).scrollIntoViewIfNeeded();await capture(page,'phone-reward-time')
   await d.getByLabel('Date',{exact:true}).fill('2026-12-20')
   await d.getByLabel('Category',{exact:true}).selectOption('food')
@@ -37,7 +37,7 @@ test('reward program, checkout points and actual cashback credits remain differe
   await page.getByRole('button',{name:'New entry',exact:true}).first().click()
   d=page.getByRole('dialog',{name:'New entry'})
   await d.getByLabel('Full amount (₹)').fill('30')
-  await d.getByLabel('Description').fill('Fully covered reward checkout')
+  await (await entryDescription(d)).fill('Fully covered reward checkout')
   await d.getByLabel('Category',{exact:true}).selectOption('food')
   await d.getByText('Points used at checkout',{exact:true}).click()
   await d.getByLabel('Redeem from').selectOption('card')
@@ -48,7 +48,7 @@ test('reward program, checkout points and actual cashback credits remain differe
   await page.getByRole('button',{name:'Record direct cashback'}).click()
   d=page.getByRole('dialog',{name:'New entry'})
   await d.getByLabel('Amount (₹)').fill('2')
-  await d.getByLabel('Description').fill('Synthetic posted cashback')
+  await (await entryDescription(d)).fill('Synthetic posted cashback')
   await d.getByLabel('Time',{exact:true}).fill('13:22')
   await d.getByRole('button',{name:'Save ₹2.00',exact:true}).click();await expect(d).toHaveCount(0)
   await page.getByRole('button',{name:'Redeem to statement'}).click()
@@ -65,7 +65,7 @@ test('reward program, checkout points and actual cashback credits remain differe
   await page.getByRole('button',{name:'Record direct cashback'}).click()
   d=page.getByRole('dialog',{name:'New entry'})
   await d.getByLabel('Amount (₹)').fill('1')
-  await d.getByLabel('Description').fill('Same date but after statement close')
+  await (await entryDescription(d)).fill('Same date but after statement close')
   await d.getByLabel('Date',{exact:true}).fill('2026-12-12')
   await d.getByLabel('Apply to statement (optional)').selectOption('dec-hdfc')
   await d.getByLabel('Amount issuer applied (₹)').fill('1')

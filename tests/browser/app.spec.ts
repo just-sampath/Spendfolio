@@ -1,4 +1,4 @@
-import { nav } from './navigation'
+import { nav, entryDescription } from './navigation'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
@@ -31,7 +31,7 @@ test('real encrypted vault records offline and restores a disk-backed backup',as
   await context.setOffline(true)
   await page.getByRole('button',{name:'New entry',exact:true}).click()
   const expense=page.getByRole('dialog',{name:'New entry'})
-  await expense.getByLabel('Description').fill('Offline coffee')
+  await (await entryDescription(expense)).fill('Offline coffee')
   await expense.getByLabel('Full amount (₹)').fill('95.07')
   await expense.getByLabel('Category',{exact:true}).selectOption('food')
   await expense.locator('select[name=fund-account]').selectOption({label:'Local cash · Cash'})
@@ -106,7 +106,7 @@ test('generic viewport checks and pen interaction use real reachable controls',a
     const add=page.getByRole('button',{name:'New entry',exact:true})
     await add.click()
     const f=page.getByRole('dialog')
-    await expect(f.getByLabel('Description')).toBeVisible()
+    await expect(await entryDescription(f)).toBeVisible()
     expect(await f.evaluate(n=>n.getBoundingClientRect().right<=window.innerWidth)).toBeTruthy()
     await page.keyboard.press('Escape')
   }
@@ -115,6 +115,6 @@ test('generic viewport checks and pen interaction use real reachable controls',a
   const cdp=await context.newCDPSession(page)
   await cdp.send('Input.dispatchMouseEvent',{type:'mousePressed',x:b.x+b.width/2,y:b.y+b.height/2,button:'left',pointerType:'pen',clickCount:1,force:.5})
   await cdp.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:b.x+b.width/2,y:b.y+b.height/2,button:'left',pointerType:'pen',clickCount:1})
-  const input=page.getByRole('dialog').getByLabel('Description')
+  const input=await entryDescription(page.getByRole('dialog'))
   await expect(input).toBeVisible();await input.fill('Pen-friendly expense');await expect(input).toHaveValue('Pen-friendly expense')
 })

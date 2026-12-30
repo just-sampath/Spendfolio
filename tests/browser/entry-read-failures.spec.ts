@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises'
 import { Ledger } from '../../src/data/repository'
 import { createVault, restoreVault } from '../../src/data/vault'
 import type { Account, Claim, ReceiptLink, Statement } from '../../src/domain/model'
-import { nav } from './navigation'
+import { nav, entryDescription } from './navigation'
 
 const phrase='fictional entry read failures only'
 const day='2026-12-21'
@@ -123,7 +123,7 @@ test('a failed shared refund read cannot post by click or direct form submit; re
   await arm(page,'documents',{hold:true})
   await original.getByRole('button',{name:'Refund',exact:true}).click()
   const form=page.getByRole('dialog',{name:'New entry',exact:true})
-  await form.getByLabel('Description').fill('Fictional owner-only refund')
+  await (await entryDescription(form)).fill('Fictional owner-only refund')
   await form.getByLabel('Amount (₹)',{exact:true}).fill('50.99')
   await form.getByLabel('Credited to').selectOption(funding)
   const save=form.getByRole('button',{name:'Save ₹50.99',exact:true})

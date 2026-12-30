@@ -9,7 +9,17 @@ import type { ScreenProps } from '../../../shared/types'
 import { Picker, accOpts } from '../form-fields'
 import { inPrintedBill } from '../commands/entry'
 
-export function NameField({ initial, caption = 'Name', mode }: { initial?: string; caption?: string; mode?: string }) {
+export function NameField({
+  initial,
+  caption = 'Name',
+  mode,
+  required = true,
+}: {
+  initial?: string
+  caption?: string
+  mode?: string
+  required?: boolean
+}) {
   return (
     <Field label={caption} wide>
       <input
@@ -19,7 +29,7 @@ export function NameField({ initial, caption = 'Name', mode }: { initial?: strin
         placeholder={mode !== undefined ? 'Merchant or description' : 'Give it a name'}
         maxLength={100}
         defaultValue={initial}
-        required
+        required={required}
       />
     </Field>
   )
@@ -97,7 +107,7 @@ export function NoteField({ initial }: { initial?: string }) {
       <textarea
         name={entryField.note}
         rows={2}
-        placeholder="Anything worth remembering"
+        placeholder="What was this for?…"
         maxLength={2000}
         defaultValue={initial}
       />
