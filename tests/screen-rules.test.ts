@@ -5,7 +5,7 @@ import type { Ledger } from '../src/data/repository'
 import { importStatus } from '../src/data/statement-import-status'
 import { billPosition } from '../src/domain/bill-position'
 import { monthTarget } from '../src/domain/budgets'
-import { cardUse, closingBalances, latestBillLeft } from '../src/domain/card-balance'
+import { cardUse, closingBalances, latestBillLeft, liveStatementBills, settlementPercent } from '../src/domain/card-balance'
 import { remainingBill } from '../src/domain/math'
 import type { Entry, Statement, Subscription } from '../src/domain/model'
 import { bulkDefaults, previousPayer, purchasesToLink, sameShop } from '../src/domain/statement-choices'
@@ -25,6 +25,18 @@ test('the live closing ledger matches the sample bill and an absent limit gives 
   assert.equal(balances[bill.id], bill.ledger)
   assert.equal(cardUse({...card, limit: undefined}, []).percent, 0)
   assert.equal(latestBillLeft([bill, {...bill, close: '2026-11-12', paid: 0}], card.id), remainingBill(bill))
+})
+
+test('the card screen shares the eight live-bill bound and counts cash plus issuer credit exactly',()=>{
+  const bills=Array.from({length:12},(_,index)=>({...bill,id:'test-bill-'+index}))
+  assert.deepEqual(liveStatementBills(bills).map(x=>x.id),bills.slice(0,8).map(x=>x.id))
+  assert.equal(bills.length,12)
+  assert.equal(settlementPercent({total:10000,paid:2500,creditApplied:1250}),37.5)
+  assert.equal(settlementPercent({total:10000,paid:9000,creditApplied:1000}),100)
+  assert.equal(settlementPercent({total:0,paid:0,creditApplied:0}),100)
+  assert.equal(settlementPercent({total:10000,paid:12000}),100)
+  assert.deepEqual(cardUse({...card,balance:-12345,limit:50000},[]),{owed:12345,unbilled:0,limit:50000,available:37655,percent:25})
+  assert.equal(cardUse({...card,limit:undefined},[]).available,0)
 })
 
 test('upcoming items sort by day and name, and a missing comparison stays unavailable', async () => {

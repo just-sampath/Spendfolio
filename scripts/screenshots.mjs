@@ -2,10 +2,11 @@ import { mkdir } from 'node:fs/promises'
 import { chromium } from 'playwright'
 import { preview } from 'vite'
 
-const service=await preview({preview:{host:'127.0.0.1',port:4168,strictPort:true}})
+const port=Number(process.env.SPENDFOLIO_SHOT_PORT??4168)
+const service=await preview({preview:{host:'127.0.0.1',port,strictPort:true}})
 const browser=await chromium.launch({args:['--disable-dev-shm-usage'],...(process.env.SPENDFOLIO_CHROMIUM?{executablePath:process.env.SPENDFOLIO_CHROMIUM}:{})})
-const baseURL='http://127.0.0.1:4168'
-const dir='docs/screenshots'
+const baseURL='http://127.0.0.1:'+port
+const dir=process.env.SPENDFOLIO_SHOT_DIR??'docs/screenshots'
 await mkdir(dir,{recursive:true})
 async function navigation(page,name) {
   const choices=page.locator('.desk-nav, .mobile-nav, .mobile-tools').getByRole('button',{name,exact:true}).filter({visible:true})
@@ -15,7 +16,7 @@ async function navigation(page,name) {
     await page.getByRole('dialog',{name:'All tools'}).getByRole('button',{name,exact:true}).click()
   }
 }
-async function expense(page) {
+async function expense(page,keypad=false) {
   await page.getByRole('button',{name:'New entry',exact:true}).click()
   const d=page.getByRole('dialog',{name:'New entry'})
   await d.getByLabel('Full amount (₹)').fill('1450.50')
@@ -23,11 +24,13 @@ async function expense(page) {
   await d.getByLabel('Category',{exact:true}).selectOption('food')
   await d.locator('select[name=fund-account]').selectOption('card')
   await d.getByRole('button',{name:'Save ₹1,450.50',exact:true}).waitFor()
+  if(keypad)await d.getByRole('button',{name:'Show keypad',exact:true}).click()
   await d.locator('.entry-tape').evaluate(el=>{if(document.activeElement instanceof HTMLElement)document.activeElement.blur();el.scrollTop=0})
 }
 const shots=[
   {key:'final-phone-today',width:360,height:800},
-  {key:'final-phone-entry',width:390,height:844,action:expense},
+  {key:'final-phone-entry',width:390,height:844,action:p=>expense(p,true)},
+  {key:'final-phone-entry-details',width:390,height:844,action:expense},
   {key:'final-phone-card-dark',width:430,height:930,theme:'dark',nav:'Credit cards',ready:'Statement left to pay'},
   {key:'final-tablet-portrait-accounts',width:800,height:1280,nav:'Accounts',ready:'Money you can use'},
   {key:'final-tablet-landscape-emi',width:1280,height:800,nav:'Plans & EMIs',action:async p=>{
@@ -44,7 +47,7 @@ const shots=[
 try{
   const targets=(process.env.SPENDFOLIO_SHOTS??'').split(',').filter(Boolean)
   for(const shot of shots.filter(s=>!targets.length||targets.includes(s.key))){
-    const ctx=await browser.newContext({viewport:{width:shot.width,height:shot.height},deviceScaleFactor:1,colorScheme:shot.theme??'light',reducedMotion:'reduce',locale:'en-IN'})
+    const ctx=await browser.newContext({viewport:{width:shot.width,height:shot.height},deviceScaleFactor:1,hasTouch:shot.width<=1280,isMobile:shot.width<=430,colorScheme:shot.theme??'light',reducedMotion:'reduce',locale:'en-IN'})
     try{
       const page=await ctx.newPage()
       await page.goto(baseURL)
@@ -55,7 +58,7 @@ try{
       if(shot.ready) await page.getByText(shot.ready,{exact:true}).first().waitFor()
       await page.evaluate(()=>document.fonts.ready)
       await page.evaluate(()=>window.scrollTo(0,0))
-      await page.screenshot({path:dir+'/'+shot.key+'.jpg',type:'jpeg',quality:82,animations:'disabled'})
+      await page.screenshot({path:dir+'/'+shot.key+'.jpg',type:'jpeg',quality:78,animations:'disabled'})
       console.log(shot.key,shot.width,shot.height,shot.theme??'light')
     }finally{await ctx.close()}
   }

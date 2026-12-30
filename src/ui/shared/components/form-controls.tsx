@@ -33,6 +33,7 @@ export function NativePicker<Name extends string>({
 }) {
   return (
     <select
+      className="native-picker"
       {...access}
       name={name}
       {...(selected === undefined ? { defaultValue: initial } : { value: selected, 'data-live': '' })}

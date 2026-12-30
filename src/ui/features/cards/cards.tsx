@@ -1,4 +1,10 @@
-import { closingBalances, cardUse, latestBillLeft } from '../../../domain/card-balance'
+import {
+  closingBalances,
+  cardUse,
+  latestBillLeft,
+  liveStatementBills,
+  settlementPercent,
+} from '../../../domain/card-balance'
 import { CardStatementImports } from '../statements/statement-import'
 import { CardClosingPreference } from '../statements/statement-settings'
 import { useMemo } from 'react'
@@ -104,7 +110,7 @@ export function Cards(p: ScreenProps) {
   const bills = p.data.statements.filter((s) => s.card === card?.id)
   const main = bills[0]
   const points = sum(p.data.rewards.filter((r) => r.card === card?.id).map((r) => r.points))
-  const liveBills = bills.slice(0, 8) // bounded live recalculation; historical snapshots remain preserved
+  const liveBills = liveStatementBills(bills)
   const closingVersion = useMemo(
     () => ({ revision: p.rev, bills: p.data.statements, months: p.data.catalog.months }),
     [p.rev, p.data.statements, p.data.catalog.months],
@@ -112,11 +118,11 @@ export function Cards(p: ScreenProps) {
   const closingRead = useRead(card && liveBills.length ? card.id : undefined, closingVersion, () =>
     closingBalances(p.ledger, p.data.catalog.months, card, bills),
   )
-  const { owed: now, unbilled, percent: use } = cardUse(card, p.data.plans),
-    limit = card?.limit ?? 0
+  const { owed: now, unbilled, limit, available, percent: use } = cardUse(card, p.data.plans)
+  const settled = main ? settlementPercent(main) : 0
   const summary = card ? (
     <div key="bill-summary" className="card-command">
-      <article className="folio-hero card-due" aria-label="Latest card bill">
+      <article className="folio-hero card-due feature-balance" aria-label="Latest card bill">
         <div className="card-due-identity">
           <span>
             <CreditCard size={19} /> {card.name}
@@ -144,19 +150,9 @@ export function Cards(p: ScreenProps) {
               aria-label="Statement settlement progress"
               aria-valuemin={0}
               aria-valuemax={100}
-              aria-valuenow={
-                main.total
-                  ? Math.min(100, Math.round(((main.paid + (main.creditApplied ?? 0)) / main.total) * 100))
-                  : 100
-              }
+              aria-valuenow={Math.round(settled)}
             >
-              <span
-                style={{
-                  width:
-                    (main.total ? Math.min(100, ((main.paid + (main.creditApplied ?? 0)) / main.total) * 100) : 100) +
-                    '%',
-                }}
-              />
+              <span style={{ width: settled + '%' }} />
             </div>
             <div className="card-bill-note">
               <span>
@@ -219,7 +215,7 @@ export function Cards(p: ScreenProps) {
           <div>
             <strong>{use}% utilised</strong>
             <span>
-              {fmt(Math.max(0, limit - now - unbilled))} available of {fmt(limit)}
+              {fmt(available)} available of {fmt(limit)}
               {(card.balance ?? 0) > 0 ? ' · ' + fmt(card.balance) + ' credit balance' : ''}
             </span>
           </div>

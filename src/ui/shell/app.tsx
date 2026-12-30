@@ -8,6 +8,7 @@ import { VaultAdapter, vaultExists } from '../../data/vault'
 import { demoBook } from '../../data/demo'
 import { errorText } from '../shared/errors'
 import { Mark } from '../shared/components/panels'
+import { Button } from '../shared/components/button'
 import { Modal } from '../shared/components/dialog'
 import { ReadNotice, useRead } from '../shared/components/reading'
 import { MonthControl } from '../shared/components/month-control'
@@ -254,9 +255,9 @@ function MoneyBook({
                 <Menu size={19} />
               </button>
             </div>
-            <button className="button primary header-add" onClick={() => open({ kind: 'entry' })}>
+            <Button tone="primary" className="header-add" onClick={() => open({ kind: 'entry' })}>
               <Plus size={18} /> New entry
-            </button>
+            </Button>
           </div>
         </header>
         <main id="book-content" ref={mainRef} className={'content screen-' + route} tabIndex={-1}>
@@ -336,10 +337,10 @@ function MoneyBook({
             {name}
           </button>
         ))}
-        <button className="button primary mobile-add" aria-label="New entry" onClick={() => open({ kind: 'entry' })}>
+        <Button tone="primary" className="mobile-add" aria-label="New entry" onClick={() => open({ kind: 'entry' })}>
           <Plus size={19} />
           <span>Add</span>
-        </button>
+        </Button>
       </nav>
       {more && (
         <Modal close={() => setMore(false)} title="All tools" className="more-modal">
