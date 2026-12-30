@@ -16,7 +16,8 @@ import type {
   Reversed,
   Statement,
 } from './model'
-import { activeAbsoluteCheckpoints, balanceAt } from './ledger'
+import { activeAbsoluteCheckpoints } from './ledger/checkpoints'
+import { balanceAt } from './ledger/rollup'
 import { canonical, dateName, fmt, must, remainingBill, remainingMinimum, sum, today } from './math'
 import { assessStatementImport, displayedStatementKind, sameImportPeriod } from './statement-import'
 import type { StatementImport, StatementImportRow, StatementRowKind } from './statement-import'

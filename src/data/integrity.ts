@@ -42,7 +42,8 @@ import {
   validDay,
   validMonth,
 } from '../domain/math'
-import { applyRollup, statementEmiUndoKinds, undoable } from '../domain/ledger'
+import { applyRollup } from '../domain/ledger/rollup'
+import { statementEmiUndoKinds, undoable } from '../domain/ledger/kinds'
 import {
   baseKind,
   canCreditBill,

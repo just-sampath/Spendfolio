@@ -1,7 +1,7 @@
 import type { Account, Deletion, Entry, EventKind, Plan, Reversed, Rollup, Slice } from '../domain/model'
 import { holdingKinds, liquidKinds } from '../domain/model'
 import { addRollup, canonical, monthEnd, must, sum, validDay } from '../domain/math'
-import { applyRollup } from '../domain/ledger'
+import { applyRollup } from '../domain/ledger/rollup'
 import { earlierChargeDates, explicitChargeId, placementFor, sourcePlacements } from '../domain/statement-attribution'
 import type { PlacementIndex } from '../domain/statement-attribution'
 import type { Ledger } from './repository'

@@ -13,7 +13,7 @@ import {
   statementDifference,
   sum,
 } from '../../../domain/math'
-import { balanceAt } from '../../../domain/ledger'
+import { balanceAt } from '../../../domain/ledger/rollup'
 import { billTotals } from '../../../domain/statements'
 import {
   movedIssuerCharges,

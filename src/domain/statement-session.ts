@@ -15,7 +15,7 @@ import type {
 } from './model'
 import { Overlay, expandedCommands, planOperation } from './journal-operations'
 import { defaultCatalog } from './model'
-import { assertStatementCheckpoints, statementExternalDependents } from './ledger'
+import { assertStatementCheckpoints, statementExternalDependents } from './ledger/checkpoints'
 import { addMonths, canonical, dateName, key, label, must, today, validDay, validTime } from './math'
 import { cardDelta, live } from './statements'
 import {

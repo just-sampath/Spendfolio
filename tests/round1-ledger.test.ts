@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {remainingBill,roundingAccepted} from '../src/domain/math'
 import {cardDelta,closingLedger} from '../src/domain/statements'
-import {balanceAt} from '../src/domain/ledger'
+import { balanceAt } from '../src/domain/ledger/rollup'
 import {bill,cardBook,pay,spend,Book} from './support/book'
 import type {Entry,Rollup,Statement} from '../src/domain/model'
 
