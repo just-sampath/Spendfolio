@@ -1,6 +1,7 @@
+import { ReadNotice, useRead } from '../../shared/components/reading'
 import type { ScreenProps } from '../../shared/types'
 import { isTime, addMonths, fmt, rupees } from '../../../domain/math'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { CircleCheck, ReceiptText } from 'lucide-react'
 import { billTotal, expectedRow } from '../../../domain/card-emi'
 import type { Entry } from '../../../domain/model'
@@ -12,7 +13,6 @@ import {
 } from '../../../domain/statement-emi'
 import type { StatementImport } from '../../../domain/statement-import'
 import { statementTime } from '../../../domain/statement-validation'
-import { errorText } from '../../shared/errors'
 import { Field } from '../../shared/components/panels'
 import { displayTime } from './statement-validate'
 import { useStatementDraft } from './statement-drafts'
@@ -40,9 +40,20 @@ export function IssuerConversion({
   disabled,
   act,
 }: Props & { plans: ScreenProps['data']['plans']; ledger: ScreenProps['ledger'] }) {
-  const [matches, setMatches] = useState<Entry[]>(),
-    [later, setLater] = useState<StatementImport[]>([]),
-    [error, setError] = useState('')
+  const eligible =
+    ['hdfc', 'scapia', 'slice'].includes(view.source.data.issuer) && ['refund', 'other-credit'].includes(row.kind)
+  const read = useRead(eligible ? row.id : undefined, view.revision, async (signal) => {
+    const [entries, imports] = await Promise.all([
+      ledger.movements(view.source.card, addMonths(row.day, -3), row.day),
+      ledger.related<StatementImport>('statement-import', 'card', view.source.card),
+    ])
+    if (signal.aborted) return
+    const active = imports.filter((x) => !x.discarded && x.id !== view.source.id)
+    const found = await readConversionCandidates(ledger, view.source, row, entries, plans, active)
+
+    return { matches: found, later: active }
+  })
+  const { matches, later = [] } = (!read.updating && read.value) || {}
   const [open, setOpen] = useStatementDraft(row.id, 'conversion:open', false, false)
   const [purchaseChoice, setPurchase] = useStatementDraft<string | undefined>(row.id, 'conversion:purchase', undefined)
   const [actualChoice, setActualRow] = useStatementDraft<string | undefined>(row.id, 'conversion:actual', undefined)
@@ -95,32 +106,6 @@ export function IssuerConversion({
     setChecked(false)
     setSplit(undefined)
   }
-  useEffect(() => {
-    if (
-      !['hdfc', 'scapia', 'slice'].includes(view.source.data.issuer) ||
-      !['refund', 'other-credit'].includes(row.kind)
-    )
-      return
-    let live = true
-    Promise.all([
-      ledger.movements(view.source.card, addMonths(row.day, -3), row.day),
-      ledger.related<StatementImport>('statement-import', 'card', view.source.card),
-    ])
-      .then(async ([entries, imports]) => {
-        if (!live) return
-        const active = imports.filter((x) => !x.discarded && x.id !== view.source.id)
-        const found = await readConversionCandidates(ledger, view.source, row, entries, plans, active)
-        if (!live) return
-        setLater(active)
-        setMatches(found)
-      })
-      .catch((err) => {
-        if (live) setError(errorText(err))
-      })
-    return () => {
-      live = false
-    }
-  }, [ledger, view.source, row, view.revision])
   const estimate = useMemo(() => {
     if (!terms || !selected) return
     if (expectedPlan) return expectedRow(expectedPlan.installments[0])
@@ -167,8 +152,11 @@ export function IssuerConversion({
     }
   }
   if (!matches?.length)
-    return error ? (
-      <p className="caption">The app could not check for an existing purchase behind this credit.</p>
+    return read.error ? (
+      <>
+        <p className="caption">The app could not check for an existing purchase behind this credit.</p>
+        <ReadNotice read={read} />
+      </>
     ) : null
   return (
     <section className="review-issuer-panel">

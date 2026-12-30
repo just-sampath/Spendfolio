@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { ReadNotice, useRead } from '../../shared/components/reading'
+import { lazy, Suspense, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   ArrowLeft,
@@ -34,7 +35,6 @@ import type {
 } from '../../../domain/card-analytics'
 import { dateName, monthName, sum } from '../../../domain/math'
 import { Badge, Empty, Field, Panel, Section } from '../../shared/components/panels'
-import { errorText } from '../../shared/errors'
 import { Modal } from '../../shared/components/dialog'
 import type { ScreenProps } from '../../shared/types'
 import { useScreenState } from '../../shared/screen-history'
@@ -1033,64 +1033,31 @@ export default function CardAnalytics(p: ScreenProps) {
   const [mode, setMode] = useScreenState<CardPeriodMode>('period', 'calendar'),
     [card, setCard] = useScreenState('card', p.initialFilters?.account ?? ''),
     [bill, setBill] = useScreenState('bill', '')
-  const [filters, setFilters] = useScreenState<CardFilters>('card-filters', plainFilters),
-    [retry, setRetry] = useState(0)
-  const [result, setResult] = useState<{ key: string; data?: CardAnalyticsData; error?: string }>()
-  const [source, setSource] = useState<StatementImport>(),
-    [sourceErr, setSourceErr] = useState('')
-  const alive = useRef(true),
-    sourceReq = useRef(0)
+  const [filters, setFilters] = useScreenState<CardFilters>('card-filters', plainFilters)
+  const [sourceId, openSource] = useState<string>()
   const cards = p.data.accounts.filter((a) => a.kind === 'card')
   const selection = cards.some((x) => x.id === card) ? card : undefined
   const request = useMemo<CardAnalyticsRequest>(
     () => ({ mode, month: p.month, today: p.day, card: selection, bill: bill || undefined }),
     [mode, p.month, p.day, selection, bill],
   )
-  const key = JSON.stringify([request, p.rev, retry])
-  useEffect(() => {
-    if (!cards.length) return
-    let active = true
+  const key = JSON.stringify([request, p.rev])
+  const read = useRead(cards.length ? key : undefined, p.ledger, async (signal) => {
+    const job = cardAnalyticsJob(p.ledger, request)
+    signal.addEventListener('abort', job.cancel, { once: true })
     try {
-      const job = cardAnalyticsJob(p.ledger, request)
-      job.promise
-        .then((data) => {
-          if (active) setResult({ key, data })
-        })
-        .catch((e) => {
-          if (active) setResult({ key, error: errorText(e) })
-        })
-      return () => {
-        active = false
-        job.cancel()
-      }
-    } catch (e) {
-      setResult({ key, error: errorText(e) })
+      return await job.promise
+    } finally {
+      signal.removeEventListener('abort', job.cancel)
     }
-  }, [p.ledger, request, key, Boolean(cards.length)])
-  useEffect(() => {
-    alive.current = true
-    return () => {
-      alive.current = false
-      sourceReq.current++
-    }
-  }, [])
-  const visible = result?.key === key ? result : undefined
-  function openSource(id: string) {
-    const n = ++sourceReq.current
-    setSourceErr('')
-    p.ledger
-      .document<StatementImport>(id)
-      .then((item) => {
-        if (alive.current && n === sourceReq.current) {
-          if (item) setSource(item)
-          else setSourceErr('This source is not available in the current vault.')
-        }
-      })
-      .catch((e) => {
-        if (alive.current && n === sourceReq.current) setSourceErr(errorText(e))
-      })
-  }
-  const choices = visible?.data?.scopes.choices
+  })
+  const sourceRead = useRead(sourceId, p.ledger, async () => {
+    const item = await p.ledger.document<StatementImport>(sourceId!)
+    if (!item) throw new Error('This source is not available in the current vault.')
+    return item
+  })
+  const source = sourceRead.value
+  const choices = read.value?.scopes.choices
   return (
     <div className="card-analytics">
       <Section
@@ -1174,27 +1141,11 @@ export default function CardAnalytics(p: ScreenProps) {
               <LockKeyhole size={15} /> Read-only · on this device
             </p>
           </div>
-          {!visible && (
-            <p role="status" className="ca-loading">
-              Reading the selected period from your vault…
-            </p>
-          )}
-          {visible?.error && (
-            <div className="notice error" role="alert">
-              {visible.error}{' '}
-              <button type="button" className="text-button" onClick={() => setRetry((n) => n + 1)}>
-                Retry analytics
-              </button>
-            </div>
-          )}
-          {sourceErr && (
-            <p className="notice error" role="alert">
-              {sourceErr}
-            </p>
-          )}
-          {visible?.data && (
+          <ReadNotice read={read} loading="Reading the selected period from your vault…" retry="Retry analytics" />
+          <ReadNotice read={sourceRead} />
+          {read.value && (
             <AnalyticsResult
-              data={visible.data}
+              data={read.value}
               p={p}
               filters={filters}
               setFilters={setFilters}
@@ -1206,7 +1157,7 @@ export default function CardAnalytics(p: ScreenProps) {
       {source && (
         <Suspense
           fallback={
-            <Modal title="Saved statement import" close={() => setSource(undefined)}>
+            <Modal title="Saved statement import" close={() => openSource(undefined)}>
               <p className="entry-form" role="status">
                 Opening local statement review…
               </p>
@@ -1217,7 +1168,7 @@ export default function CardAnalytics(p: ScreenProps) {
             p={p}
             item={source}
             cardName={cards.find((c) => c.id === source.card)?.name ?? 'Card'}
-            close={() => setSource(undefined)}
+            close={() => openSource(undefined)}
           />
         </Suspense>
       )}

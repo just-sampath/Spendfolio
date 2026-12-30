@@ -1,3 +1,4 @@
+import { ReadNotice, useRead } from '../../shared/components/reading'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { FormEvent } from 'react'
 import {
@@ -71,40 +72,29 @@ export function Settings({
     [unproven, setUnproven] = useState<Blob>()
   const adapter = p.ledger.adapter instanceof VaultAdapter ? p.ledger.adapter : undefined
   const installed = useSyncExternalStore(watchStandalone, standaloneMode)
-  const [lastBackup, setLastBackup] = useState<string>(),
-    [capacity, setCapacity] = useState<StorageEstimate>()
+  const backupRead = useRead(adapter ? 'backup' : undefined, adapter, () => adapter!.lastBackup())
+  const lastBackup = backupRead.value
+  const estimate = useRef<Promise<StorageEstimate> | undefined>(undefined)
+  const capacityRead = useRead(adapter ? 'storage' : undefined, adapter, () => {
+    const current = estimate.current
+    estimate.current = undefined
+    return current ?? navigator.storage.estimate()
+  })
+  const capacity = capacityRead.value
   const [restorePhase, setRestorePhase] = useState('checking'),
     cancellation = useRef<AbortController | undefined>(undefined)
   const refresh = () => {
-    if (adapter) {
-      adapter
-        .lastBackup()
-        .then(setLastBackup)
-        .catch(() => {})
-      navigator.storage
-        ?.estimate()
-        .then(setCapacity)
-        .catch(() => {})
-    }
+    backupRead.again()
+    capacityRead.again()
   }
-  useEffect(refresh, [adapter])
-  const [device, setDevice] = useState<{ enrolled: boolean; available: boolean }>()
+  const deviceRead = useRead(adapter ? 'device' : undefined, adapter, () => quickUnlockStatus())
+  const device = deviceRead.value
+  const refreshDevice = deviceRead.again
   const [deviceBusy, setDeviceBusy] = useState(false)
   const deviceCancel = useRef<AbortController | undefined>(undefined)
   const deviceLive = useRef(false)
-  const refreshDevice = () => {
-    if (adapter)
-      void quickUnlockStatus()
-        .then((v) => {
-          if (deviceLive.current) setDevice(v)
-        })
-        .catch(() => {
-          if (deviceLive.current) setDevice(undefined)
-        })
-  }
   useEffect(() => {
     deviceLive.current = true
-    refreshDevice()
     const cancel = () => deviceCancel.current?.abort()
     const unsubscribe = adapter?.subscribe((locked) => {
       if (locked) {
@@ -121,7 +111,7 @@ export function Settings({
       window.removeEventListener('pagehide', cancel)
       window.removeEventListener('focus', refreshDevice)
     }
-  }, [adapter])
+  }, [adapter, refreshDevice])
   async function enableDevice(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (!adapter || operation || deviceBusy || deviceCancel.current || !device?.available || device.enrolled) return
@@ -250,8 +240,10 @@ export function Settings({
   async function storage() {
     setError('')
     try {
-      const info = await navigator.storage.estimate()
-      setCapacity(info)
+      const pending = navigator.storage.estimate()
+      estimate.current = pending
+      capacityRead.again()
+      const info = await pending
       const saved = await navigator.storage.persist()
       const size =
         typeof info.usage === 'number' ? (info.usage / 1024 / 1024).toFixed(1) + ' MiB used by this origin. ' : ''
@@ -346,15 +338,19 @@ export function Settings({
           <p className="caption" role="status">
             {operation || 'Backups use your vault passphrase. Nobody can recover a lost passphrase.'}
           </p>
-          <p className="caption">
-            {lastBackup
-              ? 'Last backup prepared ' +
-                new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(
-                  new Date(lastBackup),
-                )
-              : 'No backup prepared in this vault yet.'}{' '}
-            Keep an external copy and verify you can restore it.
-          </p>
+          {backupRead.error || backupRead.loading ? (
+            <ReadNotice read={backupRead} />
+          ) : (
+            <p className="caption">
+              {lastBackup
+                ? 'Last backup prepared ' +
+                  new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(
+                    new Date(lastBackup),
+                  )
+                : 'No backup prepared in this vault yet.'}{' '}
+              Keep an external copy and verify you can restore it.
+            </p>
+          )}
           {adapter && (
             <div className="separate">
               <h3>Device unlock</h3>
@@ -367,7 +363,9 @@ export function Settings({
                 device's passkey provider may sync the credential itself. Disabling removes this browser’s encrypted
                 unlock key, not the provider’s credential.
               </p>
-              {device?.enrolled ? (
+              {deviceRead.error || deviceRead.loading ? (
+                <ReadNotice read={deviceRead} loading="Checking device unlock availability…" />
+              ) : device?.enrolled ? (
                 <>
                   <p className="caption">
                     {device.available
@@ -396,9 +394,7 @@ export function Settings({
                   </button>
                 </form>
               ) : (
-                <p className="caption">
-                  {device ? 'Device unlock is not available in this browser.' : 'Checking device unlock availability…'}
-                </p>
+                <p className="caption">Device unlock is not available in this browser.</p>
               )}
               {deviceBusy && (
                 <button type="button" className="button secondary" onClick={() => deviceCancel.current?.abort()}>
@@ -441,6 +437,7 @@ export function Settings({
               <Bell size={16} /> Allow reminders
             </button>
           </div>
+          <ReadNotice read={capacityRead} />
           {capacity?.quota && capacity.usage !== undefined && (
             <p className="caption">
               Browser estimate: {(capacity.usage / 1024 / 1024).toFixed(1)} MiB used ·{' '}

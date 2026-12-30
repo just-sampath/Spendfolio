@@ -1,11 +1,12 @@
-import { importStatus, type ImportBadge } from '../../../data/statement-import-status'
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { useSave } from '../../shared/save'
+import { ReadNotice, useRead } from '../../shared/components/reading'
+import { importStatus } from '../../../data/statement-import-status'
+import { lazy, Suspense, useState } from 'react'
 import { ArrowUpFromLine } from 'lucide-react'
 import { dateName, newId, today } from '../../../domain/math'
 import { issuerNames, newestImports } from '../../../domain/statement-import'
 import type { StatementImport } from '../../../domain/statement-import'
 import { Badge, Panel } from '../../shared/components/panels'
-import { errorText } from '../../shared/errors'
 import { Modal } from '../../shared/components/dialog'
 import type { ScreenProps } from '../../shared/types'
 import type { Statement } from '../../../domain/model'
@@ -18,81 +19,94 @@ const StatementReviewDialog = lazy(() =>
   loadView(async () => ({ default: (await import('./statement-reconciliation')).StatementReviewDialog })),
 )
 
+function StagedImport({
+  ledger,
+  item,
+  bills,
+  review,
+  discard,
+}: {
+  ledger: ScreenProps['ledger']
+  item: StatementImport
+  bills: () => Promise<Statement[]>
+  review: () => void
+  discard: () => void
+}) {
+  const read = useRead(item.id, bills, () => importStatus(ledger, item, bills))
+  const status = read.updating ? undefined : read.value
+  return (
+    <li>
+      <div>
+        <strong>{issuerNames[item.data.issuer]}</strong>
+        <small>
+          {item.data.period.close
+            ? 'Closed ' + reviewDate(item.data.period.close)
+            : item.data.period.statementDate
+              ? 'Statement dated ' + reviewDate(item.data.period.statementDate)
+              : 'Cycle not read'}{' '}
+          · {item.data.rows.length} rows · Saved {reviewDate(item.stagedOn)}
+          {item.discarded?.reusedBy ? ' · Reused in a new review' : ''}
+          {status?.phase ? ' · ' + status?.phase : ''}
+        </small>
+      </div>
+
+      <Badge tone={status?.tone ?? 'soft'}>
+        {item.discarded ? 'Discarded' : read.error ? 'Open to validate' : (status?.label ?? 'Checking review')}
+      </Badge>
+      {read.error && <ReadNotice read={read} />}
+      {!item.discarded && (
+        <div className="import-stage-actions">
+          <button type="button" className="button small secondary" onClick={review}>
+            Review import
+          </button>
+          {status?.canDiscard && (
+            <button type="button" className="text-button" onClick={discard}>
+              Discard unposted import
+            </button>
+          )}
+        </div>
+      )}
+    </li>
+  )
+}
 export function CardStatementImports({ p, card }: { p: ScreenProps; card: string }) {
   const [open, setOpen] = useState(false),
     [saved, setSaved] = useState<{ item: StatementImport; notice?: string }>()
   const [discard, setDiscard] = useState<StatementImport>(),
-    [discarding, setDiscarding] = useState(false),
-    [discardError, setDiscardError] = useState('')
-  const discardRequest = useRef(false)
-  const [items, setItems] = useState<StatementImport[]>([]),
-    [next, setNext] = useState<number>(),
-    [problem, setProblem] = useState('')
-  const [reviewedItems, setReviewedItems] = useState<ReadonlyMap<string, ImportBadge>>(new Map())
-  const [loading, setLoading] = useState(true),
-    [listRevision, setListRevision] = useState(0)
-  const requestId = useRef(0)
+    [id, setId] = useState(newId)
+  const { busy: discarding, problem: discardError, setProblem: setDiscardError, save } = useSave()
+  const [shown, setShown] = useState(pageSize)
   const cardName = p.data.accounts.find((a) => a.id === card)?.name ?? 'Selected card'
-  const readMore = async (after = 0) => {
-    const n = ++requestId.current
-    setLoading(true)
-    setProblem('')
-    try {
-      const all = newestImports(await p.ledger.related<StatementImport>('statement-import', 'card', card)),
-        shown = all.slice(after, after + pageSize)
-      if (requestId.current !== n) return
-      setItems((xs) => (after ? [...xs, ...shown] : shown))
-      setNext(all.length > after + pageSize ? after + pageSize : undefined)
-      if (!after) setReviewedItems(new Map())
-      let bills: Promise<Statement[]> | undefined
-      for (const item of shown) {
-        if (requestId.current !== n) continue
-        let status: ImportBadge
-        try {
-          status = await importStatus(
-            p.ledger,
-            item,
-            () => (bills ??= p.ledger.related<Statement>('statement', 'card', card)),
-          )
-        } catch {
-          status = { label: 'Open to validate', tone: 'soft', canDiscard: false }
-        }
-        if (requestId.current === n) setReviewedItems((xs) => new Map([...xs, [item.id, status]]))
-      }
-    } catch (e) {
-      if (requestId.current === n) setProblem(errorText(e))
-    } finally {
-      if (requestId.current === n) setLoading(false)
-    }
-  }
-  useEffect(() => {
-    void readMore()
-    return () => {
-      requestId.current++
-    }
-  }, [p.ledger, p.rev, card, listRevision])
+
+  const read = useRead(card, p.rev, async () => {
+    const items = newestImports(await p.ledger.related<StatementImport>('statement-import', 'card', card))
+    let pending: Promise<Statement[]> | undefined
+    const bills = () =>
+      (pending ??= p.ledger.related<Statement>('statement', 'card', card).catch((error) => {
+        pending = undefined
+        throw error
+      }))
+    return { items, bills }
+  })
+  const list = read.updating ? undefined : read.value
   async function discardImport() {
-    if (!discard || discardRequest.current) return
-    discardRequest.current = true
-    setDiscarding(true)
-    setDiscardError('')
-    try {
-      await p.ledger.command({
-        type: 'statement-import-discard',
-        id: newId(),
-        day: today(),
-        label: 'Discard staged credit card PDF',
-        importId: discard.id,
-      })
-      setDiscard(undefined)
-      setListRevision((n) => n + 1)
-      p.saved('Import discarded. No transactions or balances changed.')
-    } catch (e) {
-      setDiscardError(errorText(e))
-    } finally {
-      discardRequest.current = false
-      setDiscarding(false)
-    }
+    if (!discard) return
+    await save(
+      () =>
+        p.ledger.command({
+          type: 'statement-import-discard',
+          id,
+          day: today(),
+          label: 'Discard staged credit card PDF',
+          importId: discard.id,
+        }),
+      () => {
+        setId(newId())
+        setDiscard(undefined)
+        read.again()
+        p.saved('Import discarded. No transactions or balances changed.')
+      },
+    )
   }
   return (
     <Panel title="Statement imports" eyebrow="LOCAL PDF REVIEW" className="separate statement-imports">
@@ -112,64 +126,34 @@ export function CardStatementImports({ p, card }: { p: ScreenProps; card: string
           In the sample book, saved imports are temporary. Try only a synthetic or redacted PDF here.
         </p>
       )}
-      {problem && (
-        <p className="notice error" role="alert">
-          {problem}
-        </p>
-      )}
-      {items.length > 0 && (
+      <ReadNotice read={read} />
+      {list && list.items.length > 0 && (
         <ul className="statement-list import-staged-list">
-          {items.map((item) => (
-            <li key={item.id}>
-              <div>
-                <strong>{issuerNames[item.data.issuer]}</strong>
-                <small>
-                  {item.data.period.close
-                    ? 'Closed ' + reviewDate(item.data.period.close)
-                    : item.data.period.statementDate
-                      ? 'Statement dated ' + reviewDate(item.data.period.statementDate)
-                      : 'Cycle not read'}{' '}
-                  · {item.data.rows.length} rows · Saved {reviewDate(item.stagedOn)}
-                  {item.discarded?.reusedBy ? ' · Reused in a new review' : ''}
-                  {reviewedItems.get(item.id)?.phase ? ' · ' + reviewedItems.get(item.id)?.phase : ''}
-                </small>
-              </div>
-              <Badge tone={item.discarded ? 'soft' : (reviewedItems.get(item.id)?.tone ?? 'soft')}>
-                {item.discarded ? 'Discarded' : (reviewedItems.get(item.id)?.label ?? 'Checking review')}
-              </Badge>
-              {!item.discarded && (
-                <div className="import-stage-actions">
-                  <button type="button" className="button small secondary" onClick={() => setSaved({ item })}>
-                    Review import
-                  </button>
-                  {reviewedItems.get(item.id)?.canDiscard && (
-                    <button
-                      type="button"
-                      className="text-button"
-                      onClick={() => {
-                        setDiscardError('')
-                        setDiscard(item)
-                      }}
-                    >
-                      Discard unposted import
-                    </button>
-                  )}
-                </div>
-              )}
-            </li>
+          {list.items.slice(0, shown).map((item) => (
+            <StagedImport
+              key={item.id}
+              ledger={p.ledger}
+              item={item}
+              bills={list.bills}
+              review={() => setSaved({ item })}
+              discard={() => {
+                setDiscardError('')
+                setDiscard(item)
+              }}
+            />
           ))}
         </ul>
       )}
-      {next && (
-        <button className="text-button" type="button" disabled={loading} onClick={() => void readMore(next)}>
-          {loading ? 'Reading…' : 'Load more imports'}
+      {list && list.items.length > shown && (
+        <button className="text-button" type="button" onClick={() => setShown((n) => n + pageSize)}>
+          Load more imports
         </button>
       )}
       {discard && (
         <Modal
           title="Discard unposted import?"
           close={() => {
-            if (!discardRequest.current) setDiscard(undefined)
+            if (!discarding) setDiscard(undefined)
           }}
         >
           <div className="entry-form">
@@ -214,7 +198,7 @@ export function CardStatementImports({ p, card }: { p: ScreenProps; card: string
           stored={(item, notice) => {
             setSaved({ item, notice })
             setOpen(false)
-            setListRevision((n) => n + 1)
+            read.again()
             p.saved()
           }}
         />

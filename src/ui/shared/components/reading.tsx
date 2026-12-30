@@ -53,17 +53,19 @@ export function ReadNotice({
   read,
   loading = 'Reading…',
   updating = 'Updating…',
+  retry = 'Try again',
 }: {
   read: ReadStatus
   loading?: string
   updating?: string
+  retry?: string
 }) {
   if (read.error)
     return (
       <div className="notice error">
         <span role="alert">{read.error}</span>{' '}
         <button type="button" className="text-button" onClick={read.again}>
-          Try again
+          {retry}
         </button>
       </div>
     )

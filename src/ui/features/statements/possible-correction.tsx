@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { ReadNotice, useRead } from '../../shared/components/reading'
+import { useState } from 'react'
 import type { ReviewView } from '../../../domain/statement-reconciliation-work'
 import type { Entry } from '../../../domain/model'
 import { fmt, sum } from '../../../domain/math'
@@ -21,21 +22,11 @@ export function PossibleCorrection({
   row: StatementImportRow
   correct: () => Promise<boolean>
 }) {
-  const [checked, setChecked] = useState(false),
-    [allowed, setAllowed] = useState<boolean>()
-  useEffect(() => {
-    let live = true
-    simpleAmountCorrection(ledger, view.source, before.id)
-      .then((entry) => {
-        if (live) setAllowed(Boolean(entry))
-      })
-      .catch(() => {
-        if (live) setAllowed(false)
-      })
-    return () => {
-      live = false
-    }
-  }, [ledger, view.source, before.id, view.revision])
+  const [checked, setChecked] = useState(false)
+  const read = useRead(before.id, view.revision, async () =>
+    Boolean(await simpleAmountCorrection(ledger, view.source, before.id)),
+  )
+  const allowed = read.updating ? undefined : read.value
   const amount = Math.abs(sum(before.legs.filter((x) => x.account === view.source.card).map((x) => x.delta)))
   return (
     <div className="notice">
@@ -45,9 +36,7 @@ export function PossibleCorrection({
         before changing your entry.
       </p>
       {allowed === undefined ? (
-        <p className="caption" role="status">
-          Checking whether this purchase can be corrected safely…
-        </p>
+        <ReadNotice read={read} loading="Checking whether this purchase can be corrected safely…" />
       ) : allowed ? (
         <>
           <label className="check">

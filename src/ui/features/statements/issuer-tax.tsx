@@ -1,41 +1,26 @@
+import { ReadNotice, useRead } from '../../shared/components/reading'
 import type { ScreenProps } from '../../shared/types'
 import { isTime, fmt } from '../../../domain/math'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { ReceiptText } from 'lucide-react'
-import type { TaxChoice } from '../../../domain/statement-emi'
 import { readStatementTaxChoices } from '../../../domain/statement-reconciliation-work'
 import { statementTime } from '../../../domain/statement-validation'
-import { errorText } from '../../shared/errors'
 import { Field } from '../../shared/components/panels'
 import { useStatementDraft } from './statement-drafts'
 import { date, rowTime, choiceId, DateTime } from './statement-issuer'
 import type { Props } from './statement-issuer'
 
 export function IssuerTax({ ledger, view, row, disabled, act }: Props & { ledger: ScreenProps['ledger'] }) {
-  const [result, setResult] = useState<{ choices: TaxChoice[]; duplicate: boolean; duplicateChoices: TaxChoice[] }>()
+  const read = useRead(row.id, view.revision, () => readStatementTaxChoices(ledger, view.source, row))
+  const result = read.updating ? undefined : read.value
   const [selection, setPick] = useStatementDraft<string | undefined>(row.id, 'tax:pick', undefined)
   const pick =
     selection ??
     (result?.choices.length === 1 ? choiceId(result.choices[0].plan, result.choices[0].installment.id) : '')
   const [checked, setChecked] = useState(false),
-    [error, setError] = useState(''),
     [busy, setBusy] = useState(false)
   const [time, setTime] = useStatementDraft(row.id, 'tax:time', rowTime(view, row))
   const [filled, setFilled] = useStatementDraft(row.id, 'tax:filled', !statementTime(row, view.source))
-  useEffect(() => {
-    let alive = true
-    readStatementTaxChoices(ledger, view.source, row)
-      .then((value) => {
-        if (!alive) return
-        setResult(value)
-      })
-      .catch((e) => {
-        if (alive) setError(errorText(e))
-      })
-    return () => {
-      alive = false
-    }
-  }, [ledger, view.source, row, view.revision])
   const choice = result?.choices.find((x) => choiceId(x.plan, x.installment.id) === pick)
   const enabled =
     result &&
@@ -83,16 +68,7 @@ export function IssuerTax({ ledger, view, row, disabled, act }: Props & { ledger
           </p>
         </div>
       </header>
-      {error && (
-        <p className="notice error" role="alert">
-          {error}
-        </p>
-      )}
-      {!result && !error && (
-        <p className="caption" role="status">
-          Checking earlier issuer installment evidence…
-        </p>
-      )}
+      <ReadNotice read={read} loading="Checking earlier issuer installment evidence…" />
       {result?.duplicate && (
         <p className="notice">
           This may already have been charged on{' '}

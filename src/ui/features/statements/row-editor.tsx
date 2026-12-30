@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { ReadNotice, useRead } from '../../shared/components/reading'
+import { useState } from 'react'
 import { Check, Link2 } from 'lucide-react'
-import type { ReviewCandidates, ReviewRowProjection, ReviewView } from '../../../domain/statement-reconciliation-work'
+import type { ReviewRowProjection, ReviewView } from '../../../domain/statement-reconciliation-work'
 import { hdfcLaterTax, installmentEvidence, installmentParts } from '../../../domain/statement-emi'
 import { fmt, sum } from '../../../domain/math'
 import {
@@ -16,7 +17,6 @@ import { unsupportedStatementType } from '../../../domain/statement-import'
 import type { StatementImportRow } from '../../../domain/statement-import'
 import { Field } from '../../shared/components/panels'
 import { entryNames } from '../../shared/labels'
-import { errorText } from '../../shared/errors'
 import { IssuerConversion } from './issuer-conversion'
 import { IssuerInstallment } from './issuer-installment'
 import { IssuerTax } from './issuer-tax'
@@ -102,10 +102,7 @@ export function RowEditor({
     'link',
     match.status === 'matched' || match.status === 'possible' ? (match.entry?.id ?? '') : '',
   )
-  const [candidates, setCandidates] = useState<ReviewCandidates>(),
-    [problem, setProblem] = useState('')
-  const [accept, setAccept] = useState(false),
-    [loading, setLoading] = useState(true)
+  const [accept, setAccept] = useState(false)
   const [group, setGroup] = useStatementDraft(row.id, 'group', false)
   const [parts, setParts] = useStatementDraft<Record<string, EmiPart>>(row.id, 'parts', {})
   const [later, setLater] = useStatementDraft<'defer' | 'skip'>(row.id, 'later', 'defer')
@@ -137,36 +134,25 @@ export function RowEditor({
         )
         .slice(0, 70)
     : []
-  const key = JSON.stringify(refs)
-  useEffect(() => {
-    if (linked || disabled || mode !== 'link' || !validGroup) return
-    let current = true
-    setCandidates(undefined)
-    setLoading(true)
-    setProblem('')
-    p.ledger
-      .statementCandidates(
-        view.source.id,
-        view.revision,
-        refs,
-        issuerInstallment || group ? 'emi' : issuerTax ? 'emi-tax' : undefined,
-      )
-      .then((value) => {
-        if (current) setCandidates(value)
-      })
-      .catch((err) => {
-        if (current) {
-          setProblem(errorText(err))
-          if (blocked(err)) stale()
-        }
-      })
-      .finally(() => {
-        if (current) setLoading(false)
-      })
-    return () => {
-      current = false
-    }
-  }, [p.ledger, view.source.id, view.revision, key, group, mode, validGroup, linked?.movement.entry, disabled])
+  const key = JSON.stringify([view.source.id, refs, group])
+  const read = useRead(
+    linked || disabled || mode !== 'link' || !validGroup ? undefined : key,
+    view.revision,
+    async (signal) => {
+      try {
+        return await p.ledger.statementCandidates(
+          view.source.id,
+          view.revision,
+          refs,
+          issuerInstallment || group ? 'emi' : issuerTax ? 'emi-tax' : undefined,
+        )
+      } catch (err) {
+        if (!signal.aborted && blocked(err)) stale()
+        throw err
+      }
+    },
+  )
+  const candidates = read.updating ? undefined : read.value
   const active = candidates?.items.find((c) => c.entry.id === pick && !c.ownedBy && !c.unavailable)
   const groupAmount =
     issuerRefs.length > 1 || (group && validGroup)
@@ -175,7 +161,6 @@ export function RowEditor({
   const reset = (next: 'link' | 'post' | 'dismiss') => {
     setMode(next)
     setAccept(false)
-    setProblem('')
   }
   const manualEntry = (kind: string) => {
     manual(kind)
@@ -393,17 +378,9 @@ export function RowEditor({
           )}
           {mode === 'link' && (
             <>
-              {problem && (
-                <p className="notice error" role="alert">
-                  {problem}
-                </p>
-              )}
+              <ReadNotice read={read} loading="Comparing active card movements…" />
               {!validGroup ? (
                 <p className="caption">Select named components, including this row, before matching.</p>
-              ) : loading && !problem ? (
-                <p className="caption" role="status">
-                  Comparing active card movements…
-                </p>
               ) : candidates?.status === 'none' ? (
                 <p className="caption">
                   No active card movement with this exact signed amount and a nearby date was found in the confirmed

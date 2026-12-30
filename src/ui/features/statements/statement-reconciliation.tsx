@@ -366,6 +366,7 @@ function StatementReview({ p, item, cardName, close, initialNotice }: StatementR
               ledger={p.ledger}
               view={view}
               disabled={reviewDisabled}
+              stale={() => setStale(true)}
               keep={() => setUndoOpen(false)}
               undo={async () => {
                 const saved = await session({ type: 'undo' }, 'Import undone. Your statement is still saved.')

@@ -1,3 +1,4 @@
+import { useSave } from '../../shared/save'
 import { useEffect, useRef, useState } from 'react'
 import { Paperclip, Plus, Trash2 } from 'lucide-react'
 import type { Entry, CashbackExpectation, ReceiptLink, Correction, Amendment } from '../../../domain/model'
@@ -28,9 +29,8 @@ export function Detail({
   beginSave: BeginEditorSave
   saving: boolean
 }) {
-  const [problem, setProblem] = useState(''),
-    [copied, setCopied] = useState(false),
-    [busy, setBusy] = useState(false)
+  const { problem, setProblem, busy, save } = useSave(beginSave)
+  const [copied, setCopied] = useState(false)
   const [removedReceipts, setRemovedReceipts] = useState<string[]>([])
   const cashbackRead = useRead(entry.kind === 'purchase' ? entry.id : undefined, p.rev, async () => {
     const [expectation, credits] = await Promise.all([
@@ -86,36 +86,30 @@ export function Detail({
   }
   async function removeAttachment() {
     if (!remove) return
-    const release = beginSave()
-    if (!release) return
     const attachment = remove
-    setBusy(true)
-    setProblem('')
-    if (removalOperation.current?.attachment !== attachment)
-      removalOperation.current = { id: newId(), attachment, day: p.day }
-    const operation = removalOperation.current
-    try {
-      await p.ledger.command({
-        id: operation.id,
-        type: 'receipt-remove',
-        entry: current.id,
-        attachment,
-        day: operation.day,
-        label: 'Remove receipt',
-      })
-    } catch (error) {
-      setProblem(errorText(error))
-      return
-    } finally {
-      release()
-      setBusy(false)
-    }
-    removalOperation.current = undefined
-    setRemovedReceipts((ids) => [...ids, attachment])
-    setPreview(undefined)
-    setRemove(undefined)
-    // A local read failure cannot undo the successful removal or reuse its id.
-    detailRead.again()
+    await save(
+      async () => {
+        if (removalOperation.current?.attachment !== attachment)
+          removalOperation.current = { id: newId(), attachment, day: p.day }
+        const operation = removalOperation.current
+        await p.ledger.command({
+          id: operation.id,
+          type: 'receipt-remove',
+          entry: current.id,
+          attachment,
+          day: operation.day,
+          label: 'Remove receipt',
+        })
+      },
+      () => {
+        removalOperation.current = undefined
+        setRemovedReceipts((ids) => [...ids, attachment])
+        setPreview(undefined)
+        setRemove(undefined)
+        // A local read failure cannot undo the successful removal or reuse its id.
+        detailRead.again()
+      },
+    )
   }
   const openEntry = async (id: string) => {
     linkRequest.current?.abort()

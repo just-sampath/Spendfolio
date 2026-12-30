@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { blocked } from './review-labels'
+import { ReadNotice, useRead } from '../../shared/components/reading'
+import { useState } from 'react'
 import type { ReviewView } from '../../../domain/statement-reconciliation-work'
-import { errorText } from '../../shared/errors'
 import { Modal } from '../../shared/components/dialog'
 import type { ScreenProps } from '../../shared/types'
 
@@ -8,32 +9,28 @@ export function UndoImport({
   ledger,
   view,
   disabled,
+  stale,
   keep,
   undo,
 }: {
   ledger: ScreenProps['ledger']
   view: ReviewView
   disabled: boolean
+  stale: () => void
   keep: () => void
   undo: () => Promise<boolean>
 }) {
-  const [preview, setPreview] = useState<Awaited<ReturnType<typeof ledger.statementUndo>>>(),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState('')
-  useEffect(() => {
-    let alive = true
-    ledger
-      .statementUndo(view.source.id)
-      .then((x) => {
-        if (alive) setPreview(x)
-      })
-      .catch((e) => {
-        if (alive) setError(errorText(e))
-      })
-    return () => {
-      alive = false
+  const read = useRead(view.source.id, view.revision, async (signal) => {
+    try {
+      return await ledger.statementUndo(view.source.id)
+    } catch (error) {
+      if (!signal.aborted && blocked(error)) stale()
+      throw error
     }
-  }, [ledger, view.source.id, view.revision])
+  })
+  const preview = read.updating ? undefined : read.value
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState('')
   async function confirm() {
     if (!preview?.hasChanges || preview.blocked.length || busy || disabled) return
     setBusy(true)
@@ -60,11 +57,7 @@ export function UndoImport({
           Entries you typed yourself stay. Changes made by this import are reversed, and the statement stays saved so
           you can review it again.
         </p>
-        {!preview && !error && (
-          <p className="caption" role="status">
-            Checking for later changes and dependencies…
-          </p>
-        )}
+        <ReadNotice read={read} loading="Checking for later changes and dependencies…" />
         {preview && (
           <>
             <ul className="validate-undo-summary">

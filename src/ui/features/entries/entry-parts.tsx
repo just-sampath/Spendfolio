@@ -1,3 +1,4 @@
+import { useSave } from '../../shared/save'
 import { billPosition } from '../../../domain/bill-position'
 import { useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
@@ -34,23 +35,8 @@ export function Confirm({
   children: ReactNode
   beginSave?: BeginEditorSave
 }) {
-  const [busy, setBusy] = useState(false),
-    [problem, setProblem] = useState('')
-  const confirm = async () => {
-    if (busy) return
-    const release = beginSave?.()
-    if (beginSave && !release) return
-    setBusy(true)
-    setProblem('')
-    try {
-      await run()
-    } catch (e) {
-      setProblem(errorText(e))
-      setBusy(false)
-    } finally {
-      release?.()
-    }
-  }
+  const { busy, problem, save } = useSave(beginSave)
+  const confirm = () => save(run)
   return (
     <Modal
       title={title}
@@ -125,32 +111,20 @@ export function RestoreEntry({
   small?: boolean
   beginSave?: BeginEditorSave
 }) {
-  const [id] = useState(newId),
-    [busy, setBusy] = useState(false),
-    [problem, setProblem] = useState('')
+  const [id] = useState(newId)
+  const { busy, problem, save } = useSave(beginSave)
   const restore = async () => {
-    if (busy) return
-    const release = beginSave?.()
-    if (beginSave && !release) return
-    setBusy(true)
-    setProblem('')
-    try {
-      let notice: string
-      try {
+    let notice: string
+    await save(
+      async () => {
         notice = await restoreEntryOutcome(
           p.ledger,
           { id, type: 'restore', entry: entry.id, day: p.demo ? p.day : today(), label: 'Restore entry' },
           Boolean(entry.statementCredit),
         )
-      } catch (e) {
-        setProblem(errorText(e))
-        setBusy(false)
-        return
-      }
-      p.saved(notice)
-    } finally {
-      release?.()
-    }
+      },
+      () => p.saved(notice),
+    )
   }
   return (
     <>
@@ -239,34 +213,25 @@ const billName = (s: Statement) => s.name + ' · closed ' + dateName(s.close, tr
  * once the bank's statement shows it. Nothing here moves money. */
 export function BillPosition({ p, entry, beginSave }: { p: ScreenProps; entry: Entry; beginSave: BeginEditorSave }) {
   const operation = useRef(newId()),
-    [busy, setBusy] = useState(false),
-    [problem, setProblem] = useState(''),
     [choice, setChoice] = useState('')
+  const { busy, problem, setProblem, save } = useSave(beginSave)
   const link = async (
     change: Omit<Extract<Command, { type: 'bill-link' }>, 'id' | 'type' | 'day' | 'label' | 'entry'>,
     done: string,
   ) => {
-    const release = beginSave()
-    if (!release) return
-    setBusy(true)
-    setProblem('')
-    try {
-      await p.ledger.command({
-        id: operation.current,
-        type: 'bill-link',
-        entry: entry.id,
-        day: p.day,
-        label: 'Change bill',
-        ...change,
-      })
-    } catch (e) {
-      setProblem(errorText(e))
-      setBusy(false)
-      return
-    } finally {
-      release()
-    }
-    p.saved(done)
+    await save(
+      async () => {
+        await p.ledger.command({
+          id: operation.current,
+          type: 'bill-link',
+          entry: entry.id,
+          day: p.day,
+          label: 'Change bill',
+          ...change,
+        })
+      },
+      () => p.saved(done),
+    )
   }
   const parts: ReactNode[] = []
   const position = billPosition(entry, p.data.accounts, p.data.statements)

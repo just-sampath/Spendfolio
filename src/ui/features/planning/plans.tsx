@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { CalendarDays, ChevronRight } from 'lucide-react'
 import type { Claim, ScheduleRevision } from '../../../domain/model'
 import { dateName, fmt, installmentDue, newId, principalLeft, remainingBill, sum } from '../../../domain/math'
@@ -11,33 +11,13 @@ import type { ScreenProps } from '../../shared/types'
 import { useScreenState } from '../../shared/screen-history'
 
 function PlanParticipants({ p, plan }: { p: ScreenProps; plan: ScreenProps['data']['plans'][number] }) {
-  const [result, setResult] = useState<{ purchase: string; rev: number; claim?: Claim; error?: boolean }>()
   const purchase = plan.purchase
-  useEffect(() => {
-    if (!purchase) return
-    let alive = true
-    p.ledger
-      .document<Claim>(purchase)
-      .then((claim) => {
-        if (alive) setResult({ purchase, rev: p.rev, claim })
-      })
-      .catch(() => {
-        if (alive) setResult({ purchase, rev: p.rev, error: true })
-      })
-    return () => {
-      alive = false
-    }
-  }, [p.ledger, purchase, p.rev])
+  const read = useRead(purchase, p.rev, async () => p.ledger.document<Claim>(purchase!))
   if (!purchase) return null
-  const current = result?.purchase === purchase && result.rev === p.rev ? result : undefined
-  if (!current)
-    return (
-      <p className="caption" role="status">
-        Reading purchase shares…
-      </p>
-    )
-  const claim = current.claim
-  if (current.error || !claim)
+  if (read.loading || read.updating || read.error)
+    return <ReadNotice read={read} loading="Reading purchase shares…" updating="Reading purchase shares…" />
+  const claim = read.value
+  if (!claim)
     return (
       <p className="notice" role="status">
         Linked purchase shares are unavailable. The repayment schedule still shows issuer amounts.

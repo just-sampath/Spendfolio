@@ -1,7 +1,6 @@
+import { ReadNotice, useRead } from '../../../shared/components/reading'
 import { moneyInput } from '../reward-fields'
-import { useState, useEffect } from 'react'
 import { rupees } from '../../../../domain/math'
-import { errorText } from '../../../shared/errors'
 import { Field } from '../../../shared/components/panels'
 import type { FormRequest } from '../../../shared/types'
 import type { CashbackExpectation } from '../../../../domain/model'
@@ -18,36 +17,23 @@ export function ExpectedCashbackForm({
   const { p, req } = form
   const title = 'Expected cashback'
   const base = { ...useFormBase(p, title), day: p.day }
-  const [problem, setProblem] = useState('')
-  const [expectation, setExpectation] = useState<CashbackExpectation>(),
-    [loading, setLoading] = useState(true)
-  useEffect(() => {
-    if (req.kind === 'cashback-expectation' && req.purchase)
-      p.ledger
-        .document<CashbackExpectation>('cashback-expectation:' + req.purchase)
-        .then(setExpectation)
-        .catch((e) => setProblem(errorText(e)))
-        .finally(() => setLoading(false))
-  }, [p.ledger, req.kind, req.purchase])
-
+  const read = useRead(req.purchase, p.ledger, () =>
+    p.ledger.document<CashbackExpectation>('cashback-expectation:' + req.purchase),
+  )
+  const expectation = read.value
+  const ready = !read.loading && !read.error
   return (
     <FormShell
       form={form}
       title={title}
-      ready={!loading}
+      ready={ready}
       action="Save"
       saved="Saved to your money book"
       command={(f) => expectedCashbackCommand(f, base, req.purchase)}
       footer="On-device records only"
     >
-      {problem && (
-        <div className="notice error" role="alert">
-          {problem}
-        </div>
-      )}
-      {loading ? (
-        <p role="status">Reading expectation…</p>
-      ) : (
+      <ReadNotice read={read} loading="Reading expectation…" />
+      {ready && (
         <>
           <p className="notice wide">
             An expected cashback is a note only. It does not change any account balance or statement outstanding. Link

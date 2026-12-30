@@ -1,3 +1,4 @@
+import { useSave } from '../../shared/save'
 import { isTime } from '../../../domain/math'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -6,7 +7,6 @@ import type { Account } from '../../../domain/model'
 import type { StatementImport } from '../../../domain/statement-import'
 import { defaultStatementPreferences, userClosingRule } from '../../../domain/statement-validation'
 import type { StatementPreferences } from '../../../domain/statement-validation'
-import { errorText } from '../../shared/errors'
 import { Field, Panel } from '../../shared/components/panels'
 import { ReadNotice, useRead } from '../../shared/components/reading'
 import type { ScreenProps } from '../../shared/types'
@@ -21,27 +21,21 @@ export function StatementImportPreferences({
   const [stored, setStored] = useState<StatementPreferences>(),
     [time, setTime] = useState(''),
     [tolerance, setTolerance] = useState('')
-  const [pending, setPending] = useState(false),
-    [error, setError] = useState('')
+  const [id, setId] = useState(newId)
+  const { save: submit, busy: pending, problem: error, setProblem: setError } = useSave()
+  const read = useRead(
+    'statement-preferences',
+    ledger,
+    async () => (await ledger.document<StatementPreferences>('statement-preferences')) ?? defaultStatementPreferences,
+  )
   useEffect(() => {
-    let alive = true
-    ledger
-      .document<StatementPreferences>('statement-preferences')
-      .then((x) => {
-        if (alive) {
-          const value = x ?? defaultStatementPreferences
-          setStored(value)
-          setTime(value.missingTime)
-          setTolerance(String(value.tolerance))
-        }
-      })
-      .catch((e) => {
-        if (alive) setError(errorText(e))
-      })
-    return () => {
-      alive = false
+    const value = read.value
+    setStored(value)
+    if (value) {
+      setTime(value.missingTime)
+      setTolerance(String(value.tolerance))
     }
-  }, [ledger])
+  }, [read.value])
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (!stored || pending) return
@@ -50,28 +44,26 @@ export function StatementImportPreferences({
       setError('Choose a time and a whole match window from 0 to 60 minutes.')
       return
     }
-    setPending(true)
-    setError('')
-    try {
-      const preferences: StatementPreferences = {
-        ...defaultStatementPreferences,
-        missingTime: time,
-        tolerance: minutes,
-      }
-      await ledger.command({
-        type: 'statement-preferences',
-        id: newId(),
-        day: today(),
-        label: 'Statement import settings',
-        preferences,
-      })
-      setStored(preferences)
-      saved('Statement import defaults saved to this book.')
-    } catch (err) {
-      setError(errorText(err))
-    } finally {
-      setPending(false)
+    const preferences: StatementPreferences = {
+      ...defaultStatementPreferences,
+      missingTime: time,
+      tolerance: minutes,
     }
+    await submit(
+      () =>
+        ledger.command({
+          type: 'statement-preferences',
+          id,
+          day: today(),
+          label: 'Statement import settings',
+          preferences,
+        }),
+      () => {
+        setId(newId())
+        setStored(preferences)
+        saved('Statement import defaults saved to this book.')
+      },
+    )
   }
   return (
     <Panel className="separate statement-preferences" title="Statement import" eyebrow="LOCAL VAULT">
@@ -79,6 +71,7 @@ export function StatementImportPreferences({
         Saved in your encrypted vault and included in backups. The time applies to future imports with no printed time;
         saved entries keep their time.
       </p>
+      <ReadNotice read={read} />
       <form className="form-grid" onSubmit={save}>
         <Field label="Time when the issuer prints none">
           <input
@@ -136,8 +129,8 @@ export function CardClosingPreference({
   card: Account
 }) {
   const [value, setValue] = useState<ClosingChoice>(() => choice(card)),
-    [pending, setPending] = useState(false),
-    [error, setError] = useState('')
+    [id, setId] = useState(newId)
+  const { save: submit, busy: pending, problem: error } = useSave()
   useEffect(() => {
     setValue(choice(card))
   }, [card.id, card.closingDayNextBill])
@@ -156,23 +149,21 @@ export function CardClosingPreference({
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (pending || needsIssuer || value === choice(card)) return
-    setPending(true)
-    setError('')
-    try {
-      await ledger.command({
-        type: 'card-closing-preference',
-        id: newId(),
-        day: today(),
-        label: 'Update closing date preference',
-        card: card.id,
-        ...(value === 'default' ? {} : { nextBill: value === 'next' }),
-      })
-      saved('Closing date preference saved. Recorded bills are unchanged.')
-    } catch (err) {
-      setError(errorText(err))
-    } finally {
-      setPending(false)
-    }
+    await submit(
+      () =>
+        ledger.command({
+          type: 'card-closing-preference',
+          id,
+          day: today(),
+          label: 'Update closing date preference',
+          card: card.id,
+          ...(value === 'default' ? {} : { nextBill: value === 'next' }),
+        }),
+      () => {
+        setId(newId())
+        saved('Closing date preference saved. Recorded bills are unchanged.')
+      },
+    )
   }
   return (
     <Panel className="separate statement-preferences" title="Bill timing for this card" eyebrow="BILLING RULE">
