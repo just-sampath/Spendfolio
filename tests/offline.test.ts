@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { runInNewContext } from 'node:vm'
-import { offlineState, prepareOffline, watchOffline } from '../src/ui/offline'
+import { offlineState, prepareOffline, watchOffline } from '../src/ui/shared/offline'
 
 const script=(name:string)=>new URL('../scripts/'+name,import.meta.url)
 const {assetPath}=await import(script('service-worker.mjs').href) as {assetPath:(root:string,file:string,paths?:Pick<typeof path,'relative'|'sep'>)=>string}

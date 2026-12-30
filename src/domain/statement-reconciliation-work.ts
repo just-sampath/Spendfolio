@@ -10,9 +10,10 @@ import { compareStatement, defaultStatementPreferences, normalizeMerchant, sourc
 import type { StatementValidation, StatementPreferences } from './statement-validation'
 import { assertIssuerInstallment, installmentEvidence, assessLaterTax, loanReference } from './statement-emi'
 import {
-  activeStatementReviews, allowsReviewKind, billAgrees, compatibleDays, dayDistance, emiParts, isReviewLink, matchDays, movementEvidence, movementKind, overlaps, possibleEmiRow, requireSupportedRows, reviewId, reviewPrinted, rowBindings, sameCycle, signedRow, validateReviewCycle,
+  activeStatementReviews, allowsReviewKind, billAgrees, compatibleDays, emiParts, isReviewLink, matchDays, movementEvidence, overlaps, possibleEmiRow, requireSupportedRows, reviewId, reviewPrinted, rowBindings, sameCycle, validateReviewCycle,
   sourceRow, targetBill, targetEntry, unsupportedRows, validateMovement, validateReviewCommand,
 } from './statement-reconciliation'
+import { dayDistance, movementKind, signedRow } from './statement-rows'
 import type { ReviewCycle, ReviewDecision, ReviewKind, ReviewMovement, ReviewRowRef, StatementReconciliation, StatementReviewCommand } from './statement-reconciliation'
 
 const related=async<T extends Statement|StatementImport|StatementReconciliation>(r:Reader,kind:T['type'],card:Id)=>

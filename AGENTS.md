@@ -20,7 +20,16 @@ Spendfolio is a local-only money book. Read [Financial invariants](docs/financia
 7. **Read shared data once per action.** No storage read inside a loop when one read serves every step.
 8. **One screen or form per file,** and no component defined inside another. Give a new family of commands its own file.
 9. **Use full names in code you add or change:** `account`, not `a`. Don't rename code you aren't changing.
-10. **A branch moves code or changes what it does,** never both.
+10. **A commit moves code or changes what it does,** never both.
+
+## Where files go
+
+- `src/ui/shell`: the frame around the screens, unlocking, and locking when idle.
+- `src/ui/features/<screen>`: one folder per area of the app, with its own styles. `entries` holds the entry form, details and lists. `statements` holds statement import and review.
+- `src/ui/shared`: only what two or more areas use. `src/ui/styles`: the app-wide styles, loaded in the order in `src/main.tsx`.
+- A feature may use `shared`, `entries` and `statements`, and no other feature. `shared` uses no feature. `npm run lint` checks this.
+- Add a `components`, `hooks` or `types` file when there is something to put in it, not in advance.
+- Keep unit tests directly in `tests/`. `npm test` does not look in subfolders, and it passes when it finds none.
 
 ## Review and verify
 

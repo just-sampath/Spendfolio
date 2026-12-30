@@ -1,4 +1,4 @@
-import type { RewardProgram, RewardRate, Rewards } from './model'
+import type { Paise, RewardProgram, RewardRate, Rewards } from './model'
 import { integer, money, must, label, sum } from './math'
 
 export const REWARD_LIMIT=10_000_000
@@ -15,6 +15,9 @@ export function rewardValue(rate:RewardRate,points:number):number {
   must(numerator%denominator===0n,'This conversion is not a whole paise. Enter a rate or points amount matching the confirmed issuer value.')
   return money(Number(numerator/denominator))
 }
+/** Cashback a purchase should earn at a rate in basis points, to the nearest
+ * paisa with halves rounded up. It is a note only and never moves money. */
+export const expectedCashback=(amount:Paise,rateBps:number):Paise=>Number((BigInt(amount)*BigInt(rateBps)+5000n)/10000n)
 export function validateRewardProgram(p:RewardProgram):RewardProgram {
   label(p.name);must(p.type==='reward-program'&&p.id==='reward-program:'+p.card,'Invalid reward program identity.')
   if(p.checkout)validRate(p.checkout)

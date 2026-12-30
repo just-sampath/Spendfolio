@@ -54,7 +54,7 @@ def icon_shapes(svg):
 def build(archive, feather_license):
     checked(archive, ARCHIVE_SHA)
     feather = checked(feather_license, FEATHER_SHA)
-    groups = json.loads((ROOT / 'src/ui/category-icon-catalog.json').read_text())
+    groups = json.loads((ROOT / 'src/ui/shared/components/category-icon-catalog.json').read_text())
     baked = {}
     sources = set()
     with tarfile.open(archive) as pack:
@@ -76,7 +76,7 @@ def build(archive, feather_license):
         "export const categoryIconShapes:Readonly<Record<string,readonly Shape[]>>={",
     ]
     out.extend('  ' + json.dumps(key) + ':' + json.dumps(shapes, separators=(',', ':')) + ',' for key, shapes in baked.items())
-    (ROOT / 'src/ui/category-icon-shapes.ts').write_text('\n'.join(out + ['}', '']), encoding='utf-8')
+    (ROOT / 'src/ui/shared/components/category-icon-shapes.ts').write_text('\n'.join(out + ['}', '']), encoding='utf-8')
     notice = ROOT / 'public/licenses/lucide-category-icons.txt'
     notice.parent.mkdir(parents=True, exist_ok=True)
     notice.write_bytes(
