@@ -148,7 +148,7 @@ export async function planWrite(reader: Reader, command: Command, was?: Entry): 
     command.tags.forEach((t) => label(t, 60))
   }
   const plan = (planners as Partial<Record<Command['type'], (write: Write, command: never) => Planned>>)[command.type]
-  if (!plan) throw new Error('Unknown posting type.')
+  if (!plan || !Object.hasOwn(planners, command.type)) throw new Error('Unknown posting type.')
   const write = startWrite(reader, command, was)
   return (await plan(write, command as never)) ?? finishWrite(write)
 }

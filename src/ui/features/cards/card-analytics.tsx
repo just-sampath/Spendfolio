@@ -1,5 +1,5 @@
 import { ReadNotice, useRead } from '../../shared/components/reading'
-import { lazy, Suspense, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   ArrowLeft,
@@ -1057,6 +1057,10 @@ export default function CardAnalytics(p: ScreenProps) {
     return item
   })
   const source = sourceRead.updating ? undefined : sourceRead.value
+  // A source that didn't open belongs to the view it was pressed in. An open review stays, even if the month moves on.
+  useEffect(() => {
+    if (!source) openSource(undefined)
+  }, [source, mode, selection, bill, p.month])
   const choices = read.value?.scopes.choices
   return (
     <div className="card-analytics">

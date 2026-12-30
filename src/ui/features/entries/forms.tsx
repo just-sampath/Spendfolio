@@ -1,6 +1,6 @@
 import { useLeaveWarning } from '../../shared/leave-warning'
 import { useLayoutEffect, useRef } from 'react'
-import type { MutableRefObject } from 'react'
+import type { MouseEvent, MutableRefObject } from 'react'
 import type { BeginEditorSave, FormRequest, ScreenProps, FormMode } from '../../shared/types'
 import { formSnapshot } from './form-draft'
 import { AccountForm } from './forms/account-form'
@@ -143,6 +143,10 @@ export default function Forms(props: Props) {
   const mark = () => {
     interacted.current = true
   }
+  // Trying a failed read again is not an edit. The draft starts from the fields that it brings.
+  const clicked = (event: MouseEvent<HTMLDivElement>) => {
+    if (!(event.target as Element).closest('[data-read-retry]')) mark()
+  }
   return (
     <div
       ref={host}
@@ -152,7 +156,7 @@ export default function Forms(props: Props) {
       onBeforeInputCapture={beforeInteraction}
       onInputCapture={mark}
       onChangeCapture={mark}
-      onClickCapture={mark}
+      onClickCapture={clicked}
     >
       {selectedForm(props)}
     </div>

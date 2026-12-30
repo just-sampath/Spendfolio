@@ -64,7 +64,7 @@ export function ReadNotice({
     return (
       <div className="notice error">
         <span role="alert">{read.error}</span>{' '}
-        <button type="button" className="text-button" onClick={read.again}>
+        <button type="button" className="text-button" data-read-retry onClick={read.again}>
           {retry}
         </button>
       </div>
