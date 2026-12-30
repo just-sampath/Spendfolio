@@ -85,10 +85,10 @@ Some older code breaks these rules, like components that take the whole screen a
 - Push your branch after each finished step. Never push to `main`, merge or deploy: `main` goes live at once.
 - No co-author or other attribution lines. Don't mention AI or coding assistants in commits, branches, PRs or the app.
 - Keep the PR text short: what changed, why, what you checked and what you couldn't.
-- Reproduce a problem from a review before you change code for it.
+- Reproduce a problem from a review before you change code for it. Add newly discovered failure classes to the [regression ledger](docs/regression-ledger.md); the next review should check the same invariant across sibling paths, not repeat an unchanged review.
 
 ## Documents
 
-Before you change a money rule, read [Financial invariants](docs/financial-invariants.md) and the page in `docs` named after the area. The [code and test map](docs/contributor-verification.md#code-and-test-map) shows which tests belong to which files.
+Before you change a money rule, read [Financial invariants](docs/financial-invariants.md) and the page in `docs` named after the area. The [code and test map](docs/contributor-verification.md#code-and-test-map) shows which tests belong to which files. Start an adversarial review with the [regression ledger](docs/regression-ledger.md).
 
 If a page there asks for more checks than this file, follow this file. If your change makes a line here wrong, correct it in the same PR.
