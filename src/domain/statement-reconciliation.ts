@@ -3,9 +3,10 @@ import { billTotal } from './card-emi'
 import { integer, key, label, money, must, sum, validDay, validTime } from './math'
 import { assessStatementImport, issuerNames, specialStatementRow, unsupportedStatementType } from './statement-import'
 import type { StatementImport, StatementImportRow } from './statement-import'
-import { cardDelta, paidCard } from './statements'
+import { cardDelta } from './statements'
 import { eligibleEmi, isInstallmentRow, sourceReviewKinds, sourceDefaultClosingRule, isSpecialCharge, explicitOrdinaryFee, defaultStatementPreferences } from './statement-validation'
 import { hdfcLaterTax, installmentEvidence } from './statement-emi'
+import { signedRow, dayDistance, movementKind } from './statement-rows'
 
 /** Separate from the immutable imported document. All edits are reconstructed
  * from the canonical operations on restore. A link alone never moves money. */
@@ -95,7 +96,6 @@ export interface StatementReviewCommand {
 }
 
 const exact=(o:unknown,fields:readonly string[])=>must(o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).every(k=>fields.includes(k)),'Invalid statement review fields.')
-export const signedRow=(row:StatementImportRow)=>row.direction==='credit'?row.amount:-row.amount
 const rowOrder=(id:Id)=>Number(id.slice(4))
 export function sourceRow(source:StatementImport,id:Id){
   const row=source.data.rows[rowOrder(id)-1]
@@ -163,22 +163,6 @@ function recordedInlineKinds(row:StatementImportRow):ReviewPosting['kind'][]{
   // The line does not say what this credit is, so the person chooses.
   return row.kind==='other-credit'?['payment','refund','cashback']:[]
 }
-export function movementKind(e:Entry,card:Id):ReviewKind|undefined{
-  switch(e.kind){
-    case 'purchase':return e.category==='fees'?'fees':'purchase'
-    case 'card-payment':return 'payment'
-    // Older direct EMIs combine the card credit and separate finance costs.
-    // Only a positive movement to this actual repayment account is evidence.
-    case 'emi-payment':return paidCard(e)===card&&cardDelta(e,card)>0?'payment':undefined
-    case 'refund':return 'refund'
-    case 'cashback':return 'cashback'
-    case 'reward-credit':return 'reward-credit'
-    case 'emi-bill':case 'emi-close':return 'emi'
-    case 'emi-tax':return 'emi-tax'
-    case 'emi-convert':return 'emi-conversion'
-    case 'emi-offset':return 'emi-offset'
-  }
-}
 export function rowBindings(source:StatementImport,refs:ReviewRowRef[],as:ReviewKind){
   must(reviewKinds.includes(as)&&Array.isArray(refs)&&refs.length>0&&refs.length<=24,'Choose one statement line or up to 24 explicit EMI component lines.')
   const grouped=refs.some(x=>x?.component!==undefined)
@@ -202,7 +186,6 @@ export function rowBindings(source:StatementImport,refs:ReviewRowRef[],as:Review
 }
 /** Match the card's leg, not the entry's overall purchase / personal share. */
 export const movementEvidence=(e:Entry,card:Id):ReviewMovement=>({entry:e.id,day:e.day,kind:e.kind,delta:cardDelta(e,card),...(['emi-bill','emi-close'].includes(e.kind)&&e.linked?{plan:e.linked,installment:e.installment}:{})})
-export const dayDistance=(a:Day,b:Day)=>Math.abs(Date.parse(a)-Date.parse(b))/86_400_000
 export const matchDays=7
 export function compatibleDays(rows:readonly StatementImportRow[],day:Day) {
   return rows.every(r=>Math.min(dayDistance(r.day,day),r.postedDay?dayDistance(r.postedDay,day):Infinity)<=matchDays)

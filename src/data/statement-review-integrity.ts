@@ -4,8 +4,9 @@ import type { StatementImport } from '../domain/statement-import'
 import { canonical, must, sum, today } from '../domain/math'
 import { cardDelta } from '../domain/statements'
 import {
-  billAgrees, canDiscardStatementReview, dayDistance, isReviewLink, movementEvidence, overlaps, reduceReview, replayRecordedReviewChild, reviewId, sameCycle, sourceRow, targetBill, targetEntry, validateMovement, validateReviewCommand,
+  billAgrees, canDiscardStatementReview, isReviewLink, movementEvidence, overlaps, reduceReview, replayRecordedReviewChild, reviewId, sameCycle, sourceRow, targetBill, targetEntry, validateMovement, validateReviewCommand,
 } from '../domain/statement-reconciliation'
+import { dayDistance } from '../domain/statement-rows'
 import type { StatementReconciliation, StatementReviewCommand } from '../domain/statement-reconciliation'
 import { reviewEmiActual, reviewLineage } from '../domain/statement-reconciliation-work'
 import { planWrite } from '../domain/ledger'

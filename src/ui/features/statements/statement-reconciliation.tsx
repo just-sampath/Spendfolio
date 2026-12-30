@@ -7,8 +7,9 @@ import { hdfcLaterTax, installmentEvidence, installmentParts } from '../../../do
 import { liquidKinds } from '../../../domain/model'
 import { addMonths, dateName, fmt, newId, parseMoney, sum, today } from '../../../domain/math'
 import {
-  cycleKeys, dayDistance, emiParts, inlineKinds, isReviewLink, possibleEmiRow, rowBindings, sourceRow,
+  cycleKeys, emiParts, inlineKinds, isReviewLink, possibleEmiRow, rowBindings, sourceRow,
 } from '../../../domain/statement-reconciliation'
+import { dayDistance } from '../../../domain/statement-rows'
 import type { EmiPart, ReviewAction, ReviewPosting, ReviewRowRef } from '../../../domain/statement-reconciliation'
 import { simpleAmountCorrection } from '../../../domain/statement-session'
 import type { StatementSessionCommand } from '../../../domain/statement-session'
