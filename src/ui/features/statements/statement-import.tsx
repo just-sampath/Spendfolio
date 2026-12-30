@@ -1,3 +1,4 @@
+import { importStatus, type ImportBadge } from '../../../data/statement-import-status'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { ArrowUpFromLine } from 'lucide-react'
 import { dateName, newId, today } from '../../../domain/math'
@@ -8,14 +9,11 @@ import { errorText } from '../../shared/errors'
 import { Modal } from '../../shared/components/dialog'
 import type { ScreenProps } from '../../shared/types'
 import type { Statement } from '../../../domain/model'
-import { canDiscardStatementReview, reviewCreatedBill, reviewId } from '../../../domain/statement-reconciliation'
-import type { StatementReconciliation } from '../../../domain/statement-reconciliation'
 import { loadView } from '../../shared/components/recovery-boundary'
 import { ImportDialog } from './import-dialog'
 
 const reviewDate = (day?: string) => (day ? dateName(day, true) : 'Not read')
 const pageSize = 6
-type ImportBadge = { label: string; tone: 'soft' | 'amber' | 'green'; canDiscard: boolean; phase?: string }
 const StatementReviewDialog = lazy(() =>
   loadView(async () => ({ default: (await import('./statement-reconciliation')).StatementReviewDialog })),
 )
@@ -48,46 +46,16 @@ export function CardStatementImports({ p, card }: { p: ScreenProps; card: string
       if (!after) setReviewedItems(new Map())
       let bills: Promise<Statement[]> | undefined
       for (const item of shown) {
-        if (item.discarded || requestId.current !== n) continue
-        let status: ImportBadge = { label: 'Saved for validation', tone: 'soft', canDiscard: false }
+        if (requestId.current !== n) continue
+        let status: ImportBadge
         try {
-          const review = await p.ledger.document<StatementReconciliation>(reviewId(item.id))
-          const last =
-            review && !review.decisions.length && (review.undone || !review.origins.length) && !review.bill
-              ? await p.ledger.recorded(review.operation)
-              : undefined
-          status.canDiscard =
-            !review ||
-            (canDiscardStatementReview(review, last) &&
-              !(await reviewCreatedBill(
-                p.ledger,
-                item.id,
-                await (bills ??= p.ledger.related<Statement>('statement', 'card', card)),
-              )))
-          if (review?.undone) status.label = 'Undone'
-          else {
-            if (review) status.phase = status.canDiscard ? 'Dates confirmed' : 'Review started'
-            const { report, validation } = await p.ledger.statementReview(item.id)
-            const count = validation?.counts
-            if (report.status === 'reconciled') {
-              status.label = 'Reconciled'
-              status.tone = 'green'
-            } else if (count?.missing) {
-              status.label = count.missing + ' missing'
-              status.tone = 'amber'
-            } else if (count && count['needs-you'] + count.possible) {
-              status.label = count['needs-you'] + count.possible + ' need you'
-              status.tone = 'amber'
-            } else if (count?.['book-only']) {
-              status.label = count['book-only'] + ' only in your book'
-              status.tone = 'amber'
-            } else if (count?.matched) {
-              status.label = 'Matches ready'
-              status.tone = 'green'
-            } else if (review) status.label = 'Review started'
-          }
+          status = await importStatus(
+            p.ledger,
+            item,
+            () => (bills ??= p.ledger.related<Statement>('statement', 'card', card)),
+          )
         } catch {
-          status.label = 'Open to validate'
+          status = { label: 'Open to validate', tone: 'soft', canDiscard: false }
         }
         if (requestId.current === n) setReviewedItems((xs) => new Map([...xs, [item.id, status]]))
       }

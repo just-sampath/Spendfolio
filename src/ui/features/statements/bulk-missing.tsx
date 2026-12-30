@@ -1,3 +1,4 @@
+import { bulkDefaults, sameShop } from '../../../domain/statement-choices'
 import { isTime, dateName, fmt } from '../../../domain/math'
 import { useState } from 'react'
 import type { Catalog } from '../../../domain/model'
@@ -39,25 +40,14 @@ export function BulkMissing({
   close: () => void
   add: (rows: BulkStatementRow[], includeMatches: boolean) => Promise<boolean>
 }) {
-  const activeCategories = catalog.categories.filter((x) => !x.archived && x.id !== 'fees')
-  const other = activeCategories.find((x) => x.id === 'other')?.id ?? ''
   const rows = items.flatMap((item) => (item.row ? [{ ...item, row: item.row }] : []))
-  const defaults = Object.fromEntries(
-    rows.map((item) => {
-      const time = printedTime(item.row, statement)
-      return [
-        item.row.id,
-        {
-          checked: !warning,
-          time: time ?? defaultTime ?? preferences.missingTime,
-          name: (item.preset?.name ?? item.row.description).slice(0, 100),
-          category: activeCategories.some((category) => category.id === item.preset?.category)
-            ? item.preset!.category!
-            : other,
-          timeFilled: time === undefined,
-        },
-      ]
-    }),
+  const { defaults, activeCategories, other } = bulkDefaults(
+    rows,
+    statement,
+    catalog,
+    warning,
+    preferences,
+    defaultTime,
   )
   const [overrides, setOverrides] = useStatementDraft<Record<string, Partial<Draft>>>('bulk', 'rows', {})
   const drafts = Object.fromEntries(rows.map(({ row }) => [row.id, { ...defaults[row.id], ...overrides[row.id] }]))
@@ -85,14 +75,7 @@ export function BulkMissing({
   }
   const update = (id: string, edit: Partial<Draft>) => editRows([id], edit)
   const applyCategory = (item: (typeof rows)[number], category: string) => {
-    // This is a suggestion for other rows with the same issuer narration, not a merchant rename.
-    const merchant = normalizeMerchant(item.row.description)
-    editRows(
-      rows
-        .filter((other) => other.autoKind === 'purchase' && normalizeMerchant(other.row.description) === merchant)
-        .map((other) => other.row.id),
-      { category },
-    )
+    editRows(sameShop(rows, item.row), { category })
   }
   const submit = async () => {
     if (!enabled || (!selected.length && !link)) return

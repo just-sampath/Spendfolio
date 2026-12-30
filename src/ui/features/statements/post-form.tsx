@@ -1,3 +1,4 @@
+import { previousPayer, purchasesToLink } from '../../../domain/statement-choices'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import type { ReviewView } from '../../../domain/statement-reconciliation-work'
@@ -6,7 +7,7 @@ import { liquidKinds } from '../../../domain/model'
 import { addMonths, fmt, sum, today } from '../../../domain/math'
 import { emiParts, rowBindings, sourceRow } from '../../../domain/statement-reconciliation'
 import type { ReviewPosting, ReviewRowRef } from '../../../domain/statement-reconciliation'
-import { defaultStatementPreferences, normalizeMerchant } from '../../../domain/statement-validation'
+import { defaultStatementPreferences } from '../../../domain/statement-validation'
 import type { StatementImportRow } from '../../../domain/statement-import'
 import { Field } from '../../shared/components/panels'
 import { errorText } from '../../shared/errors'
@@ -95,10 +96,7 @@ export function PostForm({
   const historyScope = needsPurchase ? JSON.stringify([view.source.card, effective]) : undefined
   const historyRead = useRead(historyScope, p.rev, async () => {
     const entries = await p.ledger.movements(view.source.card, addMonths(effective, -6), effective)
-    const previous = entries
-      .filter((entry) => entry.kind === 'card-payment' && !entry.hidden && !entry.voided && entry.split?.length === 1)
-      .sort((first, second) => (second.day + (second.time ?? '')).localeCompare(first.day + (first.time ?? '')))[0]
-    return { entries, previousPayer: previous?.split?.[0]?.account }
+    return { entries, previousPayer: previousPayer(entries) }
   })
   const laterAccountsRead = useRead(paymentScope, p.rev, async () => {
     const accounts = await Promise.all(
@@ -117,13 +115,7 @@ export function PostForm({
     preferredAccount && liquid.some((account) => account.id === preferredAccount) ? preferredAccount : ''
   const addedLater = laterAccountsRead.updating ? [] : (laterAccountsRead.value ?? [])
   const purchaseRead = useRead<PurchaseChoice[]>(history ? historyScope : undefined, p.rev, async () => {
-    const when = (entry: Entry) => entry.day + (entry.time ?? '')
-    const shop = normalizeMerchant(row.description)
-    const related = (entry: Entry) => Number(normalizeMerchant(entry.merchant ?? entry.label) === shop)
-    const active = (history?.entries ?? [])
-      .filter((entry) => entry.kind === 'purchase' && !entry.hidden && !entry.voided)
-      .sort((first, second) => related(second) - related(first) || when(second).localeCompare(when(first)))
-      .slice(0, 200)
+    const active = purchasesToLink(history?.entries ?? [], row.description)
     return (
       await Promise.all(
         active.map(async (entry) => {

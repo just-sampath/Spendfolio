@@ -1,3 +1,4 @@
+import { onNextBill } from '../domain/bill-position'
 import { addDays } from '../domain/math'
 import type { Account, Day, Entry, Id, Statement } from '../domain/model'
 import { addMonths, monthEnd, validMonth } from '../domain/math'
@@ -35,7 +36,6 @@ export const offBill = (e: Entry, s: CycleBill, closing: Day) =>
   (e.statementCredit?.id === s.id ||
     (isPayment(e) &&
       (e.day > s.close || (e.day === s.close && Boolean(e.statementAllocations?.some((a) => a.id === s.id))))))
-export const onNextBill = (e: Entry, card: Id) => Boolean(e.nextCycle?.includes(card))
 export function inMovementCycle(e: Entry, cycle: MovementCycle | undefined, placements?: PlacementIndex) {
   if (!cycle) return true
   const slot = placements && placementFor(e, placements)

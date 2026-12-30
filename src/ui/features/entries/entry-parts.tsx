@@ -1,3 +1,4 @@
+import { billPosition } from '../../../domain/bill-position'
 import { useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { ChevronDown, ChevronRight, RotateCcw, Trash2 } from 'lucide-react'
@@ -6,8 +7,7 @@ import { entryNow } from '../../../data/queries'
 import { offBill } from '../../../data/card-activity'
 import { dateName, fmt, newId, parseMoney, remainingBill, remainingMinimum, today } from '../../../domain/math'
 import { restorableUntil } from '../../../domain/journal-operations'
-import { canCreditBill, canPostNextCycle, cardDelta, isPayment, paidCard } from '../../../domain/statements'
-import { onNextBill } from '../../../data/card-activity'
+import { canPostNextCycle, isPayment } from '../../../domain/statements'
 import { Badge, Field, Money } from '../../shared/components/panels'
 import { errorText } from '../../shared/errors'
 import { Modal } from '../../shared/components/dialog'
@@ -264,121 +264,107 @@ export function BillPosition({ p, entry, beginSave }: { p: ScreenProps; entry: E
     }
     p.saved(done)
   }
-  const account = (id: string) => p.data.accounts.find((a) => a.id === id),
-    bills = (card: string) => p.data.statements.filter((s) => s.card === card)
   const parts: ReactNode[] = []
-  if (isPayment(entry)) {
-    const card = paidCard(entry),
-      closing = card && account(card)?.kind === 'card' ? bills(card).find((s) => s.close === entry.day) : undefined
-    if (closing) {
-      const counted = entry.statementAllocations?.some((a) => a.id === closing.id)
+  const position = billPosition(entry, p.data.accounts, p.data.statements)
+  if (position?.kind === 'payment') {
+    const { closing, counted } = position
+    parts.push(
+      <div key="payment">
+        <p>
+          {counted
+            ? 'Counted towards ' + billName(closing) + '.'
+            : 'Paid on the day this bill closed: ' +
+              billName(closing) +
+              '. It does not reduce the bill unless your bank took it after closing.'}
+        </p>
+        <button
+          className="button small secondary"
+          disabled={busy}
+          onClick={() =>
+            link(
+              counted ? {} : { statement: closing.id },
+              counted ? 'Payment taken off that bill' : 'Payment counted towards the bill',
+            )
+          }
+        >
+          {counted ? 'Do not count it towards this bill' : 'Count it towards this bill'}
+        </button>
+      </div>,
+    )
+  } else if (position?.kind === 'credit') {
+    const { current, open } = position
+    const chosen = open.find((s) => s.id === choice)
+    const apply = (e: FormEvent<HTMLFormElement>) => {
+      e.preventDefault()
+      const f = new FormData(e.currentTarget),
+        text = (k: string) => String(f.get(k) ?? '').trim()
+      try {
+        void link(
+          {
+            statement: choice,
+            amount: parseMoney(text('bill-amount')),
+            ...(text('bill-minimum') ? { minimum: parseMoney(text('bill-minimum')) } : {}),
+          },
+          'Credit applied to the bill',
+        )
+      } catch (x) {
+        setProblem(errorText(x))
+      }
+    }
+    if (current)
       parts.push(
-        <div key="payment">
+        <div key="credit">
           <p>
-            {counted
-              ? 'Counted towards ' + billName(closing) + '.'
-              : 'Paid on the day this bill closed: ' +
-                billName(closing) +
-                '. It does not reduce the bill unless your bank took it after closing.'}
+            {fmt(entry.statementCredit!.amount)} of it reduces {billName(current)}.
           </p>
           <button
             className="button small secondary"
             disabled={busy}
-            onClick={() =>
-              link(
-                counted ? {} : { statement: closing.id },
-                counted ? 'Payment taken off that bill' : 'Payment counted towards the bill',
-              )
-            }
+            onClick={() => link({}, 'Credit taken off that bill')}
           >
-            {counted ? 'Do not count it towards this bill' : 'Count it towards this bill'}
+            Take it off this bill
           </button>
         </div>,
       )
-    }
-  } else if (canCreditBill(entry.kind)) {
-    const card = entry.legs.find((l) => l.delta > 0 && account(l.account)?.kind === 'card')?.account
-    if (card) {
-      const current = p.data.statements.find((s) => s.id === entry.statementCredit?.id),
-        open = bills(card).filter((s) => s.close <= entry.day && remainingBill(s) > 0)
-      const chosen = open.find((s) => s.id === choice)
-      const apply = (e: FormEvent<HTMLFormElement>) => {
-        e.preventDefault()
-        const f = new FormData(e.currentTarget),
-          text = (k: string) => String(f.get(k) ?? '').trim()
-        try {
-          void link(
-            {
-              statement: choice,
-              amount: parseMoney(text('bill-amount')),
-              ...(text('bill-minimum') ? { minimum: parseMoney(text('bill-minimum')) } : {}),
-            },
-            'Credit applied to the bill',
-          )
-        } catch (x) {
-          setProblem(errorText(x))
-        }
-      }
-      if (current)
-        parts.push(
-          <div key="credit">
-            <p>
-              {fmt(entry.statementCredit!.amount)} of it reduces {billName(current)}.
-            </p>
-            <button
-              className="button small secondary"
-              disabled={busy}
-              onClick={() => link({}, 'Credit taken off that bill')}
-            >
-              Take it off this bill
-            </button>
-          </div>,
-        )
-      else if (open.length)
-        parts.push(
-          <form autoComplete="off" key="credit" className="form-grid" onSubmit={apply}>
-            <p className="caption wide">If your bank took this off a bill that had already closed, record it here.</p>
-            <Field label="Bill it reduced" wide>
-              <select value={choice} required onChange={(e) => setChoice(e.target.value)}>
-                <option value="">Choose…</option>
-                {open.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {billName(s)} · {fmt(remainingBill(s))} left
-                  </option>
-                ))}
-              </select>
-            </Field>
-            {chosen && (
-              <>
-                <Field label="Amount taken off (₹)">
-                  <input
-                    key={chosen.id}
-                    name="bill-amount"
-                    inputMode="decimal"
-                    required
-                    defaultValue={(Math.min(entry.amount, remainingBill(chosen)) / 100).toFixed(2)}
-                  />
+    else if (open.length)
+      parts.push(
+        <form autoComplete="off" key="credit" className="form-grid" onSubmit={apply}>
+          <p className="caption wide">If your bank took this off a bill that had already closed, record it here.</p>
+          <Field label="Bill it reduced" wide>
+            <select value={choice} required onChange={(e) => setChoice(e.target.value)}>
+              <option value="">Choose…</option>
+              {open.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {billName(s)} · {fmt(remainingBill(s))} left
+                </option>
+              ))}
+            </select>
+          </Field>
+          {chosen && (
+            <>
+              <Field label="Amount taken off (₹)">
+                <input
+                  key={chosen.id}
+                  name="bill-amount"
+                  inputMode="decimal"
+                  required
+                  defaultValue={(Math.min(entry.amount, remainingBill(chosen)) / 100).toFixed(2)}
+                />
+              </Field>
+              {remainingMinimum(chosen) > 0 && (
+                <Field label="Of that, off the minimum due (₹)" hint="Leave blank unless your bank says so.">
+                  <input name="bill-minimum" inputMode="decimal" />
                 </Field>
-                {remainingMinimum(chosen) > 0 && (
-                  <Field label="Of that, off the minimum due (₹)" hint="Leave blank unless your bank says so.">
-                    <input name="bill-minimum" inputMode="decimal" />
-                  </Field>
-                )}
-              </>
-            )}
-            <button className="button small secondary" disabled={busy || !chosen}>
-              Apply to this bill
-            </button>
-          </form>,
-        )
-    }
-  } else if (canPostNextCycle(entry.kind)) {
-    const cards = entry.legs
-      .filter((l) => account(l.account)?.kind === 'card' && cardDelta(entry, l.account) < 0)
-      .map((l) => l.account)
-    for (const card of cards) {
-      const moved = onNextBill(entry, card),
-        name = account(card)!.name
+              )}
+            </>
+          )}
+          <button className="button small secondary" disabled={busy || !chosen}>
+            Apply to this bill
+          </button>
+        </form>,
+      )
+  } else if (position?.kind === 'charge') {
+    for (const { card, moved, name, nextCycle, link: billLink } of position.charges) {
       parts.push(
         <div key={'next:' + card}>
           <p>
@@ -390,23 +376,15 @@ export function BillPosition({ p, entry, beginSave }: { p: ScreenProps; entry: E
             className="button small secondary"
             disabled={busy}
             onClick={() =>
-              link(
-                { nextCycle: moved ? entry.nextCycle!.filter((x) => x !== card) : [...(entry.nextCycle ?? []), card] },
-                moved ? 'Charge back on the bill of its date' : 'Charge moved to the next bill',
-              )
+              link({ nextCycle }, moved ? 'Charge back on the bill of its date' : 'Charge moved to the next bill')
             }
           >
             {moved ? 'Put it back on the bill of its date' : 'My bank put this on the next bill'}
           </button>
         </div>,
       )
-      if (entry.kind !== 'purchase') {
-        const current = p.data.statements.find((s) => s.id === entry.statement)
-        const covering = moved
-          ? bills(card)
-              .filter((s) => s.start > entry.day)
-              .at(-1)
-          : bills(card).find((s) => s.start <= entry.day && entry.day <= s.close)
+      if (billLink) {
+        const { current, covering } = billLink
         if (current)
           parts.push(
             <div key="posting">

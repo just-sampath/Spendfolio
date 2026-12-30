@@ -1,3 +1,4 @@
+import { monthTarget } from '../../../domain/budgets'
 import { ChevronRight, Plus } from 'lucide-react'
 import { monthRolls } from '../../../data/queries'
 import { fmt, monthEnd, monthName, sum } from '../../../domain/math'
@@ -12,8 +13,7 @@ export function Budgets(p: ScreenProps) {
   const budgets = p.data.budgets.filter((b) => b.month === p.month),
     roll = p.data.months.find((r) => r.month === p.month)
   const setAside = sum(p.data.reserves.map((r) => r.amount))
-  const overall = budgets.find((b) => b.category === 'all')
-  const monthTargets = overall?.amount ?? sum(budgets.filter((b) => b.category !== 'all').map((b) => b.amount))
+  const monthTargets = monthTarget(budgets)
   const monthUnavailable = p.workspaceRead?.loading || Boolean(p.workspaceRead?.error)
   const [history, setHistory] = useScreenState('history-open', false),
     [historyLimit, setHistoryLimit] = useScreenState('history-limit', 24)
@@ -154,8 +154,7 @@ export function Budgets(p: ScreenProps) {
             <ul className="simple-list">
               {displayMonths.map((month) => {
                 const rows = p.data.budgets.filter((budget) => budget.month === month),
-                  target =
-                    rows.find((budget) => budget.category === 'all')?.amount ?? sum(rows.map((budget) => budget.amount))
+                  target = monthTarget(rows)
                 const spent =
                   historyRead.value === undefined
                     ? '—'

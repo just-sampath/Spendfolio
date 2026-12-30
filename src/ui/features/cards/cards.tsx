@@ -1,3 +1,4 @@
+import { closingBalances, cardUse, latestBillLeft } from '../../../domain/card-balance'
 import { CardStatementImports } from '../statements/statement-import'
 import { CardClosingPreference } from '../statements/statement-settings'
 import { useMemo } from 'react'
@@ -6,21 +7,12 @@ import { cardMovementSelection } from '../../../data/card-activity'
 import {
   dateName,
   fmt,
-  principalLeft,
   remainingBill,
   remainingMinimum,
   roundingAccepted,
   statementDifference,
   sum,
 } from '../../../domain/math'
-import { balanceAt } from '../../../domain/ledger/rollup'
-import { billTotals } from '../../../domain/statements'
-import {
-  movedIssuerCharges,
-  placedClosingLedger,
-  placedMovements,
-  sourcePlacements,
-} from '../../../domain/statement-attribution'
 import { Add, Badge, Empty, Field, LedgerSum, Money, Panel, Section } from '../../shared/components/panels'
 import { ReadNotice, useRead } from '../../shared/components/reading'
 import { ClosingDayPayments, ReleasedFromBill } from '../entries/entry-parts'
@@ -101,11 +93,7 @@ function CardCycle({
 }
 
 export function Cards(p: ScreenProps) {
-  const billsDue = (id: string) =>
-    remainingBill(
-      p.data.statements.filter((b) => b.card === id).toSorted((a, b) => b.close.localeCompare(a.close))[0] ??
-        ({ total: 0, paid: 0 } as (typeof p.data.statements)[number]),
-    )
+  const billsDue = (id: string) => latestBillLeft(p.data.statements, id)
   const cards = p.data.accounts
     .filter((a) => a.kind === 'card' && !a.archived)
     .sort((a, b) => billsDue(b.id) - billsDue(a.id) || a.name.localeCompare(b.name))
@@ -121,38 +109,11 @@ export function Cards(p: ScreenProps) {
     () => ({ revision: p.rev, bills: p.data.statements, months: p.data.catalog.months }),
     [p.rev, p.data.statements, p.data.catalog.months],
   )
-  const closingRead = useRead(
-    card && liveBills.length ? card.id : undefined,
-    closingVersion,
-    async (): Promise<Record<string, number>> => {
-      if (!card || !liveBills.length) return {}
-      const known = new Map(bills.map((statement) => [statement.id, statement]))
-      const [{ placement }, oldMoved] = await Promise.all([
-        sourcePlacements(p.ledger, card.id),
-        movedIssuerCharges(p.ledger, card.id, known, liveBills[0].close, liveBills.at(-1)!.close),
-      ])
-      const closingRows = await Promise.all(
-        liveBills.map(async (statement) => {
-          const [raw, moves] = await Promise.all([
-            balanceAt(p.ledger, p.data.catalog.months, card.id, statement.close),
-            placedMovements(p.ledger, card.id, placement, statement.start, statement.close),
-          ])
-          const scoped = [...new Map([...oldMoved, ...moves].map((entry) => [entry.id, entry])).values()]
-          return [
-            statement.id,
-            placedClosingLedger(raw, billTotals(statement, scoped), statement, scoped, known, placement),
-          ] as const
-        }),
-      )
-      return Object.fromEntries(closingRows)
-    },
+  const closingRead = useRead(card && liveBills.length ? card.id : undefined, closingVersion, () =>
+    closingBalances(p.ledger, p.data.catalog.months, card, bills),
   )
-  const now = Math.max(0, -(card?.balance ?? 0)),
+  const { owed: now, unbilled, percent: use } = cardUse(card, p.data.plans),
     limit = card?.limit ?? 0
-  const unbilled = sum(
-    p.data.plans.filter((x) => x.debt === card?.id && x.cardTerms && x.emiAccount).map(principalLeft),
-  )
-  const use = limit ? Math.round(((now + unbilled) / limit) * 100) : 0
   const summary = card ? (
     <div key="bill-summary" className="card-command">
       <article className="folio-hero card-due" aria-label="Latest card bill">

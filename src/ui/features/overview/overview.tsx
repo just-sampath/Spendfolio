@@ -1,3 +1,4 @@
+import { upcoming, changeInPercent } from '../../../domain/upcoming'
 import {
   ArrowDownLeft,
   ArrowRight,
@@ -12,72 +13,13 @@ import {
   Users,
   Wallet,
 } from 'lucide-react'
-import { addMonths, dateName, FIRST_MONTH, installmentDue, monthName, remainingBill, sum } from '../../../domain/math'
-import { billTotal, expectedRow } from '../../../domain/card-emi'
+import { addMonths, dateName, FIRST_MONTH, monthName, sum } from '../../../domain/math'
 import { balances } from '../../../data/queries'
 import type { ScreenProps } from '../../shared/types'
 import { Badge, Empty, LedgerSum, Money, Panel, Section } from '../../shared/components/panels'
 import { EntryList } from '../../shared/components/entry-rows'
 import { Bars } from '../../shared/components/cash-chart'
 
-export function upcoming(p: ScreenProps) {
-  const latest = new Map<string, ScreenProps['data']['statements'][number]>()
-  for (const s of p.data.statements.filter((x) => x.close <= p.day)) {
-    const old = latest.get(s.card)
-    if (!old || old.close < s.close) latest.set(s.card, s)
-  }
-  return [
-    ...[...latest.values()]
-      .filter((s) => remainingBill(s) > 0)
-      .map((s) => ({
-        id: s.id,
-        label: p.data.accounts.find((a) => a.id === s.card)?.name ?? 'Card statement',
-        type: 'Card balance due',
-        day: s.due,
-        amount: remainingBill(s),
-        route: 'cards' as const,
-      })),
-    ...p.data.subscriptions
-      .filter((s) => s.status === 'active')
-      .map((s) => ({
-        id: s.id,
-        label: s.name,
-        type: 'Subscription renewal',
-        day: s.next,
-        amount: s.amount,
-        route: 'subscriptions' as const,
-      })),
-    ...p.data.plans.flatMap((p) => {
-      const row = p.closed ? undefined : p.installments.find((i) => (p.cardTerms ? !i.actual : installmentDue(i) > 0))
-      return row
-        ? [
-            {
-              id: p.id,
-              label: p.name,
-              type: p.cardTerms ? 'Upcoming card EMI' : 'Installment due',
-              day: row.due,
-              amount: p.cardTerms ? billTotal(expectedRow(row)) : installmentDue(row),
-              route: 'plans' as const,
-            },
-          ]
-        : []
-    }),
-    ...p.data.holdings.flatMap((h) =>
-      h.next
-        ? [
-            {
-              id: h.id,
-              label: h.name,
-              type: 'Holding schedule',
-              day: h.next,
-              amount: h.expected ?? 0,
-              route: 'holdings' as const,
-            },
-          ]
-        : [],
-    ),
-  ].sort((a, b) => a.day.localeCompare(b.day) || a.label.localeCompare(b.label))
-}
 export function Overview(p: ScreenProps) {
   const { data, month, navigate, open, inspect, workspaceRead } = p
   const missingMonth = workspaceRead?.loading || !!workspaceRead?.error
@@ -87,13 +29,13 @@ export function Overview(p: ScreenProps) {
   const previousMonth = month > FIRST_MONTH ? addMonths(month + '-01', -1).slice(0, 7) : undefined
   const roll = data.months.find((r) => r.month === month),
     old = data.months.find((r) => r.month === previousMonth)
-  const queue = upcoming(p),
+  const queue = upcoming(data, p.day),
     nextBill = queue.find((item) => item.route === 'cards')
   const first = queue.slice(0, 1)
   const next = nextBill && !first.includes(nextBill) ? nextBill : queue[1]
   const featured = next ? [...first, next] : first
   const other = queue.filter((item) => !featured.includes(item)).slice(0, 2)
-  const compare = roll && old && old.spend > 0 ? Math.round(((roll.spend - old.spend) / old.spend) * 100) : null
+  const compare = changeInPercent(roll?.spend, old?.spend)
   const dueRows = (rows: typeof queue) => (
     <ul className="due-list">
       {rows.map((a) => (

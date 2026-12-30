@@ -1,5 +1,6 @@
+import { monthlyCost } from '../../../domain/subscriptions'
 import { ChevronRight } from 'lucide-react'
-import { dateName, sum } from '../../../domain/math'
+import { dateName } from '../../../domain/math'
 import { Add, Badge, Empty, Money, Panel, Section } from '../../shared/components/panels'
 import { reminderState } from '../../shared/reminders'
 import type { ScreenProps } from '../../shared/types'
@@ -11,9 +12,7 @@ export function Subscriptions(p: ScreenProps) {
       (p.remindersFailed || reminderState() !== 'on') &&
       records.some((s) => s.reminder && s.status === 'active')
   const active = records.filter((s) => s.status === 'active')
-  const monthly = Math.round(
-    sum(active.map((s) => Math.round(s.amount / { monthly: 1, quarterly: 3, yearly: 12 }[s.cadence]))),
-  )
+  const monthly = monthlyCost(active)
   return (
     <>
       <Section
