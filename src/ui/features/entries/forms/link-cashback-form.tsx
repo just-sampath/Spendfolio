@@ -1,4 +1,8 @@
 import { entryField } from '../field-contract'
+import { useState } from 'react'
+import type { Entry } from '../../../../domain/model'
+import type { EntryLink } from './entry-link'
+import { recentEntryLink, referencedEntryLink, requireCashbackSelection } from './entry-link'
 import { dateName, fmt } from '../../../../domain/math'
 import { Field } from '../../../shared/components/panels'
 import type { FormRequest } from '../../../shared/types'
@@ -15,6 +19,7 @@ export function LinkCashbackForm({
   const { p, req } = form
   const title = 'Link existing cashback'
   const base = { ...useFormBase(p, title), day: p.day }
+  const [selection, setSelection] = useState<EntryLink>({ kind: 'none' })
 
   return (
     <FormShell
@@ -23,7 +28,10 @@ export function LinkCashbackForm({
       ready={true}
       action="Link credit"
       saved="Saved to your money book"
-      command={(f) => linkCashbackCommand(f, base, req.purchase)}
+      command={(f) => {
+        requireCashbackSelection(f, selection)
+        return linkCashbackCommand(f, base, req.purchase)
+      }}
       footer="On-device records only"
     >
       {' '}
@@ -31,26 +39,55 @@ export function LinkCashbackForm({
         <p className="notice wide">
           Link a cashback credit already recorded in Activity. No new money movement will be made.
         </p>
-        <Field label="Recent unlinked cashback" wide>
-          <select name={entryField.credit}>
-            <option value="">Choose or paste a reference…</option>
-            {p.data.recent
-              .filter((e) => e.kind === 'cashback' && !e.linked)
-              .map((e) => (
-                <option key={e.id} value={e.id}>
-                  {dateName(e.day, true)} · {e.label} · {fmt(e.amount)}
-                </option>
-              ))}
-          </select>
-        </Field>
-        <Field
-          label="Existing cashback reference"
-          hint="Open the older credit in Activity and copy its reference."
-          wide
-        >
-          <input name={entryField.creditReference} placeholder="Paste reference" />
-        </Field>
+        <CashbackCreditFields recent={p.data.recent} selection={selection} selectCredit={setSelection} />
       </>
     </FormShell>
+  )
+}
+
+export function CashbackCreditFields({
+  recent,
+  selection,
+  selectCredit,
+}: {
+  recent: Entry[]
+  selection: EntryLink
+  selectCredit: (selection: EntryLink) => void
+}) {
+  const available = recent.filter((e) => e.kind === 'cashback' && !e.linked)
+  const selected = selection.kind === 'recent' ? selection.entry.id : ''
+  const reference = selection.kind === 'reference' ? selection.text : ''
+  return (
+    <>
+      <Field label="Recent unlinked cashback" wide>
+        <select
+          name={entryField.credit}
+          value={selected}
+          data-live=""
+          onChange={(event) => selectCredit(recentEntryLink(available.find((e) => e.id === event.target.value)))}
+        >
+          <option value="">Choose or paste a reference…</option>
+          {selected && !available.some((entry) => entry.id === selected) && (
+            <option value={selected} disabled>
+              Selected cashback is no longer available
+            </option>
+          )}
+          {available.map((e) => (
+            <option key={e.id} value={e.id}>
+              {dateName(e.day, true)} · {e.label} · {fmt(e.amount)}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label="Existing cashback reference" hint="Open the older credit in Activity and copy its reference." wide>
+        <input
+          name={entryField.creditReference}
+          data-live=""
+          placeholder="Paste reference"
+          value={reference}
+          onChange={(event) => selectCredit(referencedEntryLink(event.target.value))}
+        />
+      </Field>
+    </>
   )
 }

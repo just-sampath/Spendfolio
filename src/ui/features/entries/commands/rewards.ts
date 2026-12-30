@@ -3,7 +3,7 @@ import type { Command, RewardProgram } from '../../../../domain/model'
 import { must, parseMoney, validTime } from '../../../../domain/math'
 import type { FormBase } from './meta'
 import { submittedDate } from './meta'
-import { value, optional, amount, optionalAmount, readStatementCredit, number } from './read'
+import { value, optional, amount, optionalAmount, readStatementCredit, number, readLinkedCredit } from './read'
 
 export function rewardProgramCommand(
   f: FormData,
@@ -73,6 +73,8 @@ export function expectedCashbackCommand(f: FormData, base: FormBase, purchase: s
   }
 }
 export function linkCashbackCommand(f: FormData, base: FormBase, purchase: string): Command {
+  const credit = readLinkedCredit(f)
+  must(credit, 'Choose an existing cashback credit.')
   const meta = {
     id: base.operation,
     day: value(f, entryField.day) || base.day,
@@ -83,6 +85,6 @@ export function linkCashbackCommand(f: FormData, base: FormBase, purchase: strin
     ...meta,
     type: 'link-cashback',
     purchase,
-    credit: value(f, entryField.creditReference) || value(f, entryField.credit),
+    credit,
   }
 }

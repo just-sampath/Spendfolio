@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import type { Account, Claim, Entry } from '../../../../domain/model'
+import type { Account, Claim } from '../../../../domain/model'
 import { must, rupees } from '../../../../domain/math'
 import { safeValue } from '../../../../domain/rewards'
 import { useRead } from '../../../shared/components/reading'
@@ -17,6 +17,8 @@ import type { FormProps } from './form-shell'
 import { useFormBase } from './use-form-base'
 import { balanceAccountSelection, isBalanceMode, requireBalanceAccount } from './balance-account'
 import type { BalanceMode } from './balance-account'
+import type { EntryLink } from './entry-link'
+import { entryLinkId, requirePurchaseSelection } from './entry-link'
 
 export const entryModeLabels: Record<EntryMode, string> = {
   purchase: 'Expense',
@@ -45,12 +47,8 @@ function useEntrySources(req: EntryRequest, p: Pick<FormProps['p'], 'data' | 're
     return entry
   })
   const originalEntry = original ?? originalRead.value
-  const [linkedPurchase, setLinkedPurchase] = useState<Entry>(),
-    [linkedReference, setLinkedReference] = useState('')
-  const refundPurchase =
-    req.kind === 'entry' && mode === 'refund'
-      ? (req.purchase ?? (linkedReference.trim() || linkedPurchase?.id))
-      : undefined
+  const [purchaseLink, setEntryLink] = useState<EntryLink>({ kind: 'none' })
+  const refundPurchase = req.kind === 'entry' && mode === 'refund' ? entryLinkId(purchaseLink, req.purchase) : undefined
   const refundRead = useRead(refundPurchase, p.rev, async () => {
     const claim = await p.ledger.document<Claim>(refundPurchase!)
     must(claim?.type === 'claim' && !claim.reversed, 'A refund must link to an active original purchase.')
@@ -73,10 +71,8 @@ function useEntrySources(req: EntryRequest, p: Pick<FormProps['p'], 'data' | 're
     refundRead,
     refundReady,
     sourceBlocked,
-    linkedPurchase,
-    setLinkedPurchase,
-    linkedReference,
-    setLinkedReference,
+    purchaseLink,
+    setEntryLink,
     manualRefund,
     setRefundOwner,
   }
@@ -256,6 +252,8 @@ export function useEntryController({
     await save(
       async () => {
         requireBalanceAccount(mode, balance.balanceAccount, f)
+        if (['refund', 'cashback', 'card-payment', 'settle-in', 'settle-out'].includes(mode))
+          requirePurchaseSelection(f, sources.purchaseLink, req.purchase)
         const { command, attachment } = await entryCommand(f, { ...base, day: formDate }, p.ledger, {
           ...defaults,
           mode,

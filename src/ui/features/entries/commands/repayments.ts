@@ -6,7 +6,7 @@ import { estimateCardEmi, taxOn } from '../../../../domain/card-emi'
 import { billChoice } from './entry'
 import type { FormBase } from './meta'
 import { formMeta, datedFormMeta, labeledDatedFormMeta } from './meta'
-import { value, values, optional, amount, number, readFunding, readTerms, readActual } from './read'
+import { value, values, optional, amount, number, readFunding, readTerms, readActual, readLinkedPurchase } from './read'
 
 export function planCommand(
   f: FormData,
@@ -15,6 +15,7 @@ export function planCommand(
   certainty: 'estimated' | 'exact',
   purchase?: string,
 ): Command {
+  const linked = readLinkedPurchase(f, purchase)
   const meta = formMeta(f, base)
   let terms = cardMode ? readTerms(f) : undefined
   let installments: Plan['installments']
@@ -81,7 +82,7 @@ export function planCommand(
     id: base.record,
     name: value(f, entryField.title),
     debt: value(f, entryField.debt),
-    purchase: purchase ?? optional(f, entryField.purchaseId) ?? optional(f, entryField.purchase),
+    purchase: linked,
     project: optional(f, entryField.project),
     person: optional(f, entryField.person),
     certainty,

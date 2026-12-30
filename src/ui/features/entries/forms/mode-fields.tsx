@@ -46,7 +46,7 @@ function IncomeFields({ data, req, state }: EntrySectionProps) {
 }
 
 function PersonFields({ data, req, state }: EntrySectionProps) {
-  const { mode, linkedPurchase, setLinkedPurchase, linkedReference, setLinkedReference } = state
+  const { mode, purchaseLink, setEntryLink } = state
   const { settlement } = state.defaults
   const liquid = data.accounts.filter((a) => liquidKinds.includes(a.kind))
   return (
@@ -62,10 +62,8 @@ function PersonFields({ data, req, state }: EntrySectionProps) {
       {mode.startsWith('settle') && !settlement && (
         <LinkedPurchase
           purchase={req.purchase}
-          linkedPurchase={linkedPurchase}
-          setLinkedPurchase={setLinkedPurchase}
-          linkedReference={linkedReference}
-          setLinkedReference={setLinkedReference}
+          selection={purchaseLink}
+          selectPurchase={setEntryLink}
           recent={data.recent}
           voided={data.voided}
         />
