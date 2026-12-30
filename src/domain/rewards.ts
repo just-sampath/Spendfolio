@@ -52,3 +52,11 @@ export function checkRewardDebit(rows: Rewards[], day: string, points: number) {
       must(balance >= 0, 'Not enough reward points at this date; a later redemption would also overdraw the balance.')
   }
 }
+
+export const safeValue = (rate: RewardRate | undefined, points: string | number) => {
+  try {
+    return rate && Number(points) > 0 ? rewardValue(rate, Number(points)) : undefined
+  } catch {
+    return undefined
+  }
+}

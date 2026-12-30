@@ -142,7 +142,9 @@ export function Detail({
       setProblem('Copy the reference shown below.')
     }
   }
-  const simple = ['purchase', 'transfer', 'income', 'adjustment', 'valuation'].includes(current.kind)
+  const simple = (['purchase', 'transfer', 'income', 'adjustment', 'valuation'] as const).find(
+    (kind) => kind === current.kind,
+  )
   const how = voidedAs(current, p.data.voided),
     active = !how && current.kind !== 'reversal',
     [deleting, setDeleting] = useState(false)
@@ -407,13 +409,13 @@ export function Detail({
             <>
               <button
                 className="button secondary"
-                onClick={() => p.open({ kind: 'entry', entryKind: current.kind, source: current, action: 'correct' })}
+                onClick={() => p.open({ kind: 'entry', entryKind: simple, source: current, action: 'correct' })}
               >
                 Correct posting
               </button>
               <button
                 className="button secondary"
-                onClick={() => p.open({ kind: 'entry', entryKind: current.kind, source: current, action: 'duplicate' })}
+                onClick={() => p.open({ kind: 'entry', entryKind: simple, source: current, action: 'duplicate' })}
               >
                 Duplicate
               </button>

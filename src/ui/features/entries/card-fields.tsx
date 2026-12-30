@@ -1,44 +1,10 @@
 import { useState } from 'react'
-import type { Account, ActualBill, CardTerms, Installment, Plan, Statement } from '../../../domain/model'
+import type { Account, CardTerms, Installment, Plan, Statement } from '../../../domain/model'
 import { liquidKinds } from '../../../domain/model'
 import { offerNames, expectedRow } from '../../../domain/card-emi'
-import { dateName, fmt, localTime, parseMoney, principalLeft, rupees } from '../../../domain/math'
+import { dateName, fmt, localTime, principalLeft, rupees } from '../../../domain/math'
 import { Field } from '../../shared/components/panels'
 
-const read = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
-const n = (f: FormData, k: string) => (read(f, k) ? parseMoney(read(f, k)) : 0)
-const opt = (f: FormData, k: string) => (read(f, k) ? parseMoney(read(f, k)) : undefined)
-export function readTerms(f: FormData): CardTerms {
-  return {
-    offer: read(f, 'offer') as CardTerms['offer'],
-    checkout: n(f, 'checkout'),
-    payInFull: n(f, 'alternate'),
-    down: n(f, 'down'),
-    booked: n(f, 'booked'),
-    aprBps: n(f, 'apr'),
-    booking: read(f, 'booking'),
-    basis: read(f, 'basis') as CardTerms['basis'],
-    firstDays: Number(read(f, 'first-days')) || undefined,
-    gstBps: n(f, 'gst'),
-    feeExGst: n(f, 'fee-ex'),
-    feeTaxOverride: opt(f, 'fee-tax'),
-    offset: n(f, 'offset'),
-    offerDate: read(f, 'offer-date') || undefined,
-  }
-}
-export function readActual(f: FormData, day: string): ActualBill {
-  return {
-    day,
-    principal: n(f, 'actual-principal'),
-    interest: n(f, 'actual-interest'),
-    interestGst: n(f, 'actual-interest-gst'),
-    fee: n(f, 'actual-fee'),
-    feeGst: n(f, 'actual-fee-gst'),
-    adjustment: n(f, 'actual-rounding'),
-    remaining: opt(f, 'remaining'),
-    statement: read(f, 'actual-statement') || undefined,
-  }
-}
 function Amt({
   label,
   name,
@@ -137,7 +103,7 @@ export function CardPosting({
 }: {
   plan: Plan
   row?: Installment
-  mode: string
+  mode: keyof typeof postingTitles
   day: string
   accounts: Account[]
   statements: Statement[]
@@ -147,12 +113,7 @@ export function CardPosting({
   return (
     <>
       <Field label="Ledger description" wide>
-        <input
-          name="title"
-          defaultValue={plan.name + ' · ' + postingTitles[mode as keyof typeof postingTitles]}
-          required
-          maxLength={100}
-        />
+        <input name="title" defaultValue={plan.name + ' · ' + postingTitles[mode]} required maxLength={100} />
       </Field>
       <Field label="Actual issuer date">
         <input name="day" type="date" defaultValue={day} required />

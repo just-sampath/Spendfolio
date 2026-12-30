@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode, Ref } from 'react'
 import { Plus, Trash2, Users, Wallet } from 'lucide-react'
 import type { Account, Funding, Kind } from '../../../domain/model'
-import { fmt, newId, parseMoney, rupees, sum } from '../../../domain/math'
+import { fmt, newId, rupees, sum } from '../../../domain/math'
 import { typedMoney } from './owed-check'
 import { nearClose } from '../../../data/card-activity'
 import { ownAccounts } from '../../shared/arrange'
@@ -11,17 +11,7 @@ import { Field } from '../../shared/components/panels'
 import type { ScreenProps } from '../../shared/types'
 import { IconPicker, TintPicker } from './editor-controls'
 
-export const value = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
-export const optional = (f: FormData, k: string) => value(f, k) || undefined
-export const amount = (f: FormData, k: string) => parseMoney(value(f, k))
-export const number = (f: FormData, k: string) => Number(value(f, k))
 const opc = (n: number | undefined) => (n !== undefined ? rupees(n) : '')
-export const select = (f: FormData, k: string) => value(f, k)
-export const tags = (f: FormData) =>
-  value(f, 'tags')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean)
 const moneyProps = { inputMode: 'decimal' as const, placeholder: '0.00', pattern: '-?[0-9,]+([.][0-9]{1,2})?' }
 export const accOpts = (a: Account[]) =>
   a
@@ -359,12 +349,6 @@ export function ShareRows({
     </div>
   )
 }
-export function readFunding(f: FormData, fallback?: number): Funding[] {
-  const values = f.getAll('fund-value').map((o) => String(o).trim())
-  return f
-    .getAll('fund-account')
-    .map((a, i) => ({ account: String(a), amount: values[i] ? parseMoney(values[i]) : (fallback ?? 0) }))
-}
 export function Rows({ day, card = false }: { day: string; card?: boolean }) {
   const [rows, setRows] = useState([0])
   const next = useRef(1)
@@ -445,3 +429,9 @@ export function Categories({ p }: { p: ScreenProps }) {
     </div>
   )
 }
+
+export const finance = (label: string, name: string, initial?: number) => (
+  <Field label={label}>
+    <input required name={name} inputMode="decimal" defaultValue={initial === undefined ? '' : rupees(initial)} />
+  </Field>
+)

@@ -1,0 +1,64 @@
+import { liquidKinds } from '../../../../domain/model'
+import { dateName, fmt, localTime, installmentDue } from '../../../../domain/math'
+import { Field } from '../../../shared/components/panels'
+import type { FormRequest } from '../../../shared/types'
+import { FundingRows } from '../form-fields'
+import { NameField, BillField } from './fields'
+import type { FormProps } from './form-shell'
+import { useFormBase, FormShell } from './form-shell'
+import { installmentCommand } from '../commands/repayments'
+
+export function InstallmentForm({
+  form,
+  label,
+}: {
+  form: FormProps<Extract<FormRequest, { kind: 'installment' }>>
+  label: string
+}) {
+  const { p, req } = form
+  const { data } = p
+  const base = useFormBase(p, label, req.id)
+  const plan = data.plans.find((x) => x.id === req.id),
+    installment = plan?.installments.find((i) => i.id === req.schedule)
+  const formDate = base.day
+
+  return (
+    <FormShell
+      form={form}
+      title={label}
+      ready={true}
+      action="Save"
+      saved="Saved to your money book"
+      command={(f) => installmentCommand(f, base, data.statements, plan, installment)}
+    >
+      {
+        <>
+          <p className="notice wide">
+            <strong>{plan?.name}</strong>
+            {installment
+              ? ' · ' + dateName(installment.due, true) + ' · ' + fmt(installmentDue(installment)) + ' outstanding'
+              : ''}
+          </p>
+          <NameField initial={plan?.name ? plan.name + ' installment' : undefined} caption={'Description'} />
+          <Field label="Date">
+            <input type="date" name="day" defaultValue={formDate} required />
+          </Field>
+          <Field label="Time">
+            <input type="time" name="time" defaultValue={localTime()} required />
+          </Field>
+          <FundingRows
+            p={p}
+            mode="payment"
+            permitted={[...liquidKinds, 'person']}
+            firstAmount={installment ? installmentDue(installment) : undefined}
+          />
+          {plan && <BillField statements={data.statements} card={plan.debt} />}
+          <p className="notice wide">
+            Partial payments cover fees, then interest, then principal. Include only the part not already recorded as a
+            separate card payment.
+          </p>
+        </>
+      }
+    </FormShell>
+  )
+}

@@ -34,52 +34,68 @@ export type Route =
   | 'budgets'
   | 'reports'
   | 'settings'
-export type FormMode =
-  | 'entry'
-  | 'account'
-  | 'project'
-  | 'plan'
-  | 'installment'
-  | 'statement'
-  | 'rewards'
-  | 'subscription'
-  | 'holding'
-  | 'budget'
-  | 'reserve'
-  | 'catalog'
-  | 'template'
-  | 'card-emi-post'
-  | 'reconcile'
-  | 'batch'
-  | 'receipt-add'
-  | 'requote'
-  | 'reward-program'
-  | 'reward-credit'
-  | 'cashback-expectation'
-  | 'link-cashback'
-  | 'loan-revise'
-  | 'loan-contribution'
-  | 'loan-payment'
-/** Acquire the active editor's write slot and return its release function. */
-export type BeginEditorSave = () => (() => void) | undefined
-export interface FormRequest {
-  kind: FormMode
-  id?: string
-  entryKind?: string
+export type EntryMode =
+  | 'purchase'
+  | 'income'
+  | 'transfer'
+  | 'refund'
+  | 'cashback'
+  | 'card-payment'
+  | 'adjustment'
+  | 'valuation'
+  | 'lend'
+  | 'borrow'
+  | 'settle-in'
+  | 'settle-out'
+  | 'loan-draw'
+  | 'reversal'
+  | 'amend'
+export interface EntryRequest {
+  kind: 'entry'
+  entryKind?: EntryMode
   account?: string
   person?: string
   project?: string
-  purchase?: string
-  schedule?: string
-  statement?: string
   template?: string
   subscription?: string
   holding?: string
+  statement?: string
+  purchase?: string
   obligation?: string
   settlement?: Pick<Obligation, 'label' | 'day' | 'person' | 'remaining'>
   source?: Entry
   action?: 'duplicate' | 'correct'
 }
+/** One shape for each form, with the ids that it cannot work without. */
+export type FormRequest =
+  | EntryRequest
+  | { kind: 'account'; id?: string; entryKind?: Account['kind'] }
+  | { kind: 'project'; id?: string }
+  | { kind: 'subscription'; id?: string }
+  | { kind: 'holding'; id?: string }
+  | { kind: 'budget'; id?: string }
+  | { kind: 'reserve'; id?: string }
+  | { kind: 'template'; id?: string }
+  | { kind: 'catalog' }
+  | { kind: 'batch' }
+  | { kind: 'statement'; id?: string; account?: string }
+  | { kind: 'rewards'; account?: string }
+  | { kind: 'reward-program'; account: string }
+  | { kind: 'reward-credit'; account: string }
+  | { kind: 'reconcile'; account: string }
+  | { kind: 'plan'; account?: string; person?: string; purchase?: string; project?: string }
+  | { kind: 'card-emi-post'; id: string; entryKind: 'convert' | 'bill' | 'offset' | 'close'; schedule?: string }
+  | { kind: 'installment'; id: string; schedule?: string }
+  | { kind: 'loan-payment'; id: string; schedule?: string }
+  | { kind: 'requote'; id: string }
+  | { kind: 'loan-revise'; id: string }
+  | { kind: 'loan-contribution'; id: string }
+  | { kind: 'cashback-expectation'; purchase: string }
+  | { kind: 'link-cashback'; purchase: string }
+  | { kind: 'receipt-add'; source: Entry }
+export type FormMode = FormRequest['kind']
+/** Acquire the active editor's write slot and return its release function. */
+export type BeginEditorSave = () => (() => void) | undefined
 export interface Workspace {
   accounts: Account[]
   catalog: Catalog

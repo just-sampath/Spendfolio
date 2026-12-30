@@ -1,0 +1,54 @@
+import { Field } from '../../../shared/components/panels'
+import type { FormRequest } from '../../../shared/types'
+import { Picker, accOpts } from '../form-fields'
+import { NameField } from './fields'
+import type { FormProps } from './form-shell'
+import { useFormBase, FormShell } from './form-shell'
+import { pointsCommand } from '../commands/records'
+
+export function PointsForm({
+  form,
+  label,
+}: {
+  form: FormProps<Extract<FormRequest, { kind: 'rewards' }>>
+  label: string
+}) {
+  const { p, req } = form
+  const { data } = p
+  const base = useFormBase(p, label)
+  const cards = data.accounts.filter((a) => a.kind === 'card')
+  const formDate = base.day
+
+  return (
+    <FormShell
+      form={form}
+      title={label}
+      ready={true}
+      action="Save"
+      saved="Saved to your money book"
+      command={(f) => pointsCommand(f, base)}
+    >
+      {
+        <>
+          <NameField initial={'Points earned'} caption={'Description'} />
+          <Field label="Card">
+            <Picker name="card" initial={req.account} items={accOpts(cards)} />
+          </Field>
+          <Field label="Reward event">
+            <select name="reward-kind">
+              <option value="earn">Earned</option>
+              <option value="adjust">Manual adjustment</option>
+              <option value="expire">Expired</option>
+            </select>
+          </Field>
+          <Field label="Points change" hint="Earned/expired: positive quantity. Adjustment: signed change.">
+            <input type="number" name="points" step={1} required />
+          </Field>
+          <Field label="Date">
+            <input name="day" type="date" defaultValue={formDate} required />
+          </Field>
+        </>
+      }
+    </FormShell>
+  )
+}

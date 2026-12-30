@@ -1,0 +1,75 @@
+import { Field } from '../../../shared/components/panels'
+import type { FormRequest } from '../../../shared/types'
+import { TintPicker } from '../editor-controls'
+import { Amount } from '../form-fields'
+import { NameField, NoteField } from './fields'
+import type { FormProps } from './form-shell'
+import { useFormBase, FormShell } from './form-shell'
+import { projectCommand } from '../commands/records'
+
+export function ProjectForm({
+  form,
+  label,
+}: {
+  form: FormProps<Extract<FormRequest, { kind: 'project' }>>
+  label: string
+}) {
+  const { p, req } = form
+  const { data } = p
+  const base = useFormBase(p, label, req.id)
+  const proj = data.projects.find((a) => a.id === req.id)
+  const formDate = base.day
+
+  return (
+    <FormShell
+      form={form}
+      title={req.id ? 'Edit ' + label.toLowerCase() : label}
+      ready={true}
+      action="Save"
+      saved="Saved to your money book"
+      command={(f) => projectCommand(f, base)}
+    >
+      {
+        <>
+          <NameField initial={proj?.name} />
+          <Field label="Type">
+            <select name="project-kind" defaultValue={proj?.kind ?? 'trip'}>
+              <option value="trip">Trip</option>
+              <option value="project">Project</option>
+            </select>
+          </Field>
+          <Field label="Status">
+            <select name="status" defaultValue={proj?.status ?? 'open'}>
+              <option value="open">In progress</option>
+              <option value="complete">Complete</option>
+            </select>
+          </Field>
+          <Field label="Start date">
+            <input type="date" name="start" defaultValue={proj?.start ?? formDate} required />
+          </Field>
+          <Field label="End date">
+            <input type="date" name="end" defaultValue={proj?.end} />
+          </Field>
+          <Amount label="Planned budget (₹)" name="goal" initial={proj?.goal} required={false} />
+          <TintPicker label="Accent color" name="color" initial={proj?.color ?? '#766589'} />
+          <fieldset className="wide check-grid">
+            <legend>People involved</legend>
+            {data.accounts.filter((a) => a.kind === 'person').length ? (
+              data.accounts
+                .filter((a) => a.kind === 'person')
+                .map((a) => (
+                  <label className="check" key={a.id}>
+                    <input type="checkbox" name="people" value={a.id} defaultChecked={proj?.people.includes(a.id)} />
+                    {a.name}
+                  </label>
+                ))
+            ) : (
+              <small>Add people on the Shared money page.</small>
+            )}
+          </fieldset>
+          <NoteField initial={proj?.notes} />
+        </>
+      }
+    </FormShell>
+  )
+}

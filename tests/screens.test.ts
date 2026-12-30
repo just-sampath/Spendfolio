@@ -8,7 +8,7 @@ import type { Budget, Deletion, Entry, Holding, Plan, Project, Reserve, Rewards,
 import { arrange, ownAccounts } from '../src/ui/shared/arrange'
 import { EntryList } from '../src/ui/shared/components/entry-rows'
 import Forms, { Detail } from '../src/ui/features/entries/forms'
-import type { FormMode, FormRequest, ScreenProps, Workspace } from '../src/ui/shared/types'
+import type { EntryMode, FormRequest, ScreenProps, Workspace } from '../src/ui/shared/types'
 import { Accounts } from '../src/ui/features/accounts/accounts'
 import { Activity } from '../src/ui/features/activity/activity'
 import { Budgets } from '../src/ui/features/planning/budgets'
@@ -42,9 +42,9 @@ const find=(label:string)=>p.data.recent.find(e=>e.label===label)
 
 test('every screen and form draws with paise on each amount',()=>{
   const pages=[Overview,Activity,Accounts,Cards,People,Projects,Plans,Subscriptions,Holdings,Budgets,Reports].map(screen=>renderToStaticMarkup(createElement(screen,p)))
-  const kinds:FormMode[]=['account','project','plan','statement','rewards','subscription','holding','budget','reserve','catalog','template','reconcile','batch','reward-program','reward-credit','link-cashback']
-  const entries=['purchase','income','transfer','refund','cashback','card-payment','adjustment','lend','borrow','settle-in','settle-out','loan-draw','valuation']
-  const drawn=[...pages,...kinds.map(kind=>form({kind})),...entries.map(entryKind=>form({kind:'entry',entryKind})),form({kind:'statement',id:'dec-hdfc',account:'card'}),form({kind:'requote',id:'display-emi'}),form({kind:'budget',id:'budget:2026-12:food'})]
+  const kinds=['account','project','plan','statement','rewards','subscription','holding','budget','reserve','catalog','template','reconcile','batch','reward-program','reward-credit','link-cashback'] as const
+  const entries:EntryMode[]=['purchase','income','transfer','refund','cashback','card-payment','adjustment','lend','borrow','settle-in','settle-out','loan-draw','valuation']
+  const drawn=[...pages,...kinds.map(kind=>form(kind==='link-cashback'?{kind,purchase:'homestay'}:kind==='reconcile'||kind==='reward-program'||kind==='reward-credit'?{kind,account:'card'}:{kind})),...entries.map(entryKind=>form({kind:'entry',entryKind})),form({kind:'statement',id:'dec-hdfc',account:'card'}),form({kind:'requote',id:'display-emi'}),form({kind:'budget',id:'budget:2026-12:food'})]
   for(const html of drawn){
     assert.ok(html.length>100)
     const amounts=html.replace(/class="chart-axis">.*?<\/div>|up to ₹1 /g,'').match(/₹[\d,]+(\.\d+)?/g)??[]

@@ -60,20 +60,7 @@
       "count": 1
     }
   },
-  "src/ui/features/entries/forms.tsx": {
-    "max-lines-per-function": {
-      "count": 2
-    },
-    "spendfolio/no-inner-drawing": {
-      "count": 7
-    }
-  },
-  "src/ui/features/entries/power-forms.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/ui/features/entries/reward-fields.tsx": {
+  "src/ui/features/entries/forms/entry-form.tsx": {
     "max-lines-per-function": {
       "count": 1
     }

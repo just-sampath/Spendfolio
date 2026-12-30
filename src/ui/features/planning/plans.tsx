@@ -155,7 +155,7 @@ function CardPlan({ p, plan }: { p: ScreenProps; plan: ScreenProps['data']['plan
     p.ledger.related<ScheduleRevision>('schedule-revision', 'plan', plan.id),
   )
   const history = historyRead.value
-  const show = (mode: string, schedule?: string) =>
+  const show = (mode: 'convert' | 'bill' | 'offset' | 'close', schedule?: string) =>
     p.open({ kind: 'card-emi-post', id: plan.id, entryKind: mode, schedule })
   return (
     <>

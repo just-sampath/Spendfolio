@@ -500,7 +500,12 @@ function StatementReview({ p, item, cardName, close, initialNotice }: StatementR
                                   if (kind === 'emi') p.navigate('plans')
                                   else if (kind === 'reward-credit')
                                     p.open({ kind: 'reward-credit', account: view.source.card })
-                                  else if (['purchase', 'card-payment', 'refund', 'cashback'].includes(kind))
+                                  else if (
+                                    kind === 'purchase' ||
+                                    kind === 'card-payment' ||
+                                    kind === 'refund' ||
+                                    kind === 'cashback'
+                                  )
                                     p.open({ kind: 'entry', entryKind: kind, account: view.source.card })
                                   else p.navigate('activity')
                                 })

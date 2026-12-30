@@ -35,7 +35,6 @@ const draftFields = (form: HTMLFormElement) =>
 const checkable = (el: Element): el is HTMLInputElement =>
   el instanceof HTMLInputElement && (el.type === 'checkbox' || el.type === 'radio')
 /** A signed change or a full valuation is never the amount of another entry. */
-export const inPrintedBill = 'in-printed-bill'
 export const amountSlot = (mode: string) =>
   ['valuation', 'adjustment'].includes(mode) ? 'amount of ' + mode : 'amount'
 const slot = (name: string, mode: string) => (name === 'amount' ? amountSlot(mode) : name)
