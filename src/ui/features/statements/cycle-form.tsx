@@ -6,6 +6,8 @@ import { cycleKeys } from '../../../domain/statement-reconciliation'
 import { Field } from '../../shared/components/panels'
 import { useStatementDraft } from './statement-drafts'
 import { day } from './review-labels'
+import { readStatementCycle } from './field-contract'
+import { errorText } from '../../shared/errors'
 import type { Save } from './review-labels'
 
 export function CycleForm({
@@ -20,19 +22,19 @@ export function CycleForm({
   cancel?: () => void
 }) {
   const [checked, setChecked] = useState(false)
+  const [problem, setProblem] = useState('')
   const m = view.source.data.period
   const [draft, setDraft] = useStatementDraft<Partial<Record<(typeof cycleKeys)[number], string>>>('cycle', 'dates', {})
-  const action = (e: FormEvent<HTMLFormElement>) => {
+  const action = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (disabled || !checked) return
-    const data = new FormData(e.currentTarget)
-    void confirm(
-      {
-        type: 'cycle',
-        cycle: { start: String(data.get('start')), close: String(data.get('close')), due: String(data.get('due')) },
-      },
-      'Billing cycle confirmed. No money moved.',
-    )
+    try {
+      const cycle = readStatementCycle(new FormData(e.currentTarget))
+      setProblem('')
+      await confirm({ type: 'cycle', cycle }, 'Billing cycle confirmed. No money moved.')
+    } catch (err) {
+      setProblem(errorText(err))
+    }
   }
   return (
     <section className="review-section">
@@ -87,6 +89,11 @@ export function CycleForm({
           <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} disabled={disabled} />{' '}
           I checked the card and these billing dates against the issuer’s statement.
         </label>
+        {problem && (
+          <p className="notice error" role="alert">
+            {problem}
+          </p>
+        )}
         <div className="form-actions">
           {cancel && (
             <button type="button" className="button secondary" onClick={cancel}>

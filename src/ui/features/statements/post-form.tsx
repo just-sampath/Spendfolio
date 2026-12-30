@@ -17,6 +17,17 @@ import type { ScreenProps } from '../../shared/types'
 import { entryType, names, day, charge, displayTime, printedTime } from './review-labels'
 import type { Save } from './review-labels'
 import { reviewPosting } from './commands/posting'
+import {
+  isStatementDraftField,
+  statementField,
+  statementFundingAccount,
+  statementFundingAmount,
+  statementFundingLimit,
+  statementInstallmentDraft,
+  statementRefundDraft,
+  statementRefundShare,
+} from './field-contract'
+import type { StatementDraftField } from './field-contract'
 
 type PurchaseChoice = { e: Entry; claim: Claim }
 export function PostForm({
@@ -56,10 +67,14 @@ export function PostForm({
   const [kind, setKind] = useStatementDraft<ReviewPosting['kind'] | ''>(row.id, scope + ':kind', '')
   const [accept, setAccept] = useState(false),
     [error, setError] = useState('')
-  const [fields, setFields] = useStatementDraft<Record<string, string>>(row.id, scope + ':fields', {})
-  const field = (name: string, fallback = '') => fields[name] ?? fallback
-  const updateField = (name: string, value: string) => setFields((current) => ({ ...current, [name]: value }))
-  const refundField = (name: string) => 'refund:' + purchase + ':' + name
+  const [fields, setFields] = useStatementDraft<Partial<Record<StatementDraftField, string>>>(
+    row.id,
+    scope + ':fields',
+    {},
+  )
+  const field = (name: StatementDraftField, fallback = '') => fields[name] ?? fallback
+  const updateField = (name: StatementDraftField, value: string) =>
+    setFields((current) => ({ ...current, [name]: value }))
   const [purchase, setPurchase] = useStatementDraft(row.id, scope + ':purchase', '')
   const [plan, setPlan] = useStatementDraft(row.id, scope + ':plan', '')
   const [paidSources, setPaidSources] = useStatementDraft(row.id, scope + ':sources', 1)
@@ -188,12 +203,13 @@ export function PostForm({
       onSubmit={submit}
       onChange={(event) => {
         const target = event.target
-        if (!(target instanceof HTMLInputElement && target.name === 'confirm-post')) setAccept(false)
+        if (!(target instanceof HTMLInputElement && target.name === statementField.confirmPost)) setAccept(false)
         if (
           (target instanceof HTMLInputElement || target instanceof HTMLSelectElement) &&
           target.hasAttribute('data-statement-draft')
         ) {
-          updateField(target.dataset.statementDraft || target.name, target.value)
+          const name = target.dataset.statementDraft || target.name
+          if (isStatementDraftField(name)) updateField(name, target.value)
         }
       }}
     >
@@ -224,11 +240,11 @@ export function PostForm({
         <>
           <Field label="Ledger description">
             <input
-              name="label"
+              name={statementField.label}
               data-statement-draft=""
               maxLength={100}
               required
-              defaultValue={field('label', row.description.slice(0, 100))}
+              defaultValue={field(statementField.label, row.description.slice(0, 100))}
               disabled={disabled}
             />
           </Field>
@@ -264,7 +280,7 @@ export function PostForm({
               }
             >
               <input
-                name="time"
+                name={statementField.time}
                 type="time"
                 required
                 disabled={disabled}
@@ -280,11 +296,11 @@ export function PostForm({
             <>
               <Field label="Category">
                 <select
-                  name="category"
+                  name={statementField.category}
                   data-statement-draft=""
                   required
                   disabled={disabled}
-                  defaultValue={field('category')}
+                  defaultValue={field(statementField.category)}
                 >
                   <option value="">Choose a category</option>
                   {catalog.categories
@@ -298,7 +314,12 @@ export function PostForm({
               </Field>
               {!!projects.length && (
                 <Field label="Trip or project">
-                  <select name="project" data-statement-draft="" disabled={disabled} defaultValue={field('project')}>
+                  <select
+                    name={statementField.project}
+                    data-statement-draft=""
+                    disabled={disabled}
+                    defaultValue={field(statementField.project)}
+                  >
                     <option value="">None</option>
                     {projects.map((x) => (
                       <option key={x.id} value={x.id}>
@@ -343,14 +364,14 @@ export function PostForm({
                     }
                   >
                     <select
-                      name={'fund-account-' + i}
+                      name={statementFundingAccount(i)}
                       required
                       {...(i === 0
                         ? {
                             value: paidFrom ?? suggestedFrom,
                             onChange: (e: React.ChangeEvent<HTMLSelectElement>) => setPaidFrom(e.target.value),
                           }
-                        : { 'data-statement-draft': '', defaultValue: field('fund-account-' + i) })}
+                        : { 'data-statement-draft': '', defaultValue: field(statementFundingAccount(i)) })}
                       disabled={disabled}
                     >
                       <option value="">Choose the source account</option>
@@ -363,9 +384,9 @@ export function PostForm({
                   </Field>
                   <Field label={'Source amount ' + (i + 1) + ' (₹)'}>
                     <input
-                      name={'fund-amount-' + i}
+                      name={statementFundingAmount(i)}
                       data-statement-draft=""
-                      defaultValue={field('fund-amount-' + i, i === 0 ? (amount / 100).toFixed(2) : '')}
+                      defaultValue={field(statementFundingAmount(i), i === 0 ? (amount / 100).toFixed(2) : '')}
                       inputMode="decimal"
                       required
                       disabled={disabled}
@@ -380,7 +401,7 @@ export function PostForm({
                 </p>
               )}
               <div className="review-data-nav">
-                {paidSources < Math.min(options.length, 30) && (
+                {paidSources < Math.min(options.length, statementFundingLimit) && (
                   <button
                     type="button"
                     className="button small secondary"
@@ -422,7 +443,7 @@ export function PostForm({
                 }
               >
                 <select
-                  name="purchase"
+                  name={statementField.purchase}
                   value={purchase}
                   onChange={(e) => setPurchase(e.target.value)}
                   required={kind === 'refund'}
@@ -440,9 +461,9 @@ export function PostForm({
                 <div className="review-date-grid two" key={purchase}>
                   <Field label="Your refund share (₹)">
                     <input
-                      name="own"
-                      data-statement-draft={refundField('own')}
-                      defaultValue={field(refundField('own'))}
+                      name={statementField.own}
+                      data-statement-draft={statementRefundDraft(purchase, statementField.own)}
+                      defaultValue={field(statementRefundDraft(purchase, statementField.own))}
                       required
                       inputMode="decimal"
                       disabled={disabled}
@@ -451,9 +472,9 @@ export function PostForm({
                   {pickedPurchase.claim.shares.map((s) => (
                     <Field key={s.person} label={'Refund for ' + (accounts.get(s.person)?.name ?? 'friend') + ' (₹)'}>
                       <input
-                        name={s.person}
-                        data-statement-draft={refundField(s.person)}
-                        defaultValue={field(refundField(s.person))}
+                        name={statementRefundShare(s.person)}
+                        data-statement-draft={statementRefundDraft(purchase, statementRefundShare(s.person))}
+                        defaultValue={field(statementRefundDraft(purchase, statementRefundShare(s.person)))}
                         required
                         inputMode="decimal"
                         disabled={disabled}
@@ -469,9 +490,9 @@ export function PostForm({
               <Field label="Actual points redeemed">
                 <input
                   type="number"
-                  name="points"
+                  name={statementField.points}
                   data-statement-draft=""
-                  defaultValue={field('points')}
+                  defaultValue={field(statementField.points)}
                   min="1"
                   max="10000000"
                   step="1"
@@ -501,9 +522,9 @@ export function PostForm({
               <Field label="Installment to post">
                 <select
                   key={plan}
-                  name="installment"
-                  data-statement-draft={'installment:' + plan}
-                  defaultValue={field('installment:' + plan)}
+                  name={statementField.installment}
+                  data-statement-draft={statementInstallmentDraft(plan)}
+                  defaultValue={field(statementInstallmentDraft(plan))}
                   required
                   disabled={disabled}
                 >
@@ -560,9 +581,9 @@ export function PostForm({
               )}
               <Field label="Issuer's remaining principal (₹), if known">
                 <input
-                  name="remaining"
+                  name={statementField.remaining}
                   data-statement-draft=""
-                  defaultValue={field('remaining')}
+                  defaultValue={field(statementField.remaining)}
                   inputMode="decimal"
                   disabled={disabled}
                 />
@@ -572,7 +593,7 @@ export function PostForm({
           <label className="check">
             <input
               type="checkbox"
-              name="confirm-post"
+              name={statementField.confirmPost}
               checked={accept}
               onChange={(e) => setAccept(e.target.checked)}
               disabled={disabled || paymentUnverified || originalUnverified}

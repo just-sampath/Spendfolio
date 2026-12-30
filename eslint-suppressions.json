@@ -117,11 +117,6 @@
       "count": 1
     }
   },
-  "src/ui/features/statements/cycle-form.tsx": {
-    "@typescript-eslint/no-floating-promises": {
-      "count": 1
-    }
-  },
   "src/ui/features/statements/import-dialog.tsx": {
     "@typescript-eslint/no-floating-promises": {
       "count": 1
