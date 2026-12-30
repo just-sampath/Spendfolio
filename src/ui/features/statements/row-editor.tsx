@@ -135,23 +135,19 @@ export function RowEditor({
         .slice(0, 70)
     : []
   const key = JSON.stringify([view.source.id, refs, group])
-  const read = useRead(
-    linked || disabled || mode !== 'link' || !validGroup ? undefined : key,
-    view.revision,
-    async (signal) => {
-      try {
-        return await p.ledger.statementCandidates(
-          view.source.id,
-          view.revision,
-          refs,
-          issuerInstallment || group ? 'emi' : issuerTax ? 'emi-tax' : undefined,
-        )
-      } catch (err) {
-        if (!signal.aborted && blocked(err)) stale()
-        throw err
-      }
-    },
-  )
+  const read = useRead(linked || mode !== 'link' || !validGroup ? undefined : key, view.revision, async (signal) => {
+    try {
+      return await p.ledger.statementCandidates(
+        view.source.id,
+        view.revision,
+        refs,
+        issuerInstallment || group ? 'emi' : issuerTax ? 'emi-tax' : undefined,
+      )
+    } catch (err) {
+      if (!signal.aborted && blocked(err)) stale()
+      throw err
+    }
+  })
   const candidates = read.updating ? undefined : read.value
   const active = candidates?.items.find((c) => c.entry.id === pick && !c.ownedBy && !c.unavailable)
   const groupAmount =

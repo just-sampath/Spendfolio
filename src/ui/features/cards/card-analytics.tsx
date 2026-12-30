@@ -1056,7 +1056,7 @@ export default function CardAnalytics(p: ScreenProps) {
     if (!item) throw new Error('This source is not available in the current vault.')
     return item
   })
-  const source = sourceRead.value
+  const source = sourceRead.updating ? undefined : sourceRead.value
   const choices = read.value?.scopes.choices
   return (
     <div className="card-analytics">
@@ -1149,7 +1149,7 @@ export default function CardAnalytics(p: ScreenProps) {
               p={p}
               filters={filters}
               setFilters={setFilters}
-              openSource={openSource}
+              openSource={(id) => (id === sourceId ? sourceRead.again() : openSource(id))}
             />
           )}
         </>

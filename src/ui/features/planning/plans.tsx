@@ -114,6 +114,7 @@ function CancelPlan({
           close={() => setAsking(false)}
           run={async () => {
             await ledger.command({ id, type: 'plan-cancel', plan: plan.id, day: day, label: 'Cancel ' + noun })
+            setAsking(false)
             saved(quote ? 'EMI quote cancelled' : 'Plan cancelled')
           }}
         >

@@ -32,7 +32,11 @@ export function ExpectedCashbackForm({
       command={(f) => expectedCashbackCommand(f, base, req.purchase)}
       footer="On-device records only"
     >
-      <ReadNotice read={read} loading="Reading expectation…" />
+      {!ready && (
+        <div className="wide">
+          <ReadNotice read={read} loading="Reading expectation…" />
+        </div>
+      )}
       {ready && (
         <>
           <p className="notice wide">

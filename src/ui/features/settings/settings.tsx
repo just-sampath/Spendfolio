@@ -74,12 +74,9 @@ export function Settings({
   const installed = useSyncExternalStore(watchStandalone, standaloneMode)
   const backupRead = useRead(adapter ? 'backup' : undefined, adapter, () => adapter!.lastBackup())
   const lastBackup = backupRead.value
-  const estimate = useRef<Promise<StorageEstimate> | undefined>(undefined)
-  const capacityRead = useRead(adapter ? 'storage' : undefined, adapter, () => {
-    const current = estimate.current
-    estimate.current = undefined
-    return current ?? navigator.storage.estimate()
-  })
+  const capacityRead = useRead(adapter && navigator.storage ? 'storage' : undefined, adapter, () =>
+    navigator.storage.estimate(),
+  )
   const capacity = capacityRead.value
   const [restorePhase, setRestorePhase] = useState('checking'),
     cancellation = useRef<AbortController | undefined>(undefined)
@@ -240,10 +237,8 @@ export function Settings({
   async function storage() {
     setError('')
     try {
-      const pending = navigator.storage.estimate()
-      estimate.current = pending
+      const info = await navigator.storage.estimate()
       capacityRead.again()
-      const info = await pending
       const saved = await navigator.storage.persist()
       const size =
         typeof info.usage === 'number' ? (info.usage / 1024 / 1024).toFixed(1) + ' MiB used by this origin. ' : ''

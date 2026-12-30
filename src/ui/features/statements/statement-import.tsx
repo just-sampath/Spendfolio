@@ -34,6 +34,7 @@ function StagedImport({
 }) {
   const read = useRead(item.id, bills, () => importStatus(ledger, item, bills))
   const status = read.updating ? undefined : read.value
+  const problem = read.error ?? status?.problem
   return (
     <li>
       <div>
@@ -51,9 +52,8 @@ function StagedImport({
       </div>
 
       <Badge tone={status?.tone ?? 'soft'}>
-        {item.discarded ? 'Discarded' : read.error ? 'Open to validate' : (status?.label ?? 'Checking review')}
+        {item.discarded ? 'Discarded' : problem ? 'Open to validate' : (status?.label ?? 'Checking review')}
       </Badge>
-      {read.error && <ReadNotice read={read} />}
       {!item.discarded && (
         <div className="import-stage-actions">
           <button type="button" className="button small secondary" onClick={review}>
@@ -66,6 +66,7 @@ function StagedImport({
           )}
         </div>
       )}
+      {problem && <ReadNotice read={{ ...read, error: problem }} />}
     </li>
   )
 }
@@ -88,7 +89,7 @@ export function CardStatementImports({ p, card }: { p: ScreenProps; card: string
       }))
     return { items, bills }
   })
-  const list = read.updating ? undefined : read.value
+  const list = read.value
   async function discardImport() {
     if (!discard) return
     await save(

@@ -4,7 +4,13 @@ import { canDiscardStatementReview, reviewCreatedBill, reviewId } from '../domai
 import type { StatementReconciliation } from '../domain/statement-reconciliation'
 import type { Ledger } from './repository'
 
-export type ImportBadge = { label: string; tone: 'soft' | 'amber' | 'green'; canDiscard: boolean; phase?: string }
+export type ImportBadge = {
+  label: string
+  tone: 'soft' | 'amber' | 'green'
+  canDiscard: boolean
+  phase?: string
+  problem?: string
+}
 
 export async function importStatus(
   ledger: Ledger,
@@ -20,9 +26,9 @@ export async function importStatus(
       : undefined
   status.canDiscard =
     !review || (canDiscardStatementReview(review, last) && !(await reviewCreatedBill(ledger, item.id, await bills())))
-  if (review?.undone) status.label = 'Undone'
-  else {
-    if (review) status.phase = status.canDiscard ? 'Dates confirmed' : 'Review started'
+  if (review?.undone) return { ...status, label: 'Undone' }
+  if (review) status.phase = status.canDiscard ? 'Dates confirmed' : 'Review started'
+  try {
     const { report, validation } = await ledger.statementReview(item.id)
     const count = validation?.counts
     if (report.status === 'reconciled') {
@@ -41,6 +47,9 @@ export async function importStatus(
       status.label = 'Matches ready'
       status.tone = 'green'
     } else if (review) status.label = 'Review started'
+  } catch (error) {
+    // The import can still be discarded when its review cannot be read.
+    status.problem = error instanceof Error && error.message ? error.message : 'Could not read this review.'
   }
   return status
 }

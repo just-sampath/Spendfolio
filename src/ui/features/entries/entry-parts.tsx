@@ -112,6 +112,7 @@ export function RestoreEntry({
   beginSave?: BeginEditorSave
 }) {
   const [id] = useState(newId)
+  const [restored, setRestored] = useState(false)
   const { busy, problem, save } = useSave(beginSave)
   const restore = async () => {
     let notice: string
@@ -123,14 +124,17 @@ export function RestoreEntry({
           Boolean(entry.statementCredit),
         )
       },
-      () => p.saved(notice),
+      () => {
+        setRestored(true)
+        p.saved(notice)
+      },
     )
   }
   return (
     <>
       <button
         className={'button secondary ' + (small ? 'small' : '')}
-        disabled={busy}
+        disabled={busy || restored}
         onClick={restore}
         aria-label={'Restore ' + entry.label}
       >
