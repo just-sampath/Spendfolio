@@ -3,12 +3,12 @@ import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { defaultCatalog, type Entry } from '../src/domain/model'
 import { fmt } from '../src/domain/math'
-import { arrange } from '../src/ui/arrange'
-import { chartAxis, shortRupees } from '../src/ui/chart'
-import { IDLE_LIMIT, idleGuard } from '../src/ui/idle'
-import { iconInk } from '../src/ui/tint'
-import { remind, reminderState } from '../src/ui/reminders'
-import type { Workspace } from '../src/ui/types'
+import { arrange } from '../src/ui/shared/arrange'
+import { chartAxis, shortRupees } from '../src/ui/shared/chart'
+import { IDLE_LIMIT, idleGuard } from '../src/ui/shell/idle'
+import { iconInk } from '../src/ui/shared/tint'
+import { remind, reminderState } from '../src/ui/shared/reminders'
+import type { Workspace } from '../src/ui/shared/types'
 
 const plain=(s:string)=>s.replace(/\s/g,'')
 test('amounts always show paise',()=>{
@@ -29,10 +29,10 @@ function contrast(a:string,b:string){
 }
 test('row icons stand out on every category colour and in dark mode',async()=>{
   for(const tint of [...defaultCatalog().categories.map(c=>c.tint),'#dbc9e8','#1b262a','#ffffff','#000000','#777777','#0044cc'])assert.ok(contrast(iconInk(tint),tint)>=3,tint)
-  const tokens=await readFile(new URL('../src/ui/tokens.css',import.meta.url),'utf8'),dark=tokens.slice(tokens.indexOf('[data-theme=dark]'))
+  const tokens=await readFile(new URL('../src/ui/styles/tokens.css',import.meta.url),'utf8'),dark=tokens.slice(tokens.indexOf('[data-theme=dark]'))
   const colour=(name:string,css:string)=>new RegExp('--'+name+':(#[0-9a-f]{6})').exec(css)![1]
   for(const css of [tokens,dark])assert.ok(contrast(colour('quiet',css),colour('soft-ink',css))>=4.5)
-  const desk=await readFile(new URL('../src/ui/desk.css',import.meta.url),'utf8')
+  const desk=await readFile(new URL('../src/ui/styles/desk.css',import.meta.url),'utf8')
   assert.ok(!/\.entry-icon[^{]*\{[^}]*[;{]color:#/.test(desk),'no fixed icon colour that ignores the theme')
 })
 test('lists keep a stable, readable order and leave out withdrawn bills and cancelled quotes',()=>{
