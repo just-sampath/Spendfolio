@@ -207,11 +207,7 @@ function CardSchedule({
   )
   const history = historyRead.value
   return (
-    <Panel
-      className="separate"
-      title="Instalments"
-      action={<Badge>{plan.installments.length} rows</Badge>}
-    >
+    <Panel className="separate" title="Instalments" action={<Badge>{plan.installments.length} rows</Badge>}>
       <RepaymentSchedule
         key={plan.id}
         card

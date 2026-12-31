@@ -95,10 +95,7 @@ export function Accounts(p: ScreenProps) {
   if (archivedAccounts.length) groups.push({ title: 'Archived accounts', items: archivedAccounts })
   return (
     <>
-      <Section
-        title="Accounts."
-        action={<Add label="New account" click={() => p.open({ kind: 'account' })} />}
-      />
+      <Section title="Accounts." action={<Add label="New account" click={() => p.open({ kind: 'account' })} />} />
       <div className="number-band">
         <div>
           <small>Bank, cash and wallets</small>

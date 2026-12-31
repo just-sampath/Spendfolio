@@ -80,7 +80,8 @@ export function TodayCashFlow({
 }) {
   const roll = months.find((bucket) => bucket.month === month)
   const plottedMonths = new Set(trailingSixMonths(month))
-  const emptyCashFlow = !missingMonth && !months.some((row) => plottedMonths.has(row.month) && (row.cashIn !== 0 || row.cashOut !== 0))
+  const emptyCashFlow =
+    !missingMonth && !months.some((row) => plottedMonths.has(row.month) && (row.cashIn !== 0 || row.cashOut !== 0))
   return (
     <Panel
       className="chart-panel today-list"
@@ -98,26 +99,26 @@ export function TodayCashFlow({
         </div>
       ) : (
         <>
-      <div className="flow-totals">
-        <div>
-          <small>
-            <ArrowDownLeft size={14} /> In
-          </small>
-          <strong>
-            <MonthAmount missing={missingMonth} value={roll?.cashIn ?? 0} />
-          </strong>
-        </div>
-        <div>
-          <small>
-            <ArrowUpRight size={14} /> Out
-          </small>
-          <strong>
-            <MonthAmount missing={missingMonth} value={roll?.cashOut ?? 0} />
-          </strong>
-        </div>
-      </div>
-      <Bars rolls={missingMonth ? undefined : months} month={month} />
-            {!missingMonth && <CashChartLegend month={month} />}
+          <div className="flow-totals">
+            <div>
+              <small>
+                <ArrowDownLeft size={14} /> In
+              </small>
+              <strong>
+                <MonthAmount missing={missingMonth} value={roll?.cashIn ?? 0} />
+              </strong>
+            </div>
+            <div>
+              <small>
+                <ArrowUpRight size={14} /> Out
+              </small>
+              <strong>
+                <MonthAmount missing={missingMonth} value={roll?.cashOut ?? 0} />
+              </strong>
+            </div>
+          </div>
+          <Bars rolls={missingMonth ? undefined : months} month={month} />
+          {!missingMonth && <CashChartLegend month={month} />}
         </>
       )}
     </Panel>
