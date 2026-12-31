@@ -135,10 +135,15 @@ test('the name, type and size of a receipt cannot change, also after it was remo
   const receipt={id:'receipt:made-up',name:'bill.png',mime:'image/png',bytes:new Uint8Array([1,2,3])}
   await b.ledger.command({type:'receipt-add',id:'added',day:'2026-12-03',label:'Receipt',entry:'shop',attachment:receipt.id,receipt:receipt.id},receipt)
   const documents=b.adapter.records.get('documents')! as Map<string,Document>,id='receipt-link:'+receipt.id
+  const operations=b.adapter.records.get('operations')! as Map<string,Operation>,saved=operations.get('added')!
   const checkEach=async()=>{
     await b.restorable();const link=documents.get(id) as ReceiptLink
-    for(const change of [{name:'other.png'},{mime:'image/webp'},{mime:'text/plain'},{size:4},{size:-8}]){
-      documents.set(id,{...link,...change});assert.equal(await accepts(b),false,JSON.stringify(change)+(link.removed?' after removal':''))
+    for(const change of [{name:'other.png'},{mime:'image/webp'},{mime:'text/plain'},{size:4},{size:-8},{size:3.5}]){
+      const what=JSON.stringify(change)+(link.removed?' after removal':'')
+      documents.set(id,{...link,...change});assert.equal(await accepts(b),false,what)
+      // The same change in the history as well, so that the two still agree with each other.
+      operations.set('added',{...saved,attachment:{...saved.attachment!,...change}});assert.equal(await accepts(b),false,what+', in both places')
+      operations.set('added',saved)
     }
     documents.set(id,link);await b.restorable()
   }

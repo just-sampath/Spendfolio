@@ -224,7 +224,7 @@ export class Ledger implements Reader {
     const body = attachment ? attachmentBytes(attachment) : undefined
     const attachmentHash = body ? await digest(body) : undefined
     const details = attachment && { name: attachment.name, mime: attachment.mime, size: attachment.bytes.length }
-    const fingerprint = await digest(encoder.encode(canonical({ cmd, attachment: attachmentHash })))
+    const fingerprint = await digest(encoder.encode(canonical({ cmd, attachment: attachmentHash, details })))
     for (let attempt = 0; attempt < 12; attempt++) {
       const revision = await this.adapter.revision()
       const prev = await this.adapter.get<Operation>('operations', cmd.id)

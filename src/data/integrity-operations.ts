@@ -151,7 +151,9 @@ export async function readOperations(book: Book, reviewAudit: ReviewIntegrity): 
       )
         trail.sessionArchive = true
       fingerprintChecks.push(
-        digest(encoding.encode(canonical({ cmd: c, attachment: op.attachmentHash }))).then((h) => h === op.fingerprint),
+        digest(encoding.encode(canonical({ cmd: c, attachment: op.attachmentHash, details: op.attachment }))).then(
+          (h) => h === op.fingerprint,
+        ),
       )
       if (fingerprintChecks.length >= 256) await flushFingerprints()
       const actual = sourceMeta.get(c.id)
