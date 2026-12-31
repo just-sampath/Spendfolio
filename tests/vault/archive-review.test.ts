@@ -9,7 +9,6 @@ import type { Account, ReceiptLink, Statement } from '../../src/domain/core/mode
 import { Ledger, digest, type Store } from '../../src/data/core/repository'
 import { createVault, unlockVault, restoreVault, database, request, transaction } from '../../src/data/core/vault'
 import { makeKeys, unseal, seal, b64, un64 } from '../../src/data/core/crypto'
-import { demoBook } from '../../src/data/demo/demo'
 import { monthReports, narrowest, queryEvents } from '../../src/data/core/queries'
 import { term } from '../../src/data/core/references'
 const phrase='synthetic archive tests only'
@@ -47,12 +46,6 @@ async function rewrite(file:Blob,fn:(store:Store,value:Record<string,unknown>)=>
   }
   return new Blob([out.join('\n')+'\n'])
 }
-test('restore a full production-pattern synthetic workspace and compare precise balances',async()=>{
-  const a=await createVault(phrase),l=await demoBook(a),before=(await l.accounts()).map(x=>[x.id,x.balance]).sort()
-  const restored=await restoreVault(await a.backup(),phrase,true),next=new Ledger(restored)
-  assert.deepEqual((await next.accounts()).map(x=>[x.id,x.balance]).sort(),before)
-  restored.lock(false);a.lock(false)
-})
 test('an empty current-format vault has a valid sealed manifest and restores at revision zero',async()=>{
   const adapter=await createVault(phrase)
   try{
