@@ -1,4 +1,4 @@
-import type { ScheduleRevision } from '../../../domain/core/model'
+import type { Installment, Plan, ScheduleRevision, Statement } from '../../../domain/core/model'
 import { dateName, fmt, principalLeft, remainingBill, sum } from '../../../domain/core/math'
 import { billTotal, cardQuote, expectedRow, offerNames, offersQuoteCancel } from '../../../domain/cards/card-emi'
 import { Badge, LedgerSum, Money, Panel } from '../../shared/components/panels'
@@ -7,6 +7,8 @@ import type { ScreenProps } from '../../shared/core/types'
 import { Button } from '../../shared/components/button'
 import { CancelPlan } from './cancel-plan'
 import { PlanParticipants } from './plan-participants'
+import { RepaymentSchedule } from './repayment-schedule'
+import type { RepaymentRow } from './repayment-schedule'
 
 export function CardPlan({
   ledger,
@@ -122,6 +124,73 @@ export function CardPlan({
     </>
   )
 }
+function cardRepayment(
+  item: Installment,
+  plan: Plan,
+  bills: Statement[],
+  post: (schedule: string) => void,
+): RepaymentRow {
+  const actual = item.actual
+  const row = actual ?? expectedRow(item)
+  const linked = bills.find((bill) => bill.id === actual?.statement)
+  const settled = Boolean(linked && remainingBill(linked) === 0)
+  const canPost = !actual && plan.emiAccount && !plan.closed
+  const dates = actual ? ['Posted ' + dateName(actual.issuerDay ?? actual.day, true)] : []
+  if (actual?.issuerDay && actual.issuerDay !== actual.day) dates.push('Counts on ' + dateName(actual.day, true))
+  if (!actual && item.roundingDelta) dates.push('Final rounding ' + fmt(item.roundingDelta))
+  const delayedTax = actual?.laterTax?.amount ?? 0
+  const total = sum([billTotal(row), delayedTax])
+  return {
+    id: item.id,
+    due: item.due,
+    total,
+    dates,
+    parts: [
+      {
+        label: 'Principal',
+        amount: row.principal,
+        detail:
+          item.prior && item.prior.principal !== row.principal ? 'Previously ' + fmt(item.prior.principal) : undefined,
+      },
+      {
+        label: 'Interest + GST',
+        amount: row.interest,
+        detail:
+          '+' +
+          fmt(sum([row.interestGst, delayedTax])) +
+          (actual?.laterTax ? ' GST, including ' + fmt(delayedTax) + ' billed on a later statement' : ' GST'),
+      },
+      { label: 'Fees + GST', amount: row.fee, detail: '+' + fmt(row.feeGst) + ' GST' },
+      {
+        label: 'Card charge',
+        amount: total,
+        detail: row.adjustment ? fmt(row.adjustment) + ' rounding' : undefined,
+      },
+    ],
+    settled,
+    status: actual
+      ? settled
+        ? linked?.creditApplied
+          ? 'Cleared'
+          : 'Paid'
+        : 'Posted'
+      : canPost
+        ? 'Scheduled'
+        : plan.closed
+          ? 'Closed'
+          : 'Forecast',
+    action: canPost ? (
+      <Button
+        size="compact"
+        onClick={() => post(item.id)}
+        aria-label={'Post instalment due ' + dateName(item.due, true)}
+      >
+        Record posting
+      </Button>
+    ) : undefined,
+  }
+}
+
 function CardSchedule({
   ledger,
   rev,
@@ -138,80 +207,16 @@ function CardSchedule({
   )
   const history = historyRead.value
   return (
-    <Panel className="separate" title="Instalments" action={<Badge>{plan.installments.length} rows</Badge>}>
-      <div className="schedule-table card-schedule" role="table" aria-label="Instalment schedule">
-        <div className="schedule-cols schedule-heading" role="row">
-          {['Due / posted', 'Principal', 'Interest + GST', 'Fees + GST', 'Card charge', 'Issuer status'].map((x) => (
-            <span key={x} role="columnheader">
-              {x}
-            </span>
-          ))}
-        </div>
-        {plan.installments.map((i) => {
-          const actual = i.actual,
-            row = actual ?? expectedRow(i)
-          const linked = bills.find((s) => s.id === actual?.statement),
-            delayedTax = actual?.laterTax?.amount ?? 0
-          return (
-            <div className="schedule-cols" role="row" key={i.id}>
-              <strong role="cell">
-                {dateName(i.due, true)}
-                <small>
-                  {actual
-                    ? 'Posted ' + dateName(actual.issuerDay ?? actual.day, true)
-                    : plan.closed
-                      ? 'Closed before posting'
-                      : i.roundingDelta
-                        ? 'Final rounding ' + fmt(i.roundingDelta)
-                        : 'Scheduled'}
-                </small>
-                {actual?.issuerDay && actual.issuerDay !== actual.day && (
-                  <small>Counts on {dateName(actual.day, true)}</small>
-                )}
-              </strong>
-              <span role="cell" data-label="Principal">
-                <Money value={row.principal} />
-                {i.prior && i.prior.principal !== row.principal && <small>Previously {fmt(i.prior.principal)}</small>}
-              </span>
-              <span role="cell" data-label="Interest + GST">
-                <Money value={row.interest} />
-                <small>
-                  +{fmt(sum([row.interestGst, delayedTax]))}
-                  {actual?.laterTax ? ', including ' + fmt(delayedTax) + ' billed separately on a later statement' : ''}
-                </small>
-              </span>
-              <span role="cell" data-label="Fees + GST">
-                <Money value={row.fee} />
-                <small>+{fmt(row.feeGst)}</small>
-              </span>
-              <span role="cell" data-label="Card charge">
-                <Money value={sum([billTotal(row), delayedTax])} />
-                {row.adjustment !== 0 && <small>{fmt(row.adjustment)} rounding</small>}
-              </span>
-              <span role="cell">
-                {actual ? (
-                  <Badge tone={linked && remainingBill(linked) === 0 ? 'green' : 'soft'}>
-                    {linked && remainingBill(linked) === 0 ? (linked.creditApplied ? 'Cleared' : 'Paid') : 'Posted'}
-                  </Badge>
-                ) : plan.emiAccount && !plan.closed ? (
-                  <>
-                    <Badge>Scheduled</Badge>
-                    <Button
-                      size="compact"
-                      onClick={() => post(i.id)}
-                      aria-label={'Post instalment due ' + dateName(i.due, true)}
-                    >
-                      Record posting
-                    </Button>
-                  </>
-                ) : (
-                  <Badge>{plan.closed ? 'Closed' : 'Forecast'}</Badge>
-                )}
-              </span>
-            </div>
-          )
-        })}
-      </div>
+    <Panel
+      className="separate"
+      title="Instalments"
+      action={<Badge>{plan.installments.length} rows</Badge>}
+    >
+      <RepaymentSchedule
+        key={plan.id}
+        card
+        rows={plan.installments.map((item) => cardRepayment(item, plan, bills, post))}
+      />
       <ReadNotice
         read={historyRead}
         loading="Reading previous lender schedules…"

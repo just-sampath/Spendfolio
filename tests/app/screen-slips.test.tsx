@@ -4,7 +4,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { DEMO_DATE, DEMO_MONTH, demoBook } from '../../src/data/demo/demo'
 import type { Filters } from '../../src/data/core/queries'
-import { monthEnd } from '../../src/domain/core/math'
+import { dateName, monthEnd, trailingSixMonths } from '../../src/domain/core/math'
 import type { Holding, Plan } from '../../src/domain/core/model'
 import { upcoming } from '../../src/domain/planning/upcoming'
 import { Accounts } from '../../src/ui/features/accounts/accounts'
@@ -124,6 +124,35 @@ test('a month of the report is narrowed only by an end that was entered', () => 
   assert.deepEqual(range('', '2028-02-20'), { from: '2028-02-01', through: '2028-02-20' })
 })
 
+const insightTab = (name: string) => (tree: unknown) =>
+  (find(tree as Drawn, (props, type) => type === 'button' && props.children === name).props.onClick as () => void)()
+
+const changeReportDate = (index: number, value: string) => (tree: unknown) => {
+  const dates = [...elements(tree as Drawn)].filter((element) => element.props.type === 'date')
+  ;(dates[index].props.onChange as (event: unknown) => void)({ target: { value } })
+}
+
+test('Insights defaults are independent, explicit dates are shared, and clearing them restores each default', async () => {
+  const props = { ...p, month: '2026-02' }
+  const open = (...steps: ((tree: unknown) => void)[]) => settled(() => Reports(props), steps)
+  const report = insightTab('Report builder'), cash = insightTab('Cash flow'), spend = insightTab('Spending')
+  const scope = (html: string) => /<div class="insights-scope"><div><p>(.*?)<\/p>/.exec(html)?.[1]
+  const end = dateName(monthEnd(DEMO_MONTH), true)
+  const one = dateName(DEMO_MONTH + '-01', true) + ' to ' + end
+  const six = dateName(trailingSixMonths(DEMO_MONTH)[0] + '-01', true) + ' to ' + end
+  const custom = dateName('2026-11-05', true) + ' to ' + dateName('2026-12-08', true)
+  assert.equal(scope((await open()).html), one)
+  assert.equal(scope((await open(cash)).html), six)
+  assert.equal(scope((await open(report)).html), six)
+  const edit = [report, changeReportDate(0, '2026-11-05'), changeReportDate(1, '2026-12-08')]
+  for (const tab of [cash, spend]) assert.equal(scope((await open(...edit, tab)).html), custom)
+  assert.equal(scope((await open(...edit, insightTab('Use default dates'), spend)).html), one)
+  const invalid = await open(report, changeReportDate(1, '2026-01-01'), cash)
+  assert.match(invalid.html, /Through must be on or after From/)
+  assert.match(invalid.html, /<button[^>]*disabled[^>]*>.*Export totals CSV/)
+  assert.doesNotMatch(invalid.html, /Monthly cash in and cash out/)
+})
+
 test('a month journal keeps its own end when Through is blank', async () => {
   const opened: (Filters | undefined)[] = []
   const props: ScreenProps = { ...p, navigate: (_, filters) => opened.push(filters) }
@@ -136,7 +165,7 @@ test('a month journal keeps its own end when Through is blank', async () => {
     ;(inputs[0].props.onChange as (event: unknown) => void)({ target: { value } })
   }
   const journal = async (steps: ((tree: unknown) => void)[]) => {
-    const { tree } = await settled(() => Reports(props), steps)
+    const { tree } = await settled(() => Reports(props), [insightTab('Report builder'), ...steps])
     const buttons = [...elements(tree as Drawn)].filter(
       (element) => element.props.children === 'View entries',
     )

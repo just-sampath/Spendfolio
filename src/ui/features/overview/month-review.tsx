@@ -2,7 +2,7 @@ import { ArrowDownLeft, ArrowRight, ArrowUpRight } from 'lucide-react'
 import { addMonths, FIRST_MONTH, monthName, sum, trailingSixMonths } from '../../../domain/core/math'
 import { changeInPercent } from '../../../domain/planning/upcoming'
 import { Button } from '../../shared/components/button'
-import { Bars } from '../../shared/components/cash-chart'
+import { Bars, CashChartLegend } from '../../shared/components/cash-chart'
 import { Money, Panel } from '../../shared/components/panels'
 import type { ScreenProps } from '../../shared/core/types'
 
@@ -103,15 +103,7 @@ export function MonthReview({
               </div>
             </div>
             <Bars rolls={missingMonth ? undefined : months} month={month} />
-            <div className="chart-foot">
-              <span>
-                <span className="dot green-dot" /> Cash in
-              </span>
-              <span>
-                <span className="dot violet-dot" /> Cash out
-              </span>
-              <small>{monthName(month)}</small>
-            </div>
+            {!missingMonth && <CashChartLegend month={month} />}
           </>
         )}
       </Panel>

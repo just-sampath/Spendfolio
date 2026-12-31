@@ -1,6 +1,6 @@
 import { ReadNotice, useRead } from '../../shared/components/reading'
 import { useEffect, useMemo, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import {
   ArrowLeft,
   ArrowDownRight,
@@ -48,6 +48,7 @@ import { SavedReview } from '../statements/review/saved-review'
 import './card-analytics.css'
 import { Button } from '../../shared/components/button'
 import { Select, Tick } from '../../shared/components/inputs'
+import { cardBarScale, cardChartDayLabel } from './card-chart'
 
 const sourceLabels: Record<SourceStatus, string> = {
   staged: 'Staged source',
@@ -121,14 +122,18 @@ function Chart({
   step: number
   mode: CardPeriodMode
 }) {
-  const scale = Math.max(1, ...[...now.trend.values(), ...(then?.trend.values() ?? [])].map((x) => Math.abs(x)))
-  const groups = Array.from({ length: Math.ceil(n / step) }, (_, i) => ({
-    title: i * step + 1 + '–' + Math.min((i + 1) * step, n),
-    current: now.trend.get(i) ?? 0,
-    previous: then?.trend.get(i) ?? 0,
-  }))
+  const groups = Array.from({ length: Math.ceil(n / step) }, (_, i) => {
+    const first = i * step + 1
+    const last = Math.min((i + 1) * step, n)
+    return {
+      title: cardChartDayLabel(first, last),
+      current: now.trend.get(i) ?? 0,
+      previous: then?.trend.get(i) ?? 0,
+    }
+  })
   if (now.trend.has(-1) || then?.trend.has(-1))
     groups.unshift({ title: 'Carried', current: now.trend.get(-1) ?? 0, previous: then?.trend.get(-1) ?? 0 })
+  const scale = cardBarScale(groups.flatMap(({ current, previous }) => [current, previous]))
   return (
     <Panel className="ca-panel ca-chart" title="Spending over the period" caption="After refunds">
       {!groups.length || (!now.trend.size && !then?.trend.size) ? (
@@ -148,17 +153,18 @@ function Chart({
           <div
             className="ca-plot"
             aria-hidden="true"
-            style={{ gridTemplateColumns: 'repeat(' + groups.length + ',minmax(0,1fr))' }}
+            style={
+              {
+                gridTemplateColumns: 'repeat(' + groups.length + ',minmax(0,1fr))',
+                '--ca-zero': scale.zero + '%',
+              } as CSSProperties
+            }
           >
             {groups.map((g) => (
               <div className="ca-plot-col" key={g.title}>
                 <div className="ca-plot-bars">
                   {[g.current, ...(then ? [g.previous] : [])].map((v, i) => (
-                    <i
-                      className={v < 0 ? 'negative' : ''}
-                      key={i}
-                      style={{ height: (Math.abs(v) / scale) * 48 + '%' }}
-                    />
+                    <i className={v < 0 ? 'negative' : ''} key={i} style={{ height: scale.height(v) + '%' }} />
                   ))}
                 </div>
                 <span>{groups.length > 6 ? g.title.split('–')[0] : g.title}</span>
@@ -265,9 +271,9 @@ function BillAmounts({ bill }: { bill?: BillFacts }) {
         { label: 'Billed', value: bill?.total },
         { label: 'Paid', value: bill?.paid },
         { label: 'Issuer credits applied', value: bill?.credits },
-        { label: 'Left to pay', value: bill?.remaining },
+        { label: 'Left to pay', value: bill?.remaining, warning: bill !== undefined && bill.remaining > 0 },
       ].map((x) => (
-        <div key={x.label} role="group" aria-label={x.label}>
+        <div key={x.label} role="group" aria-label={x.label} className={x.warning ? 'ca-amount-unpaid' : undefined}>
           <span>{x.label}</span>
           <Amount n={x.value} />
         </div>

@@ -225,7 +225,7 @@ function MoneyBook({
             <span className="top-section">{current.name}</span>
           </div>
           <div className="top-actions">
-            <MonthControl month={month} onMonthChange={setMonth} />
+            {route !== 'reports' && <MonthControl month={month} onMonthChange={setMonth} />}
             <div className="mobile-tools">
               <Button tone="icon" aria-label="Insights" onClick={() => navigate('reports')}>
                 <BarChart3 size={18} />

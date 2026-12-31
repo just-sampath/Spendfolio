@@ -90,3 +90,18 @@ export function Bars({
     </>
   )
 }
+
+/** The same legend follows the cash-flow plot wherever it is shown. */
+export function CashChartLegend({ month }: { month?: string }) {
+  return (
+    <div className="chart-foot">
+      <span>
+        <span className="dot green-dot" aria-hidden="true" /> Cash in
+      </span>
+      <span>
+        <span className="dot violet-dot" aria-hidden="true" /> Cash out
+      </span>
+      {month && <small>{monthName(month)}</small>}
+    </div>
+  )
+}

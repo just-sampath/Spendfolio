@@ -75,10 +75,11 @@ export function CardCycle({
         )}
       </div>
       <p className="caption">
+        Charges are negative; payments and credits are positive.{' '}
         {choice === 'calendar'
-          ? 'Calendar month groups movements by their actual local transaction date, independent of the statement close. It is not the amount due.'
-          : 'Actual card-account movements only. Charges are negative; issuer credits and payments are positive. Compare these dated amounts to the issuer’s records; movements confirmed after the close belong to the following cycle and keep their actual date.'}{' '}
-        Points used at checkout don't create an extra posting.
+          ? 'This view uses transaction dates, not statement cycles or the amount due.'
+          : 'Movements confirmed after the close count in the next cycle and keep their transaction date.'}{' '}
+        Points used at checkout do not create a separate entry.
       </p>
       <QueryRows
         ledger={ledger}

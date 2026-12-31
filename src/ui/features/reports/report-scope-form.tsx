@@ -10,6 +10,7 @@ import type { ScreenProps } from '../../shared/core/types'
 export function ReportScopeForm({
   range,
   setRange,
+  resetRange,
   merchant,
   setMerchant,
   accountIds,
@@ -21,7 +22,8 @@ export function ReportScopeForm({
   monthsCovered,
 }: {
   range: { from: string; through: string }
-  setRange: Dispatch<SetStateAction<{ from: string; through: string }>>
+  setRange: (range: { from: string; through: string }) => void
+  resetRange: (() => void) | undefined
   merchant: string
   setMerchant: Dispatch<SetStateAction<string>>
   accountIds: string[]
@@ -35,7 +37,6 @@ export function ReportScopeForm({
 }) {
   return (
     <>
-      {' '}
       <div className="toolbar report-controls">
         <Field label="From">
           <DateInput
@@ -65,16 +66,21 @@ export function ReportScopeForm({
               ))}
           </Select>
         </Field>
+        {resetRange && (
+          <Button tone="text" onClick={resetRange}>
+            Use default dates
+          </Button>
+        )}
         {monthsCovered !== undefined && (
           <span className="muted" role="status">
             {monthsCovered + (monthsCovered === 1 ? ' month covered' : ' months covered')}
           </span>
         )}
       </div>
-      <Panel className="separate" title="Report scope">
+      <Panel className="separate insight-report-options" title="Report scope">
         <fieldset className="reward-fieldset">
           <legend>Accounts (none selected = all)</legend>
-          <div className="toolbar inline">
+          <div className="report-picks">
             {accounts
               .filter((a) => a.kind !== 'person')
               .map((a) => (
@@ -98,7 +104,7 @@ export function ReportScopeForm({
         </fieldset>
         <fieldset className="reward-fieldset">
           <legend>Include</legend>
-          <div className="toolbar inline">
+          <div className="report-picks">
             {(['income', 'spend', 'reimbursements'] as const).map((m, i) => (
               <Tick
                 key={m}

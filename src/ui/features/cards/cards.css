@@ -1,0 +1,9 @@
+.card-view-controls, .card-heading-actions {
+  display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-sm);
+}
+.card-view-controls { margin-block:var(--space-sm); min-width:0 }
+.card-view-controls .segmented { margin:0; max-width:100% }
+.card-heading-actions { justify-content:flex-end }
+@media(min-width:700px) {
+  .cards-view .head-action { max-width:none }
+}

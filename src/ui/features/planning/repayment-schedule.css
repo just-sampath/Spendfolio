@@ -1,0 +1,34 @@
+.repayment-schedule .schedule-amount { text-align:right; justify-self:stretch }
+.repayment-schedule .schedule-amount > small { display:block; color:var(--muted) }
+.repayment-schedule .repayment-actions { display:grid; justify-items:end; gap:var(--space-xs); text-align:right }
+.repayment-schedule .repayment-actions button { white-space:normal }
+.repayment-schedule .money, .mobile-repayments .money { white-space:nowrap }
+.mobile-repayments { display:none }
+@media(max-width:699px) {
+  .review-detail-grid .repayment-schedule { display:none }
+  .mobile-repayments { display:grid; gap:var(--space-xs) }
+  .repayment-disclosure { border-bottom:1px solid var(--line); background:var(--panel); min-width:0 }
+  .repayment-disclosure > summary {
+    display:flex; flex-wrap:wrap; align-items:center; position:relative;
+    gap:var(--space-xs) var(--space-sm); min-height:var(--touch-size);
+    padding:var(--space-xs) calc(var(--space-xl) + var(--space-xs)) var(--space-xs) var(--space-xs);
+    list-style:none; cursor:pointer;
+  }
+  .repayment-disclosure > summary::-webkit-details-marker { display:none }
+  .repayment-disclosure > summary > time { flex:1 1 6.5rem; font-weight:700 }
+  .repayment-disclosure > summary > .money { margin-inline-start:auto; font-weight:700 }
+  .repayment-disclosure > summary > svg { position:absolute; inset-inline-end:var(--space-xs); color:var(--muted) }
+  .repayment-disclosure[open] > summary > svg { rotate:180deg }
+  .repayment-details {
+    display:grid; gap:var(--space-sm); padding:var(--space-sm);
+    border-radius:var(--corner-small); background:var(--well);
+  }
+  .repayment-details > p, .repayment-details dl small { color:var(--muted) }
+  .repayment-details dl > div {
+    display:grid; grid-template-columns:minmax(0,1fr) auto; gap:var(--space-xs) var(--space-sm);
+    align-items:baseline; padding-block:var(--space-xs);
+  }
+  .repayment-details dd { margin:0; text-align:right }
+  .repayment-details dl small { display:block }
+  .repayment-details .button { justify-self:end; min-height:var(--touch-size) }
+}

@@ -15,6 +15,8 @@ import { CardPosition } from './card-position'
 import { CardRewards } from './card-rewards'
 import { StatementHistory } from './statement-history'
 
+import './cards.css'
+
 export { offeredCycle } from './card-cycle'
 
 export function Cards(p: ScreenProps) {
@@ -64,7 +66,7 @@ export function Cards(p: ScreenProps) {
       <Section
         title="Cards."
         action={
-          <div className="toolbar inline">
+          <div className="card-heading-actions">
             <Button onClick={() => p.navigate('card-analytics')}>
               <BarChart3 size={17} /> Card analytics
             </Button>
@@ -85,20 +87,22 @@ export function Cards(p: ScreenProps) {
         </Panel>
       ) : (
         <>
-          <div className="segmented" role="group" aria-label="Choose card">
-            {cards.map((a) => (
-              <Button tone="bare" key={a.id} aria-pressed={a.id === card.id} onClick={() => setSelection(a.id)}>
-                {a.name}
+          <div className="card-view-controls">
+            <div className="segmented" role="group" aria-label="Choose card">
+              {cards.map((a) => (
+                <Button tone="bare" key={a.id} aria-pressed={a.id === card.id} onClick={() => setSelection(a.id)}>
+                  {a.name}
+                </Button>
+              ))}
+            </div>
+            <div className="segmented" role="group" aria-label="Card activity period">
+              <Button tone="bare" aria-pressed={mode === 'bill'} onClick={() => setMode('bill')}>
+                By bill
               </Button>
-            ))}
-          </div>
-          <div className="segmented" role="group" aria-label="Card activity period">
-            <Button tone="bare" aria-pressed={mode === 'bill'} onClick={() => setMode('bill')}>
-              By bill
-            </Button>
-            <Button tone="bare" aria-pressed={mode === 'calendar'} onClick={() => setMode('calendar')}>
-              By month
-            </Button>
+              <Button tone="bare" aria-pressed={mode === 'calendar'} onClick={() => setMode('calendar')}>
+                By month
+              </Button>
+            </div>
           </div>
           {mode === 'calendar' ? [cycle, summary] : [summary, cycle]}
           <CardStatementImports

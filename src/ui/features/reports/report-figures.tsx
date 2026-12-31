@@ -1,8 +1,7 @@
-import { ArrowDownLeft, ArrowUpRight } from 'lucide-react'
 import type { ReportRollup, reportTotals } from '../../../data/reports/report-scope'
 import { sum } from '../../../domain/core/math'
 import { Button } from '../../shared/components/button'
-import { Bars } from '../../shared/components/cash-chart'
+import { Bars, CashChartLegend } from '../../shared/components/cash-chart'
 import { CategoryIcon } from '../../shared/components/category-icon'
 import { Empty, LedgerSum, Money, Panel } from '../../shared/components/panels'
 import { iconStyle } from '../../shared/components/tint'
@@ -13,47 +12,46 @@ type ReportTotals = ReturnType<typeof reportTotals>
 export function ReportFigures({ totals }: { totals: ReportTotals }) {
   return (
     <>
-      <div className="number-band">
+      <dl className="report-lead-figures">
         <div>
-          <small>Income in period</small>
-          <Money value={totals.income} />
+          <dt>Income</dt>
+          <dd>
+            <Money value={totals.income} />
+          </dd>
         </div>
         <div>
-          <small>Personal spending</small>
-          <Money value={totals.spend} />
+          <dt>Personal spending</dt>
+          <dd>
+            <Money value={totals.spend} />
+          </dd>
         </div>
         <div>
-          <small>Cashback</small>
-          <Money value={totals.cashback} />
+          <dt>Income less personal spending</dt>
+          <dd>
+            <Money value={totals.net} />
+          </dd>
         </div>
-        <div>
-          <small>Refunds</small>
-          <Money value={totals.refund} />
-        </div>
-      </div>
-      <div className="number-band">
-        <div>
-          <small>Purchase reimbursements</small>
-          <Money value={totals.reimbursements} />
-        </div>
-        <div>
-          <small>Net income less personal spending</small>
-          <Money value={totals.net} />
-        </div>
-        <div>
-          <small>Loan contributions (not income)</small>
-          <Money value={totals.loanContributions} />
-        </div>
-        <div>
-          <small>Net liquid cash flow</small>
-          <Money value={totals.cashFlow} />
-        </div>
-      </div>
+      </dl>
+      <dl className="report-secondary-figures">
+        {[
+          { label: 'Cashback', value: totals.cashback },
+          { label: 'Refunds', value: totals.refund },
+          { label: 'Purchase reimbursements', value: totals.reimbursements },
+          { label: 'Earmarked loan contributions', value: totals.loanContributions },
+          { label: 'Net liquid cash flow', value: totals.cashFlow },
+        ].map(({ label, value }) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>
+              <Money value={value} />
+            </dd>
+          </div>
+        ))}
+      </dl>
       <p className="caption">
-        Reimbursements are collections of purchase shares, not income or a second reduction of personal spending. Net
-        income less personal spending includes only the checked income and spending measures; the cash flow shows actual
-        liquid account movements of matching entries, excluding opening balances and adjustments. Earmarked external
-        loan contributions are reported separately and never as salary or ordinary income.
+        Purchase reimbursements collect shares already excluded from personal spending. Earmarked loan contributions are
+        not income. Income less personal spending uses the selected measures. Cash flow counts actual liquid-account
+        movements, excluding opening balances and adjustments.
       </p>
     </>
   )
@@ -95,9 +93,7 @@ export function CashFlow({
   return (
     <Panel title="Cash flow" caption="Last six months of the range" className="chart-panel">
       <Bars rolls={rolls} month={month} fromMonth={fromMonth} large />
-      <p className="caption">
-        <ArrowDownLeft size={15} /> Green: cash in <ArrowUpRight size={15} /> Slate: cash out
-      </p>
+      {rolls && <CashChartLegend />}
       {totals && (
         <LedgerSum
           label="Net liquid cash flow"

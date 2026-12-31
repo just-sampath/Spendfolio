@@ -1,4 +1,4 @@
-import type { ScheduleRevision } from '../../../domain/core/model'
+import type { Installment, Plan, ScheduleRevision } from '../../../domain/core/model'
 import { dateName, fmt, installmentDue, principalLeft, sum } from '../../../domain/core/math'
 import { earmarkedFor, financeLeft, installmentPaid, offersPlanCancel } from '../../../domain/planning/loans'
 import { Badge, Money, Panel } from '../../shared/components/panels'
@@ -7,6 +7,8 @@ import type { ScreenProps } from '../../shared/core/types'
 import { Button } from '../../shared/components/button'
 import { CancelPlan } from './cancel-plan'
 import { PlanParticipants } from './plan-participants'
+import { RepaymentSchedule } from './repayment-schedule'
+import type { RepaymentRow } from './repayment-schedule'
 
 export function LoanPlan({
   ledger,
@@ -87,6 +89,41 @@ export function LoanPlan({
     </>
   )
 }
+function loanRepayment(row: Installment, plan: Plan, open: ScreenProps['open']): RepaymentRow {
+  const paid = installmentPaid(row)
+  const due = installmentDue(row)
+  return {
+    id: row.id,
+    due: row.due,
+    total: sum([paid, due]),
+    dates: paid > 0 ? [fmt(paid) + ' paid'] : undefined,
+    parts: [
+      { label: 'Principal', amount: row.principal },
+      { label: 'Interest', amount: row.interest },
+      { label: 'Fees', amount: row.fee },
+      { label: 'Outstanding', amount: due },
+    ],
+    settled: due === 0,
+    status: due === 0 ? 'Paid' : paid > 0 ? 'Part paid' : 'To pay',
+    action:
+      due > 0 ? (
+        <Button
+          size="compact"
+          aria-label={'Pay instalment due ' + dateName(row.due, true)}
+          onClick={() =>
+            open({
+              kind: plan.loanTerms ? 'loan-payment' : 'installment',
+              id: plan.id,
+              schedule: row.id,
+            })
+          }
+        >
+          Record
+        </Button>
+      ) : undefined,
+  }
+}
+
 function LoanSchedule({
   ledger,
   rev,
@@ -103,54 +140,7 @@ function LoanSchedule({
       title="Instalments"
       action={<Badge>{plan.installments.length} total</Badge>}
     >
-      <div className="schedule-table" role="table" aria-label="Instalment schedule">
-        <div className="schedule-cols schedule-heading" role="row">
-          {['Due date', 'Principal', 'Interest', 'Fees', 'Outstanding', 'Status'].map((x) => (
-            <span key={x} role="columnheader">
-              {x}
-            </span>
-          ))}
-        </div>
-        {plan.installments.map((i) => (
-          <div className="schedule-cols" role="row" key={i.id}>
-            <strong role="cell">
-              {dateName(i.due, true)}
-              <small>{fmt(installmentPaid(i))} paid</small>
-            </strong>
-            <span role="cell" data-label="Principal">
-              <Money value={i.principal} />
-            </span>
-            <span role="cell" data-label="Interest">
-              <Money value={i.interest} />
-            </span>
-            <span role="cell" data-label="Fees">
-              <Money value={i.fee} />
-            </span>
-            <span role="cell" data-label="Outstanding">
-              <Money value={installmentDue(i)} />
-            </span>
-            <span role="cell">
-              {installmentDue(i) ? (
-                <Button
-                  size="compact"
-                  aria-label={'Pay instalment due ' + dateName(i.due, true)}
-                  onClick={() =>
-                    open({
-                      kind: plan.loanTerms ? 'loan-payment' : 'installment',
-                      id: plan.id,
-                      schedule: i.id,
-                    })
-                  }
-                >
-                  Record
-                </Button>
-              ) : (
-                <Badge tone="green">Paid</Badge>
-              )}
-            </span>
-          </div>
-        ))}
-      </div>
+      <RepaymentSchedule key={plan.id} rows={plan.installments.map((row) => loanRepayment(row, plan, open))} />
       <ReadNotice
         read={loanHistoryRead}
         loading="Reading previous loan schedules…"

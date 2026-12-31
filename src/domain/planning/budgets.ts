@@ -7,3 +7,7 @@ export const budgetSpent = (
   budget: Pick<Budget, 'category'>,
   roll: Pick<Rollup, 'spend' | 'categories'> | undefined,
 ) => (budget.category === 'all' ? (roll?.spend ?? 0) : (roll?.categories[budget.category] ?? 0))
+
+/** Personal spending beyond the limit; negative net spending is not an overage. */
+export const budgetOverage = (budget: Pick<Budget, 'amount'>, spent: number) =>
+  spent > budget.amount ? sum([spent, -budget.amount]) : 0

@@ -74,11 +74,11 @@
 .ca-plot {display:grid;gap:4px;margin:8px 0 0;border-radius:var(--corner-small);padding:7px 5px 3px;background:var(--well)}
 .ca-plot-col {display:grid;gap:3px;text-align:center;min-width:0}
 .ca-plot-col>span {font-size:var(--type-caption);line-height:1.25;color:var(--muted)}
-.ca-plot-bars {height:clamp(62px,7vw,106px);position:relative;display:flex;justify-content:center;gap:3px;
-  background:linear-gradient(transparent calc(50% - .5px),var(--line-2) calc(50% - .5px) calc(50% + .5px),transparent calc(50% + .5px))}
-.ca-plot-bars>i {position:relative;align-self:end;bottom:50%;background:var(--sage-deep);width:min(24px,34%);border-radius:var(--corner-small) var(--corner-small) 0 0}
-.ca-plot-bars>i:nth-child(2) {background:var(--chart-out)}
-.ca-plot-bars>i.negative {align-self:start;bottom:auto;top:50%;border-radius:0 0 var(--corner-small) var(--corner-small)}
+.ca-plot-bars {height:clamp(62px,7vw,106px);position:relative;display:flex;justify-content:center;gap:3px}
+.ca-plot-bars::before {position:absolute;content:'';inset-inline:0;top:clamp(0px,calc(var(--ca-zero) - .5px),calc(100% - 1px));height:1px;background:var(--line-2)}
+.ca-plot-bars>i {position:relative;align-self:end;bottom:calc(100% - var(--ca-zero));background:var(--sage-deep);width:min(24px,34%);border-radius:var(--corner-small) var(--corner-small) 0 0}
+.ca-plot-bars>i:nth-of-type(2) {background:var(--chart-out)}
+.ca-plot-bars>i.negative {align-self:start;bottom:auto;top:var(--ca-zero);border-radius:0 0 var(--corner-small) var(--corner-small)}
 .ca-chart-table {font-size:var(--type-caption);border-collapse:collapse;width:100%;margin-bottom:8px}
 .ca-chart-table :is(th,td) {padding:6px 4px;border-bottom:1px solid var(--line);text-align:right;overflow-wrap:anywhere}
 .ca-chart-table :is(td,th):first-child {text-align:left}
@@ -99,9 +99,9 @@
 .ca-bill-card header p {font-size:var(--type-caption)}
 .ca-bill-amounts {display:flex;flex-wrap:wrap;gap:4px;margin:4px 0 8px}
 .ca-bill-amounts>div {flex:1 1 calc((100% - 12px) / 4);display:grid;overflow-wrap:anywhere;gap:4px;align-content:start;padding:6px 5px;border-radius:var(--corner-small);background:var(--well);line-height:1.26;font-size:var(--type-caption);color:var(--muted)}
-.ca-bill-amounts>div:last-child {background:var(--warn-bg);color:var(--warn)}
+.ca-bill-amounts>.ca-amount-unpaid {background:var(--warn-bg);color:var(--warn)}
 .ca-bill-amounts .money {font:var(--weight-semibold) var(--type-value)/1.12 var(--figures);color:var(--ink)}
-.ca-bill-amounts>div:last-child .money {color:var(--warn)}
+.ca-bill-amounts>.ca-amount-unpaid .money {color:var(--warn)}
 .ca-value-rows {display:grid}
 .ca-value-rows>div {display:grid;grid-template-columns:minmax(0,1.45fr) minmax(min-content,1fr);align-items:baseline;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
 .ca-value-rows>div:first-child {border-top:1px solid var(--line)}

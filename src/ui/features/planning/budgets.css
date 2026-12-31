@@ -1,0 +1,11 @@
+.budgets-reserves { align-items:start }
+.budget-row-main { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-xs) var(--space-md) }
+.budget-row-main .budget-record { flex:1 1 178px; min-width:0 }
+.budget-row-main .budget-record strong { overflow-wrap:anywhere }
+.budget-row-main .money, .budget-overage .money { white-space:nowrap }
+.budget-row-main .budget-actions { margin-inline-start:auto; gap:var(--space-sm) }
+.budget-row-main .budget-actions button { min-height:var(--touch-size) }
+.budget-overage {
+  margin-block-start:var(--space-xs); color:var(--error);
+  font-size:.875rem; font-weight:700;
+}

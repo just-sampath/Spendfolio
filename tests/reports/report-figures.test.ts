@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { reportCsv, reportTotals } from '../../src/data/reports/report-scope'
 import type { ReportRollup } from '../../src/data/reports/report-scope'
-import { budgetSpent } from '../../src/domain/planning/budgets'
+import { budgetOverage, budgetSpent } from '../../src/domain/planning/budgets'
 
 const rollup=(month:string):ReportRollup=>({month,entries:0,income:0,spend:0,cashback:0,refund:0,cashIn:0,cashOut:0,categories:{},days:{},accounts:{},projects:{}})
 const months:ReportRollup[]=[
@@ -39,4 +39,13 @@ test('the overall budget counts all spending and any other counts its category',
   assert.equal(budgetSpent({category:'tools'},roll),0)
   assert.equal(budgetSpent({category:'all'},undefined),0)
   assert.equal(budgetSpent({category:'food'},undefined),0)
+})
+
+test('budget overage is in exact paise and excludes equality and net refunds', () => {
+  const limit = { amount: 2000_01 }
+  assert.equal(budgetOverage(limit, 2775_12), 775_11)
+  assert.equal(budgetOverage(limit, 2000_02), 1)
+  assert.equal(budgetOverage(limit, 2000_01), 0)
+  assert.equal(budgetOverage(limit, 1999_99), 0)
+  assert.equal(budgetOverage(limit, -123_45), 0)
 })
