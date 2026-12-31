@@ -11,22 +11,19 @@ export interface ScreenFrame {
   month?: { value: string; day: string }
   memory: Map<string, unknown>
 }
-type Step = { frame: ScreenFrame; editor?: EditorStep; browserKey?: string }
-type RouteState = { spendfolioScreen: Route; spendfolioForm?: true; spendfolioDetail?: true }
-type NavigationWindow = Window & { navigation?: { currentEntry?: { key: string } } }
-const browserKey = () => (window as NavigationWindow).navigation?.currentEntry?.key
-const routeState = (frame: ScreenFrame, editor?: EditorStep): RouteState => ({
-  spendfolioScreen: frame.route,
-  ...(editor === 'form'
-    ? { spendfolioForm: true as const }
-    : editor === 'detail'
-      ? { spendfolioDetail: true as const }
-      : {}),
-})
+type Step = { id: string; frame: ScreenFrame; editor?: EditorStep }
+type RouteState = { spendfolioVisit: string }
 
-/** Browser history stores a screen name and, for a dialog step, its kind.
- * The browser's own entry keys identify repeated screens when available.
- * Filters, search text, pagination and scroll offsets belong only to this book. */
+function saveStep(frame: ScreenFrame, editor: EditorStep | undefined, replace: boolean): Step {
+  const id = crypto.randomUUID()
+  const state: RouteState = { spendfolioVisit: id }
+  if (replace) history.replaceState(state, '')
+  else history.pushState(state, '')
+  return { id, frame, editor }
+}
+
+/** Browser history stores only an opaque visit ID. Screen, dialog, filters,
+ * search text, pagination and scroll offsets belong only to this book. */
 export class ScreenHistory {
   private nextId = 0
   private steps: Step[] = []
@@ -52,14 +49,13 @@ export class ScreenHistory {
   }
 
   private reset(frame: ScreenFrame) {
-    history.replaceState(routeState(frame), '')
-    this.steps = [{ frame, browserKey: browserKey() }]
+    this.steps = [saveStep(frame, undefined, true)]
     this.index = 0
   }
 
   push(frame: ScreenFrame, editor?: EditorStep) {
-    history.pushState(routeState(frame, editor), '')
-    this.steps.splice(++this.index, this.steps.length, { frame, editor, browserKey: browserKey() })
+    const step = saveStep(frame, editor, false)
+    this.steps.splice(++this.index, this.steps.length, step)
   }
 
   openEditor(frame: ScreenFrame, editor: EditorStep) {
@@ -67,28 +63,11 @@ export class ScreenHistory {
       this.push(frame, editor)
       return
     }
-    history.replaceState(routeState(frame, editor), '')
-    this.steps[this.index] = { frame, editor, browserKey: browserKey() }
+    this.steps[this.index] = saveStep(frame, editor, true)
   }
 
   follow(state: RouteState | null) {
-    const key = browserKey()
-    let index = key ? this.steps.findIndex((step) => step.browserKey === key) : -1
-    if (!key && state) {
-      const matches = (step: Step) =>
-        step.frame.route === state.spendfolioScreen &&
-        (step.editor === 'form') === Boolean(state.spendfolioForm) &&
-        (step.editor === 'detail') === Boolean(state.spendfolioDetail)
-      // The fallback supports ordinary Back without adding identifiers to state.
-      // Prefer the previous match if two browser entries are indistinguishable.
-      for (let previous = this.index - 1; previous >= 0; previous--) {
-        if (matches(this.steps[previous])) {
-          index = previous
-          break
-        }
-      }
-      if (index < 0) index = this.steps.findIndex((step, position) => position > this.index && matches(step))
-    }
+    const index = this.steps.findIndex((step) => step.id === state?.spendfolioVisit)
     if (index < 0) return
     this.index = index
     return this.current
@@ -102,8 +81,7 @@ export class ScreenHistory {
 
   /** A dismissed editor's Forward entry is not a saved draft. */
   dropEditor(frame: ScreenFrame) {
-    history.replaceState(routeState(frame), '')
-    this.steps[this.index] = { frame, browserKey: browserKey() }
+    this.steps[this.index] = saveStep(frame, undefined, true)
   }
 
   ignoreUnknown(frame: ScreenFrame) {
