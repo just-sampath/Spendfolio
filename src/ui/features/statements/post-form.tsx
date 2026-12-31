@@ -113,6 +113,7 @@ export function PostForm({
     addedLater,
     purchases,
     pickedPurchase,
+    purchaseGone,
     paymentUnverified,
     originalUnverified,
   } = usePostingEvidence({
@@ -347,6 +348,7 @@ export function PostForm({
               setPurchase={setPurchase}
               purchases={purchases}
               pickedPurchase={pickedPurchase}
+              purchaseGone={purchaseGone}
               accounts={accounts}
               historyRead={historyRead}
               purchaseRead={purchaseRead}

@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 import type { Plan } from '../src/domain/model'
 import type { BulkStatementRow } from '../src/domain/statement-session'
 import { BulkMissing } from '../src/ui/features/statements/bulk-missing'
+import { IssuerConversion } from '../src/ui/features/statements/issuer-conversion'
 import { IssuerInstallment } from '../src/ui/features/statements/issuer-installment'
 import { PostForm } from '../src/ui/features/statements/post-form'
 import { RowEditor } from '../src/ui/features/statements/row-editor'
@@ -274,4 +275,60 @@ test('a tick that is no longer shown is not sent with the added rows', async () 
     sent.map(([rows, includeMatches]) => [rows.map(({ row }) => row), includeMatches]),
     [[['row:1'], false]],
   )
+})
+
+const converted = 'First installment on this statement'
+test('a first installment that was used elsewhere is shown as gone and can be cleared', async () => {
+  const lines = [
+    line('2026-11-05', 'EMI CONVERSION NBR 90113', 12000_00, { kind: 'refund' }),
+    line('2026-11-25', 'EMI PRIN NBR 90113 1/3', 4000_00, { kind: 'emi', time: '00:00' }),
+  ]
+  const { review } = await ui.stagedBook(statement(lines), (book) =>
+    book.run(spend(12000_00, { day: '2026-11-03', time: '11:30', label: 'Nova Electronics' })),
+  )
+  await confirm(review)
+  const before = ui.childProps((await ui.rowEditor(review, 'row:1')).tree, IssuerConversion)
+  // The second line now belongs to an installment of another plan, made up here.
+  const decision = { mode: 'link', rows: [{ row: 'row:2', component: 'principal' }], as: 'emi' }
+  const taken = { ...before.view.review, decisions: [decision] } as unknown as typeof before.view.review
+  const after = { ...before, view: { ...before.view, review: taken } }
+  const terms = [
+    onceRead(ui.set('Total installments', '3')),
+    onceRead(ui.set('Annual interest (%)', '0')),
+    onceRead(ui.set('Fee in this schedule (₹)', '0')),
+  ]
+  const chosen = [onceRead(ui.click('Review EMI conversion')), onceRead(ui.set(converted, 'row:2')), ...terms]
+  const verify = onceRead(ui.tick('I verified this is an EMI conversion'))
+  const stale = await redrawn(IssuerConversion, before, after, chosen, [verify])
+  assert.match(stale.html, /The installment you chose is no longer available/)
+  assert.equal(ui.button(stale.tree, 'Confirm EMI conversion').disabled, true)
+  const cleared = await redrawn(IssuerConversion, before, after, chosen, [
+    onceRead(ui.set(converted, '')),
+    ...terms,
+    verify,
+  ])
+  assert.doesNotMatch(cleared.html, /no longer available/)
+  assert.equal(ui.button(cleared.tree, 'Confirm EMI conversion').disabled, false)
+})
+
+test('a purchase that is gone from a posting is shown as gone and can be cleared', async () => {
+  const cashback = line('2026-11-22', 'CASHBACK CREDIT', 45_05, { kind: 'cashback' })
+  let deleted = ''
+  const { book, review } = await ui.stagedBook(statement([cashback]), async (book) => {
+    deleted = await book.run(spend(900_00, { day: '2026-11-03' }))
+  })
+  await confirm(review)
+  await book.run({ type: 'delete', entry: deleted, day: '2026-11-23' })
+  await review.saved()
+  const { tree } = await ui.rowEditor(review, 'row:1', [ui.click('Record new')])
+  const props = ui.childProps(tree, PostForm)
+  const linked = 'Link original purchase (optional)'
+  const steps = [ui.set('Posting type', 'cashback'), ui.set(linked, deleted)]
+  const confirmed = ui.tick('Post and link this movement.')
+  const stale = await settled(() => PostForm(props), [...steps, confirmed])
+  assert.match(stale.html, /The purchase you chose is no longer available/)
+  assert.equal(ui.button(stale.tree, 'Post ₹45.05').disabled, true)
+  const cleared = await settled(() => PostForm(props), [...steps, ui.set(linked, ''), confirmed])
+  assert.doesNotMatch(cleared.html, /no longer available/)
+  assert.equal(ui.button(cleared.tree, 'Post ₹45.05').disabled, false)
 })

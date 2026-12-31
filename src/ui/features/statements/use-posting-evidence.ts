@@ -66,6 +66,8 @@ export function usePostingEvidence({
   })
   const purchases = history && !purchaseRead.updating ? (purchaseRead.value ?? []) : []
   const pickedPurchase = purchases.find((choice) => choice.e.id === purchase)
+  // While the purchases are read again nothing is known yet.
+  const purchaseGone = Boolean(purchase && history && purchaseRead.value && !purchaseRead.updating && !pickedPurchase)
   const paymentUnverified =
     kind === 'payment' && (!history || laterAccountsRead.value === undefined || laterAccountsRead.updating)
   const originalUnverified = (kind === 'refund' || Boolean(needsPurchase && purchase)) && !pickedPurchase
@@ -78,6 +80,7 @@ export function usePostingEvidence({
     addedLater,
     purchases,
     pickedPurchase,
+    purchaseGone,
     paymentUnverified,
     originalUnverified,
   }

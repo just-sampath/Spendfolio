@@ -16,6 +16,7 @@ export function PurchaseLink({
   setPurchase,
   purchases,
   pickedPurchase,
+  purchaseGone,
   accounts,
   historyRead,
   purchaseRead,
@@ -27,6 +28,7 @@ export function PurchaseLink({
   setPurchase: (purchase: string) => void
   purchases: PurchaseChoice[]
   pickedPurchase: PurchaseChoice | undefined
+  purchaseGone: boolean
   accounts: Map<string, Account>
   historyRead: ReadStatus
   purchaseRead: ReadStatus
@@ -53,6 +55,11 @@ export function PurchaseLink({
           disabled={disabled}
         >
           <option value="">{kind === 'refund' ? 'Choose the original purchase' : 'None'}</option>
+          {purchaseGone && (
+            <option value={purchase} disabled>
+              The purchase you chose is no longer available
+            </option>
+          )}
           {purchases.map(({ e }) => (
             <option value={e.id} key={e.id}>
               {day(e.day)} · {e.label} · {fmt(e.amount)}

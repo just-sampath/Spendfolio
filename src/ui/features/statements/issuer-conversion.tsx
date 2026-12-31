@@ -198,6 +198,11 @@ export function IssuerConversion({
               }}
             >
               <option value="">Do not post an installment from this statement</option>
+              {actualRow && !selected && (
+                <option value={actualRow} disabled>
+                  The installment you chose is no longer available
+                </option>
+              )}
               {possible.map((x) => (
                 <option key={x.row.id} value={x.row.id}>
                   {x.row.description} · {date(x.row.day)} · {fmt(amountFor(view.source, x.refs))}
