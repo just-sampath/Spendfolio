@@ -1,5 +1,5 @@
 import type { Entry, EventKind, Id, Paise, Statement } from './model'
-import { sum } from './math'
+import { roundingAccepted, statementDifference, sum } from './math'
 
 /** What a bill has received, worked out from the journal alone. Saving, editing
  * and restoring a statement all use this one calculation, so they cannot differ.
@@ -51,3 +51,16 @@ export function billTotals(
 export const closingLedger = (balance: Paise, t: Partial<BillTotals>): Paise =>
   sum([balance, -(t.sameDayPayment ?? 0), -(t.sameDayCredit ?? 0), -(t.deferred ?? 0)])
 export const live = (s: Statement) => !s.withdrawn
+
+/** How a bill's total stands against the ledger balance it carries. */
+export function closingCheck(s: Statement) {
+  const difference = statementDifference(s)
+  const status = roundingAccepted(s)
+    ? ('rounded' as const)
+    : difference === 0
+      ? ('matches' as const)
+      : s.rounding && Math.abs(difference) <= 100
+        ? ('rounding-unposted' as const)
+        : ('differs' as const)
+  return { status, difference }
+}

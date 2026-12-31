@@ -25,7 +25,14 @@ import type {
 import type { ReviewFlag } from '../../../domain/statement-reconciliation-work'
 import type { StatementImport } from '../../../domain/statement-import'
 import { issuerNames, statementFieldLabels, statementFields } from '../../../domain/statement-import'
-import { analyticsMoney, dayOffset, normalizeLabel, summarizeCardActivity } from '../../../domain/card-analytics'
+import {
+  analyticsMoney,
+  compareCardActivity,
+  dayOffset,
+  normalizeLabel,
+  periodsComparable,
+  summarizeCardActivity,
+} from '../../../domain/card-analytics'
 import type {
   ActivityWindow,
   CardAnalyticsRequest,
@@ -779,9 +786,7 @@ function AnalyticsResult({
   const dates = data.scopes.current[0],
     hasCurrent = Boolean(dates?.through)
   const priorDates = data.scopes.previous[0]
-  const fullyComparable = calendar
-    ? Boolean(priorDates?.through)
-    : data.scopes.pairs.length > 0 && data.scopes.pairs.every((r) => r.current && r.previous)
+  const fullyComparable = periodsComparable(request.mode, data.scopes)
   const n = Math.max(
     0,
     ...data.scopes.current.map(monthDays),
@@ -791,9 +796,8 @@ function AnalyticsResult({
   const { current: currentFacts, previous: previousFacts } = data
   const now = useMemo(() => summarizeCardActivity(currentFacts, filters, step), [currentFacts, filters, step])
   const then = useMemo(() => summarizeCardActivity(previousFacts, filters, step), [previousFacts, filters, step])
-  const prior = fullyComparable && then.counts.records ? then : undefined
+  const { prior, difference } = compareCardActivity(now, then, fullyComparable)
   const t = now.totals
-  const difference = prior && now.counts.records ? sum([t.ownSpend, -prior.totals.ownSpend]) : undefined
   const names = new Map(data.cards.map((c) => [c.id, c.name + (c.archived ? ' (archived)' : '')]))
   const rawMerchants = new Map<string, string>()
   for (const row of data.current.movement)

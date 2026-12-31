@@ -18,6 +18,8 @@ export const expectedRow = (x: Installment): CardComponents => ({
   feeGst: x.feeGst ?? 0,
   adjustment: 0,
 })
+/** Whether an unconverted quote offers Cancel. The ledger checks more before it cancels. */
+export const offersQuoteCancel = (p: Plan) => !p.emiAccount && !p.closed
 export const billTotal = (x: CardComponents) =>
   sum([x.principal, x.interest, x.interestGst, x.fee, x.feeGst, x.adjustment])
 export const financeCost = (x: CardComponents) => billTotal(x) - x.principal

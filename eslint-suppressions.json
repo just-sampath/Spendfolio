@@ -9,11 +9,6 @@
       "count": 1
     }
   },
-  "src/ui/features/cards/cards.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/ui/features/entries/editor-controls.tsx": {
     "max-lines-per-function": {
       "count": 1
@@ -47,11 +42,6 @@
   "src/ui/features/planning/budgets.tsx": {
     "max-lines-per-function": {
       "count": 1
-    }
-  },
-  "src/ui/features/planning/plans.tsx": {
-    "max-lines-per-function": {
-      "count": 2
     }
   },
   "src/ui/features/reports/reports.tsx": {

@@ -1,4 +1,4 @@
-import type { Day, Installment, LoanTerms, Plan } from './model'
+import type { Day, Id, Installment, LoanTerms, Plan, Reserve } from './model'
 import { addMonths, dayInUse, dueDay, money, must, sum, validDay, installmentDue } from './math'
 
 /** Monthly reducing-balance estimate; actual lender interest/fees remain manually recorded. */
@@ -64,6 +64,14 @@ export function loanForecast(principal: number, terms: LoanTerms, id: string): I
   must(!left, 'The estimate cannot repay within 360 months. Increase the EMI.')
   return rows
 }
+/** Interest and fees that the schedule still shows as unpaid. */
+export const financeLeft = (p: Plan) => sum(p.installments.map((i) => i.interest + i.fee - i.paidInterest - i.paidFee))
+export const installmentPaid = (row: Installment) => sum([row.paidPrincipal, row.paidInterest, row.paidFee])
+export const earmarkedFor = (reserves: readonly Reserve[], plan: Id) =>
+  sum(reserves.filter((r) => r.loanPlan === plan).map((r) => r.amount))
+/** Whether a repayment plan offers Cancel. The ledger checks more before it cancels. */
+export const offersPlanCancel = (p: Plan) =>
+  !p.loanTerms && !p.closed && p.installments.every((i) => !i.paidPrincipal && !i.paidInterest && !i.paidFee)
 export const paidRows = (p: Plan) =>
   p.installments
     .filter((i) => i.paidPrincipal || i.paidInterest || i.paidFee)
