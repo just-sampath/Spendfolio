@@ -489,3 +489,31 @@ test('a repayment that contradicts how it was recorded is refused, even when eve
   Object.assign(operation, { command, fingerprint: await digest(new TextEncoder().encode(canonical({ cmd: command }))) })
   await refused(funded)
 })
+
+test('a saved command that names another account is refused, with or without a recorded bill', async () => {
+  const day = '2026-12-12'
+  const commands: Record<string, Record<string, unknown>> = {
+    'card payment': pay(250_00, day, { funding: [{ account: 'second', amount: 250_00 }] }),
+    purchase: spend(250_00, { day, funding: [{ account: 'second', amount: 250_00 }] }),
+    income: { type: 'income', day, account: 'second', amount: 250_00 },
+    transfer: { type: 'transfer', day, from: 'second', to: 'third', amount: 250_00 },
+    refund: { type: 'refund', day, account: 'second', purchase: 'food', amount: 250_00 },
+  }
+  for (const [name, command] of Object.entries(commands))
+    for (const billed of [false, true]) {
+      const book = await cardBook()
+      await book.account('second', 'bank', 10_000_00)
+      await book.account('third', 'bank', 10_000_00)
+      await book.run({ id: 'food', ...spend(1_000_00) })
+      if (billed) await book.run(bill(1_000_00))
+      const id = await book.run({ ...command, id: 'subject' })
+      await book.restorable()
+      // The journal and every balance agree that the second bank was used. Only the command names the first.
+      const operations = book.adapter.records.get('operations') as Map<string, Operation>
+      const saved = operations.get(id)!
+      const cmd = JSON.parse(JSON.stringify(saved.command).replaceAll('"second"', '"bank"')) as Operation['command']
+      const fingerprint = await digest(new TextEncoder().encode(canonical({ cmd, attachment: saved.attachmentHash })))
+      operations.set(id, { ...saved, command: cmd, fingerprint })
+      await assert.rejects(book.restorable(), /statement posting differs from its audited state/, name + ' ' + billed)
+    }
+})

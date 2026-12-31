@@ -2358,15 +2358,13 @@ export async function validateIntegrity(
     }
   }
   if (!sessionArchive) await reviewAudit.validate((id) => sourceMeta.get(id)?.revision, check)
-  // A recorded bill carries a historic projection even without a payment on
-  // its closing day. The verified recording commands, not its saved document
-  // or membership, decide whether the archive must replay that projection.
-  if (sessionArchive || statementRecordings.size)
-    await verifyStatementSessions(
-      replayOperations,
-      (id) => docs.get(id) ?? claims.get(id)?.q,
-      (id) => source.entry(id),
-      check,
-    )
+  // Totals that agree are not proof. Replay the saved commands, and compare every
+  // posting and bill with what they give.
+  await verifyStatementSessions(
+    replayOperations,
+    (id) => docs.get(id) ?? claims.get(id)?.q,
+    (id) => source.entry(id),
+    check,
+  )
   return { maxRevision }
 }
