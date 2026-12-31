@@ -17,7 +17,7 @@ import type { VaultOperation } from './use-vault-operation'
 
 export function useBackupRestore({
   adapter,
-  vaultOperation: { operation, setOperation, setError, setStatus },
+  vaultOperation: { operation, setOperation, error, setError, setStatus },
   activate,
   backedUp,
 }: {
@@ -27,7 +27,7 @@ export function useBackupRestore({
   backedUp: () => void
 }) {
   const [restore, setRestore] = useState(false),
-    [unproven, setUnproven] = useState<Blob>()
+    [refused, setRefused] = useState<{ file: Blob; reason: string }>()
   const [restorePhase, setRestorePhase] = useState('checking'),
     cancellation = useRef<AbortController | undefined>(undefined)
   // Locking the vault or leaving Settings stops a restore that has not replaced anything yet.
@@ -37,7 +37,7 @@ export function useBackupRestore({
     setOperation('Preparing encrypted backup…')
     setError('')
     setStatus('')
-    setUnproven(undefined)
+    setRefused(undefined)
     try {
       const file = await adapter.backup(
         (n) => setOperation('Sealing ' + n + ' records…'),
@@ -52,12 +52,12 @@ export function useBackupRestore({
       )
     } catch (e) {
       if (e instanceof BackupCheckError) {
-        setUnproven(e.file)
-        setError(
+        const reason =
           'This backup would not restore, so it was not saved. ' +
-            e.message.replace(/^Book integrity: /, '').replace(' Nothing was replaced.', '') +
-            ' Your book on this device is unchanged.',
-        )
+          e.message.replace(/^Book integrity: /, '').replace(' Nothing was replaced.', '') +
+          ' Your book on this device is unchanged.'
+        setRefused({ file: e.file, reason })
+        setError(reason)
       } else setError(errorText(e))
     } finally {
       setOperation('')
@@ -111,8 +111,9 @@ export function useBackupRestore({
     closeRestore: () => {
       if (!operation) setRestore(false)
     },
-    unproven,
-    setUnproven,
+    // The refused file is offered only beside its own reason, not beside a later error.
+    unproven: refused?.reason === error ? refused.file : undefined,
+    forgetUnproven: () => setRefused(undefined),
     restorePhase,
     backup,
     restoreFrom,

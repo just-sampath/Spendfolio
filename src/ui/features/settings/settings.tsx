@@ -45,7 +45,7 @@ export function Settings({
     openRestore,
     closeRestore,
     unproven,
-    setUnproven,
+    forgetUnproven,
     restorePhase,
     backup,
     restoreFrom,
@@ -80,7 +80,7 @@ export function Settings({
                 size="compact"
                 onClick={() => {
                   download(unproven, 'spendfolio-' + today() + '-not-restorable.spendfolio')
-                  setUnproven(undefined)
+                  forgetUnproven()
                 }}
               >
                 Save the file anyway
