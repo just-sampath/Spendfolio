@@ -12,7 +12,7 @@ import { Cards, offeredCycle } from '../src/ui/features/cards/cards'
 import { Holdings } from '../src/ui/features/holdings/holdings'
 import { Overview } from '../src/ui/features/overview/overview'
 import { Plans } from '../src/ui/features/planning/plans'
-import { Reports } from '../src/ui/features/reports/reports'
+import { journalRange, Reports } from '../src/ui/features/reports/reports'
 import { ScreenMemory } from '../src/ui/shared/screen-history'
 import type { FormRequest, ScreenProps } from '../src/ui/shared/types'
 import { loadWorkspace } from '../src/ui/shell/load-workspace'
@@ -93,4 +93,43 @@ test('a withdrawn bill that was on screen gives way to the latest bill', async (
   }
   assert.equal((await cardCycle('unbilled')).choice, 'unbilled')
   assert.equal((await cardCycle('all')).choice, 'all')
+})
+
+test('a month of the report is narrowed only by an end that was entered', () => {
+  const range = (from: string, through: string) => journalRange('2028-02', { from, through })
+  const whole = { from: '2028-02-01', through: '2028-02-29' }
+  assert.deepEqual(range('', ''), whole)
+  assert.deepEqual(range('2027-12-15', '2028-03-10'), whole)
+  assert.deepEqual(range('2028-02-05', '2028-02-20'), { from: '2028-02-05', through: '2028-02-20' })
+  assert.deepEqual(range('2028-02-05', ''), { from: '2028-02-05', through: '2028-02-29' })
+  assert.deepEqual(range('', '2028-02-20'), { from: '2028-02-01', through: '2028-02-20' })
+})
+
+test('a month journal keeps its own end when Through is blank', async () => {
+  const opened: (Filters | undefined)[] = []
+  const props: ScreenProps = { ...p, navigate: (_, filters) => opened.push(filters) }
+  const through = (value: string) => (tree: unknown) => {
+    const inputs = [...elements(tree as Drawn)].filter((element) => element.props.type === 'date')
+    ;(inputs[1].props.onChange as (event: unknown) => void)({ target: { value } })
+  }
+  const from = (value: string) => (tree: unknown) => {
+    const inputs = [...elements(tree as Drawn)].filter((element) => element.props.type === 'date')
+    ;(inputs[0].props.onChange as (event: unknown) => void)({ target: { value } })
+  }
+  const journal = async (steps: ((tree: unknown) => void)[]) => {
+    const { tree } = await settled(() => Reports(props), steps)
+    const buttons = [...elements(tree as Drawn)].filter(
+      (element) => element.props.children === 'Journal (all entry types)',
+    )
+    opened.length = 0
+    ;(buttons.at(-1)!.props.onClick as () => void)()
+    return opened[0]!
+  }
+  const open = await journal([through('')])
+  assert.match(open.from!, /-01$/)
+  assert.equal(open.through, monthEnd(open.from!.slice(0, 7)))
+  const unstarted = await journal([from('')])
+  assert.match(unstarted.from!, /-01$/)
+  assert.equal(unstarted.through, monthEnd(unstarted.from!.slice(0, 7)))
+  assert.equal((await journal([through('2026-12-10')])).through, '2026-12-10')
 })

@@ -27,6 +27,16 @@ import { useScreenState } from '../../shared/screen-history'
 const reportDateLabel = (date: string, emptyLabel: string) =>
   date ? (dayInRange(date) ? dateName(date, true) : 'Date incomplete') : emptyLabel
 
+/** One month of the report range. A blank From or Through does not narrow the month. */
+export function journalRange(month: string, range: { from: string; through: string }) {
+  const first = month + '-01',
+    last = monthEnd(month)
+  return {
+    from: first > range.from ? first : range.from,
+    through: range.through && range.through < last ? range.through : last,
+  }
+}
+
 export function Reports(p: ScreenProps) {
   const [view, setView] = useScreenState<'spending' | 'cash' | 'report'>('view', 'report')
   const [range, setRange] = useScreenState('report-range', () => ({
@@ -349,8 +359,7 @@ export function Reports(p: ScreenProps) {
                         p.navigate('activity', {
                           accounts: accountIds,
                           merchant: merchant || undefined,
-                          from: r.month + '-01' > range.from ? r.month + '-01' : range.from,
-                          through: monthEnd(r.month) < range.through ? monthEnd(r.month) : range.through,
+                          ...journalRange(r.month, range),
                         })
                       }
                     >
