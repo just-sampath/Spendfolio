@@ -6,9 +6,9 @@ import type {
   RewardProgram,
   Holding,
   Template,
-} from '../../../../domain/model'
+} from '../../../../domain/core/model'
 import type { EntryMode, EntryRequest } from '../../../shared/types'
-import { safeValue } from '../../../../domain/rewards'
+import { safeValue } from '../../../../domain/cards/rewards'
 import { noteLabel } from './meta'
 
 /** The types that need only a note. The editor offers them first. */

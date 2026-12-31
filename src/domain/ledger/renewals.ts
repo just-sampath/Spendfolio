@@ -1,5 +1,5 @@
-import type { Entry, Id, Subscription, Deletion, Holding, Day } from '../model'
-import { addMonths, dueDay, must } from '../math'
+import type { Entry, Id, Subscription, Deletion, Holding, Day } from '../core/model'
+import { addMonths, dueDay, must } from '../core/math'
 import type { Write } from './write'
 
 const cadenceMonths = { monthly: 1, quarterly: 3, yearly: 12 }

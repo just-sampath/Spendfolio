@@ -1,8 +1,8 @@
-import { addMonths, LAST_DAY } from '../../../domain/math'
-import type { Account, Claim, Entry } from '../../../domain/model'
-import { previousPayer, purchasesToLink } from '../../../domain/statement-choices'
-import type { ReviewPosting } from '../../../domain/statement-reconciliation'
-import type { StatementImportRow } from '../../../domain/statement-import'
+import { addMonths, LAST_DAY } from '../../../domain/core/math'
+import type { Account, Claim, Entry } from '../../../domain/core/model'
+import { previousPayer, purchasesToLink } from '../../../domain/statements/statement-choices'
+import type { ReviewPosting } from '../../../domain/statements/statement-reconciliation'
+import type { StatementImportRow } from '../../../domain/statements/statement-import'
 import { useRead } from '../../shared/components/reading'
 import type { ScreenProps } from '../../shared/types'
 

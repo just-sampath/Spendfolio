@@ -1,5 +1,5 @@
 import { createContext, useContext, useLayoutEffect, useState } from 'react'
-import type { Filters } from '../../data/queries'
+import type { Filters } from '../../data/core/queries'
 import type { Route } from './types'
 
 export type EditorStep = 'form' | 'detail'

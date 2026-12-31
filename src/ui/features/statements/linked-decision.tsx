@@ -1,6 +1,6 @@
 import { Check } from 'lucide-react'
-import type { ReviewLink } from '../../../domain/statement-reconciliation'
-import type { ReviewRowProjection } from '../../../domain/statement-reconciliation-work'
+import type { ReviewLink } from '../../../domain/statements/statement-reconciliation'
+import type { ReviewRowProjection } from '../../../domain/statements/statement-reconciliation-work'
 import { Button } from '../../shared/components/button'
 import { Tick } from '../../shared/components/inputs'
 import { entryNames } from '../../shared/labels'

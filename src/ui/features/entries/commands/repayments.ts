@@ -8,9 +8,9 @@ import {
   scheduleField,
   scheduleRowFields,
 } from '../field-contract'
-import type { Command, Plan, Statement, Installment } from '../../../../domain/model'
-import { estimatedSchedule, must, parseMoney, sum } from '../../../../domain/math'
-import { estimateCardEmi, taxOn } from '../../../../domain/card-emi'
+import type { Command, Plan, Statement, Installment } from '../../../../domain/core/model'
+import { estimatedSchedule, must, parseMoney, sum } from '../../../../domain/core/math'
+import { estimateCardEmi, taxOn } from '../../../../domain/cards/card-emi'
 import { billChoice } from './entry'
 import type { FormBase } from './meta'
 import { formMeta, datedFormMeta, labeledDatedFormMeta } from './meta'

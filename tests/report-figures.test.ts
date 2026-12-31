@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { reportCsv, reportTotals } from '../src/data/report-scope'
-import type { ReportRollup } from '../src/data/report-scope'
-import { budgetSpent } from '../src/domain/budgets'
+import { reportCsv, reportTotals } from '../src/data/reports/report-scope'
+import type { ReportRollup } from '../src/data/reports/report-scope'
+import { budgetSpent } from '../src/domain/planning/budgets'
 
 const rollup=(month:string):ReportRollup=>({month,entries:0,income:0,spend:0,cashback:0,refund:0,cashIn:0,cashOut:0,categories:{},days:{},accounts:{},projects:{}})
 const months:ReportRollup[]=[

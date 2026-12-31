@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import type { Filters } from '../../data/queries'
+import type { Filters } from '../../data/core/queries'
 import { restoreScreenScroll, ScreenHistory } from '../shared/screen-history'
 import type { ScreenFrame } from '../shared/screen-history'
 import type { Route } from '../shared/types'

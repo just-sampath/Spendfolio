@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { cardBook, emi, posting, spend } from './support/book'
 import type { Book } from './support/book'
-import { dayInUse, dueDay, installmentDue } from '../src/domain/math'
-import { loanPaymentGuess, nextLoanDue } from '../src/domain/loans'
-import type { Holding, Plan, Subscription } from '../src/domain/model'
+import { dayInUse, dueDay, installmentDue } from '../src/domain/core/math'
+import { loanPaymentGuess, nextLoanDue } from '../src/domain/planning/loans'
+import type { Holding, Plan, Subscription } from '../src/domain/core/model'
 
 type Schedule=Holding|Subscription
 const schedule=async(b:Book,id:string)=>(await b.ledger.document<Schedule>(id))!

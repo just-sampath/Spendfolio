@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import type {Amendment,Command,Entry} from '../src/domain/model'
-import {Ledger,MemoryAdapter} from '../src/data/repository'
-import {queryEvents} from '../src/data/queries'
-import type {Filters,QueryCursor} from '../src/data/queries'
+import type {Amendment,Command,Entry} from '../src/domain/core/model'
+import {Ledger,MemoryAdapter} from '../src/data/core/repository'
+import {queryEvents} from '../src/data/core/queries'
+import type {Filters,QueryCursor} from '../src/data/core/queries'
 
 const day='2026-03-10'
 const posting=(id:string,time?:string,date=day,amount=100,account='cash'):Extract<Command,{type:'purchase'}>=>({

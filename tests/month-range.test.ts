@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { dayInRange, monthInRange, trailingSixMonths, validDay } from '../src/domain/math'
+import { dayInRange, monthInRange, trailingSixMonths, validDay } from '../src/domain/core/math'
 
 test('the six-month lookback stays within the supported calendar',()=>{
   const firstMonths=['1900-01','1900-02','1900-03','1900-04','1900-05','1900-06']

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { must, newId } from '../../../domain/math'
+import { must, newId } from '../../../domain/core/math'
 import { download } from '../../shared/download'
 import { errorText } from '../../shared/errors'
 import type { useSave } from '../../shared/save'

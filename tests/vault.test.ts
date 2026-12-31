@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { IDBFactory, IDBObjectStore } from 'fake-indexeddb'
 import 'fake-indexeddb/auto'
-import type { Account, Command } from '../src/domain/model'
-import { Ledger } from '../src/data/repository'
-import { createVault, database, request, restoreVault, unlockVault, vaultExists } from '../src/data/vault'
+import type { Account, Command } from '../src/domain/core/model'
+import { Ledger } from '../src/data/core/repository'
+import { createVault, database, request, restoreVault, unlockVault, vaultExists } from '../src/data/core/vault'
 
 const phrase='a passphrase with a quiet river'
 let seq=0

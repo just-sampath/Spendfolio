@@ -12,8 +12,8 @@ import {
   ShieldCheck,
   Wallet,
 } from 'lucide-react'
-import type { Account } from '../../../domain/model'
-import { fmt } from '../../../domain/math'
+import type { Account } from '../../../domain/core/model'
+import { fmt } from '../../../domain/core/math'
 import { Button } from './button'
 
 export function Mark({ className = '' }: { className?: string }) {

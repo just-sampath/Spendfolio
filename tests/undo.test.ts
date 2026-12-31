@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { bill, Book, cardBook, emi, pay, spend } from './support/book'
-import { entryNow, monthReports, projectSlice, queryEvents } from '../src/data/queries'
-import { openShare } from '../src/domain/obligations'
-import { remainingBill } from '../src/domain/math'
-import type { Claim, Entry, Holding, Obligation, Reconciliation, Rollup, Subscription } from '../src/domain/model'
+import { entryNow, monthReports, projectSlice, queryEvents } from '../src/data/core/queries'
+import { openShare } from '../src/domain/ledger/obligations'
+import { remainingBill } from '../src/domain/core/math'
+import type { Claim, Entry, Holding, Obligation, Reconciliation, Rollup, Subscription } from '../src/domain/core/model'
 
 const remove=(entry:string,day='2026-12-20')=>({id:'delete-'+entry,type:'delete',day,entry})
 const restore=(entry:string,day='2026-12-20')=>({id:'restore-'+entry,type:'restore',day,entry})

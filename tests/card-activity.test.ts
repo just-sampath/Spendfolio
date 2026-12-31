@@ -1,11 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cardMovementSelection, nearClose,inMovementCycle } from '../src/data/card-activity'
-import type { Entry, Statement } from '../src/domain/model'
+import { cardMovementSelection, nearClose,inMovementCycle } from '../src/data/cards/card-activity'
+import type { Entry, Statement } from '../src/domain/core/model'
 import { cardBook, emi, posting, spend, bill as commandBill } from './support/book'
-import { Ledger } from '../src/data/repository'
-import { queryEvents, monthReports } from '../src/data/queries'
-import { term } from '../src/data/references'
+import { Ledger } from '../src/data/core/repository'
+import { queryEvents, monthReports } from '../src/data/core/queries'
+import { term } from '../src/data/core/references'
 function bill(id:string,start:string,close:string):Statement{return {type:'statement',id,name:id,card:'card',start,close,due:'2026-12-29',total:10000,minimum:1000,ledger:10000,closingPayments:[],closingCharges:[],rounding:false,paid:0}}
 function movement(day:string,statement?:string):Entry{return {id:day,day,time:'13:12',kind:'cashback',label:'Credit',amount:100,own:0,legs:[{account:'card',delta:100},{account:'@income',delta:-100}],income:0,spend:0,cashback:100,refund:0,cashIn:0,cashOut:0,statementCredit:statement?{id:statement,amount:100}:undefined}}
 test('calendar month uses actual dates while adjacent recorded cycles preserve explicit after-close entries',()=>{

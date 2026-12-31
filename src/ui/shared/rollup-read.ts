@@ -1,6 +1,6 @@
-import type { Filters } from '../../data/queries'
-import type { Ledger } from '../../data/repository'
-import { work } from '../../data/work'
+import type { Filters } from '../../data/core/queries'
+import type { Ledger } from '../../data/core/repository'
+import { work } from '../../data/reports/work'
 import { useRead } from './components/reading'
 
 /** A rollup result belongs to one scope and ledger revision, just like other reads. */

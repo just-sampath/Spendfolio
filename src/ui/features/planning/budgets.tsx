@@ -1,6 +1,6 @@
-import { budgetSpent, monthTarget } from '../../../domain/budgets'
+import { budgetSpent, monthTarget } from '../../../domain/planning/budgets'
 import { ChevronRight, Plus } from 'lucide-react'
-import { fmt, monthEnd, monthName, sum } from '../../../domain/math'
+import { fmt, monthEnd, monthName, sum } from '../../../domain/core/math'
 import { Add, Badge, Empty, Money, Panel, Section } from '../../shared/components/panels'
 import { CategoryIcon } from '../../shared/components/category-icon'
 import { iconStyle } from '../../shared/tint'

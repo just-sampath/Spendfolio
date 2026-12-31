@@ -1,6 +1,6 @@
-import type { Claim, Entry, Id, Obligation } from '../model'
-import { must, sum } from '../math'
-import { exposureChange, openShare, shareId } from '../obligations'
+import type { Claim, Entry, Id, Obligation } from '../core/model'
+import { must, sum } from '../core/math'
+import { exposureChange, openShare, shareId } from './obligations'
 import type { Write } from './write'
 
 export const addObligation = async (write: Write, o: Obligation) => {

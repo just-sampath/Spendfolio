@@ -1,6 +1,6 @@
 import { ArrowDownLeft, ArrowRight, ArrowUpRight } from 'lucide-react'
-import { addMonths, FIRST_MONTH, monthName, sum } from '../../../domain/math'
-import { changeInPercent } from '../../../domain/upcoming'
+import { addMonths, FIRST_MONTH, monthName, sum } from '../../../domain/core/math'
+import { changeInPercent } from '../../../domain/planning/upcoming'
 import { Button } from '../../shared/components/button'
 import { Bars } from '../../shared/components/cash-chart'
 import { Money, Panel } from '../../shared/components/panels'

@@ -1,5 +1,5 @@
 import { entryField } from '../field-contract'
-import { receiptTypes } from '../../../../data/repository'
+import { receiptTypes } from '../../../../data/core/repository'
 import { Field } from '../../../shared/components/panels'
 import type { FormRequest } from '../../../shared/types'
 import type { FormProps } from './form-shell'

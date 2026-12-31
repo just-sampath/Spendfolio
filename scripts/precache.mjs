@@ -23,5 +23,5 @@ for(const {file,path} of files){
 }
 sums['./']=sums['./index.html']
 const worker=workerSource(hash.digest('hex').slice(0,18),['./',...files.filter(x=>!onlineOnly(x.path)).map(x=>'./'+x.path)],sums,decodedSums)
-new Script(worker) // Parse the generated worker; its installation is verified in Chromium.
+new Script(worker) // Parse the generated worker, so that a broken one stops the build.
 await writeFile(join(root,'sw.js'),worker)

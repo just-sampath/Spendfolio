@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { Account, Claim, Command, Kind, Plan, Project, Statement, Subscription } from '../src/domain/model'
-import { addMonths, allocate, estimatedSchedule, installmentDue, parseMoney, principalLeft, remainingBill, roundingAccepted, statementDifference } from '../src/domain/math'
-import { Ledger, MemoryAdapter } from '../src/data/repository'
-import { balances, projectSlice, queryEvents } from '../src/data/queries'
-import { demoBook } from '../src/data/demo'
+import type { Account, Claim, Command, Kind, Plan, Project, Statement, Subscription } from '../src/domain/core/model'
+import { addMonths, allocate, estimatedSchedule, installmentDue, parseMoney, principalLeft, remainingBill, roundingAccepted, statementDifference } from '../src/domain/core/math'
+import { Ledger, MemoryAdapter } from '../src/data/core/repository'
+import { balances, projectSlice, queryEvents } from '../src/data/core/queries'
+import { demoBook } from '../src/data/demo/demo'
 
 const day='2026-03-10'
 let counter=0

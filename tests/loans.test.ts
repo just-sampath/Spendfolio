@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import 'fake-indexeddb/auto'
-import { Ledger, MemoryAdapter, type Store, type Write } from '../src/data/repository'
-import { validateIntegrity, type RecordSource } from '../src/data/integrity'
-import type { Account, Command, Entry, Plan, Reserve, LoanTerms } from '../src/domain/model'
-import { principalLeft, sum, estimatedSchedule } from '../src/domain/math'
-import { loanForecast, loanReserveId, monthlyInterest } from '../src/domain/loans'
+import { Ledger, MemoryAdapter, type Store, type Write } from '../src/data/core/repository'
+import { validateIntegrity, type RecordSource } from '../src/data/integrity/integrity'
+import type { Account, Command, Entry, Plan, Reserve, LoanTerms } from '../src/domain/core/model'
+import { principalLeft, sum, estimatedSchedule } from '../src/domain/core/math'
+import { loanForecast, loanReserveId, monthlyInterest } from '../src/domain/planning/loans'
 class Capture extends MemoryAdapter {
   readonly records=new Map<Store,Map<string,unknown>>()
   override async compareAndWrite(revision:number,writes:Write[]){
@@ -65,8 +65,8 @@ test('family loan contributions reserve real cash without income, part payments 
 test('encrypted archive restores actual contributions, precise payment and revised forecast with reports intact',async()=>{
   const {IDBFactory}=await import('fake-indexeddb')
   Object.defineProperty(globalThis,'indexedDB',{value:new IDBFactory(),configurable:true,writable:true})
-  const {createVault,restoreVault}=await import('../src/data/vault')
-  const {monthReports,queryEvents}=await import('../src/data/queries')
+  const {createVault,restoreVault}=await import('../src/data/core/vault')
+  const {monthReports,queryEvents}=await import('../src/data/core/queries')
   const phrase='synthetic loan contribution archive only'
   const adapter=await createVault(phrase);let fresh:Awaited<ReturnType<typeof restoreVault>>|undefined
   try{

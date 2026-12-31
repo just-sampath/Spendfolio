@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { newId } from '../../../domain/math'
+import { newId } from '../../../domain/core/math'
 import { Confirm } from '../../shared/components/confirm'
 import type { ScreenProps } from '../../shared/types'
 import { Button } from '../../shared/components/button'

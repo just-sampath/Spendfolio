@@ -1,4 +1,4 @@
-import type { EventKind, SimpleCommand } from '../model'
+import type { EventKind, SimpleCommand } from '../core/model'
 
 const standaloneKinds = [
   'purchase',

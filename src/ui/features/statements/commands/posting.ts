@@ -1,7 +1,7 @@
-import type { CardComponents, Claim } from '../../../../domain/model'
-import { must, parseMoney } from '../../../../domain/math'
-import { emiParts } from '../../../../domain/statement-reconciliation'
-import type { ReviewPosting } from '../../../../domain/statement-reconciliation'
+import type { CardComponents, Claim } from '../../../../domain/core/model'
+import { must, parseMoney } from '../../../../domain/core/math'
+import { emiParts } from '../../../../domain/statements/statement-reconciliation'
+import type { ReviewPosting } from '../../../../domain/statements/statement-reconciliation'
 import { checkFormFields, fieldText, ticked } from '../../../shared/form-data'
 import type { SubmittedForm } from '../../../shared/form-data'
 import {

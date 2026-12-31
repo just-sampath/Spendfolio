@@ -15,7 +15,6 @@
     "format": "bun scripts/quality.mjs format",
     "format:check": "bun scripts/quality.mjs format:check",
     "check": "bun scripts/quality.mjs check",
-    "test:browser": "playwright test",
     "bench": "node --import tsx scripts/benchmark.mjs",
     "screenshots": "node scripts/screenshots.mjs",
     "predev": "node scripts/statement-reader-assets.mjs",

@@ -1,10 +1,10 @@
 import type { EntryField } from './field-contract'
 import { emiOffers, entryField, firstPeriodNames } from './field-contract'
 import { useState } from 'react'
-import type { Account, CardTerms, Installment, Plan, Statement } from '../../../domain/model'
-import { liquidKinds } from '../../../domain/model'
-import { offerNames, expectedRow } from '../../../domain/card-emi'
-import { dateName, fmt, localTime, principalLeft, rupees } from '../../../domain/math'
+import type { Account, CardTerms, Installment, Plan, Statement } from '../../../domain/core/model'
+import { liquidKinds } from '../../../domain/core/model'
+import { offerNames, expectedRow } from '../../../domain/cards/card-emi'
+import { dateName, fmt, localTime, principalLeft, rupees } from '../../../domain/core/math'
 import { Field } from '../../shared/components/panels'
 import {
   DateInput,

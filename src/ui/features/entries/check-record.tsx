@@ -1,5 +1,5 @@
-import type { Reconciliation } from '../../../domain/model'
-import { entryNow } from '../../../data/queries'
+import type { Reconciliation } from '../../../domain/core/model'
+import { entryNow } from '../../../data/core/queries'
 import { Badge, Money } from '../../shared/components/panels'
 import { ReadNotice, useRead } from '../../shared/components/reading'
 import { voidedNames } from '../../shared/labels'

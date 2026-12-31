@@ -1,6 +1,6 @@
-import type { StatementImport } from '../../../domain/statement-import'
-import { cycleKeys } from '../../../domain/statement-reconciliation'
-import type { ReviewCycle, StatementReconciliation } from '../../../domain/statement-reconciliation'
+import type { StatementImport } from '../../../domain/statements/statement-import'
+import { cycleKeys } from '../../../domain/statements/statement-reconciliation'
+import type { ReviewCycle, StatementReconciliation } from '../../../domain/statements/statement-reconciliation'
 import { Button } from '../../shared/components/button'
 import { day } from './review-labels'
 

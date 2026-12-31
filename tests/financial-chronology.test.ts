@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { Reconciliation } from '../src/domain/model'
+import type { Reconciliation } from '../src/domain/core/model'
 import { Book } from './support/book'
 
 const olderDay = '2026-12-08'

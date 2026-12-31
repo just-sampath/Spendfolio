@@ -1,8 +1,8 @@
-import type { CardComponents, Installment, Plan } from '../../../../domain/model'
-import { statementInstallmentLabel } from '../../../../domain/statement-emi'
-import type { IssuerPlanInput } from '../../../../domain/statement-emi'
-import type { ReviewRowRef } from '../../../../domain/statement-reconciliation'
-import type { InstallmentAction, StatementSessionAction } from '../../../../domain/statement-session'
+import type { CardComponents, Installment, Plan } from '../../../../domain/core/model'
+import { statementInstallmentLabel } from '../../../../domain/statements/statement-emi'
+import type { IssuerPlanInput } from '../../../../domain/statements/statement-emi'
+import type { ReviewRowRef } from '../../../../domain/statements/statement-reconciliation'
+import type { InstallmentAction, StatementSessionAction } from '../../../../domain/statements/statement-session'
 
 type PlanInstallment = { plan: Plan; installment: Installment }
 

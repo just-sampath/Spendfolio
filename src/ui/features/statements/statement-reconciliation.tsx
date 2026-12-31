@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import { FileText, RefreshCw, Undo2 } from 'lucide-react'
-import { hasReviewChanges } from '../../../domain/statement-reconciliation'
+import { hasReviewChanges } from '../../../domain/statements/statement-reconciliation'
 import { Modal } from '../../shared/components/dialog'
 import { ReadNotice } from '../../shared/components/reading'
 import { StatementEvidence } from './statement-evidence'

@@ -17,7 +17,7 @@ The offline shell caches local program and engine files, not documents or extrac
 
 ## Source contract for V3 and V4
 
-See [the domain types](../src/domain/statement-import.ts), [repository](../src/data/repository.ts), and [PDF adapter](../src/data/statement-pdf). Keep the structured source evidence immutable. Use a separate record for reconciliation decisions and analytical provenance.
+See [the domain types](../src/domain/statements/statement-import.ts), [repository](../src/data/core/repository.ts), and [PDF adapter](../src/data/statement-pdf). Keep the structured source evidence immutable. Use a separate record for reconciliation decisions and analytical provenance.
 
 | Field | Promise |
 | --- | --- |
@@ -38,4 +38,4 @@ V3 keeps a separate decision history, requires explicit confirmation and revalid
 
 ## Test materials
 
-`tests/fixtures/statement-pdf/` contains fabricated examples only (plain, password protected and image-only). The generator uses ReportLab and Pillow, but CI uses the checked-in synthetic fixtures and needs neither. Owner-supplied statements are private and never checked in, attached to CI or used in public screenshots.
+`tests/fixtures/statement-pdf/` contains fabricated examples only (plain, password protected and image-only). The generator uses ReportLab and Pillow. No automated test reads these files; use them to try an import by hand. Owner-supplied statements are private and never checked in, attached to CI or used in public screenshots.

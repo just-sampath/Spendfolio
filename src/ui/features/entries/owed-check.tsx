@@ -1,5 +1,5 @@
-import type { Account } from '../../../domain/model'
-import { fmt, rupees } from '../../../domain/math'
+import type { Account } from '../../../domain/core/model'
+import { fmt, rupees } from '../../../domain/core/math'
 import { Button } from '../../shared/components/button'
 import { Tick } from '../../shared/components/inputs'
 

@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import type { Claim } from '../../../../domain/model'
-import { must } from '../../../../domain/math'
+import type { Claim } from '../../../../domain/core/model'
+import { must } from '../../../../domain/core/math'
 import { useRead } from '../../../shared/components/reading'
 import type { EntryMode, EntryRequest } from '../../../shared/types'
 import type { FormProps } from './form-shell'

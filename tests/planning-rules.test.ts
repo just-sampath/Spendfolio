@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Book, cardBook, emi, posting, spend } from './support/book'
-import type { Budget } from '../src/domain/model'
+import type { Budget } from '../src/domain/core/model'
 
 const unbilled=async(b:Book)=>(await b.plan('p')).emiAccount!
 async function converted(){

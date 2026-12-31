@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { quickUnlockStatus, VaultAdapter } from '../../../data/vault'
+import { quickUnlockStatus, VaultAdapter } from '../../../data/core/vault'
 import { Field } from '../../shared/components/panels'
 import { Button } from '../../shared/components/button'
 import { PasswordInput } from '../../shared/components/inputs'

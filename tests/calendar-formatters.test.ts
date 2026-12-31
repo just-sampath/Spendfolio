@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { addMonths, dateName, FIRST_DAY, LAST_DAY, monthName } from '../src/domain/math'
+import { addMonths, dateName, FIRST_DAY, LAST_DAY, monthName } from '../src/domain/core/math'
 
 test('calendar labels keep the same en-IN UTC output across supported date boundaries', () => {
   const shortDate = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' })

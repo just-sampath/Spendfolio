@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {readCardAnalytics} from '../src/data/card-analytics'
-import {projectCardLeg,summarizeCardActivity} from '../src/domain/card-analytics'
-import type {Entry} from '../src/domain/model'
+import {readCardAnalytics} from '../src/data/cards/card-analytics'
+import {projectCardLeg,summarizeCardActivity} from '../src/domain/cards/card-analytics'
+import type {Entry} from '../src/domain/core/model'
 import {cardBook,spend,Book} from './support/book'
 
 const directRepayment=async(b:Book,friend:number,amount=600_00)=>{

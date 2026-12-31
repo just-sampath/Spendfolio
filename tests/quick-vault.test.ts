@@ -2,10 +2,10 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { IDBFactory } from 'fake-indexeddb'
 import 'fake-indexeddb/auto'
-import { b64, un64 } from '../src/data/crypto'
-import { createVault,database,quickUnlockStatus,request,restoreVault,transaction,unlockVault,unlockVaultQuick,type VaultAdapter } from '../src/data/vault'
-import type { QuickEnvelope } from '../src/data/quick-unlock'
-import { Ledger } from '../src/data/repository'
+import { b64, un64 } from '../src/data/core/crypto'
+import { createVault,database,quickUnlockStatus,request,restoreVault,transaction,unlockVault,unlockVaultQuick,type VaultAdapter } from '../src/data/core/vault'
+import type { QuickEnvelope } from '../src/data/core/quick-unlock'
+import { Ledger } from '../src/data/core/repository'
 
 type Metadata={generation:string;revision:number;header:{version:1;salt:string;check:string};quick?:QuickEnvelope;quickEpoch?:string;repaymentProjection?:number}
 const enc=new TextEncoder()
@@ -18,7 +18,7 @@ const url64=(v:BufferSource)=>b64(raw(v)).replaceAll('+','-').replaceAll('/','_'
 const client=(type:string,challenge:BufferSource)=>enc.encode(JSON.stringify({type,challenge:url64(challenge),origin,crossOrigin:false})).buffer
 
 /** These tests exercise the real encrypted IndexedDB vault and lifecycle, but
- * simulate the authenticator boundary. The browser suite uses Chromium PRF. */
+ * simulate the authenticator boundary. */
 function simulatedPlatform(){
   Object.defineProperty(globalThis,'indexedDB',{value:new IDBFactory(),configurable:true,writable:true})
   Object.defineProperty(globalThis,'window',{value:{isSecureContext:true,location:{origin,hostname}},configurable:true})

@@ -1,7 +1,7 @@
 import { blocked } from './review-labels'
 import { ReadNotice, useRead } from '../../shared/components/reading'
 import { useState } from 'react'
-import type { ReviewView } from '../../../domain/statement-reconciliation-work'
+import type { ReviewView } from '../../../domain/statements/statement-reconciliation-work'
 import { Modal } from '../../shared/components/dialog'
 import type { ScreenProps } from '../../shared/types'
 import { Button } from '../../shared/components/button'

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { newId, today } from '../../domain/math'
+import { newId, today } from '../../domain/core/math'
 import type { BeginEditorSave } from './types'
 import { errorText } from './errors'
 /** One save at a time: takes the editor's slot, shows that it is busy, and keeps the message when it fails. */

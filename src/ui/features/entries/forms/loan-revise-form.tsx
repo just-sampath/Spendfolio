@@ -1,6 +1,6 @@
 import { entryField, loanModeNames } from '../field-contract'
-import { installmentDue } from '../../../../domain/math'
-import { nextLoanDue } from '../../../../domain/loans'
+import { installmentDue } from '../../../../domain/core/math'
+import { nextLoanDue } from '../../../../domain/planning/loans'
 import { Field } from '../../../shared/components/panels'
 import type { FormRequest } from '../../../shared/types'
 import { Amount } from '../form-fields'

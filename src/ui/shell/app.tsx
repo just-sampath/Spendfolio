@@ -1,10 +1,10 @@
 import { DiscardDraft } from '../shared/components/discard-dialog'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BarChart3, LockKeyhole, Menu, Plus, ShieldCheck } from 'lucide-react'
-import { restorableUntil } from '../../domain/journal-operations'
-import type { Filters } from '../../data/queries'
-import { Ledger } from '../../data/repository'
-import { VaultAdapter, vaultExists } from '../../data/vault'
+import { restorableUntil } from '../../domain/ledger/journal-operations'
+import type { Filters } from '../../data/core/queries'
+import { Ledger } from '../../data/core/repository'
+import { VaultAdapter, vaultExists } from '../../data/core/vault'
 import { errorText } from '../shared/errors'
 import { Mark } from '../shared/components/panels'
 import { Button } from '../shared/components/button'
@@ -85,7 +85,7 @@ export function App() {
       initialProblem={gateError}
       activate={activate}
       sample={async () => {
-        const { demoBook } = await import('../../data/demo')
+        const { demoBook } = await import('../../data/demo/demo')
         const ledger = await demoBook()
         setSession({ ledger, demo: true, key: ++serial.current })
       }}

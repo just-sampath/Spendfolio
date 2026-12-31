@@ -1,6 +1,6 @@
-import { monthlyCost } from '../../../domain/subscriptions'
+import { monthlyCost } from '../../../domain/planning/subscriptions'
 import { ChevronRight } from 'lucide-react'
-import { dateName } from '../../../domain/math'
+import { dateName } from '../../../domain/core/math'
 import { Add, Badge, Empty, Money, Panel, Section } from '../../shared/components/panels'
 import { reminderState } from '../../shared/reminders'
 import type { ScreenProps } from '../../shared/types'

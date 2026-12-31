@@ -1,7 +1,7 @@
-import type { Command } from '../../../../domain/model'
-import { reactivateStatementImport, statementImportId } from '../../../../domain/statement-import'
-import type { ParsedStatement, StatementImport } from '../../../../domain/statement-import'
-import type { StatementPreferences } from '../../../../domain/statement-validation'
+import type { Command } from '../../../../domain/core/model'
+import { reactivateStatementImport, statementImportId } from '../../../../domain/statements/statement-import'
+import type { ParsedStatement, StatementImport } from '../../../../domain/statements/statement-import'
+import type { StatementPreferences } from '../../../../domain/statements/statement-validation'
 
 type Operation = { id: string; day: string }
 type Staging = Operation & { card: string; defaultTime: string; issuerRounding?: number }

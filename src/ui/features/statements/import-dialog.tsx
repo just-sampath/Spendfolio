@@ -5,17 +5,17 @@ import { DiscardDraft } from '../../shared/components/discard-dialog'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { FileText, LockKeyhole } from 'lucide-react'
-import { newId, today } from '../../../domain/math'
-import { assessStatementImport, MAX_IMPORT_BYTES } from '../../../domain/statement-import'
-import type { StatementImport } from '../../../domain/statement-import'
-import { readStatementFile, StatementPdfError } from '../../../data/statement-pdf/protocol'
-import type { ReadProgress, StatementPdfCode } from '../../../data/statement-pdf/protocol'
+import { newId, today } from '../../../domain/core/math'
+import { assessStatementImport, MAX_IMPORT_BYTES } from '../../../domain/statements/statement-import'
+import type { StatementImport } from '../../../domain/statements/statement-import'
+import { readStatementFile, StatementPdfError } from '../../../data/statements/statement-pdf/protocol'
+import type { ReadProgress, StatementPdfCode } from '../../../data/statements/statement-pdf/protocol'
 import { Field } from '../../shared/components/panels'
 import { errorText } from '../../shared/errors'
 import { Modal } from '../../shared/components/dialog'
 import type { ScreenProps } from '../../shared/types'
-import { defaultStatementPreferences } from '../../../domain/statement-validation'
-import type { StatementPreferences } from '../../../domain/statement-validation'
+import { defaultStatementPreferences } from '../../../domain/statements/statement-validation'
+import type { StatementPreferences } from '../../../domain/statements/statement-validation'
 import { ImportReview } from './import-review'
 import type { ReadPreview } from './import-review'
 import { reuseStatement, stageStatement } from './commands/staging'
@@ -152,7 +152,7 @@ export function ImportDialog({
       if (existing) {
         if (existing.discarded) {
           // Its figures are saved, but not its card number. Read that again.
-          const { readCardEnding } = await import('../../../data/statement-pdf/pdf'),
+          const { readCardEnding } = await import('../../../data/statements/statement-pdf/pdf'),
             cardEnding = await readCardEnding(bytes, phrase, signal)
           if (signal.aborted || live.current !== controller) return
           setPreview({ data: existing.data, cardEnding, sourceHash, previous: existing })
@@ -161,7 +161,7 @@ export function ImportDialog({
         else setProblem('This exact PDF is already saved under a different card. It cannot be saved twice.')
         return
       }
-      const { decodeStatementPdf } = await import('../../../data/statement-pdf/pdf')
+      const { decodeStatementPdf } = await import('../../../data/statements/statement-pdf/pdf')
       if (signal.aborted || live.current !== controller) return
       const { data, cardEnding } = await decodeStatementPdf(bytes, phrase, {
         signal,

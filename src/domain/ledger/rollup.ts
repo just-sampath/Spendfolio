@@ -1,6 +1,6 @@
-import type { Entry, Id, Reader, Rollup } from '../model'
-import { addDays, LAST_DAY, sum } from '../math'
-import { baseKind, cardDelta, direction, isPayment, paidCard } from '../statements'
+import type { Entry, Id, Reader, Rollup } from '../core/model'
+import { addDays, LAST_DAY, sum } from '../core/math'
+import { baseKind, cardDelta, direction, isPayment, paidCard } from '../statements/statements'
 import { statementEmiUndoKinds } from './kinds'
 
 const deltaAt = (map: Record<Id, number>, id: Id, delta: number) => {

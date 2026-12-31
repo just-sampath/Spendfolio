@@ -6,11 +6,11 @@
  */
 import { createCipheriv, createHash, createHmac, hkdfSync, pbkdf2Sync, randomBytes } from 'node:crypto'
 import { closeSync, openSync, writeSync } from 'node:fs'
-import { addRollup, canonical, estimatedSchedule } from '../src/domain/math.ts'
-import { applyRollup } from '../src/domain/ledger.ts'
-import { makeShare } from '../src/domain/obligations.ts'
-import { defaultCatalog } from '../src/domain/model.ts'
-import { attachmentBytes } from '../src/data/repository.ts'
+import { addRollup, canonical, estimatedSchedule } from '../src/domain/core/math.ts'
+import { applyRollup } from '../src/domain/ledger/ledger.ts'
+import { makeShare } from '../src/domain/ledger/obligations.ts'
+import { defaultCatalog } from '../src/domain/core/model.ts'
+import { attachmentBytes } from '../src/data/core/repository.ts'
 
 export function makeBenchmarkFixture(path,passphrase,years=10) {
   if(!Number.isInteger(years)||years<1||years>10)throw new Error('Choose 1–10 fixture years.')

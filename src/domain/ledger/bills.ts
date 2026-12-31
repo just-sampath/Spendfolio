@@ -1,7 +1,17 @@
-import { earlierChargeDates } from '../statement-attribution'
-import { liquidKinds } from '../model'
-import type { Claim, Entry, Statement, Plan, Reversed, Deletion, ReleasedLink, BillState, BillLink } from '../model'
-import { canonical, key, label, LAST_DAY, money, must, sum, today, validDay, remainingBill } from '../math'
+import { earlierChargeDates } from '../statements/statement-attribution'
+import { liquidKinds } from '../core/model'
+import type {
+  Claim,
+  Entry,
+  Statement,
+  Plan,
+  Reversed,
+  Deletion,
+  ReleasedLink,
+  BillState,
+  BillLink,
+} from '../core/model'
+import { canonical, key, label, LAST_DAY, money, must, sum, today, validDay, remainingBill } from '../core/math'
 import {
   baseKind,
   billTotals,
@@ -13,14 +23,14 @@ import {
   live,
   paidCard,
   statementPaid,
-} from '../statements'
+} from '../statements/statements'
 import {
   closingRuleOn,
   placedClosingLedger,
   placedMovements,
   movedIssuerCharges,
   sourcePlacements,
-} from '../statement-attribution'
+} from '../statements/statement-attribution'
 import { balanceAt } from './rollup'
 import type { CommandOf, Write, Planned } from './write'
 import { EQUITY, clone, add, pay } from './write'

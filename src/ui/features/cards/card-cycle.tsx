@@ -1,5 +1,5 @@
-import { cardMovementSelection } from '../../../data/card-activity'
-import { dateName } from '../../../domain/math'
+import { cardMovementSelection } from '../../../data/cards/card-activity'
+import { dateName } from '../../../domain/core/math'
 import { Field, Panel } from '../../shared/components/panels'
 import type { ScreenProps } from '../../shared/types'
 import { MonthInput } from '../../shared/components/month-control'

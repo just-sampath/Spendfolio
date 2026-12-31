@@ -1,6 +1,6 @@
 import { ChevronRight } from 'lucide-react'
-import { dateName } from '../../../domain/math'
-import type { upcoming } from '../../../domain/upcoming'
+import { dateName } from '../../../domain/core/math'
+import type { upcoming } from '../../../domain/planning/upcoming'
 import type { ScreenProps } from '../../shared/types'
 import { Button } from '../../shared/components/button'
 import { Money } from '../../shared/components/panels'

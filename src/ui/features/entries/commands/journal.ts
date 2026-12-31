@@ -1,5 +1,5 @@
-import { parseMoney, remainingMinimum } from '../../../../domain/math'
-import type { Command, Id, Statement } from '../../../../domain/model'
+import { parseMoney, remainingMinimum } from '../../../../domain/core/math'
+import type { Command, Id, Statement } from '../../../../domain/core/model'
 import { asks, checkFormFields, fieldText } from '../../../shared/form-data'
 import type { SubmittedForm } from '../../../shared/form-data'
 import { entryField } from '../field-contract'

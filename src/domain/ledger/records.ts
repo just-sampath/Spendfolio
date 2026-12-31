@@ -1,5 +1,5 @@
-import { holdingKinds, liquidKinds } from '../model'
-import type { Account, Subscription, Plan, Editable, Reserve, Holding } from '../model'
+import { holdingKinds, liquidKinds } from '../core/model'
+import type { Account, Subscription, Plan, Editable, Reserve, Holding } from '../core/model'
 import {
   dueDay,
   installmentDue,
@@ -13,7 +13,7 @@ import {
   validDay,
   validMonth,
   remainingBill,
-} from '../math'
+} from '../core/math'
 import type { CommandOf, Write, Planned } from './write'
 import { EQUITY, clone, unique, add } from './write'
 import { addObligation } from './debts'

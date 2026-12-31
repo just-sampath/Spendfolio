@@ -1,19 +1,19 @@
 import { ReadNotice, useRead } from '../../shared/components/reading'
 import type { ScreenProps } from '../../shared/types'
-import { isTime, addMonths, fmt, rupees } from '../../../domain/math'
+import { isTime, addMonths, fmt, rupees } from '../../../domain/core/math'
 import { useState } from 'react'
 import { CircleCheck, ReceiptText } from 'lucide-react'
-import { expectedRow } from '../../../domain/card-emi'
-import type { Entry } from '../../../domain/model'
+import { expectedRow } from '../../../domain/cards/card-emi'
+import type { Entry } from '../../../domain/core/model'
 import {
   readConversionCandidates,
   conversionFirstOptions,
   convertsToEmi,
   emptyComponents,
   splitsPrintedAmount,
-} from '../../../domain/statement-emi'
-import type { StatementImport } from '../../../domain/statement-import'
-import { statementTime } from '../../../domain/statement-validation'
+} from '../../../domain/statements/statement-emi'
+import type { StatementImport } from '../../../domain/statements/statement-import'
+import { statementTime } from '../../../domain/statements/statement-validation'
 import { Field } from '../../shared/components/panels'
 import { displayTime } from './review-labels'
 import { useStatementDraft } from './statement-drafts'

@@ -1,7 +1,7 @@
-import type { Account, Claim, Document, Entry, Id, Patch, Reader, Day, Leg, Reconciliation, Paise } from '../model'
-import { canonical, must, sum } from '../math'
-import { sourceLineage } from '../statement-attribution'
-import { shareId } from '../obligations'
+import type { Account, Claim, Document, Entry, Id, Patch, Reader, Day, Leg, Reconciliation, Paise } from '../core/model'
+import { canonical, must, sum } from '../core/math'
+import { sourceLineage } from '../statements/statement-attribution'
+import { shareId } from './obligations'
 
 /** A checked absolute balance is an accounting-date checkpoint, even when the
  * reported amount already matched and there was no adjustment posting. The
@@ -113,7 +113,7 @@ export async function statementExternalDependents(
               .then((rows) => rows.filter((d) => (d as unknown as Record<string, unknown>)[field] === e.id))
       // Some cashback is linked after posting; a category alone is not proof.
       if (q?.refunded || q?.cashback || q?.shares.some((p) => p.settled)) {
-        const links = await related<import('../model').CashbackLink>('cashback-link', 'purchase')
+        const links = await related<import('../core/model').CashbackLink>('cashback-link', 'purchase')
         const linked = new Set(links.map((l) => l.entry))
         const owned = effects.filter((m) => m.linked === e.id || linked.has(m.id))
         const refund = sum(owned.filter((m) => m.kind === 'refund').map((m) => m.amount))

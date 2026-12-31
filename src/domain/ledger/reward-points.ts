@@ -1,6 +1,6 @@
-import type { Entry, Id, RewardUse, RewardProgram, Rewards } from '../model'
-import { must } from '../math'
-import { checkRewardDebit, rewardValue, validPoints, validRate } from '../rewards'
+import type { Entry, Id, RewardUse, RewardProgram, Rewards } from '../core/model'
+import { must } from '../core/math'
+import { checkRewardDebit, rewardValue, validPoints, validRate } from '../cards/rewards'
 import type { Write } from './write'
 
 export const rewardRows = async (write: Write, card: Id) => write.related<Rewards>('reward', 'card', card)

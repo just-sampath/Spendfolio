@@ -1,6 +1,6 @@
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronRight } from 'lucide-react'
-import type { Account, Entry } from '../../../domain/model'
-import { dateName } from '../../../domain/math'
+import type { Account, Entry } from '../../../domain/core/model'
+import { dateName } from '../../../domain/core/math'
 import { iconStyle } from '../tint'
 import { CategoryIcon } from './category-icon'
 import { Badge, Money } from './panels'

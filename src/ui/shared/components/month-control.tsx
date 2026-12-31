@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { ComponentPropsWithoutRef } from 'react'
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
-import { addMonths, FIRST_MONTH, LAST_MONTH, monthInRange, monthName } from '../../../domain/math'
+import { addMonths, FIRST_MONTH, LAST_MONTH, monthInRange, monthName } from '../../../domain/core/math'
 import { Button } from './button'
 import { DateInput } from './inputs'
 

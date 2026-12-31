@@ -1,6 +1,6 @@
 import { ChevronDown } from 'lucide-react'
-import { liquidKinds } from '../../../../domain/model'
-import { fmt, sum } from '../../../../domain/math'
+import { liquidKinds } from '../../../../domain/core/model'
+import { fmt, sum } from '../../../../domain/core/math'
 import { Field } from '../../../shared/components/panels'
 import { FundingRows, ShareRows, asDraft } from '../form-fields'
 import { CategoryField, ProjectField, categoryOptions } from './fields'

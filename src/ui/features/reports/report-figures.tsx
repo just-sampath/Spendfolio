@@ -1,6 +1,6 @@
 import { ArrowDownLeft, ArrowUpRight } from 'lucide-react'
-import type { ReportRollup, reportTotals } from '../../../data/report-scope'
-import { sum } from '../../../domain/math'
+import type { ReportRollup, reportTotals } from '../../../data/reports/report-scope'
+import { sum } from '../../../domain/core/math'
 import { Button } from '../../shared/components/button'
 import { Bars } from '../../shared/components/cash-chart'
 import { CategoryIcon } from '../../shared/components/category-icon'

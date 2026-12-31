@@ -1,4 +1,4 @@
-import { parseMoney } from '../../../domain/math'
+import { parseMoney } from '../../../domain/core/math'
 import type { EntryMode } from '../../shared/types'
 
 export const typedMoney = (raw: string | undefined): number | undefined => {

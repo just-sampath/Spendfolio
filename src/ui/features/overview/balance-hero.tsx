@@ -1,6 +1,6 @@
 import { ChevronDown, CreditCard, PiggyBank, Users, Wallet } from 'lucide-react'
-import { balances } from '../../../data/queries'
-import { sum } from '../../../domain/math'
+import { balances } from '../../../data/core/queries'
+import { sum } from '../../../domain/core/math'
 import { LedgerSum, Money } from '../../shared/components/panels'
 import type { ScreenProps } from '../../shared/types'
 

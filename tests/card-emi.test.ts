@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { billTotal, cardQuote, estimateCardEmi, expectedRow } from '../src/domain/card-emi'
-import { principalLeft, sum } from '../src/domain/math'
-import type { Account, CardTerms, Claim, Command, Plan } from '../src/domain/model'
-import { Ledger, MemoryAdapter } from '../src/data/repository'
+import { billTotal, cardQuote, estimateCardEmi, expectedRow } from '../src/domain/cards/card-emi'
+import { principalLeft, sum } from '../src/domain/core/math'
+import type { Account, CardTerms, Claim, Command, Plan } from '../src/domain/core/model'
+import { Ledger, MemoryAdapter } from '../src/data/core/repository'
 
 const i=(rupees:number)=>Math.round(rupees*100)
 const date='2026-05-03'

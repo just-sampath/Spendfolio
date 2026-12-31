@@ -14,17 +14,17 @@ import {
   LockKeyhole,
   SlidersHorizontal,
 } from 'lucide-react'
-import { cardAnalyticsJob } from '../../../data/card-analytics-client'
+import { cardAnalyticsJob } from '../../../data/cards/card-analytics-client'
 import type {
   BillFacts,
   CardAnalyticsData,
   CardPosition,
   SourceFacts,
   SourceStatus,
-} from '../../../data/card-analytics'
-import type { ReviewFlag } from '../../../domain/statement-reconciliation-work'
-import type { StatementImport } from '../../../domain/statement-import'
-import { issuerNames, statementFieldLabels, statementFields } from '../../../domain/statement-import'
+} from '../../../data/cards/card-analytics'
+import type { ReviewFlag } from '../../../domain/statements/statement-reconciliation-work'
+import type { StatementImport } from '../../../domain/statements/statement-import'
+import { issuerNames, statementFieldLabels, statementFields } from '../../../domain/statements/statement-import'
 import {
   analyticsMoney,
   compareCardActivity,
@@ -32,15 +32,15 @@ import {
   normalizeLabel,
   periodsComparable,
   summarizeCardActivity,
-} from '../../../domain/card-analytics'
+} from '../../../domain/cards/card-analytics'
 import type {
   ActivityWindow,
   CardAnalyticsRequest,
   CardFilters,
   CardPeriodMode,
   CardTotals,
-} from '../../../domain/card-analytics'
-import { dateName, monthName, sum } from '../../../domain/math'
+} from '../../../domain/cards/card-analytics'
+import { dateName, monthName, sum } from '../../../domain/core/math'
 import { Badge, Empty, Field, Panel, Section } from '../../shared/components/panels'
 import type { ScreenProps } from '../../shared/types'
 import { useScreenState } from '../../shared/screen-history'

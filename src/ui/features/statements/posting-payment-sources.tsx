@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react'
-import type { Account, Day, Paise } from '../../../domain/model'
+import type { Account, Day, Paise } from '../../../domain/core/model'
 import { Button } from '../../shared/components/button'
 import { DecimalInput, Select } from '../../shared/components/inputs'
 import { Field } from '../../shared/components/panels'
