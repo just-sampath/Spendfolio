@@ -112,6 +112,20 @@ export interface StatementReconciliation {
   operation: Id
   updatedOn: Day
 }
+/** Whether a review has done anything that Undo this import can take back. */
+export const hasReviewChanges = (review: StatementReconciliation | undefined) =>
+  Boolean(
+    review &&
+    !review.undone &&
+    (review.decisions.length ||
+      review.origins.length ||
+      review.relatedEntries?.length ||
+      review.corrections?.length ||
+      review.movedCharges?.length ||
+      review.allocatedPayments?.length ||
+      review.provenLinks?.length ||
+      review.bill),
+  )
 /** A cycle confirmation and an explicit clear are no-impact audit steps.
  * Decisions must all be cleared; source-created postings (even cancelled
  * ones) remain in origins, and recorded bills are checked separately. */

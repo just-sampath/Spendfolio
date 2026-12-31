@@ -1,5 +1,6 @@
 import { useId } from 'react'
 import { FileText, RefreshCw, Undo2 } from 'lucide-react'
+import { hasReviewChanges } from '../../../domain/statement-reconciliation'
 import { Modal } from '../../shared/components/dialog'
 import { ReadNotice } from '../../shared/components/reading'
 import { StatementEvidence } from './statement-evidence'
@@ -75,17 +76,7 @@ function StatementReview({
   const r = view?.report,
     cycle = view?.review?.cycle
   const reviewed = item.id === view?.source.id ? view?.review : undefined
-  const canUndo = Boolean(
-    reviewed &&
-    !reviewed.undone &&
-    (reviewed.decisions.length ||
-      reviewed.origins.length ||
-      reviewed.bill ||
-      reviewed.relatedEntries?.length ||
-      reviewed.corrections?.length ||
-      reviewed.movedCharges?.length ||
-      reviewed.allocatedPayments?.length),
-  )
+  const canUndo = hasReviewChanges(reviewed)
   return (
     <StatementDraftContext.Provider value={drafts}>
       <Modal

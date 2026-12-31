@@ -9,7 +9,7 @@ import { createVault, restoreVault } from '../src/data/vault'
 import type { Account, Statement } from '../src/domain/model'
 import { statementImportId } from '../src/domain/statement-import'
 import type { StatementImport, StatementImportRow } from '../src/domain/statement-import'
-import { inlineKinds, reviewId } from '../src/domain/statement-reconciliation'
+import { hasReviewChanges, inlineKinds, reviewId } from '../src/domain/statement-reconciliation'
 import type { ReviewAction, StatementReconciliation, StatementReviewCommand } from '../src/domain/statement-reconciliation'
 import { cardBook, spend } from './support/book'
 
@@ -132,6 +132,12 @@ test('detaching an actual bill and reconfirming dates do not make its source eli
   await assert.rejects(discard(b,s),/confirmed review/i)
   await act(b,s,{type:'detach-bill'});await act(b,s,{type:'clear',row:'row:1'})
   await assert.rejects(discard(b,s),/recorded a bill cannot be discarded/i)
+  // Nothing but the proof of the recorded bill is left. The review still offers Undo, as the ledger does.
+  const review=await b.document<StatementReconciliation>(reviewId(s.id))
+  assert.deepEqual([review?.decisions,review?.origins,review?.bill],[[],[],undefined])
+  assert.equal(hasReviewChanges(review),true)
+  assert.equal((await b.statementUndo(s.id)).hasChanges,true)
+  assert.equal(hasReviewChanges({...review!,undone:on}),false)
   await confirm(b,s)
   await assert.rejects(discard(b,s),/recorded a bill cannot be discarded/i)
   assert.equal((await b.document<Statement>(record+':bill'))?.total,100_00)
