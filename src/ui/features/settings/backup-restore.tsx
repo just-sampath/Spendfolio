@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ArrowDownToLine, ArrowUpFromLine, LockKeyhole } from 'lucide-react'
 import { today } from '../../../domain/math'
@@ -30,6 +30,8 @@ export function useBackupRestore({
     [unproven, setUnproven] = useState<Blob>()
   const [restorePhase, setRestorePhase] = useState('checking'),
     cancellation = useRef<AbortController | undefined>(undefined)
+  // Locking the vault or leaving Settings stops a restore that has not replaced anything yet.
+  useEffect(() => () => cancellation.current?.abort(), [])
   async function backup() {
     if (!adapter || operation) return
     setOperation('Preparing encrypted backup…')
