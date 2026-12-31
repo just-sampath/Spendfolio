@@ -10,21 +10,30 @@
   align-items:start; gap:0 var(--space-md);
 }
 .report-picks label { min-width:0; min-height:var(--touch-size); overflow-wrap:anywhere }
-.report-lead-figures, .report-secondary-figures {
+.report-secondary-figures {
   display:grid; gap:var(--space-md);
   grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr));
 }
+/* Let a wide exact value take a whole row before it needs to scroll. */
 .report-lead-figures {
-  grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));
+  display:flex; flex-wrap:wrap; align-items:start; gap:var(--space-md);
   margin:var(--space-md) 0 0; padding:var(--space-md); border:1px solid var(--line);
   border-radius:var(--corner-panel); background:var(--panel);
 }
-.report-lead-figures > div, .report-secondary-figures > div { min-width:0 }
+.report-lead-figures > div {
+  flex:1 1 max-content; min-inline-size:min(220px,100%); max-inline-size:100%;
+}
+.report-secondary-figures > div { min-width:0 }
 .report-lead-figures dt, .report-secondary-figures dt { color:var(--muted); overflow-wrap:anywhere }
 .report-lead-figures dd { margin:0; font:var(--weight-display) var(--type-page-heading)/1.2 var(--figures) }
 .report-secondary-figures { margin:var(--space-md) 0 }
 .report-secondary-figures > div { padding-block:var(--space-xs); border-bottom:1px solid var(--line) }
 .report-secondary-figures dd { margin:0; font-weight:var(--weight-semibold) }
+/* At a very narrow or enlarged viewport even one column may be shorter than
+   the amount. Keep all digits readable in its native, local scroll region. */
+.report-lead-figures dd, .report-secondary-figures dd {
+  min-inline-size:0; max-inline-size:100%; overflow-x:auto; scrollbar-width:thin;
+}
 .report-lead-figures .money, .report-secondary-figures .money { white-space:nowrap }
 @media(max-width:699px) {
   .report-lead-figures dd { font-size:var(--type-panel-heading) }
