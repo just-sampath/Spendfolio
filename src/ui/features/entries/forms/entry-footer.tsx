@@ -1,7 +1,7 @@
 import { Check, ShieldCheck } from 'lucide-react'
 import { fmt } from '../../../../domain/core/math'
 import { Button } from '../../../shared/components/button'
-import type { EntryRequest } from '../../../shared/types'
+import type { EntryRequest } from '../../../shared/core/types'
 import { AmountKeypad } from './amount-keypad'
 import type { FormProps } from './form-shell'
 import type { EntryState } from './entry-section-props'

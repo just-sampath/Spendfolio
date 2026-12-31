@@ -2,7 +2,7 @@ import { ArrowRight } from 'lucide-react'
 import { Button } from '../../shared/components/button'
 import { EntryList } from '../../shared/components/entry-rows'
 import { Empty, Panel } from '../../shared/components/panels'
-import type { ScreenProps } from '../../shared/types'
+import type { ScreenProps } from '../../shared/core/types'
 
 export function RecentEntries({
   recent,

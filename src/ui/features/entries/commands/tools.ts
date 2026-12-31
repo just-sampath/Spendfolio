@@ -1,5 +1,5 @@
 import { batchField, batchRowFields, checkEditorSubmission, entryField } from '../field-contract'
-import type { SubmittedForm } from '../../../shared/form-data'
+import type { SubmittedForm } from '../../../shared/forms/form-data'
 import type { Account, Command, Entry, SimpleCommand } from '../../../../domain/core/model'
 import { must, parseMoney, validTime } from '../../../../domain/core/math'
 import type { FormBase } from './meta'

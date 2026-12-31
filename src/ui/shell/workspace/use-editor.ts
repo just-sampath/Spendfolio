@@ -1,10 +1,10 @@
-import { useLeaveWarning } from '../shared/leave-warning'
+import { useLeaveWarning } from '../../shared/forms/leave-warning'
 import { useLayoutEffect, useRef, useState } from 'react'
-import type { Entry } from '../../domain/core/model'
-import { activeDialog, requestDialogClose } from '../shared/screen-history'
-import type { EditorStep } from '../shared/screen-history'
-import type { FormRequest } from '../shared/types'
-import type { useNavigation } from './use-navigation'
+import type { Entry } from '../../../domain/core/model'
+import { activeDialog, requestDialogClose } from '../../shared/core/screen-history'
+import type { EditorStep } from '../../shared/core/screen-history'
+import type { FormRequest } from '../../shared/core/types'
+import type { useNavigation } from '../navigation/use-navigation'
 
 interface EditorVisit {
   id: number

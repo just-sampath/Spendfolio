@@ -1,4 +1,4 @@
-import { errorText } from './errors'
+import { errorText } from '../core/errors'
 
 export const deviceCancelledText = 'Device unlock cancelled. Use your passphrase or try again.'
 

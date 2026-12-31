@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { Entry } from '../../../domain/core/model'
 import { fmt, newId } from '../../../domain/core/math'
 import { Confirm } from '../../shared/components/confirm'
-import type { BeginEditorSave, ScreenProps } from '../../shared/types'
+import type { BeginEditorSave, ScreenProps } from '../../shared/core/types'
 import { deleteCommand } from './commands/journal'
 
 export function DeleteEntry({

@@ -6,7 +6,7 @@ import type { StatementImportRow } from '../../../domain/statements/statement-im
 import { statementTime } from '../../../domain/statements/statement-validation'
 import type { ValidationItem } from '../../../domain/statements/statement-validation'
 import { staleReview } from '../../../data/core/repository'
-import { errorText } from '../../shared/errors'
+import { errorText } from '../../shared/core/errors'
 
 export const statusNames = {
   staged: 'Staged only',

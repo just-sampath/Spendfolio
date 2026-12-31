@@ -1,4 +1,4 @@
-import type { EntryMode } from '../../shared/types'
+import type { EntryMode } from '../../shared/core/types'
 import type { EntryField } from './field-contract'
 import { useId, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'

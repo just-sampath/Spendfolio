@@ -12,7 +12,7 @@ import { statementBillProof } from '../src/domain/statements/statement-reconcili
 import { cardMovementSelection } from '../src/data/cards/card-activity'
 import { queryEvents } from '../src/data/core/queries'
 import { readCardAnalytics } from '../src/data/cards/card-analytics'
-import { ownAccounts } from '../src/ui/shared/arrange'
+import { ownAccounts } from '../src/ui/shared/core/arrange'
 import { Book, cardBook, emi, pay, posting, spend } from './support/book'
 import { atClock } from './support/clock'
 const day='2026-12-24',nov:ReviewCycle={start:'2026-11-01',close:'2026-11-30',due:'2026-12-19'},dec:ReviewCycle={start:'2026-12-01',close:'2026-12-20',due:'2026-12-30'}

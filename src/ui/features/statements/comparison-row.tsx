@@ -8,7 +8,7 @@ import type { ReviewRowProjection } from '../../../domain/statements/statement-r
 import type { ValidationItem } from '../../../domain/statements/statement-validation'
 import { Button } from '../../shared/components/button'
 import { Badge } from '../../shared/components/panels'
-import { entryNames } from '../../shared/labels'
+import { entryNames } from '../../shared/core/labels'
 import { rowNames, rowNumber, displayTime, printedTime } from './review-labels'
 import type { ValidatedRow } from './review-labels'
 

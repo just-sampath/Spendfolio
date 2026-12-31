@@ -5,7 +5,7 @@ import { Fragment, useState } from 'react'
 import type { RewardRate } from '../../../domain/core/model'
 import { fmt, rupees, dateName, remainingBill } from '../../../domain/core/math'
 import { Field } from '../../shared/components/panels'
-import type { ScreenProps } from '../../shared/types'
+import type { ScreenProps } from '../../shared/core/types'
 import { DecimalInput, NumberInput, Select } from '../../shared/components/inputs'
 
 export const moneyInput = (label: string, name: EntryField, initial?: number, required = false) => (

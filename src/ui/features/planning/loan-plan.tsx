@@ -3,7 +3,7 @@ import { dateName, fmt, installmentDue, principalLeft, sum } from '../../../doma
 import { earmarkedFor, financeLeft, installmentPaid, offersPlanCancel } from '../../../domain/planning/loans'
 import { Badge, Money, Panel } from '../../shared/components/panels'
 import { ReadNotice, useRead } from '../../shared/components/reading'
-import type { ScreenProps } from '../../shared/types'
+import type { ScreenProps } from '../../shared/core/types'
 import { Button } from '../../shared/components/button'
 import { CancelPlan } from './cancel-plan'
 import { PlanParticipants } from './plan-participants'

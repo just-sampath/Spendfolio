@@ -3,7 +3,7 @@ import { dateName, fmt, remainingBill } from '../../../domain/core/math'
 import { closingCheck } from '../../../domain/statements/statements'
 import { Badge, Empty, Money, Panel } from '../../shared/components/panels'
 import { ReadNotice } from '../../shared/components/reading'
-import type { ReadStatus, ScreenProps } from '../../shared/types'
+import type { ReadStatus, ScreenProps } from '../../shared/core/types'
 import { Button } from '../../shared/components/button'
 
 const checkLabels = {

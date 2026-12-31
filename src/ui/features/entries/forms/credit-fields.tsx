@@ -10,7 +10,7 @@ import { Amount, Picker, accOpts, optionBlank, FundingRows } from '../form-field
 import { typedMoney } from '../entry-amount'
 import { LinkedPurchase, BillField, categoryOptions } from './fields'
 import { entryLinkId } from './entry-link'
-import type { EntryRequest, ScreenProps } from '../../../shared/types'
+import type { EntryRequest, ScreenProps } from '../../../shared/core/types'
 import type { EntryState } from './entry-section-props'
 import { Select, Tick } from '../../../shared/components/inputs'
 

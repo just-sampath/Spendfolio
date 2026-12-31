@@ -4,7 +4,7 @@ import { previousPayer, purchasesToLink } from '../../../domain/statements/state
 import type { ReviewPosting } from '../../../domain/statements/statement-reconciliation'
 import type { StatementImportRow } from '../../../domain/statements/statement-import'
 import { useRead } from '../../shared/components/reading'
-import type { ScreenProps } from '../../shared/types'
+import type { ScreenProps } from '../../shared/core/types'
 
 export type PurchaseChoice = { e: Entry; claim: Claim }
 /** What the posting form reads from the book, and what it cannot post without. */

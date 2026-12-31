@@ -4,7 +4,7 @@ import { must } from '../../../domain/core/math'
 import { queryEvents } from '../../../data/core/queries'
 import { entryReceipts } from '../../../domain/ledger/journal-operations'
 import { useRead } from '../../shared/components/reading'
-import type { ScreenProps } from '../../shared/types'
+import type { ScreenProps } from '../../shared/core/types'
 
 export type EntryRecord = ReturnType<typeof useEntryRecord>
 

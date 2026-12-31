@@ -10,12 +10,12 @@ import type {
   Statement,
   Subscription,
   Template,
-} from '../../domain/core/model'
-import { monthEnd, trailingSixMonths } from '../../domain/core/math'
-import { monthRolls, queryEvents } from '../../data/core/queries'
-import { Ledger } from '../../data/core/repository'
-import { arrange } from '../shared/arrange'
-import type { Workspace } from '../shared/types'
+} from '../../../domain/core/model'
+import { monthEnd, trailingSixMonths } from '../../../domain/core/math'
+import { monthRolls, queryEvents } from '../../../data/core/queries'
+import { Ledger } from '../../../data/core/repository'
+import { arrange } from '../../shared/core/arrange'
+import type { Workspace } from '../../shared/core/types'
 
 export async function loadWorkspace(ledger: Ledger, month: string): Promise<Workspace> {
   return ledger.snapshot('workspace:' + month, async () => {

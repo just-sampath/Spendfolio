@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
-import { Ledger } from '../../data/core/repository'
-import { VaultAdapter } from '../../data/core/vault'
+import { Ledger } from '../../../data/core/repository'
+import { VaultAdapter } from '../../../data/core/vault'
 import { idleGuard } from './idle'
 import type { Dispatch, SetStateAction } from 'react'
 

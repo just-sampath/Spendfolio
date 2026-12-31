@@ -7,11 +7,11 @@ import {
   unlockVaultQuick,
   quickUnlockStatus,
   VaultAdapter,
-} from '../../data/core/vault'
-import { errorText } from '../shared/errors'
-import { asks, fieldText, sentValue, submittedForm, ticked } from '../shared/form-data'
+} from '../../../data/core/vault'
+import { errorText } from '../../shared/core/errors'
+import { asks, fieldText, sentValue, submittedForm, ticked } from '../../shared/forms/form-data'
 import { unlockField } from './field-contract'
-import { deviceCancelledText, deviceErrorText } from '../shared/device-unlock-text'
+import { deviceCancelledText, deviceErrorText } from '../../shared/device/device-unlock-text'
 
 export interface GateProps {
   exists: boolean

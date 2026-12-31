@@ -5,7 +5,7 @@ import { entryNow } from '../../../data/core/queries'
 import { dateName, fmt, remainingBill } from '../../../domain/core/math'
 import { canPostNextCycle, isPayment } from '../../../domain/statements/statements'
 import { ReadNotice, useRead } from '../../shared/components/reading'
-import type { ScreenProps } from '../../shared/types'
+import type { ScreenProps } from '../../shared/core/types'
 import { Button } from '../../shared/components/button'
 
 /** Payments made on the day a bill closed count only once confirmed. */

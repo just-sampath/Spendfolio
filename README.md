@@ -87,8 +87,8 @@ src/
     demo/           The sample book
   ui/             The screens
     features/       One folder for each area of the app
-    shared/         What two or more areas use
-    shell/          The frame, navigation and unlocking
+    shared/         What two or more areas use: types, forms, device and components
+    shell/          The frame: navigation, locking and the open book
     styles/         The common styles
 tests/            Fast tests
 scripts/          Build, checks, benchmark and screenshots

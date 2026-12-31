@@ -3,7 +3,7 @@ import { settlementPercent } from '../../../domain/cards/card-balance'
 import { dateName, fmt, remainingBill } from '../../../domain/core/math'
 import { LedgerSum, Money } from '../../shared/components/panels'
 import { ClosingDayPayments, ReleasedFromBill } from '../entries/bill-date-effects'
-import type { ScreenProps } from '../../shared/types'
+import type { ScreenProps } from '../../shared/core/types'
 import { Button } from '../../shared/components/button'
 
 /** The latest statement of a card, with what is left to pay on it. */

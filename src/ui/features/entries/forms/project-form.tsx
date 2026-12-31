@@ -1,6 +1,6 @@
 import { entryField, projectKindNames, projectStatusNames } from '../field-contract'
 import { Field } from '../../../shared/components/panels'
-import type { FormRequest } from '../../../shared/types'
+import type { FormRequest } from '../../../shared/core/types'
 import { TintPicker } from '../editor-controls'
 import { Amount } from '../form-fields'
 import { NameField, NoteField } from './fields'

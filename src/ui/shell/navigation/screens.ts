@@ -13,26 +13,28 @@ import {
   Users,
   Wallet,
 } from 'lucide-react'
-import { Overview } from '../features/overview/overview'
-import { Planning } from '../features/planning/planning'
-import { Accounts } from '../features/accounts/accounts'
-import { Activity } from '../features/activity/activity'
-import { Budgets } from '../features/planning/budgets'
-import { Holdings } from '../features/holdings/holdings'
-import { People } from '../features/people/people'
-import { Projects } from '../features/planning/projects'
-import { loadView } from '../shared/components/recovery-boundary'
-import { Subscriptions } from '../features/planning/subscriptions'
-import type { Route, ScreenProps } from '../shared/types'
+import { Overview } from '../../features/overview/overview'
+import { Planning } from '../../features/planning/planning'
+import { Accounts } from '../../features/accounts/accounts'
+import { Activity } from '../../features/activity/activity'
+import { Budgets } from '../../features/planning/budgets'
+import { Holdings } from '../../features/holdings/holdings'
+import { People } from '../../features/people/people'
+import { Projects } from '../../features/planning/projects'
+import { loadView } from '../../shared/components/recovery-boundary'
+import { Subscriptions } from '../../features/planning/subscriptions'
+import type { Route, ScreenProps } from '../../shared/core/types'
 import type { LucideIcon } from 'lucide-react'
 import type { ComponentType } from 'react'
 
 // Keep the daily book and its common navigation eager. These larger tools
 // load on first use; the release worker already makes their files offline-ready.
-const Cards = lazy(() => loadView(async () => ({ default: (await import('../features/cards/cards')).Cards })))
-const Plans = lazy(() => loadView(async () => ({ default: (await import('../features/planning/plans')).Plans })))
-const Reports = lazy(() => loadView(async () => ({ default: (await import('../features/reports/reports')).Reports })))
-const CardAnalytics = lazy(() => loadView(() => import('../features/cards/card-analytics')))
+const Cards = lazy(() => loadView(async () => ({ default: (await import('../../features/cards/cards')).Cards })))
+const Plans = lazy(() => loadView(async () => ({ default: (await import('../../features/planning/plans')).Plans })))
+const Reports = lazy(() =>
+  loadView(async () => ({ default: (await import('../../features/reports/reports')).Reports })),
+)
+const CardAnalytics = lazy(() => loadView(() => import('../../features/cards/card-analytics')))
 interface Screen {
   name: string
   Icon: LucideIcon

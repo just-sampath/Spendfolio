@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { must } from '../../../domain/core/math'
-import type { ScreenProps } from '../../shared/types'
+import type { ScreenProps } from '../../shared/core/types'
 
 /** Finds an entry that this one points to and opens it. A newer choice, or closing, drops the older read. */
 export function useLinkedEntry(ledger: ScreenProps['ledger'], inspect: ScreenProps['inspect']) {

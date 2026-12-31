@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react'
 import { must, newId } from '../../../domain/core/math'
-import { download } from '../../shared/download'
-import { errorText } from '../../shared/errors'
-import type { useSave } from '../../shared/save'
-import type { ScreenProps } from '../../shared/types'
+import { download } from '../../shared/device/download'
+import { errorText } from '../../shared/core/errors'
+import type { useSave } from '../../shared/forms/save'
+import type { ScreenProps } from '../../shared/core/types'
 import { receiptRemoveCommand } from './commands/journal'
 import { useReceiptPreview } from './use-receipt-preview'
 

@@ -1,6 +1,6 @@
-import type { EntryMode, FormMode } from '../../shared/types'
-import { checkFormFields } from '../../shared/form-data'
-import type { SubmittedForm } from '../../shared/form-data'
+import type { EntryMode, FormMode } from '../../shared/core/types'
+import { checkFormFields } from '../../shared/forms/form-data'
+import type { SubmittedForm } from '../../shared/forms/form-data'
 import type { CardTerms, Holding, LoanTerms, Project, Subscription } from '../../../domain/core/model'
 import { offerNames } from '../../../domain/cards/card-emi'
 

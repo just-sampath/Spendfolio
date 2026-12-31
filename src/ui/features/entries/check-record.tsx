@@ -2,8 +2,8 @@ import type { Reconciliation } from '../../../domain/core/model'
 import { entryNow } from '../../../data/core/queries'
 import { Badge, Money } from '../../shared/components/panels'
 import { ReadNotice, useRead } from '../../shared/components/reading'
-import { voidedNames } from '../../shared/labels'
-import type { ScreenProps } from '../../shared/types'
+import { voidedNames } from '../../shared/core/labels'
+import type { ScreenProps } from '../../shared/core/types'
 import { Button } from '../../shared/components/button'
 
 /** A saved balance check or valuation, marked when its posting no longer counts. */

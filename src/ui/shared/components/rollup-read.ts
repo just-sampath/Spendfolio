@@ -1,7 +1,7 @@
-import type { Filters } from '../../data/core/queries'
-import type { Ledger } from '../../data/core/repository'
-import { work } from '../../data/reports/work'
-import { useRead } from './components/reading'
+import type { Filters } from '../../../data/core/queries'
+import type { Ledger } from '../../../data/core/repository'
+import { work } from '../../../data/reports/work'
+import { useRead } from './reading'
 
 /** A rollup result belongs to one scope and ledger revision, just like other reads. */
 export function useRollupRead(ledger: Ledger, scope: string | undefined, revision: number, filters: Filters) {

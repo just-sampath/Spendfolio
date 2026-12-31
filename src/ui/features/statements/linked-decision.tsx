@@ -3,7 +3,7 @@ import type { ReviewLink } from '../../../domain/statements/statement-reconcilia
 import type { ReviewRowProjection } from '../../../domain/statements/statement-reconciliation-work'
 import { Button } from '../../shared/components/button'
 import { Tick } from '../../shared/components/inputs'
-import { entryNames } from '../../shared/labels'
+import { entryNames } from '../../shared/core/labels'
 import { day } from './review-labels'
 
 export function LinkedDecision({

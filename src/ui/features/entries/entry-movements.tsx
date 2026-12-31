@@ -1,6 +1,6 @@
 import type { Entry } from '../../../domain/core/model'
 import { Badge, Money } from '../../shared/components/panels'
-import type { ScreenProps } from '../../shared/types'
+import type { ScreenProps } from '../../shared/core/types'
 
 /** The merchant and tags, then what moved on each account and, for a purchase, your own share. */
 export function EntryMovements({ current, accounts }: { current: Entry; accounts: ScreenProps['data']['accounts'] }) {

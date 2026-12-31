@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import type { Filters } from '../../data/core/queries'
-import { restoreScreenScroll, ScreenHistory } from '../shared/screen-history'
-import type { ScreenFrame } from '../shared/screen-history'
-import type { Route } from '../shared/types'
+import type { Filters } from '../../../data/core/queries'
+import { restoreScreenScroll, ScreenHistory } from '../../shared/core/screen-history'
+import type { ScreenFrame } from '../../shared/core/screen-history'
+import type { Route } from '../../shared/core/types'
 import { screens } from './screens'
 
 export function useNavigation(month: string, day: string, setMonth: (month: string) => void, closeMenu: () => void) {

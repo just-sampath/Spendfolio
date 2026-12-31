@@ -1,7 +1,7 @@
 import { upcoming } from '../../../domain/planning/upcoming'
 import { CirclePlus, Plus } from 'lucide-react'
 import { dateName } from '../../../domain/core/math'
-import type { ScreenProps } from '../../shared/types'
+import type { ScreenProps } from '../../shared/core/types'
 import { Badge, Empty, Money, Panel, Section } from '../../shared/components/panels'
 import { CategoryIcon } from '../../shared/components/category-icon'
 import { Button } from '../../shared/components/button'

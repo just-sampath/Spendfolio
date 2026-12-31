@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { ReadStatus } from '../types'
+import type { ReadStatus } from '../core/types'
 import { Button } from './button'
 
 /** A read can only answer for its selection and request. Keep a prior successful

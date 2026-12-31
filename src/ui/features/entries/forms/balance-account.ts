@@ -1,11 +1,11 @@
 import { holdingKinds } from '../../../../domain/core/model'
 import type { Account } from '../../../../domain/core/model'
 import { must } from '../../../../domain/core/math'
-import { ownAccounts } from '../../../shared/arrange'
-import type { EntryMode, Workspace } from '../../../shared/types'
+import { ownAccounts } from '../../../shared/core/arrange'
+import type { EntryMode, Workspace } from '../../../shared/core/types'
 import { entryField } from '../field-contract'
-import { fieldText } from '../../../shared/form-data'
-import type { SubmittedForm } from '../../../shared/form-data'
+import { fieldText } from '../../../shared/forms/form-data'
+import type { SubmittedForm } from '../../../shared/forms/form-data'
 
 export type BalanceMode = Extract<EntryMode, 'adjustment' | 'valuation'>
 export const isBalanceMode = (mode: string): mode is BalanceMode => mode === 'adjustment' || mode === 'valuation'

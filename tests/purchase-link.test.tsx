@@ -4,7 +4,7 @@ import { Children, isValidElement } from 'react'
 import type { ReactNode, ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { demoBook, DEMO_DATE, DEMO_MONTH } from '../src/data/demo/demo'
-import { loadWorkspace } from '../src/ui/shell/load-workspace'
+import { loadWorkspace } from '../src/ui/shell/workspace/load-workspace'
 import { entryField } from '../src/ui/features/entries/field-contract'
 import { LinkedPurchase } from '../src/ui/features/entries/forms/fields'
 import type { EntryLink } from '../src/ui/features/entries/forms/entry-link'
@@ -26,7 +26,7 @@ import { entryAfter, screen } from './support/entry-steps'
 import type { EntryState } from './support/entry-steps'
 import { find, openEditor } from './support/open-form'
 import { EntryModeFields } from '../src/ui/features/entries/forms/mode-fields'
-import type { EntryRequest } from '../src/ui/shared/types'
+import type { EntryRequest } from '../src/ui/shared/core/types'
 
 function control(
   tree: ReactNode,

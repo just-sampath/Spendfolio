@@ -5,7 +5,7 @@ import { FIRST_DAY, LAST_DAY } from '../../../domain/core/math'
 import { Button } from '../../shared/components/button'
 import { DateInput, Select, Tick } from '../../shared/components/inputs'
 import { Field, Panel } from '../../shared/components/panels'
-import type { ScreenProps } from '../../shared/types'
+import type { ScreenProps } from '../../shared/core/types'
 
 export function ReportScopeForm({
   range,

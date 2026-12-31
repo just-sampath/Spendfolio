@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
-import { useSave } from '../save'
-import type { BeginEditorSave } from '../types'
+import { useSave } from '../forms/save'
+import type { BeginEditorSave } from '../core/types'
 import { Modal } from './dialog'
 import { Button } from './button'
 

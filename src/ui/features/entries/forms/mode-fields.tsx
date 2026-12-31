@@ -1,5 +1,5 @@
 import { holdingKinds, liquidKinds } from '../../../../domain/core/model'
-import { ownAccounts } from '../../../shared/arrange'
+import { ownAccounts } from '../../../shared/core/arrange'
 import { Field } from '../../../shared/components/panels'
 import { entryField } from '../field-contract'
 import { Picker, accOpts, peopleOpts } from '../form-fields'
@@ -9,7 +9,7 @@ import { isBalanceMode } from './balance-account'
 import { LinkedPurchase, MoneyAccountField } from './fields'
 import { PurchaseBasics } from './purchase-fields'
 import { CreditFields, CardPaymentFields } from './credit-fields'
-import type { EntryRequest, ScreenProps } from '../../../shared/types'
+import type { EntryRequest, ScreenProps } from '../../../shared/core/types'
 import type { EntryState } from './entry-section-props'
 
 type Accounts = ScreenProps['data']['accounts']

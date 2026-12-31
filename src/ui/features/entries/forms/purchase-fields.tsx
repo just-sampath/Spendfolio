@@ -4,7 +4,7 @@ import { fmt, sum } from '../../../../domain/core/math'
 import { Field } from '../../../shared/components/panels'
 import { FundingRows, ShareRows, asDraft } from '../form-fields'
 import { CategoryField, ProjectField, categoryOptions } from './fields'
-import type { EntryRequest, ScreenProps } from '../../../shared/types'
+import type { EntryRequest, ScreenProps } from '../../../shared/core/types'
 import type { EntryState } from './entry-section-props'
 import { NumberInput, Select } from '../../../shared/components/inputs'
 

@@ -1,5 +1,5 @@
 import type { Entry } from '../../../../domain/core/model'
-import type { SubmittedForm } from '../../../shared/form-data'
+import type { SubmittedForm } from '../../../shared/forms/form-data'
 import { must } from '../../../../domain/core/math'
 import { useRead } from '../../../shared/components/reading'
 import { readLinkedCredit, readLinkedPurchase } from '../commands/read'

@@ -3,10 +3,10 @@ import { projectSlice } from '../../../data/core/queries'
 import { dateName, principalLeft, sum } from '../../../domain/core/math'
 import { Add, Empty, Money, Panel, Section } from '../../shared/components/panels'
 import { ReadNotice } from '../../shared/components/reading'
-import type { ScreenProps } from '../../shared/types'
-import { useScreenState } from '../../shared/screen-history'
+import type { ScreenProps } from '../../shared/core/types'
+import { useScreenState } from '../../shared/core/screen-history'
 import { QueryRows } from '../entries/entry-list'
-import { useRollupRead } from '../../shared/rollup-read'
+import { useRollupRead } from '../../shared/components/rollup-read'
 import { Button } from '../../shared/components/button'
 
 export function Projects(p: ScreenProps) {

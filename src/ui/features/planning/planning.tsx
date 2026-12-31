@@ -10,7 +10,7 @@ import {
   Users,
 } from 'lucide-react'
 import { Section, Panel } from '../../shared/components/panels'
-import type { Route, ScreenProps } from '../../shared/types'
+import type { Route, ScreenProps } from '../../shared/core/types'
 import { Button } from '../../shared/components/button'
 
 export function Planning({ navigate }: Pick<ScreenProps, 'navigate'>) {

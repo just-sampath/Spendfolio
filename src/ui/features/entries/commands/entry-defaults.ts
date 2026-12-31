@@ -7,7 +7,7 @@ import type {
   Holding,
   Template,
 } from '../../../../domain/core/model'
-import type { EntryMode, EntryRequest } from '../../../shared/types'
+import type { EntryMode, EntryRequest } from '../../../shared/core/types'
 import { safeValue } from '../../../../domain/cards/rewards'
 import { noteLabel } from './meta'
 

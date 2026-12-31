@@ -3,7 +3,7 @@ import { dateName, fmt, principalLeft, remainingBill, sum } from '../../../domai
 import { billTotal, cardQuote, expectedRow, offerNames, offersQuoteCancel } from '../../../domain/cards/card-emi'
 import { Badge, LedgerSum, Money, Panel } from '../../shared/components/panels'
 import { ReadNotice, useRead } from '../../shared/components/reading'
-import type { ScreenProps } from '../../shared/types'
+import type { ScreenProps } from '../../shared/core/types'
 import { Button } from '../../shared/components/button'
 import { CancelPlan } from './cancel-plan'
 import { PlanParticipants } from './plan-participants'

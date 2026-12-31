@@ -1,7 +1,7 @@
 import { ArrowLeft, LockKeyhole, Menu } from 'lucide-react'
-import { Button } from '../shared/components/button'
-import { Mark } from '../shared/components/panels'
-import type { Route, ScreenProps } from '../shared/types'
+import { Button } from '../../shared/components/button'
+import { Mark } from '../../shared/components/panels'
+import type { Route, ScreenProps } from '../../shared/core/types'
 import { primaryNav } from './screens'
 
 export function Sidebar({

@@ -1,5 +1,5 @@
-import { choice, hasFormRowCount, ticked } from '../../../shared/form-data'
-import type { SubmittedForm } from '../../../shared/form-data'
+import { choice, hasFormRowCount, ticked } from '../../../shared/forms/form-data'
+import type { SubmittedForm } from '../../../shared/forms/form-data'
 import {
   checkEditorSubmission,
   entryField,

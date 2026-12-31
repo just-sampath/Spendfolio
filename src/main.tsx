@@ -12,7 +12,7 @@ import './ui/features/accounts/accounts.css'
 import './ui/features/statements/statement-import.css'
 import './ui/features/statements/statement-reconciliation.css'
 import { App } from './ui/shell/app'
-import { startOffline } from './ui/shared/offline'
+import { startOffline } from './ui/shared/device/offline'
 import { RecoveryBoundary } from './ui/shared/components/recovery-boundary'
 const mount = document.getElementById('root')
 if (mount)

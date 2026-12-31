@@ -3,7 +3,7 @@ import { Trash2 } from 'lucide-react'
 import type { Entry } from '../../../domain/core/model'
 import { isStandalone, undoable } from '../../../domain/ledger/kinds'
 import { Button } from '../../shared/components/button'
-import type { ScreenProps } from '../../shared/types'
+import type { ScreenProps } from '../../shared/core/types'
 
 /** What can still be done with this entry. */
 export function EntryActions({

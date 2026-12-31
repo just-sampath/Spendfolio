@@ -4,7 +4,7 @@ import { emiParts, rowBindings } from '../../../domain/statements/statement-reco
 import type { ReviewRowRef } from '../../../domain/statements/statement-reconciliation'
 import { DecimalInput, Select } from '../../shared/components/inputs'
 import { Field } from '../../shared/components/panels'
-import type { ScreenProps } from '../../shared/types'
+import type { ScreenProps } from '../../shared/core/types'
 import { statementField, statementInstallmentDraft } from './field-contract'
 import type { StatementDraftField } from './field-contract'
 import { day, names } from './review-labels'

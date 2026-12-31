@@ -1,7 +1,7 @@
 import { dateName } from '../../../../domain/core/math'
 import { Money } from '../../../shared/components/panels'
 import { Button } from '../../../shared/components/button'
-import type { EntryMode, ScreenProps } from '../../../shared/types'
+import type { EntryMode, ScreenProps } from '../../../shared/core/types'
 import { everyday } from '../commands/entry-defaults'
 import { EntryTypeMenu } from '../editor-controls'
 import { entryField } from '../field-contract'

@@ -1,6 +1,6 @@
 import { entryField } from '../field-contract'
-import { ticked } from '../../../shared/form-data'
-import type { SubmittedForm } from '../../../shared/form-data'
+import { ticked } from '../../../shared/forms/form-data'
+import type { SubmittedForm } from '../../../shared/forms/form-data'
 import type { Command, RewardProgram, Statement } from '../../../../domain/core/model'
 import { must, parseMoney, validTime } from '../../../../domain/core/math'
 import type { FormBase } from './meta'

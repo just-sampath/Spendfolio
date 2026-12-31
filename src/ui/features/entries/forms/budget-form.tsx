@@ -1,6 +1,6 @@
 import { entryField } from '../field-contract'
 import { Field } from '../../../shared/components/panels'
-import type { FormRequest } from '../../../shared/types'
+import type { FormRequest } from '../../../shared/core/types'
 import { Picker, Amount } from '../form-fields'
 import type { FormProps } from './form-shell'
 import { useFormBase, FormShell } from './form-shell'

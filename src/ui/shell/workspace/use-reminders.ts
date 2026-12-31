@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { remind, reminderState } from '../shared/reminders'
-import type { Workspace } from '../shared/types'
+import { remind, reminderState } from '../../shared/device/reminders'
+import type { Workspace } from '../../shared/core/types'
 
 export function useReminders(demo: boolean, data: Workspace | undefined, day: string) {
   const notified = useRef(new Set<string>()),

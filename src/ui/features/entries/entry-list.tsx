@@ -10,10 +10,10 @@ import type { Account, Catalog, Entry } from '../../../domain/core/model'
 import { dateName, fmt, sum } from '../../../domain/core/math'
 import { Empty, Money } from '../../shared/components/panels'
 import { EntryList } from '../../shared/components/entry-rows'
-import { entryNames, voidedNames } from '../../shared/labels'
+import { entryNames, voidedNames } from '../../shared/core/labels'
 import { ReadNotice } from '../../shared/components/reading'
-import { useRollupRead } from '../../shared/rollup-read'
-import { ScreenMemory } from '../../shared/screen-history'
+import { useRollupRead } from '../../shared/components/rollup-read'
+import { ScreenMemory } from '../../shared/core/screen-history'
 import { Button } from '../../shared/components/button'
 
 type QueryProps = {

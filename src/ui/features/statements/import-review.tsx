@@ -2,7 +2,7 @@ import { FileCheck2 } from 'lucide-react'
 import type { ParsedStatement, StatementImport } from '../../../domain/statements/statement-import'
 import { Button } from '../../shared/components/button'
 import { Tick } from '../../shared/components/inputs'
-import type { ScreenProps } from '../../shared/types'
+import type { ScreenProps } from '../../shared/core/types'
 import { signed } from './review-labels'
 import { StatementEvidence } from './statement-evidence'
 

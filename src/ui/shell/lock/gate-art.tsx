@@ -1,5 +1,5 @@
 import { Database, LockKeyhole, ShieldCheck } from 'lucide-react'
-import { Mark } from '../shared/components/panels'
+import { Mark } from '../../shared/components/panels'
 
 export function GateArt() {
   return (

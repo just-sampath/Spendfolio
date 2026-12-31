@@ -1,4 +1,4 @@
-import type { Account, Entry } from '../../domain/core/model'
+import type { Account, Entry } from '../../../domain/core/model'
 
 export const accountLabels: Record<Account['kind'], string> = {
   bank: 'Bank account',

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { RefObject } from 'react'
-import type { EntryMode } from '../../../shared/types'
+import type { EntryMode } from '../../../shared/core/types'
 
 /** Whether the amount is typed on the form's own keypad or on the device keyboard. */
 export function useAmountKeypad(

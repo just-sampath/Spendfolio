@@ -1,6 +1,6 @@
-import { holdsUnbilled } from '../../domain/cards/card-emi'
-import { live } from '../../domain/statements/statements'
-import type { Account } from '../../domain/core/model'
+import { holdsUnbilled } from '../../../domain/cards/card-emi'
+import { live } from '../../../domain/statements/statements'
+import type { Account } from '../../../domain/core/model'
 import type { Workspace } from './types'
 
 interface Named {

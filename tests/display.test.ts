@@ -3,12 +3,12 @@ import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { defaultCatalog, type Entry } from '../src/domain/core/model'
 import { fmt } from '../src/domain/core/math'
-import { arrange } from '../src/ui/shared/arrange'
-import { chartAxis, shortRupees } from '../src/ui/shared/chart'
-import { IDLE_LIMIT, idleGuard } from '../src/ui/shell/idle'
-import { iconInk } from '../src/ui/shared/tint'
-import { remind, reminderState } from '../src/ui/shared/reminders'
-import type { Workspace } from '../src/ui/shared/types'
+import { arrange } from '../src/ui/shared/core/arrange'
+import { chartAxis, shortRupees } from '../src/ui/shared/components/chart'
+import { IDLE_LIMIT, idleGuard } from '../src/ui/shell/lock/idle'
+import { iconInk } from '../src/ui/shared/components/tint'
+import { remind, reminderState } from '../src/ui/shared/device/reminders'
+import type { Workspace } from '../src/ui/shared/core/types'
 
 const plain=(s:string)=>s.replace(/\s/g,'')
 test('amounts always show paise',()=>{

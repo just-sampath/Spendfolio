@@ -1,6 +1,6 @@
 import { dateName, fmt } from '../../../domain/core/math'
 import { Panel } from '../../shared/components/panels'
-import type { ScreenProps } from '../../shared/types'
+import type { ScreenProps } from '../../shared/core/types'
 import { Button } from '../../shared/components/button'
 
 export function CardRewards({

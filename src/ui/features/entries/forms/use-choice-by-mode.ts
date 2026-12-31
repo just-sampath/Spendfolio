@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { EntryMode } from '../../../shared/types'
+import type { EntryMode } from '../../../shared/core/types'
 
 /** Each entry type keeps its own choice, so changing the type never carries one over. */
 export function useChoiceByMode<T>(mode: EntryMode, initial: T) {

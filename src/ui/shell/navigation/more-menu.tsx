@@ -1,7 +1,7 @@
 import { LockKeyhole } from 'lucide-react'
-import { Button } from '../shared/components/button'
-import { Modal } from '../shared/components/dialog'
-import type { ScreenProps } from '../shared/types'
+import { Button } from '../../shared/components/button'
+import { Modal } from '../../shared/components/dialog'
+import type { ScreenProps } from '../../shared/core/types'
 import { menuGroups } from './screens'
 
 export function MoreMenu({

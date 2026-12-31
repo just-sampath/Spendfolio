@@ -5,7 +5,7 @@ import type { Entry } from '../../../domain/core/model'
 import { fmt, sum } from '../../../domain/core/math'
 import { simpleAmountCorrection } from '../../../domain/statements/statement-session'
 import type { StatementImportRow } from '../../../domain/statements/statement-import'
-import type { ScreenProps } from '../../shared/types'
+import type { ScreenProps } from '../../shared/core/types'
 import { Button } from '../../shared/components/button'
 import { Tick } from '../../shared/components/inputs'
 

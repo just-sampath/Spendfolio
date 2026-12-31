@@ -4,7 +4,7 @@ import type { ReviewPosting } from '../../../domain/statements/statement-reconci
 import { DecimalInput, Select } from '../../shared/components/inputs'
 import { Field } from '../../shared/components/panels'
 import { ReadNotice } from '../../shared/components/reading'
-import type { ReadStatus } from '../../shared/types'
+import type { ReadStatus } from '../../shared/core/types'
 import { statementField, statementRefundDraft, statementRefundShare } from './field-contract'
 import type { StatementDraftField } from './field-contract'
 import type { PurchaseChoice } from './use-posting-evidence'

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { rupees } from '../../../../domain/core/math'
-import type { EntryMode, EntryRequest } from '../../../shared/types'
+import type { EntryMode, EntryRequest } from '../../../shared/core/types'
 import { entryAmountError } from '../entry-amount'
 import { entryField } from '../field-contract'
 import type { EntryField } from '../field-contract'

@@ -1,8 +1,8 @@
 import { must } from '../../../domain/core/math'
 import { cycleKeys, emiParts } from '../../../domain/statements/statement-reconciliation'
 import type { ReviewCycle } from '../../../domain/statements/statement-reconciliation'
-import { checkFormFields, fieldText } from '../../shared/form-data'
-import type { SubmittedForm } from '../../shared/form-data'
+import { checkFormFields, fieldText } from '../../shared/forms/form-data'
+import type { SubmittedForm } from '../../shared/forms/form-data'
 
 export const statementField = {
   label: 'label',

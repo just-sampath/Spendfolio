@@ -1,7 +1,7 @@
 import { CalendarDays, ChevronDown } from 'lucide-react'
 import type { upcoming } from '../../../domain/planning/upcoming'
 import { Empty, Panel } from '../../shared/components/panels'
-import type { ScreenProps } from '../../shared/types'
+import type { ScreenProps } from '../../shared/core/types'
 import { DueList } from './due-list'
 
 export function ComingUp({

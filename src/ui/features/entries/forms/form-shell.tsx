@@ -4,10 +4,10 @@ import type { FormEvent, ReactNode } from 'react'
 import { Check, ShieldCheck } from 'lucide-react'
 import type { Attachment, Command } from '../../../../domain/core/model'
 import { Modal } from '../../../shared/components/dialog'
-import type { BeginEditorSave, FormRequest, ScreenProps } from '../../../shared/types'
-import { useSave } from '../../../shared/save'
-import { submittedForm } from '../../../shared/form-data'
-import type { SubmittedForm } from '../../../shared/form-data'
+import type { BeginEditorSave, FormRequest, ScreenProps } from '../../../shared/core/types'
+import { useSave } from '../../../shared/forms/save'
+import { submittedForm } from '../../../shared/forms/form-data'
+import type { SubmittedForm } from '../../../shared/forms/form-data'
 
 export interface FormProps<Request extends FormRequest = FormRequest> {
   p: Pick<ScreenProps, 'data' | 'ledger' | 'day' | 'month' | 'demo' | 'rev' | 'open' | 'todayForAction'>

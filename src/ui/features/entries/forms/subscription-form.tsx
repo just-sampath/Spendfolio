@@ -1,7 +1,7 @@
 import { entryField, subscriptionCadenceNames, subscriptionStatusNames } from '../field-contract'
 import { liquidKinds } from '../../../../domain/core/model'
 import { Field } from '../../../shared/components/panels'
-import type { FormRequest } from '../../../shared/types'
+import type { FormRequest } from '../../../shared/core/types'
 import { Picker, accOpts, Amount } from '../form-fields'
 import { NameField, CategoryField } from './fields'
 import type { FormProps } from './form-shell'

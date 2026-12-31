@@ -1,5 +1,5 @@
 import { CardPosting, postingTitles } from '../card-fields'
-import type { FormRequest } from '../../../shared/types'
+import type { FormRequest } from '../../../shared/core/types'
 import type { FormProps } from './form-shell'
 import { useFormBase, FormShell } from './form-shell'
 import { emiPostingCommand } from '../commands/repayments'

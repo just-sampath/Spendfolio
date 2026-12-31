@@ -1,5 +1,5 @@
 import { ReadNotice, useRead } from '../../shared/components/reading'
-import type { ScreenProps } from '../../shared/types'
+import type { ScreenProps } from '../../shared/core/types'
 import { isTime, fmt } from '../../../domain/core/math'
 import { useState } from 'react'
 import { ReceiptText } from 'lucide-react'

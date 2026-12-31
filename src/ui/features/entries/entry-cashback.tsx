@@ -3,7 +3,7 @@ import { dateName, fmt } from '../../../domain/core/math'
 import { expectedCashback } from '../../../domain/cards/rewards'
 import { ReadNotice } from '../../shared/components/reading'
 import { Button } from '../../shared/components/button'
-import type { ScreenProps } from '../../shared/types'
+import type { ScreenProps } from '../../shared/core/types'
 import type { EntryRecord } from './use-entry-record'
 
 /** The expected cashback of a purchase, and the credits that were posted for it. */

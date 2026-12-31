@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { today } from '../../domain/core/math'
-import { DEMO_DATE, DEMO_MONTH } from '../../data/demo/demo-calendar'
+import { today } from '../../../domain/core/math'
+import { DEMO_DATE, DEMO_MONTH } from '../../../data/demo/demo-calendar'
 
 /** Watch the next local midnight, including short or long daylight-saving days.
  * On wake or opening a form, sample the clock again rather than waiting for a timer. */

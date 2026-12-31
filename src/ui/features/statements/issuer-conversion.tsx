@@ -1,5 +1,5 @@
 import { ReadNotice, useRead } from '../../shared/components/reading'
-import type { ScreenProps } from '../../shared/types'
+import type { ScreenProps } from '../../shared/core/types'
 import { isTime, addMonths, fmt, rupees } from '../../../domain/core/math'
 import { useState } from 'react'
 import { CircleCheck, ReceiptText } from 'lucide-react'

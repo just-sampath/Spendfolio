@@ -50,9 +50,9 @@ import {
   rewardProgramCommand,
 } from '../src/ui/features/entries/commands/rewards'
 import { batchCommand, receiptCommand, reconcileCommand } from '../src/ui/features/entries/commands/tools'
-import { loadWorkspace } from '../src/ui/shell/load-workspace'
-import type { SubmittedForm } from '../src/ui/shared/form-data'
-import type { EntryMode, EntryRequest, FormMode, FormRequest, ScreenProps } from '../src/ui/shared/types'
+import { loadWorkspace } from '../src/ui/shell/workspace/load-workspace'
+import type { SubmittedForm } from '../src/ui/shared/forms/form-data'
+import type { EntryMode, EntryRequest, FormMode, FormRequest, ScreenProps } from '../src/ui/shared/core/types'
 import { drawnNames, renderedForm, submittedControls } from './support/rendered-form'
 import type { FilledFields } from './support/rendered-form'
 
