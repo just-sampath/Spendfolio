@@ -188,7 +188,11 @@ export function Activity(p: ScreenProps) {
           </div>
         )}
         <QueryRows
-          p={p}
+          ledger={p.ledger}
+          rev={p.rev}
+          accounts={p.data.accounts}
+          categories={p.data.catalog.categories}
+          inspect={p.inspect}
           totals={totals}
           filters={{
             search: q,

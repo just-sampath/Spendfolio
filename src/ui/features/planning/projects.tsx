@@ -101,7 +101,14 @@ export function Projects(p: ScreenProps) {
             )}
           </div>
           <Panel title="Project activity" eyebrow="LINKED POSTINGS">
-            <QueryRows p={p} filters={{ project: project.id }} />
+            <QueryRows
+              ledger={p.ledger}
+              rev={p.rev}
+              accounts={p.data.accounts}
+              categories={p.data.catalog.categories}
+              inspect={p.inspect}
+              filters={{ project: project.id }}
+            />
           </Panel>
         </>
       )}

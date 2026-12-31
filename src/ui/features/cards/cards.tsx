@@ -94,7 +94,11 @@ function CardCycle({
         Points used at checkout don't create an extra posting.
       </p>
       <QueryRows
-        p={p}
+        ledger={p.ledger}
+        rev={p.rev}
+        accounts={p.data.accounts}
+        categories={p.data.catalog.categories}
+        inspect={p.inspect}
         filters={filters}
         empty={choice === 'calendar' ? 'No card movements in this calendar month' : 'No card movements in this cycle'}
         movementAccount={card}

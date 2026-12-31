@@ -6,18 +6,21 @@ import type { MovementCycle } from '../../../data/card-activity'
 import type { Filters, QueryCursor } from '../../../data/queries'
 import type { Ledger } from '../../../data/repository'
 import { work } from '../../../data/work'
-import type { Entry } from '../../../domain/model'
+import type { Account, Catalog, Entry } from '../../../domain/model'
 import { dateName, fmt, sum } from '../../../domain/math'
 import { Empty, Money } from '../../shared/components/panels'
 import { EntryList } from '../../shared/components/entry-rows'
 import { entryNames, voidedNames } from '../../shared/labels'
 import { ReadNotice } from '../../shared/components/reading'
-import type { ScreenProps } from '../../shared/types'
 import { useRollupRead } from '../../shared/rollup-read'
 import { ScreenMemory } from '../../shared/screen-history'
 
 type QueryProps = {
-  p: ScreenProps
+  ledger: Ledger
+  rev: number
+  accounts: Account[]
+  categories: Catalog['categories']
+  inspect: (entry: Entry) => void
   filters: Filters
   empty?: string
   totals?: boolean
@@ -48,12 +51,7 @@ export function QueryRows(props: QueryProps) {
   return (
     <>
       {props.totals && (
-        <QueryTotals
-          ledger={props.p.ledger}
-          rev={props.p.rev}
-          filters={filters}
-          scope={waiting ? undefined : queryKey}
-        />
+        <QueryTotals ledger={props.ledger} rev={props.rev} filters={filters} scope={waiting ? undefined : queryKey} />
       )}
       <QueryPage {...props} scope={scope} queryKey={queryKey} waiting={waiting} />
     </>
@@ -65,8 +63,8 @@ function QueryTotals({
   filters,
   scope,
 }: {
-  ledger: ScreenProps['ledger']
-  rev: ScreenProps['rev']
+  ledger: Ledger
+  rev: number
   filters: Filters
   scope: string | undefined
 }) {
@@ -130,7 +128,11 @@ function restartPage(
 }
 
 function QueryPage({
-  p,
+  ledger,
+  rev,
+  accounts,
+  categories,
+  inspect,
   scope,
   queryKey,
   waiting,
@@ -138,7 +140,6 @@ function QueryPage({
   movementAccount,
   movementCycle,
 }: QueryProps & { scope: string; queryKey: string; waiting: boolean }) {
-  const { ledger, rev } = p
   const memory = useContext(ScreenMemory)
   const [saved, setPage] = useState(() => {
     const visible = memory?.get('visible-entries') as { key: string; limit: number } | undefined
@@ -245,7 +246,7 @@ function QueryPage({
                   gone = entry.voided?.how
                 return (
                   <li key={entry.id}>
-                    <button className={'cycle-movement ' + (gone ? 'voided' : '')} onClick={() => p.inspect(entry)}>
+                    <button className={'cycle-movement ' + (gone ? 'voided' : '')} onClick={() => inspect(entry)}>
                       <span>
                         <strong>{entry.label}</strong>
                         <small>
@@ -267,12 +268,7 @@ function QueryPage({
               })}
             </ul>
           ) : (
-            <EntryList
-              items={rows}
-              accounts={p.data.accounts}
-              categories={p.data.catalog.categories}
-              inspect={p.inspect}
-            />
+            <EntryList items={rows} accounts={accounts} categories={categories} inspect={inspect} />
           )}
         </div>
       )}

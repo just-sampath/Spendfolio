@@ -198,7 +198,14 @@ export function People(p: ScreenProps) {
                 open={p.open}
                 person={person.id}
               />
-              <QueryRows p={p} filters={{ person: person.id }} />
+              <QueryRows
+                ledger={p.ledger}
+                rev={p.rev}
+                accounts={p.data.accounts}
+                categories={p.data.catalog.categories}
+                inspect={p.inspect}
+                filters={{ person: person.id }}
+              />
             </Panel>
           </div>
         </div>
