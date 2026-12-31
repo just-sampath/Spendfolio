@@ -14,9 +14,13 @@
   --figures:"Reddit Sans Condensed Variable",var(--text);
   --display:var(--text);
   --key-time:100ms;
+  --text-min:.75rem; --field-text-min:0rem;
   --touch-size:44px; --corner-small:7px; --corner-control:10px; --corner-panel:15px;
   --space-xs:4px; --space-sm:8px; --space-md:12px; --space-lg:16px; --space-xl:24px;
   --feature-surface:#23443b; --feature-ink:#f5fbf7; --feature-muted:#c5dfd1; --feature-line:#628276; --feature-well:#31584d; --feature-link:#f7d77c;
+}
+@media(max-width:767px) {
+  :root {--field-text-min:max(1rem,16px)}
 }
 :root[data-theme=dark] {
   color-scheme:dark;

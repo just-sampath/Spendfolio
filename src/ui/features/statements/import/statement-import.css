@@ -9,8 +9,8 @@
 .statement-import-dialog .form-actions{display:flex;flex-wrap:wrap;gap:.55rem;justify-content:flex-end}
 .import-evidence{display:grid;gap:.8rem;min-width:0}
 .import-evidence-heading h3{font-size:1.4rem}
-.import-summary{margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line)}
-.import-summary>div{background:var(--panel);padding:.6rem .7rem;min-width:0;overflow-wrap:anywhere}
+.import-summary{margin:0;display:flex;flex-wrap:wrap;gap:1px;background:var(--line);border:1px solid var(--line)}
+.import-summary>div{flex:1 1 calc(100% / 3 - 1px);background:var(--panel);padding:.6rem .7rem;overflow-wrap:anywhere}
 .import-summary dt,.import-table small{font-size:.78rem;color:var(--muted)}
 .import-summary dd{margin:.2rem 0 0;font-weight:650;font-variant-numeric:tabular-nums}
 .import-summary dd small{display:block;font-weight:400}
@@ -31,9 +31,8 @@
   .statement-import-intro{align-items:stretch;flex-direction:column;gap:.55rem}
   .statement-import-intro button{align-self:flex-start}
   .import-evidence-heading{align-items:flex-start;flex-wrap:wrap;gap:.35rem}
-  .import-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .import-summary>div{flex-basis:calc(50% - 1px)}
   .import-table{min-width:345px}
-  .import-table td:last-child{white-space:normal}
   .import-staged-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.5rem}
   .import-staged-list li .import-stage-actions{grid-column:1/-1;justify-content:flex-start}
 }

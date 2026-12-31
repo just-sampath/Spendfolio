@@ -9,7 +9,7 @@
 .editor-disclosure>summary>svg {flex:none}
 .editor-disclosure>summary>svg:last-child {margin-inline-start:auto;color:var(--muted)}
 .editor-disclosure[open]>summary>svg:last-child {transform:rotate(180deg)}
-.editor-disclosure>summary small {display:block;font-size:.72rem;line-height:1.2;overflow-wrap:anywhere}
+.editor-disclosure>summary small {display:block;font-size:var(--text-min);line-height:1.2;overflow-wrap:anywhere}
 .editor-disclosure[open]>summary {border-radius:7px 7px 0 0;background:var(--well)}
 .editor-options {padding:8px;border-top:1px solid var(--line);background:var(--panel);border-radius:0 0 7px 7px}
 .editor-options button {min-height:44px;padding:5px 7px;background:var(--key);color:var(--ink);border:1px solid var(--line-2);border-radius:var(--corner-small);font-size:.78rem}
@@ -86,7 +86,7 @@
   .review-detail-grid .schedule-table .schedule-cols strong[role=cell] {grid-area:1/1}
   .review-detail-grid .schedule-table .schedule-cols span[role=cell]:last-child {grid-area:1/2;justify-self:end;text-align:end}
   .review-detail-grid .schedule-table .schedule-cols span[role=cell][data-label]::before {content:attr(data-label)}
-  .review-detail-grid .schedule-table .schedule-cols span[role=cell]:not(:last-child)::before {display:block;font-size:.73rem;color:var(--muted);font-weight:650}
+  .review-detail-grid .schedule-table .schedule-cols span[role=cell]:not(:last-child)::before {display:block;font-size:var(--text-min);color:var(--muted);font-weight:650}
   .review-detail-grid .schedule-cols .button.small {min-height:44px}
 }
 .month-control .month-short {display:none}
@@ -122,6 +122,5 @@
 .icon-library-empty {font-size:.84rem;color:var(--muted);padding:13px 2px}
 @media(max-width:520px){
   .icon-library-tools {grid-template-columns:minmax(0,1fr)}
-  .icon-library-tools :is(input,select) {font-size:16px}
   .icon-library .category-icons {grid-template-columns:repeat(auto-fill,minmax(73px,1fr))}
 }
