@@ -4,7 +4,7 @@ import { Paperclip, Plus, Trash2 } from 'lucide-react'
 import type { Entry, CashbackExpectation, ReceiptLink, Correction, Amendment } from '../../../domain/model'
 import { dateName, fmt, must, newId } from '../../../domain/math'
 import { queryEvents } from '../../../data/queries'
-import { undoable } from '../../../domain/ledger/kinds'
+import { isStandalone, undoable } from '../../../domain/ledger/kinds'
 import { expectedCashback } from '../../../domain/rewards'
 import { entryReceipts } from '../../../domain/journal-operations'
 import { Badge, Money } from '../../shared/components/panels'
@@ -133,9 +133,7 @@ export function Detail({
       setProblem('Copy the reference shown below.')
     }
   }
-  const simple = (['purchase', 'transfer', 'income', 'adjustment', 'valuation'] as const).find(
-    (kind) => kind === current.kind,
-  )
+  const simple = isStandalone(current.kind) ? current.kind : undefined
   const active = !current.voided && current.kind !== 'reversal',
     [deleting, setDeleting] = useState(false)
   return (

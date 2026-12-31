@@ -17,7 +17,7 @@ import type {
 import { must, validDay, label, key, today } from './math'
 import { assertStatementCheckpoints } from './ledger/checkpoints'
 import { planWrite } from './ledger'
-import { undoable } from './ledger/kinds'
+import { isStandalone, undoable } from './ledger/kinds'
 import { live, paidCard } from './statements'
 import { validateStatementPreferences } from './statement-validation'
 import { shareId } from './obligations'
@@ -110,9 +110,7 @@ export const RESTORE_DAYS = 30
 /** The last day on which a deleted entry can be brought back. */
 export const restorableUntil = (day: string) => addDays(day, RESTORE_DAYS)
 const simple = (c: SimpleCommand, renewal = false) =>
-  ['purchase', 'income', 'transfer', 'adjustment', 'valuation'].includes(c.type) &&
-  !c.receipt &&
-  !(c.type === 'purchase' && !renewal && (c.subscription || c.holding))
+  isStandalone(c.type) && !c.receipt && !(c.type === 'purchase' && !renewal && (c.subscription || c.holding))
 /** Why an entry was corrected, as the journal keeps it. */
 export const correctionReason = (cmd: { reason?: string }) => cmd.reason?.trim() || 'User corrected posting'
 /** The entry that stands for this one now, after it was restored or corrected. One

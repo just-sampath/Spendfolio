@@ -45,7 +45,7 @@ import {
 import { applyRollup } from '../domain/ledger/rollup'
 import { issuerCashbackThroughDates } from '../domain/ledger/issuer-offsets'
 import type { DatedIssuerCashback } from '../domain/ledger/issuer-offsets'
-import { statementEmiUndoKinds, undoable } from '../domain/ledger/kinds'
+import { isStandalone, statementEmiUndoKinds, undoable } from '../domain/ledger/kinds'
 import {
   baseKind,
   canCreditBill,
@@ -1345,8 +1345,7 @@ export async function validateIntegrity(
         : e.cashIn >= 0 && e.cashOut >= 0,
       'An entry removes its cash movement when it is taken back on its own date, and only then.',
     )
-    if (!['purchase', 'transfer', 'income', 'adjustment', 'valuation'].includes(original.kind))
-      need(e.day === original.day, 'A linked entry was taken back on another date.')
+    if (!isStandalone(original.kind)) need(e.day === original.day, 'A linked entry was taken back on another date.')
     need(
       eq(e.nextCycle, e.day === original.day ? original.nextCycle : undefined) &&
         eq(normalizedCredit(e.statementCredit), normalizedCredit(original.statementCredit)) &&

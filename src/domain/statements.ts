@@ -11,7 +11,8 @@ export const statementPaid = (total: Paise, credit: Paise, after: Paise, sameDay
 /** A cancelling posting takes back exactly what its original added. */
 export const baseKind = (e: Entry): EventKind => (e.kind === 'reversal' ? (e.reversalKind ?? 'reversal') : e.kind)
 export const direction = (e: Entry): 1 | -1 => (e.kind === 'reversal' ? -1 : 1)
-export const isPayment = (e: Entry) => ['card-payment', 'emi-payment'].includes(baseKind(e))
+export const paymentKinds: readonly EventKind[] = ['card-payment', 'emi-payment']
+export const isPayment = (e: Entry) => paymentKinds.includes(baseKind(e))
 export const paidCard = (e: Entry): Id | undefined =>
   e.cardPaymentTo ?? e.legs.find((l) => !l.account.startsWith('@') && l.delta * direction(e) > 0)?.account
 export const cardDelta = (e: Entry, card: Id): Paise =>
@@ -19,6 +20,7 @@ export const cardDelta = (e: Entry, card: Id): Paise =>
 
 const charges: EventKind[] = ['purchase', 'emi-bill', 'emi-close']
 const credits: EventKind[] = ['refund', 'cashback', 'reward-credit', 'emi-convert']
+export const isCharge = (e: Entry) => charges.includes(baseKind(e))
 export const canPostNextCycle = (kind: EventKind) => charges.includes(kind)
 export const canCreditBill = (kind: EventKind) => credits.includes(kind)
 

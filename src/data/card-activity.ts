@@ -2,7 +2,7 @@ import { onNextBill } from '../domain/bill-position'
 import { addDays } from '../domain/math'
 import type { Account, Day, Entry, Id, Statement } from '../domain/model'
 import { addMonths, monthEnd, validMonth } from '../domain/math'
-import { isPayment, live } from '../domain/statements'
+import { isPayment, live, paymentKinds } from '../domain/statements'
 import { explicitChargeId, inferredAfterClose, placementFor } from '../domain/statement-attribution'
 import type { PlacementIndex } from '../domain/statement-attribution'
 import type { Filters } from './queries'
@@ -25,7 +25,7 @@ export function afterClose(e: Entry, s: CycleBill | undefined) {
     e.day === s.close &&
     (e.statementCredit?.id === s.id ||
       e.statementAllocations?.some((a) => a.id === s.id) ||
-      (!e.statementAllocations && ['card-payment', 'emi-payment'].includes(e.kind) && e.statement === s.id)),
+      (!e.statementAllocations && paymentKinds.includes(e.kind) && e.statement === s.id)),
   )
 }
 /** Whether a later closing date takes this payment or credit off the bill. It is

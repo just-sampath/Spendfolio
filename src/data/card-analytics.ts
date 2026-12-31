@@ -29,7 +29,7 @@ import {
 } from '../domain/card-analytics'
 import { expectedRow, billTotal } from '../domain/card-emi'
 import { canonical, must, remainingBill, remainingMinimum, sum, today } from '../domain/math'
-import { baseKind, cardDelta, direction, isPayment, live, paidCard } from '../domain/statements'
+import { baseKind, cardDelta, direction, isCharge, isPayment, live, paidCard } from '../domain/statements'
 import {
   explicitChargeBill,
   inferredAfterClose,
@@ -118,7 +118,6 @@ const exactBill = (s: Pick<Statement, 'card' | 'start' | 'close'>, c: Pick<Cycle
   s.card === c.card && s.start === c.start && s.close === c.close
 const sourceBefore = (a: Pick<CycleChoice, 'start' | 'card'>, bills: Statement[]) =>
   bills.find((s) => s.card === a.card && s.close === offsetDay(a.start, -1))
-const isCharge = (e: Entry) => ['purchase', 'emi-bill', 'emi-close'].includes(baseKind(e))
 
 function combinedSpans(spans: readonly Span[]) {
   const merged: Span[] = []
