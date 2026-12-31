@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { Document, Entry, Obligation, Plan, Claim, Rollup } from '../src/domain/model'
+import type { Document, Entry, Obligation, Plan, Claim, ReceiptLink, Rollup } from '../src/domain/model'
 import { validateIntegrity } from '../src/data/integrity'
 import type { Operation } from '../src/data/repository'
 import { addRollup } from '../src/domain/math'
@@ -129,4 +129,20 @@ test('a saved change that is missing from the history is refused, wherever it wa
   const renumbered=(by:number)=>{for(const operation of operations.values())operation.revision!+=by}
   renumbered(1);await assert.rejects(validateIntegrity(b.adapter.source()),/missing from the history/)
   renumbered(-1);await b.restorable()
+})
+test('the name, type and size of a receipt cannot change, also after it was removed',async()=>{
+  const b=await cardBook();await b.run(spend(123_45,{id:'shop',day:'2026-12-02'}))
+  const receipt={id:'receipt:made-up',name:'bill.png',mime:'image/png',bytes:new Uint8Array([1,2,3])}
+  await b.ledger.command({type:'receipt-add',id:'added',day:'2026-12-03',label:'Receipt',entry:'shop',attachment:receipt.id,receipt:receipt.id},receipt)
+  const documents=b.adapter.records.get('documents')! as Map<string,Document>,id='receipt-link:'+receipt.id
+  const checkEach=async()=>{
+    await b.restorable();const link=documents.get(id) as ReceiptLink
+    for(const change of [{name:'other.png'},{mime:'image/webp'},{mime:'text/plain'},{size:4},{size:-8}]){
+      documents.set(id,{...link,...change});assert.equal(await accepts(b),false,JSON.stringify(change)+(link.removed?' after removal':''))
+    }
+    documents.set(id,link);await b.restorable()
+  }
+  await checkEach()
+  await b.run({type:'receipt-remove',day:'2026-12-04',entry:'shop',attachment:receipt.id})
+  await checkEach()
 })

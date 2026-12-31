@@ -10,7 +10,7 @@ import { canPostNextCycle } from '../domain/statements'
 import { billTotal } from '../domain/card-emi'
 import { shareId } from '../domain/obligations'
 import { correctionReason, restorableUntil } from '../domain/journal-operations'
-import { digest } from './repository'
+import { checkReceiptDetails, digest } from './repository'
 import { ReviewIntegrity } from './statement-review-integrity'
 import { need, fail, eq, eventKinds } from './integrity-book'
 import { normalizedCredit, noteStatementRecording, noteRoundingRevision, noteBillCommand } from './integrity-bills'
@@ -202,6 +202,8 @@ function checkIdentity(c: Command, op: Operation) {
       [...eventKinds, ...metaKinds].includes(c.type as EventKind),
     'Invalid operation identity or kind.',
   )
+  need(Boolean(op.attachment) === Boolean(op.attachmentHash), 'An attachment has no details in the history.')
+  if (op.attachment) checkReceiptDetails(op.attachment)
 }
 
 function checkImportCommand(book: Book, trail: Trail, op: Operation, c: Command, actual: SourceMeta | undefined) {

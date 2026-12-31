@@ -1,4 +1,14 @@
-import type { Account, Attachment, Catalog, Command, Document, Entry, Reader, Rollup } from '../domain/model'
+import type {
+  Account,
+  Attachment,
+  Catalog,
+  Command,
+  Document,
+  Entry,
+  Reader,
+  ReceiptLink,
+  Rollup,
+} from '../domain/model'
 import { defaultCatalog } from '../domain/model'
 import { expandedCommands, planOperation } from '../domain/journal-operations'
 import { referenceTerms, term } from './references'
@@ -25,6 +35,8 @@ export interface Operation {
   fingerprint: string
   command?: Command
   attachmentHash?: string
+  /** Kept when the receipt itself is removed, so a restore can still check its record. */
+  attachment?: Pick<Required<ReceiptLink>, 'name' | 'mime' | 'size'>
   parent?: string
   revision?: number
 }
@@ -211,6 +223,7 @@ export class Ledger implements Reader {
     )
     const body = attachment ? attachmentBytes(attachment) : undefined
     const attachmentHash = body ? await digest(body) : undefined
+    const details = attachment && { name: attachment.name, mime: attachment.mime, size: attachment.bytes.length }
     const fingerprint = await digest(encoder.encode(canonical({ cmd, attachment: attachmentHash })))
     for (let attempt = 0; attempt < 12; attempt++) {
       const revision = await this.adapter.revision()
@@ -287,9 +300,7 @@ export class Ledger implements Reader {
           entry: posting.id,
           receipt: attachment.id,
           added: cmd.day,
-          name: attachment.name,
-          mime: attachment.mime,
-          size: attachment.bytes.length,
+          ...details,
         }
         const previous = writes.findIndex((w) => w.store === 'documents' && w.id === linkId)
         if (previous !== -1) writes.splice(previous, 1)
@@ -314,7 +325,14 @@ export class Ledger implements Reader {
       writes.push({
         store: 'operations',
         id: cmd.id,
-        value: { id: cmd.id, command: cmd, revision: revision + 1, attachmentHash, fingerprint } satisfies Operation,
+        value: {
+          id: cmd.id,
+          command: cmd,
+          revision: revision + 1,
+          attachmentHash,
+          attachment: details,
+          fingerprint,
+        } satisfies Operation,
       })
       if (await this.adapter.compareAndWrite(revision, writes)) {
         this.clearProjections()
@@ -339,15 +357,18 @@ export class Ledger implements Reader {
 
 export const receiptTypes = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf']
 export const MAX_RECEIPT = 5 * 1024 * 1024
-export function attachmentBytes(att: Attachment) {
+export function checkReceiptDetails({ name, mime, size }: NonNullable<Operation['attachment']>) {
   must(
-    receiptTypes.includes(att.mime) && att.bytes.length > 0 && att.bytes.length <= MAX_RECEIPT,
+    receiptTypes.includes(mime) && size > 0 && size <= MAX_RECEIPT,
     'Choose a JPEG, PNG, WebP or PDF receipt under 5 MiB.',
   )
   must(
-    typeof att.name === 'string' && att.name.length > 0 && att.name.length <= 150 && !/[\x00-\x1f]/.test(att.name),
+    typeof name === 'string' && name.length > 0 && name.length <= 150 && !/[\x00-\x1f]/.test(name),
     'Choose a receipt with a shorter file name.',
   )
+}
+export function attachmentBytes(att: Attachment) {
+  checkReceiptDetails({ name: att.name, mime: att.mime, size: att.bytes.length })
   const metadata = encoder.encode(JSON.stringify({ id: att.id, name: att.name, mime: att.mime }) + '\n')
   const out = new Uint8Array(metadata.length + att.bytes.length)
   out.set(metadata)

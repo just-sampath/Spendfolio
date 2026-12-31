@@ -516,16 +516,12 @@ export async function verifyStatementSessions(operations: readonly Operation[], 
         }),
       'An atomic statement step is missing, altered or routed to the wrong parent.',
     )
-    if (c.receipt && op.attachmentHash) {
-      const id = 'receipt-link:' + c.receipt,
-        final = book.document(id)
+    if (c.receipt && op.attachment) {
+      const id = 'receipt-link:' + c.receipt
       const posting = (patch.entries ?? (patch.entry ? [patch.entry] : [])).find(
         (e) => e.receipt === c.receipt || e.receipts?.includes(c.receipt!),
       )
-      must(
-        final?.type === 'receipt-link' && posting,
-        'Book integrity: An archived attachment has no owner in the replay. Nothing was replaced.',
-      )
+      must(posting, 'Book integrity: An archived attachment has no owner in the replay. Nothing was replaced.')
       patch.docs = [
         ...patch.docs.filter((d) => d.id !== id),
         {
@@ -534,9 +530,7 @@ export async function verifyStatementSessions(operations: readonly Operation[], 
           receipt: c.receipt,
           entry: posting.id,
           added: c.day,
-          name: final.name,
-          mime: final.mime,
-          size: final.size,
+          ...op.attachment,
         },
       ]
     }
