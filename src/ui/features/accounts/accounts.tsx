@@ -74,8 +74,7 @@ export function Accounts(p: ScreenProps) {
     return records.toSorted((first, second) => second.day.localeCompare(first.day))
   })
   const b = balances(active)
-  // An undone conversion leaves its empty balance account behind, with no plan that names it.
-  const reconcilable = new Set(ownAccounts(p.data).flatMap((a) => (a.id.startsWith('emi:') ? [] : a.id)))
+  const reconcilable = new Set(ownAccounts(p.data).map((account) => account.id))
   const groups = [
     { title: 'Money you can use', items: active.filter((a) => liquidKinds.includes(a.kind)) },
     { title: 'Credit cards', items: active.filter((a) => a.kind === 'card'), route: 'cards' as const },

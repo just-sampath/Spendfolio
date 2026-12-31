@@ -12,6 +12,7 @@ import { statementBillProof } from '../src/domain/statement-reconciliation-work'
 import { cardMovementSelection } from '../src/data/card-activity'
 import { queryEvents } from '../src/data/queries'
 import { readCardAnalytics } from '../src/data/card-analytics'
+import { ownAccounts } from '../src/ui/shared/arrange'
 import { Book, cardBook, emi, pay, posting, spend } from './support/book'
 import { atClock } from './support/clock'
 const day='2026-12-24',nov:ReviewCycle={start:'2026-11-01',close:'2026-11-30',due:'2026-12-19'},dec:ReviewCycle={start:'2026-12-01',close:'2026-12-20',due:'2026-12-30'}
@@ -117,6 +118,15 @@ test('Undo of an issuer conversion restores the complete preexisting quote, not 
     terms:{name:'Nova',booked:1200000,months:3,first:1,rateBps:0,fee:0,taxBps:1800},posting:{rows:[{row:'row:2',component:'principal'}],time:'00:00'}})
   await b.restorable();await action(b,s,{type:'undo'});assert.deepEqual(await b.plan('manual-quote'),quote)
   assert.equal(await b.balance('card'),-1200000);await b.restorable()
+  // The empty account of the undone conversion stays, for the next conversion only.
+  const left='emi:manual-quote',accounts=await b.ledger.accounts();assert.equal(await b.balance(left),0)
+  assert.deepEqual(ownAccounts({accounts}).map(a=>a.id).sort(),['bank','card'])
+  const later={day:'2026-12-01'}
+  for(const change of [{type:'adjustment',account:left,amount:-5_00},{type:'reconcile',account:left,reported:-5_00},{type:'loan-draw',loan:left,account:'bank',amount:5_00}])
+    await rejectedUnchanged(b,()=>b.run({...later,...change}),/only that plan’s issuer postings/)
+  const empty=accounts.find(a=>a.id===left)!
+  await b.run({...later,type:'account',opening:0,account:{...empty,name:'My phone loan',institution:'Some bank'}})
+  await b.run({...later,type:'emi-convert',plan:'manual-quote'});assert.equal(await b.balance(left),-1200000);await b.restorable()
 })
 test('a source-created entry moved manually in Activity is reversed exactly once by Undo after Clear',async()=>{
   const b=await cardBook(),s=source([row(50000,nov.close,'Moved source purchase')]);await stage(b,s);await add(b,s,'Moved source purchase')

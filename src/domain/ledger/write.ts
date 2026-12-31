@@ -14,6 +14,7 @@ import type {
   Plan,
   Reserve,
 } from '../model'
+import { holdsUnbilled } from '../card-emi'
 import { addRollup, integer, key, money, must, sum } from '../math'
 import { applyRollup } from './rollup'
 
@@ -78,7 +79,7 @@ export function startWrite(reader: Reader, command: Command, was?: Entry) {
   /** Unbilled EMI principal belongs to its plan; only issuer postings move it. */
   const issuerOnly = async (id: Id) =>
     must(
-      !(await related<Plan>('plan', 'emiAccount', id)).length,
+      !holdsUnbilled(id) && !(await related<Plan>('plan', 'emiAccount', id)).length,
       'This account holds unbilled EMI principal, so only that plan’s issuer postings can change it. Choose the card or another account.',
     )
   const project = async (id: Id | undefined) => {

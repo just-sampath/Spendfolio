@@ -1,4 +1,4 @@
-import type { CardComponents, CardTerms, Installment, Plan } from './model'
+import type { CardComponents, CardTerms, Id, Installment, Plan } from './model'
 import { addMonths, allocate, dayInUse, integer, money, must, newId, sum, validDay } from './math'
 
 const Q = 100_000_000_000_000n
@@ -18,6 +18,8 @@ export const expectedRow = (x: Installment): CardComponents => ({
   feeGst: x.feeGst ?? 0,
   adjustment: 0,
 })
+/** An account for one plan's unbilled EMI principal. An undone conversion leaves it empty, with no plan that names it. */
+export const holdsUnbilled = (account: Id) => account.startsWith('emi:')
 /** Whether an unconverted quote offers Cancel. The ledger checks more before it cancels. */
 export const offersQuoteCancel = (p: Plan) => !p.emiAccount && !p.closed
 export const billTotal = (x: CardComponents) =>

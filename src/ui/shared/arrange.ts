@@ -1,3 +1,4 @@
+import { holdsUnbilled } from '../../domain/card-emi'
 import { live } from '../../domain/statements'
 import type { Account } from '../../domain/model'
 import type { Workspace } from './types'
@@ -41,7 +42,5 @@ export function arrange(w: Workspace): Workspace {
 }
 /** Accounts a person can pay from or adjust. An unbilled EMI balance belongs to
  * the bank: only its own conversion, instalment and closure postings move it. */
-export const ownAccounts = (data: Pick<Workspace, 'accounts' | 'plans'>): Account[] => {
-  const issuer = new Set(data.plans.map((p) => p.emiAccount))
-  return data.accounts.filter((a) => !issuer.has(a.id))
-}
+export const ownAccounts = (data: Pick<Workspace, 'accounts'>): Account[] =>
+  data.accounts.filter((account) => !holdsUnbilled(account.id))
