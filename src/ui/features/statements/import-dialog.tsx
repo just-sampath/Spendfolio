@@ -127,7 +127,15 @@ export function ImportDialog({
   async function read(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (!file || live.current || saveRequest.current) return
-    const f = submittedForm(e.currentTarget)
+    let phrase: string
+    try {
+      // The password box is drawn only once a PDF has asked for one.
+      const f = submittedForm(e.currentTarget)
+      phrase = asks(f, statementField.password, password) ? fieldText(f, statementField.password) : ''
+    } catch (err) {
+      setProblem(errorText(err))
+      return
+    }
     if (passwordInput.current) passwordInput.current.value = ''
     setPasswordEntered(false)
     const controller = new AbortController()
@@ -138,8 +146,6 @@ export function ImportDialog({
     setProgress({ phase: 'opening' })
     setReviewState()
     try {
-      // The password box is drawn only once a PDF has asked for one.
-      const phrase = asks(f, statementField.password, password) ? fieldText(f, statementField.password) : ''
       const { bytes, sourceHash } = await readStatementFile(file, signal)
       const existing = await ledger.statementPlacement(sourceHash)
       if (signal.aborted || live.current !== controller) return
