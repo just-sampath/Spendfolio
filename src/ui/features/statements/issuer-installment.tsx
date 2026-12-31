@@ -1,5 +1,5 @@
 import type { ScreenProps } from '../../shared/types'
-import { isTime, fmt, parseMoney, rupees } from '../../../domain/math'
+import { isTime, fmt, must, parseMoney, rupees } from '../../../domain/math'
 import { useMemo, useState } from 'react'
 import { ReceiptText } from 'lucide-react'
 import { billTotal, expectedRow } from '../../../domain/card-emi'
@@ -15,6 +15,7 @@ import {
 import type { InstallmentAction } from '../../../domain/statement-session'
 import { statementTime } from '../../../domain/statement-validation'
 import { Field } from '../../shared/components/panels'
+import { errorText } from '../../shared/errors'
 import { useStatementDraft } from './statement-drafts'
 import type { CashText, DraftTerms } from './commands/issuer-terms'
 import { textOf, partValue, termsOf } from './commands/issuer-terms'
@@ -69,7 +70,8 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
   const [split, setSplit] = useStatementDraft<CashText | undefined>(row.id, 'installment:split', undefined)
   const [confirmed, setConfirmed] = useState(false),
     [opening, setOpening] = useState(false),
-    [busy, setBusy] = useState(false)
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState('')
   const [time, setTime] = useStatementDraft(row.id, 'installment:time', rowTime(view, row))
   const [filled, setFilled] = useStatementDraft(row.id, 'installment:filled', !statementTime(row, view.source))
   const [remaining, setRemaining] = useStatementDraft(row.id, 'installment:remaining', '')
@@ -111,6 +113,7 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
     setConfirmed(false)
     setOpening(false)
     setSplit(undefined)
+    setError('')
   }
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -118,10 +121,11 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
     let left: number | undefined
     try {
       left = remaining.trim() ? parseMoney(remaining) : undefined
-    } catch {
+      must(left === undefined || left >= 0, "Issuer's remaining principal cannot be negative.")
+    } catch (err) {
+      setError(errorText(err))
       return
     }
-    if (left !== undefined && left < 0) return
     const group = refs.some((x) => x.component !== undefined)
     const posting: InstallmentAction = {
       rows: refs,
@@ -243,7 +247,7 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
             </p>
           )}
           {(mode === 'choose' || mode === 'running') && (
-            <form autoComplete="off" className="review-issuer-form" onSubmit={submit}>
+            <form autoComplete="off" className="review-issuer-form" onSubmit={submit} onChange={() => setError('')}>
               {mode === 'choose' && (
                 <Field label="Installment on an existing plan">
                   <select
@@ -346,6 +350,11 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
                     />{' '}
                     I checked the issuer terms and actual amount for this installment.
                   </label>
+                  {error && (
+                    <p className="notice error" role="alert">
+                      {error}
+                    </p>
+                  )}
                   <button className="button primary" disabled={!enable}>
                     {busy ? 'Saving…' : mode === 'running' ? 'Bring in EMI debt' : 'Record actual installment'}
                   </button>

@@ -86,6 +86,28 @@ test('an installment on an existing plan is recorded with its lines, typed time 
   await book.restorable()
 })
 
+for (const [typed, reason] of [
+  ['eight thousand', 'Enter rupees with up to two decimal places.'],
+  ['-8000', "Issuer's remaining principal cannot be negative."],
+])
+  test('a remaining principal of "' + typed + '" is refused with its reason', async () => {
+    const { review } = await existingPlan()
+    const filled = [chooseInstallment, ui.set(remainingLabel, typed), ui.tick('I checked the issuer terms')]
+    const submit: Step = (tree) => {
+      const form = find(tree, (_, type) => type === 'form')
+      void (form.props.onSubmit as (event: unknown) => Promise<void>)({ preventDefault: () => {} })
+    }
+    const before = review.sent.length
+    const refused = await installmentForm(review, [...filled, submit])
+    assert.match(refused.html, /<p class="notice error" role="alert">/)
+    assert.ok(refused.html.replaceAll('&#x27;', "'").includes(reason), refused.html)
+    assert.equal(review.sent.length, before)
+
+    const changed: Step = (tree) => (find(tree, (_, type) => type === 'form').props.onChange as () => void)()
+    const cleared = await installmentForm(review, [...filled, submit, changed])
+    assert.doesNotMatch(cleared.html, /role="alert"/)
+  })
+
 const running = [
   line('2026-11-13', 'EMI PRIN NBR 10001 4/6', 4024_02, { kind: 'emi', time: '00:00' }),
   line('2026-11-13', 'EML INT NBR 10001 4/6', 152_79, { kind: 'fees', time: '00:00' }),
