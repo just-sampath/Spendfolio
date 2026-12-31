@@ -1,6 +1,6 @@
 import { DiscardDraft } from '../shared/components/discard-dialog'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, BarChart3, LockKeyhole, Menu, Plus, ShieldCheck } from 'lucide-react'
+import { BarChart3, LockKeyhole, Menu, Plus, ShieldCheck } from 'lucide-react'
 import { restorableUntil } from '../../domain/journal-operations'
 import type { Filters } from '../../data/queries'
 import { Ledger } from '../../data/repository'
@@ -16,7 +16,10 @@ import { RecoveryBoundary, loadView } from '../shared/components/recovery-bounda
 import { ScreenMemory } from '../shared/screen-history'
 import type { Route, ScreenProps } from '../shared/types'
 import { Gate } from './unlock'
-import { screens, primaryNav, menuGroups } from './screens'
+import { screens } from './screens'
+import { Sidebar } from './sidebar'
+import { MobileNav } from './mobile-nav'
+import { MoreMenu } from './more-menu'
 import { Forms, Detail, warmEditorAtIdle } from './editor-module'
 import { loadWorkspace } from './load-workspace'
 import { useBookCalendar } from './use-book-calendar'
@@ -206,36 +209,7 @@ function MoneyBook({
       >
         Skip to content
       </a>
-      <aside className="sidebar">
-        <Button tone="bare" className="app-brand" onClick={() => navigate('overview')} aria-label="Spendfolio, Today">
-          <Mark />
-          <span>
-            Spendfolio<small>MONEY BOOK</small>
-          </span>
-        </Button>
-        <nav aria-label="Main navigation" className="desk-nav">
-          {primaryNav.map(({ id, name, Icon }) => (
-            <Button tone="bare" key={id} onClick={() => navigate(id)} aria-current={active === id ? 'page' : undefined}>
-              <Icon size={18} />
-              <span>{name}</span>
-            </Button>
-          ))}
-          <Button tone="bare" onClick={auxiliary} aria-label="More sections">
-            <Menu size={18} />
-            <span>All tools</span>
-          </Button>
-        </nav>
-        <div className="side-end">
-          <span className="secure-pip" />
-          <div>
-            <strong>{demo ? 'Sample book' : 'Private vault'}</strong>
-            <small>{demo ? 'Synthetic data · not saved' : 'Encrypted on this device'}</small>
-          </div>
-          <Button tone="icon" aria-label={demo ? 'Exit sample workspace' : 'Lock vault'} onClick={lock}>
-            {demo ? <ArrowLeft size={16} /> : <LockKeyhole size={16} />}
-          </Button>
-        </div>
-      </aside>
+      <Sidebar active={active} demo={demo} navigate={navigate} openMenu={auxiliary} lock={lock} />
       <div className="app-content">
         <header className="topbar">
           <div className="top-identity">
@@ -365,39 +339,8 @@ function MoneyBook({
           </footer>
         </main>
       </div>
-      <nav className="mobile-nav" aria-label="Quick navigation">
-        {primaryNav.slice(0, 4).map(({ id, name, Icon }) => (
-          <Button tone="bare" key={id} aria-current={active === id ? 'page' : undefined} onClick={() => navigate(id)}>
-            <Icon size={19} />
-            {name}
-          </Button>
-        ))}
-        <Button tone="primary" className="mobile-add" aria-label="New entry" onClick={() => open({ kind: 'entry' })}>
-          <Plus size={19} />
-          <span>Add</span>
-        </Button>
-      </nav>
-      {more && (
-        <Modal close={() => setMore(false)} title="All tools" className="more-modal">
-          <div className="more-list">
-            {menuGroups.map(({ name, items }) => (
-              <section key={name}>
-                <h3>{name}</h3>
-                {items.map(({ id, name, Icon }) => (
-                  <Button key={id} onClick={() => navigate(id)}>
-                    <Icon size={17} />
-                    {name}
-                  </Button>
-                ))}
-              </section>
-            ))}
-            <Button onClick={lock}>
-              <LockKeyhole size={17} />
-              {demo ? 'Exit sample' : 'Lock vault'}
-            </Button>
-          </div>
-        </Modal>
-      )}
+      <MobileNav active={active} navigate={navigate} open={open} />
+      {more && <MoreMenu demo={demo} close={closeMenu} navigate={navigate} lock={lock} />}
       {discard && (
         <DiscardDraft
           keep={() => setDiscard(null)}
