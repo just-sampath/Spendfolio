@@ -117,13 +117,14 @@ export function reviewPosting(
           return [key, parseMoney(get(key) || '0')]
         }),
       ) as unknown as CardComponents)
-  const remaining = get(field.remaining)
+  const remaining = get(field.remaining).trim() ? parseMoney(get(field.remaining)) : undefined
+  must(remaining === undefined || remaining >= 0, "Issuer's remaining principal cannot be negative.")
   return {
     ...meta,
     kind,
     plan,
     installment: required(field.installment),
     ...(components ? { components } : {}),
-    ...(remaining ? { remaining: parseMoney(remaining) } : {}),
+    ...(remaining !== undefined ? { remaining } : {}),
   }
 }

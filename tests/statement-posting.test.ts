@@ -170,3 +170,11 @@ test('issuer terms keep the bounds for installments, interest and tax', () => {
   ])
     assert.equal(validIssuerTerms({ ...terms, ...change }), false)
 })
+
+test('the remaining principal of a posted EMI follows the same rules as on its own form', () => {
+  const emi = { ...options, kind: 'emi' as const }
+  const posted = (remaining: string) => reviewPosting(form({ installment: 'one', remaining }), emi)
+  assert.equal((posted('0') as { remaining?: number }).remaining, 0)
+  assert.equal('remaining' in posted('  ')!, false)
+  assert.throws(() => posted('-0.01'), /remaining principal cannot be negative/)
+})
