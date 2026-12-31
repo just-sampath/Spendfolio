@@ -40,8 +40,9 @@ const inr = new Intl.NumberFormat('en-IN', {
   maximumFractionDigits: 2,
   minimumFractionDigits: 2,
 })
-/** Every amount shows its paise, so two figures always compare at a glance. */
-export const fmt = (n: Paise) => inr.format((n + 0) / 100)
+/** Every amount shows its paise, so two figures always compare at a glance. A negative one is written
+ * with a true minus sign, for reading only: files and typed amounts keep the plain hyphen. */
+export const fmt = (n: Paise) => inr.format((n + 0) / 100).replace('-', '−')
 export const newId = (): Id => crypto.randomUUID()
 export const FIRST_DAY = '1900-01-01',
   LAST_DAY = '2199-12-31'

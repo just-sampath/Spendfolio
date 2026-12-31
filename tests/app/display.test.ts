@@ -12,7 +12,7 @@ import type { Workspace } from '../../src/ui/shared/core/types'
 
 const plain=(s:string)=>s.replace(/\s/g,'')
 test('amounts always show paise',()=>{
-  assert.deepEqual([10050,12000,0,-0,-5,1_00_000_00].map(n=>plain(fmt(n))),['₹100.50','₹120.00','₹0.00','₹0.00','-₹0.05','₹1,00,000.00'])
+  assert.deepEqual([10050,12000,0,-0,-5,1_00_000_00].map(n=>plain(fmt(n))),['₹100.50','₹120.00','₹0.00','₹0.00','−₹0.05','₹1,00,000.00'])
 })
 test('chart marks are round rupees that grow evenly, never ₹0k',()=>{
   assert.deepEqual(chartAxis(500_00).marks.map(m=>m.label),['₹600','₹400','₹200','₹0'])
