@@ -6,7 +6,7 @@ import type { EntryMode, EntryRequest } from '../../../shared/types'
 import type { FormProps } from './form-shell'
 import { useChoiceByMode } from './use-choice-by-mode'
 import type { EntryLink } from './entry-link'
-import { entryLinkId } from './entry-link'
+import { entryLinkId, useCurrentLink } from './entry-link'
 
 /** The entries that the form starts from or points to, and what the ledger says about them. */
 export function useEntrySources(
@@ -23,7 +23,8 @@ export function useEntrySources(
     return entry
   })
   const originalEntry = original ?? originalRead.value
-  const [purchaseLink, setEntryLink] = useChoiceByMode<EntryLink>(mode, { kind: 'none' })
+  const [pickedLink, setEntryLink] = useChoiceByMode<EntryLink>(mode, { kind: 'none' })
+  const purchaseLink = useCurrentLink(pickedLink, p)
   const refundPurchase = req.kind === 'entry' && mode === 'refund' ? entryLinkId(purchaseLink, req.purchase) : undefined
   const refundRead = useRead(refundPurchase, p.rev, async () => {
     const claim = await p.ledger.document<Claim>(refundPurchase!)

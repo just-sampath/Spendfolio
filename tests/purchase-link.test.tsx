@@ -10,6 +10,7 @@ import { LinkedPurchase } from '../src/ui/features/entries/forms/fields'
 import type { EntryLink } from '../src/ui/features/entries/forms/entry-link'
 import {
   entryLinkId,
+  recentEntryLink,
   requirePurchaseSelection,
   requireCashbackSelection,
 } from '../src/ui/features/entries/forms/entry-link'
@@ -22,6 +23,8 @@ import { entryDefaults, oneNoteEntry } from '../src/ui/features/entries/commands
 import type { Claim } from '../src/domain/model'
 import { drawnNames, renderedForm, submittedControls } from './support/rendered-form'
 import { entryAfter, screen } from './support/entry-steps'
+import type { EntryState } from './support/entry-steps'
+import { find, openEditor } from './support/open-form'
 import { EntryModeFields } from '../src/ui/features/entries/forms/mode-fields'
 import type { EntryRequest } from '../src/ui/shared/types'
 
@@ -313,4 +316,45 @@ test('choosing a recent ₹7 credit instead of a hidden older ₹3 credit links 
   assert.equal(draw().data.get(entryField.credit), '')
   assert.equal(draw().data.get(entryField.creditReference), 'old-credit-a')
   requireCashbackSelection(draw(), selection)
+})
+
+test('a chosen purchase that is deleted while the form is open is shown as gone and is not saved', async () => {
+  const ledger = await demoBook()
+  for (const id of ['kept', 'deleted'])
+    await ledger.command({
+      id,
+      day: '2026-11-20',
+      label: id,
+      type: 'purchase',
+      funding: [{ account: 'card', amount: 10000 }],
+      category: 'food',
+      shares: [],
+    })
+  const chosen = async (id: string) => recentEntryLink(await ledger.entry(id))
+  const links = { kept: await chosen('kept'), deleted: await chosen('deleted') }
+  await ledger.command({ id: 'removal', day: DEMO_DATE, label: 'Delete', type: 'delete', entry: 'deleted' })
+  const p = screen(ledger, await loadWorkspace(ledger, DEMO_MONTH), await ledger.adapter.revision())
+  // Neither is among the recent entries, which say nothing about them.
+  assert.ok(!p.data.recent.some(({ id }) => id in links))
+
+  const pick = (link: EntryLink) => (tree: ReactNode) =>
+    (find(tree, (props) => 'selectPurchase' in props).props.selectPurchase as (link: EntryLink) => void)(link)
+  const pickInEntry = (link: EntryLink) => (tree: ReactNode) =>
+    (find(tree, (props) => 'state' in props).props.state as EntryState).setEntryLink(link)
+  const forms = [
+    { req: { kind: 'plan' }, choose: pick },
+    ...(['cashback', 'settle-in', 'card-payment'] as const).map((entryKind) => ({
+      req: { kind: 'entry', entryKind, account: 'card' } as const,
+      choose: pickInEntry,
+    })),
+  ] as const
+  for (const { req, choose } of forms)
+    for (const [id, link] of Object.entries(links)) {
+      const { html } = await openEditor(p, req, [choose(link)])
+      const gone = html.includes('Selected purchase is no longer available')
+      assert.equal(gone, id === 'deleted', req.kind + ' ' + id)
+      const form = renderedForm('<form>' + html + '</form>')
+      if (gone) assert.throws(() => requirePurchaseSelection(form, link), /selected original purchase/)
+      else requirePurchaseSelection(form, link)
+    }
 })

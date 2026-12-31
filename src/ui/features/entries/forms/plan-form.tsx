@@ -1,7 +1,7 @@
 import { entryField } from '../field-contract'
 import { useState } from 'react'
 import type { EntryLink } from './entry-link'
-import { requirePurchaseSelection } from './entry-link'
+import { requirePurchaseSelection, useCurrentLink } from './entry-link'
 import { CardFields } from '../card-fields'
 import { ownAccounts } from '../../../shared/arrange'
 import { Field } from '../../../shared/components/panels'
@@ -19,7 +19,8 @@ export function PlanForm({ form, label }: { form: FormProps<Extract<FormRequest,
   const base = useFormBase(p, label)
   const [cardMode, setCardMode] = useState(false)
   const [certainty, setCertainty] = useState<'estimated' | 'exact'>('exact')
-  const [purchaseLink, setEntryLink] = useState<EntryLink>({ kind: 'none' })
+  const [pickedLink, setEntryLink] = useState<EntryLink>({ kind: 'none' })
+  const purchaseLink = useCurrentLink(pickedLink, p)
   const own = ownAccounts(data)
   const projectOpts = data.projects.map((s) => (
     <option value={s.id} key={s.id}>

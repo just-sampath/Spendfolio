@@ -1,7 +1,9 @@
 import type { Entry } from '../../../../domain/model'
 import type { SubmittedForm } from '../../../shared/form-data'
 import { must } from '../../../../domain/math'
+import { useRead } from '../../../shared/components/reading'
 import { readLinkedCredit, readLinkedPurchase } from '../commands/read'
+import type { FormProps } from './form-shell'
 
 /** A recent selection and an older reference are two ways to choose one journal entry. */
 export type EntryLink = { kind: 'none' } | { kind: 'recent'; entry: Entry } | { kind: 'reference'; text: string }
@@ -14,6 +16,14 @@ export function entryLinkId(link: EntryLink, fixed?: string) {
     fixed?.trim() ||
     (link.kind === 'recent' ? link.entry.id : link.kind === 'reference' ? link.text.trim() || undefined : undefined)
   )
+}
+
+/** The picked entry as the ledger has it now, since it can be deleted while the form is open.
+ * A failed read is safe to ignore: the entry stays as picked, and the ledger checks it again on save. */
+export function useCurrentLink(link: EntryLink, p: Pick<FormProps['p'], 'ledger' | 'rev'>) {
+  const id = link.kind === 'recent' ? link.entry.id : undefined
+  const { value: entry } = useRead(id, p.rev, () => p.ledger.entry(id!))
+  return id && entry ? recentEntryLink(entry) : link
 }
 
 export function requirePurchaseSelection(form: SubmittedForm, link: EntryLink, fixed?: string, offered?: boolean) {
