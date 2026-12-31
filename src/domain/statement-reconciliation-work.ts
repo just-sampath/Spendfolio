@@ -855,7 +855,9 @@ export function printedReviewCycle(source: StatementImport) {
   try {
     validateReviewCycle(source, cycle, today())
     if (dayDistance(c.start, c.close) <= 93) return cycle
-  } catch {}
+  } catch {
+    /* The printed dates break a rule, so the review asks for the cycle instead. */
+  }
 }
 export async function issuerIdentityForPlan(r: Reader, source: StatementImport, plan: Plan) {
   const [sources, reviews] = await Promise.all([

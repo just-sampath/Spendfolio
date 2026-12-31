@@ -48,6 +48,9 @@ function wordsAt(str: string, x: number, y: number, width: number, h: number): W
     }))
     .filter((w) => w.t.length <= 400)
 }
+/** Closing comes last. What was read, or the first error, is already decided. */
+const ignoreClosing = () => {}
+
 async function textPage(page: PDFPageProxy, v: PageViewport, check: () => void) {
   const vt = v.transform,
     words: Word[] = []
@@ -79,13 +82,15 @@ async function textPage(page: PDFPageProxy, v: PageViewport, check: () => void) 
     }
     return words
   } finally {
-    if (!ended) await reader.cancel().catch(() => {})
+    if (!ended) await reader.cancel().catch(ignoreClosing)
     reader.releaseLock()
   }
 }
 function bounded<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   if (signal.aborted) {
-    void promise.catch(() => {})
+    void promise.catch(() => {
+      /* The caller is told that reading was cancelled, however this ends. */
+    })
     return Promise.reject(abort())
   }
   return new Promise((resolve, reject) => {
@@ -145,7 +150,7 @@ export async function readCardEnding(bytes: Uint8Array<ArrayBuffer>, password: s
   } finally {
     clearTimeout(timer)
     outer?.removeEventListener('abort', cancel)
-    await loader.destroy().catch(() => {})
+    await loader.destroy().catch(ignoreClosing)
   }
 }
 
@@ -178,10 +183,10 @@ export async function decodeStatementPdf(
   const free = () => {
     activeRender?.cancel()
     if (ocr) {
-      void ocr.terminate().catch(() => {})
+      void ocr.terminate().catch(ignoreClosing)
       ocr = undefined
     }
-    destroying ??= loader.destroy().catch(() => {})
+    destroying ??= loader.destroy().catch(ignoreClosing)
   }
   signal.addEventListener('abort', free, { once: true })
   try {
@@ -213,7 +218,7 @@ export async function decodeStatementPdf(
             const engine = await bounded(import('./ocr'), signal)
             const started = engine.openOCR().then((w) => {
               if (signal.aborted) {
-                void w.terminate().catch(() => {})
+                void w.terminate().catch(ignoreClosing)
                 throw abort()
               }
               return w

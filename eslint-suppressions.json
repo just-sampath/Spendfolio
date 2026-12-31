@@ -1,19 +1,4 @@
 {
-  "src/data/statement-pdf/pdf.ts": {
-    "spendfolio/no-empty-catch": {
-      "count": 6
-    }
-  },
-  "src/data/vault.ts": {
-    "spendfolio/no-empty-catch": {
-      "count": 8
-    }
-  },
-  "src/domain/statement-reconciliation-work.ts": {
-    "spendfolio/no-empty-catch": {
-      "count": 1
-    }
-  },
   "src/main.tsx": {
     "@typescript-eslint/no-floating-promises": {
       "count": 1
