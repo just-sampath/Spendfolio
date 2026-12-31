@@ -1,22 +1,15 @@
 import { statementField } from './field-contract'
 import { ReadNotice, useRead } from '../../shared/components/reading'
 import { useState } from 'react'
-import { Check, Link2 } from 'lucide-react'
+import { Link2 } from 'lucide-react'
 import type { ReviewRowProjection, ReviewView } from '../../../domain/statement-reconciliation-work'
-import { hdfcLaterTax, installmentEvidence, installmentParts } from '../../../domain/statement-emi'
-import { fmt, sum } from '../../../domain/math'
-import {
-  emiParts,
-  inlineKinds,
-  isReviewLink,
-  possibleEmiRow,
-  sourceRow,
-} from '../../../domain/statement-reconciliation'
-import { dayDistance } from '../../../domain/statement-rows'
-import type { EmiPart, ReviewRowRef } from '../../../domain/statement-reconciliation'
+import { hdfcLaterTax, installmentEvidence } from '../../../domain/statement-emi'
+import { fmt } from '../../../domain/math'
+import { inlineKinds, isReviewLink } from '../../../domain/statement-reconciliation'
+import { reviewGroup } from '../../../domain/statement-choices'
+import type { EmiPart } from '../../../domain/statement-reconciliation'
 import { unsupportedStatementType } from '../../../domain/statement-import'
 import type { StatementImportRow } from '../../../domain/statement-import'
-import { Field } from '../../shared/components/panels'
 import { entryNames } from '../../shared/labels'
 import { IssuerConversion } from './issuer-conversion'
 import { IssuerInstallment } from './issuer-installment'
@@ -24,51 +17,16 @@ import { IssuerTax } from './issuer-tax'
 import { useStatementDraft } from './statement-drafts'
 import type { ScreenProps } from '../../shared/types'
 import type { ReviewData } from './use-statement-review'
-import { rowNames, names, day, number, blocked, displayTime, printedTime } from './review-labels'
+import { rowNames, day, number, blocked, displayTime, printedTime } from './review-labels'
 import type { Save, Session, ValidatedRow } from './review-labels'
 import { PossibleCorrection } from './possible-correction'
 import { PostForm } from './post-form'
 import { Button } from '../../shared/components/button'
-import { RadioInput, Select, TextInput, Tick } from '../../shared/components/inputs'
+import { RadioInput, Tick } from '../../shared/components/inputs'
+import { LinkedDecision } from './linked-decision'
+import { EmiGroup } from './emi-group'
+import { SetAside } from './set-aside'
 
-export function MoveNext({
-  label,
-  disabled,
-  move,
-}: {
-  label: string
-  disabled: boolean
-  move: () => Promise<boolean>
-}) {
-  const [open, setOpen] = useState(false)
-  return (
-    <>
-      <Button
-        size="compact"
-        className="validate-row-action"
-        aria-expanded={open}
-        disabled={disabled}
-        onClick={() => setOpen(!open)}
-      >
-        Move to next bill
-      </Button>
-      {open && (
-        <div className="validate-inline-confirm">
-          <p>
-            Move “{label}” to the next bill? Its date and amount stay the same. The printed totals of past bills do not
-            change.
-          </p>
-          <Button size="compact" disabled={disabled} onClick={() => setOpen(false)}>
-            Keep here
-          </Button>
-          <Button tone="primary" size="compact" disabled={disabled} onClick={() => move()}>
-            Confirm next bill
-          </Button>
-        </div>
-      )}
-    </>
-  )
-}
 export function RowEditor({
   ledger,
   rev,
@@ -111,34 +69,16 @@ export function RowEditor({
   const [parts, setParts] = useStatementDraft<Record<string, EmiPart>>(row.id, 'parts', {})
   const [later, setLater] = useStatementDraft<'defer' | 'skip'>(row.id, 'later', 'defer')
   const [reason, setReason] = useStatementDraft(row.id, 'reason', '')
-  const r = view.review!,
-    linked = state.decision && isReviewLink(state.decision) ? state.decision : undefined
+  const linked = state.decision && isReviewLink(state.decision) ? state.decision : undefined
   const issuerInstallment = installmentEvidence(view.source, row),
     issuerTax = hdfcLaterTax(view.source, row)
-  const issuerRefs = issuerInstallment ? installmentParts(view.source, row) : []
-  const groupable =
-    !issuerInstallment &&
-    !issuerTax &&
-    possibleEmiRow(row) &&
-    view.source.data.rows.some((x) => x.id !== row.id && possibleEmiRow(x) && dayDistance(x.day, row.day) <= 7)
-  const eligibleParts = groupable
-    ? view.source.data.rows
-        .filter(
-          (x) =>
-            possibleEmiRow(x) &&
-            dayDistance(x.day, row.day) <= 7 &&
-            !r.decisions.some((d) => isReviewLink(d) && d.rows.some((ref) => ref.row === x.id)),
-        )
-        .slice(0, 70)
-    : []
-  const refs: ReviewRowRef[] = issuerRefs.length
-    ? issuerRefs
-    : group
-      ? Object.entries(parts)
-          .map(([row, component]) => ({ row, component }))
-          .filter((ref) => eligibleParts.some((x) => x.id === ref.row))
-      : [{ row: row.id }]
-  const validGroup = issuerRefs.length > 0 || !group || (refs.some((x) => x.row === row.id) && refs.length <= 24)
+  const {
+    groupable,
+    eligible: eligibleParts,
+    refs,
+    valid: validGroup,
+    amount: groupAmount,
+  } = reviewGroup(view.source, row, view.review!.decisions, group, parts)
   const allowed = inlineKinds(row, view.source)
   const key = JSON.stringify([view.source.id, refs, group])
   const read = useRead(linked || mode !== 'link' || !validGroup ? undefined : key, view.revision, async (signal) => {
@@ -156,10 +96,6 @@ export function RowEditor({
   })
   const candidates = read.updating ? undefined : read.value
   const active = candidates?.items.find((c) => c.entry.id === pick && !c.ownedBy && !c.unavailable)
-  const groupAmount =
-    issuerRefs.length > 1 || (group && validGroup)
-      ? sum(refs.map((x) => sourceRow(view.source, x.row).amount))
-      : row.amount
   const reset = (next: 'link' | 'post' | 'dismiss') => {
     setMode(next)
     setAccept(false)
@@ -202,45 +138,14 @@ export function RowEditor({
         </div>
       )}
       {linked ? (
-        <div className="review-linked">
-          {state.changed === 'unsupported-type' ? (
-            <p className="notice">
-              The old posting stays in Activity until you correct it. This line no longer counts as matched.
-            </p>
-          ) : state.changed ? (
-            <p className="notice">
-              The original movement was{' '}
-              {state.changed === 'replaced'
-                ? 'replaced or restored'
-                : state.changed === 'cancelled'
-                  ? 'taken back'
-                  : state.changed === 'cycle'
-                    ? 'moved to another cycle'
-                    : 'changed'}
-              . Its old link remains in history but no longer counts as matched.
-            </p>
-          ) : (
-            <p>
-              <Check size={16} /> {linked.mode === 'post' ? 'Posted and linked' : 'Linked without reposting'} ·{' '}
-              {day(linked.movement.day)} · {entryNames[linked.movement.kind]}
-            </p>
-          )}
-          {linked.rows.length > 1 && (
-            <p className="caption">
-              This is one posting using {linked.rows.length} source rows. Clearing it reopens the whole group.
-            </p>
-          )}
-          <Tick checked={accept} onChange={(e) => setAccept(e.target.checked)} disabled={disabled}>
-            Remove only this review decision. Do not take back or change the journal entry.
-          </Tick>
-          <Button
-            size="compact"
-            disabled={disabled || !accept}
-            onClick={() => save({ type: 'clear', row: row.id }, 'Link cleared. The ledger was not changed.')}
-          >
-            Clear decision
-          </Button>
-        </div>
+        <LinkedDecision
+          changed={state.changed}
+          link={linked}
+          accept={accept}
+          setAccept={setAccept}
+          disabled={disabled}
+          clear={() => save({ type: 'clear', row: row.id }, 'Link cleared. The ledger was not changed.')}
+        />
       ) : (
         <>
           {state.decision && !isReviewLink(state.decision) && (
@@ -316,59 +221,19 @@ export function RowEditor({
             </div>
           )}
           {mode !== 'dismiss' && groupable && (
-            <div className="review-group">
-              <Tick
-                checked={group}
-                onChange={(e) => {
-                  setGroup(e.target.checked)
-                  setParts({})
-                  setPick('')
-                  setAccept(false)
-                }}
-                disabled={disabled}
-              >
-                Group lines for one billed EMI
-              </Tick>
-              {group && (
-                <div className="review-emi-rows" aria-label="Choose actual EMI components">
-                  <p className="caption">
-                    Identify each line’s component from the issuer’s actual bill. Do not use estimates or combine
-                    different instalments. You must include this row.
-                  </p>
-                  {eligibleParts.map((candidate) => (
-                    <Field
-                      key={candidate.id}
-                      label={'#' + number(candidate.id) + ' ' + candidate.description + ' · ' + fmt(candidate.amount)}
-                    >
-                      <Select
-                        value={parts[candidate.id] ?? ''}
-                        disabled={disabled}
-                        onChange={(e) => {
-                          const next = { ...parts }
-                          if (e.target.value) next[candidate.id] = e.target.value as EmiPart
-                          else delete next[candidate.id]
-                          setParts(next)
-                          setPick('')
-                          setAccept(false)
-                        }}
-                      >
-                        <option value="">Not included</option>
-                        {emiParts.map((k) => (
-                          <option value={k} key={k}>
-                            {names[k]}
-                          </option>
-                        ))}
-                      </Select>
-                    </Field>
-                  ))}
-                  {validGroup && (
-                    <strong>
-                      {refs.length} source {refs.length === 1 ? 'row' : 'rows'} · {fmt(groupAmount)} billed
-                    </strong>
-                  )}
-                </div>
-              )}
-            </div>
+            <EmiGroup
+              eligibleParts={eligibleParts}
+              group={group}
+              setGroup={setGroup}
+              parts={parts}
+              setParts={setParts}
+              setPick={setPick}
+              setAccept={setAccept}
+              refs={refs}
+              validGroup={validGroup}
+              groupAmount={groupAmount}
+              disabled={disabled}
+            />
           )}
           {mode === 'link' && (
             <>
@@ -501,47 +366,15 @@ export function RowEditor({
             </>
           )}
           {mode === 'dismiss' && (
-            <form
-              autoComplete="off"
-              onSubmit={async (e) => {
-                e.preventDefault()
-                if (!disabled && reason.trim())
-                  await save(
-                    { type: 'dismiss', row: row.id, mode: later, reason },
-                    'Review decision saved. No money moved.',
-                  )
-              }}
-              className="review-later"
-            >
-              <Field label="Review decision">
-                <Select
-                  value={later}
-                  disabled={disabled}
-                  onChange={(e) => setLater(e.target.value as 'defer' | 'skip')}
-                >
-                  <option value="defer">Defer until I have more details</option>
-                  <option value="skip">Skip this line with a reason</option>
-                </Select>
-              </Field>
-              <Field label="Reason">
-                <TextInput
-                  maxLength={260}
-                  required
-                  value={reason}
-                  disabled={disabled}
-                  onChange={(e) => setReason(e.target.value)}
-                  placeholder="For example, issuer type is unclear"
-                />
-              </Field>
-              <p className="caption">
-                Skipped and deferred rows remain unresolved. Neither action posts or makes a bill reconciled.
-              </p>
-              <div className="form-actions">
-                <Button type="submit" tone="primary" disabled={disabled || !reason.trim()}>
-                  {later === 'defer' ? 'Defer row' : 'Skip row'}
-                </Button>
-              </div>
-            </form>
+            <SetAside
+              row={row}
+              later={later}
+              setLater={setLater}
+              reason={reason}
+              setReason={setReason}
+              disabled={disabled}
+              save={save}
+            />
           )}
         </>
       )}
