@@ -3,25 +3,30 @@ import { ChevronDown, Paperclip } from 'lucide-react'
 import { localTime } from '../../../../domain/math'
 import { receiptTypes } from '../../../../data/repository'
 import { Field } from '../../../shared/components/panels'
-import type { EntryMode, ScreenProps } from '../../../shared/types'
+import type { EntryMode, EntryRequest, ScreenProps } from '../../../shared/types'
 import { entryField } from '../field-contract'
 import { titleSlot } from '../form-draft'
 import { EntryWhen } from '../editor-controls'
 import { NameField, NoteField } from './fields'
-import type { EntrySectionProps } from './entry-section-props'
+import type { EntryState } from './entry-section-props'
 import { FileInput, TextInput } from '../../../shared/components/inputs'
+import { Button } from '../../../shared/components/button'
 
 export function EntryDateTime({
-  req,
-  state,
+  mode,
+  action,
+  source: dup,
+  originalEntry,
+  formDate,
+  setEntryDay,
   day,
   today,
-}: Omit<EntrySectionProps, 'data'> & {
-  day: string
-  today: ScreenProps['todayForAction']
-}) {
-  const { mode, formDate, originalEntry, setEntryDay } = state
-  const { dup } = state.defaults
+}: Pick<EntryState, 'mode' | 'originalEntry' | 'formDate' | 'setEntryDay'> &
+  Pick<EntryRequest, 'action'> & {
+    source: EntryState['defaults']['dup']
+    day: string
+    today: ScreenProps['todayForAction']
+  }) {
   return (
     <div className="form-grid wide entry-when-fields">
       {mode !== 'amend' && (
@@ -44,14 +49,14 @@ export function EntryDateTime({
         hint={
           mode === 'amend'
             ? 'Leave blank if historical time is unknown.'
-            : req.action === 'correct' && !dup?.time
+            : action === 'correct' && !dup?.time
               ? 'Original time is unknown; enter the corrected posting’s actual time.'
               : undefined
         }
         initial={
           mode === 'amend' || mode === 'reversal'
             ? (originalEntry?.time ?? (mode === 'amend' ? '' : localTime()))
-            : req.action === 'correct'
+            : action === 'correct'
               ? (dup?.time ?? '')
               : localTime()
         }
@@ -66,7 +71,16 @@ export function EntryMetadata({
   state,
   singleNote,
   noteVisible,
-}: EntrySectionProps & { singleNote: boolean; noteVisible: boolean }) {
+}: {
+  data: Pick<ScreenProps['data'], 'catalog'>
+  req: Pick<EntryRequest, 'action'>
+  state: Pick<
+    EntryState,
+    'mode' | 'defaults' | 'originalEntry' | 'receiptName' | 'setReceiptName' | 'drafted' | 'draftCustomTitle'
+  >
+  singleNote: boolean
+  noteVisible: boolean
+}) {
   const { mode, originalEntry, receiptName, setReceiptName, drafted } = state
   const { dup, template } = state.defaults
   const receiptAllowed = mode !== 'amend' && req.action !== 'correct'
@@ -134,6 +148,30 @@ export function EntryMetadata({
         </details>
       )}
     </>
+  )
+}
+
+/** Several entries at once, or a saved template to start from. */
+export function TemplateShortcuts({
+  req,
+  templates,
+  open,
+}: Pick<ScreenProps, 'open'> & { req: EntryRequest; templates: ScreenProps['data']['templates'] }) {
+  return (
+    <div className="entry-switches wide">
+      <Button size="compact" onClick={() => open({ kind: 'batch' })}>
+        Several at once
+      </Button>
+      {templates.length > 0 && (
+        <div className="pick-template" role="group" aria-label="Quick templates">
+          {templates.map((t) => (
+            <Button key={t.id} tone="bare" className="badge soft" onClick={() => open({ ...req, template: t.id })}>
+              {t.name}
+            </Button>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }
 

@@ -1,23 +1,16 @@
 import { entryField, entryHasField } from '../field-contract'
-import { everyday, everydayKind } from '../commands/entry-defaults'
-import { Check, ShieldCheck } from 'lucide-react'
-import { dateName, fmt } from '../../../../domain/math'
-import { owes } from '../owed-check'
-import { Money } from '../../../shared/components/panels'
+import { everydayKind } from '../commands/entry-defaults'
 import { Modal } from '../../../shared/components/dialog'
-import { Button } from '../../../shared/components/button'
 import { ReadNotice } from '../../../shared/components/reading'
-import { EntryTypeMenu } from '../editor-controls'
-import { Amount } from '../form-fields'
-import { amountSlot, titleSlot } from '../form-draft'
 import type { EntryRequest } from '../../../shared/types'
-import { NameField, NoteField } from './fields'
+import { NoteField } from './fields'
 import type { FormProps } from './form-shell'
-import { AmountKeypad } from './amount-keypad'
-import { useEntryController, entryModeLabels as types } from './use-entry-controller'
+import { useEntryController } from './use-entry-controller'
 import { EntryModeFields } from './mode-fields'
 import { PurchaseExtras } from './purchase-fields'
-import { EntryDateTime, EntryMetadata } from './entry-context-fields'
+import { EntryDateTime, EntryMetadata, TemplateShortcuts } from './entry-context-fields'
+import { EntryAmountField, EntryDescription, EntryTypeSwitch, SettlementPreview } from './entry-lead-fields'
+import { EntryFooter } from './entry-footer'
 
 export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
   const { p, req, close, saving } = form
@@ -27,7 +20,6 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
     defaults,
     automaticLabel,
     mode,
-    busy,
     problem,
     title,
     submit,
@@ -35,26 +27,14 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
     original,
     originalRead,
     originalEntry,
-    sourceBlocked,
-    entryDefault,
-    discount,
-    useReward,
-    visibleAmount,
-    adjusting,
     amountInput,
-    amountProblem,
     setAmountProblem,
-    changeAmount,
     keypadOpen,
     setKeypadOpen,
-    amountMethod,
-    showKeypad,
-    useDeviceKeyboard,
     formRef,
     selectMode,
-    saveAmount,
   } = state
-  const { sub, template, insurance, dup, spent, samePoints, settlement } = defaults
+  const { dup, template, spent, samePoints, settlement } = defaults
   const fields = { data, req, state }
   const fast = req.kind === 'entry'
   const quickType = fast && Boolean(everydayKind(mode))
@@ -65,49 +45,10 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
       Boolean(req.action || req.template || req.holding || req.subscription || mode === 'amend' || originalEntry?.note))
   const useTemplates = quickType && !req.action && !req.holding && !req.subscription && mode === 'purchase'
   const takesAmount = entryHasField(mode, entryField.amount)
-  const amt = (
-    <Amount
-      key={amountSlot(mode)}
-      label={
-        mode === 'purchase'
-          ? 'Full amount (₹)'
-          : mode === 'valuation'
-            ? 'Absolute holding value (₹)'
-            : mode === 'adjustment'
-              ? 'Signed change (₹)'
-              : 'Amount (₹)'
-      }
-      name={entryField.amount}
-      initial={entryDefault}
-      prominent
-      onValue={changeAmount}
-      inputRef={amountInput}
-      inputMode={amountMethod === 'keypad' ? 'none' : 'decimal'}
-      error={amountProblem}
-      suffix={
-        mode === 'valuation'
-          ? 'Enter the confirmed value; only its difference is posted.'
-          : mode === 'adjustment'
-            ? owes(adjusting?.kind)
-              ? 'Use a minus sign to add to what you owe.'
-              : 'Use a minus sign to reduce this balance.'
-            : undefined
-      }
-    />
-  )
   const body = (
     <>
       {!req.subscription && !req.holding && !req.action && !settlement && !needsOriginal && (
-        <div className="entry-type wide">
-          <div className="segmented" role="group" aria-label="Common entry types">
-            {everyday.map((k) => (
-              <Button tone="bare" key={k} aria-pressed={mode === k} onClick={() => selectMode(k)}>
-                {types[k]}
-              </Button>
-            ))}
-          </div>
-          <EntryTypeMenu types={types} selected={mode} pick={selectMode} />
-        </div>
+        <EntryTypeSwitch mode={mode} selectMode={selectMode} />
       )}
       {mode === 'reversal' ? (
         <p className="notice wide">
@@ -117,46 +58,19 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
         </p>
       ) : null}
       <div className="form-grid wide" key={needsOriginal ? mode + originalEntry?.id : 'entry'}>
-        {settlement && (
-          <div className="settlement-preview wide" role="group" aria-label="Linked settlement">
-            <div>
-              <span className="eyebrow">{settlement.remaining > 0 ? 'REIMBURSEMENT' : 'REPAYMENT'}</span>
-              <strong>{settlement.label}</strong>
-              <small>
-                {data.accounts.find((a) => a.id === settlement.person)?.name} · {dateName(settlement.day, true)}
-              </small>
-            </div>
-            <div className="settlement-remaining">
-              <small>Outstanding</small>
-              <Money value={Math.abs(settlement.remaining)} />
-            </div>
-            <p>The outstanding amount is filled in. Change it for a partial settlement.</p>
-          </div>
-        )}
-        {takesAmount && amt}
-        {!singleNote && (
-          <NameField
-            key={titleSlot(mode, true)}
+        {settlement && <SettlementPreview settlement={settlement} accounts={data.accounts} />}
+        {takesAmount && (
+          <EntryAmountField
             mode={mode}
-            initial={
-              mode === 'reversal'
-                ? 'Reversal · ' + (originalEntry?.label ?? 'entry')
-                : mode === 'amend'
-                  ? originalEntry?.label
-                  : (dup?.label ??
-                    sub?.name ??
-                    insurance?.name ??
-                    template?.name ??
-                    (settlement
-                      ? ((settlement.remaining > 0 ? 'Reimbursement · ' : 'Repayment · ') + settlement.label).slice(
-                          0,
-                          100,
-                        )
-                      : undefined))
-            }
-            caption="Description"
+            entryDefault={state.entryDefault}
+            changeAmount={state.changeAmount}
+            amountInput={amountInput}
+            amountMethod={state.amountMethod}
+            amountProblem={state.amountProblem}
+            adjusting={state.adjusting}
           />
         )}
+        {!singleNote && <EntryDescription mode={mode} originalEntry={originalEntry} defaults={defaults} />}
         {mode === 'purchase' && (
           <datalist id="entry-description-suggestions">
             {data.catalog.merchants.map((m) => (
@@ -168,29 +82,36 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
           <EntryModeFields {...fields} />
         </div>
         {noteVisible && <NoteField initial={originalEntry?.note ?? dup?.note ?? template?.note} />}
-        <EntryDateTime req={req} state={state} day={p.day} today={p.todayForAction} />
-        {useTemplates && (
-          <div className="entry-switches wide">
-            <Button size="compact" onClick={() => p.open({ kind: 'batch' })}>
-              Several at once
-            </Button>
-            {data.templates.length > 0 && (
-              <div className="pick-template" role="group" aria-label="Quick templates">
-                {data.templates.map((t) => (
-                  <Button
-                    key={t.id}
-                    tone="bare"
-                    className="badge soft"
-                    onClick={() => p.open({ ...req, template: t.id })}
-                  >
-                    {t.name}
-                  </Button>
-                ))}
-              </div>
-            )}
-          </div>
+        <EntryDateTime
+          mode={mode}
+          action={req.action}
+          source={dup}
+          originalEntry={originalEntry}
+          formDate={state.formDate}
+          setEntryDay={state.setEntryDay}
+          day={p.day}
+          today={p.todayForAction}
+        />
+        {useTemplates && <TemplateShortcuts req={req} templates={data.templates} open={p.open} />}
+        {mode === 'purchase' && (
+          <PurchaseExtras
+            data={data}
+            project={req.project}
+            person={req.person}
+            defaults={defaults}
+            rewardCard={state.rewardCard}
+            setRewardCard={state.setRewardCard}
+            rewardPoints={state.rewardPoints}
+            setRewardPoints={state.setRewardPoints}
+            useReward={state.useReward}
+            discount={state.discount}
+            checkoutProgram={state.checkoutProgram}
+            visibleAmount={state.visibleAmount}
+            fundedAmount={state.fundedAmount}
+            draftProject={state.draftProject}
+            rows={state.rows}
+          />
         )}
-        {mode === 'purchase' && <PurchaseExtras {...fields} />}
         {req.action === 'correct' && (
           <>
             <p className="notice wide">
@@ -262,66 +183,27 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
             {problem}
           </p>
         )}
-        <div
-          className={
-            'modal-foot ' +
-            (hasKeypad
-              ? 'calculator-deck' + (keypadOpen ? ' keypad-open' : ' keypad-closed')
-              : fast
-                ? ''
-                : 'form-feedback')
-          }
-        >
-          {hasKeypad && (
-            <AmountKeypad
-              keypadOpen={keypadOpen}
-              amountMethod={amountMethod}
-              showKeypad={showKeypad}
-              hideKeypad={() => setKeypadOpen(false)}
-              useDeviceKeyboard={useDeviceKeyboard}
-              saving={saving}
-              busy={busy}
-              mode={mode}
-              amountInput={amountInput}
-              changeAmount={changeAmount}
-            />
-          )}
-          <div className="save-actions">
-            <p>
-              <ShieldCheck size={15} /> Stays on this device
-            </p>
-            <Button tone="secondary" disabled={saving || busy} onClick={close}>
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              tone="primary"
-              disabled={
-                saving ||
-                busy ||
-                sourceBlocked ||
-                (useReward && (discount === undefined || visibleAmount === undefined || discount > visibleAmount))
-              }
-            >
-              {busy ? (
-                'Saving…'
-              ) : (
-                <>
-                  <Check size={17} />{' '}
-                  {req.action === 'correct'
-                    ? 'Save correction'
-                    : fast && mode !== 'amend' && mode !== 'reversal'
-                      ? saveAmount !== undefined
-                        ? 'Save ' + fmt(saveAmount)
-                        : 'Record entry'
-                      : mode === 'reversal'
-                        ? 'Record reversal'
-                        : 'Save'}
-                </>
-              )}
-            </Button>
-          </div>
-        </div>
+        <EntryFooter
+          action={req.action}
+          fast={fast}
+          hasKeypad={hasKeypad}
+          saving={saving}
+          close={close}
+          mode={mode}
+          busy={state.busy}
+          keypadOpen={keypadOpen}
+          setKeypadOpen={setKeypadOpen}
+          amountMethod={state.amountMethod}
+          showKeypad={state.showKeypad}
+          useDeviceKeyboard={state.useDeviceKeyboard}
+          amountInput={amountInput}
+          changeAmount={state.changeAmount}
+          sourceBlocked={state.sourceBlocked}
+          useReward={state.useReward}
+          discount={state.discount}
+          visibleAmount={state.visibleAmount}
+          saveAmount={state.saveAmount}
+        />
       </form>
     </Modal>
   )

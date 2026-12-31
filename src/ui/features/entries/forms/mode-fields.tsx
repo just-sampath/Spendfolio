@@ -9,18 +9,28 @@ import { isBalanceMode } from './balance-account'
 import { LinkedPurchase, MoneyAccountField } from './fields'
 import { PurchaseBasics } from './purchase-fields'
 import { CreditFields, CardPaymentFields } from './credit-fields'
-import type { EntrySectionProps } from './entry-section-props'
+import type { EntryRequest, ScreenProps } from '../../../shared/types'
+import type { EntryState } from './entry-section-props'
 
-function TransferFields({ data, req, state }: EntrySectionProps) {
-  const { dup } = state.defaults
-  const liquid = data.accounts.filter((a) => liquidKinds.includes(a.kind))
-  const holders = data.accounts.filter((a) => holdingKinds.includes(a.kind))
+type Accounts = ScreenProps['data']['accounts']
+
+function TransferFields({
+  accounts,
+  account,
+  source: dup,
+}: {
+  accounts: Accounts
+  account: EntryRequest['account']
+  source: EntryState['defaults']['dup']
+}) {
+  const liquid = accounts.filter((a) => liquidKinds.includes(a.kind))
+  const holders = accounts.filter((a) => holdingKinds.includes(a.kind))
   return (
     <>
       <Field label="From">
         <Picker
           name={entryField.from}
-          initial={req.account ?? dup?.legs.find((l) => l.delta < 0)?.account}
+          initial={account ?? dup?.legs.find((l) => l.delta < 0)?.account}
           items={accOpts([...liquid, ...holders])}
         />
       </Field>
@@ -35,60 +45,104 @@ function TransferFields({ data, req, state }: EntrySectionProps) {
   )
 }
 
-function IncomeFields({ data, req, state }: EntrySectionProps) {
-  const { dup } = state.defaults
-  const liquid = data.accounts.filter((a) => liquidKinds.includes(a.kind))
+function IncomeFields({
+  accounts,
+  account,
+  source: dup,
+}: {
+  accounts: Accounts
+  account: EntryRequest['account']
+  source: EntryState['defaults']['dup']
+}) {
+  const liquid = accounts.filter((a) => liquidKinds.includes(a.kind))
   return (
     <MoneyAccountField
       liquid={liquid}
-      initial={req.account ?? dup?.legs.find((l) => !l.account.startsWith('@') && l.delta > 0)?.account}
+      initial={account ?? dup?.legs.find((l) => !l.account.startsWith('@') && l.delta > 0)?.account}
     />
   )
 }
 
-function PersonFields({ data, req, state }: EntrySectionProps) {
-  const { mode, purchaseLink, setEntryLink } = state
-  const { settlement } = state.defaults
-  const liquid = data.accounts.filter((a) => liquidKinds.includes(a.kind))
+function PersonFields({
+  accounts,
+  account,
+  person,
+  purchase,
+  recent,
+  settlement,
+  mode,
+  purchaseLink,
+  setEntryLink,
+}: Pick<EntryState, 'mode' | 'purchaseLink' | 'setEntryLink'> &
+  Pick<EntryRequest, 'account' | 'person' | 'purchase'> & {
+    accounts: Accounts
+    recent: ScreenProps['data']['recent']
+    settlement: EntryState['defaults']['settlement']
+  }) {
+  const liquid = accounts.filter((a) => liquidKinds.includes(a.kind))
   return (
     <>
       {settlement ? (
         <input type="hidden" name={entryField.person} value={settlement.person} />
       ) : (
         <Field label="Person">
-          <Picker name={entryField.person} initial={req.person} items={peopleOpts(data.accounts)} />
+          <Picker name={entryField.person} initial={person} items={peopleOpts(accounts)} />
         </Field>
       )}
-      <MoneyAccountField liquid={liquid} initial={req.account} />
+      <MoneyAccountField liquid={liquid} initial={account} />
       {mode.startsWith('settle') && !settlement && (
         <LinkedPurchase
           key={mode}
-          purchase={req.purchase}
+          purchase={purchase}
           selection={purchaseLink}
           selectPurchase={setEntryLink}
-          recent={data.recent}
+          recent={recent}
         />
       )}
     </>
   )
 }
 
-function LoanFields({ data, req }: Pick<EntrySectionProps, 'data' | 'req'>) {
+function LoanFields({
+  data,
+  account,
+}: {
+  data: Pick<ScreenProps['data'], 'accounts' | 'plans'>
+  account: EntryRequest['account']
+}) {
   const own = ownAccounts(data)
   const liquid = data.accounts.filter((a) => liquidKinds.includes(a.kind))
   return (
     <>
       <Field label="Loan">
-        <Picker name={entryField.loan} initial={req.account} items={accOpts(own.filter((a) => a.kind === 'loan'))} />
+        <Picker name={entryField.loan} initial={account} items={accOpts(own.filter((a) => a.kind === 'loan'))} />
       </Field>
       <MoneyAccountField liquid={liquid} />
     </>
   )
 }
 
-function BalanceFields({ req, state }: EntrySectionProps) {
-  const { mode, adjusted, balanceAccounts, balanceAccount, setBalanceAccount, adjusting, typedAmount, entryDefault } =
-    state
+function BalanceFields({
+  action,
+  mode,
+  adjusted,
+  balanceAccounts,
+  balanceAccount,
+  setBalanceAccount,
+  adjusting,
+  typedAmount,
+  entryDefault,
+}: Pick<
+  EntryState,
+  | 'mode'
+  | 'adjusted'
+  | 'balanceAccounts'
+  | 'balanceAccount'
+  | 'setBalanceAccount'
+  | 'adjusting'
+  | 'typedAmount'
+  | 'entryDefault'
+> & { action: EntryRequest['action'] }) {
   return (
     <>
       {isBalanceMode(mode) && (
@@ -105,9 +159,7 @@ function BalanceFields({ req, state }: EntrySectionProps) {
         <OwedAfter
           key={adjusting.id}
           kind={adjusting.kind}
-          before={
-            adjusting.balance - (req.action === 'correct' && adjusted?.account === adjusting.id ? adjusted.delta : 0)
-          }
+          before={adjusting.balance - (action === 'correct' && adjusted?.account === adjusting.id ? adjusted.delta : 0)}
           change={typedAmount === undefined ? entryDefault : typedMoney(typedAmount)}
         />
       )}
@@ -115,29 +167,132 @@ function BalanceFields({ req, state }: EntrySectionProps) {
   )
 }
 
-export function EntryModeFields(props: EntrySectionProps) {
-  switch (props.state.mode) {
+export function EntryModeFields({
+  data,
+  req,
+  state,
+}: {
+  data: ScreenProps['data']
+  req: Pick<EntryRequest, 'action' | 'account' | 'person' | 'purchase' | 'statement'>
+  state: Pick<
+    EntryState,
+    | 'mode'
+    | 'defaults'
+    | 'fundedAmount'
+    | 'useReward'
+    | 'rows'
+    | 'entryDay'
+    | 'formDate'
+    | 'cashbackAccount'
+    | 'setCashbackAccount'
+    | 'purchaseLink'
+    | 'setEntryLink'
+    | 'refundPurchase'
+    | 'refundRead'
+    | 'displayedClaim'
+    | 'claim'
+    | 'manualRefund'
+    | 'setRefundOwner'
+    | 'selectedCard'
+    | 'setCard'
+    | 'typedAmount'
+    | 'setPaymentTotal'
+    | 'adjusted'
+    | 'balanceAccounts'
+    | 'balanceAccount'
+    | 'setBalanceAccount'
+    | 'adjusting'
+    | 'entryDefault'
+  >
+}) {
+  const { accounts, recent } = data
+  const { dup, settlement } = state.defaults
+  switch (state.mode) {
     case 'purchase':
-      return <PurchaseBasics {...props} />
+      return (
+        <PurchaseBasics
+          data={data}
+          action={req.action}
+          defaults={state.defaults}
+          fundedAmount={state.fundedAmount}
+          useReward={state.useReward}
+          rows={state.rows}
+          entryDay={state.entryDay}
+          formDate={state.formDate}
+        />
+      )
     case 'transfer':
-      return <TransferFields {...props} />
+      return <TransferFields accounts={accounts} account={req.account} source={dup} />
     case 'income':
-      return <IncomeFields {...props} />
+      return <IncomeFields accounts={accounts} account={req.account} source={dup} />
     case 'refund':
     case 'cashback':
-      return <CreditFields {...props} />
+      return (
+        <CreditFields
+          data={data}
+          purchase={req.purchase}
+          mode={state.mode}
+          cashbackAccount={state.cashbackAccount}
+          setCashbackAccount={state.setCashbackAccount}
+          purchaseLink={state.purchaseLink}
+          setEntryLink={state.setEntryLink}
+          refundPurchase={state.refundPurchase}
+          refundRead={state.refundRead}
+          displayedClaim={state.displayedClaim}
+          claim={state.claim}
+          manualRefund={state.manualRefund}
+          setRefundOwner={state.setRefundOwner}
+        />
+      )
     case 'card-payment':
-      return <CardPaymentFields {...props} />
+      return (
+        <CardPaymentFields
+          data={data}
+          purchase={req.purchase}
+          statement={req.statement}
+          selectedCard={state.selectedCard}
+          setCard={state.setCard}
+          typedAmount={state.typedAmount}
+          rows={state.rows}
+          setPaymentTotal={state.setPaymentTotal}
+          purchaseLink={state.purchaseLink}
+          setEntryLink={state.setEntryLink}
+        />
+      )
     case 'lend':
     case 'borrow':
     case 'settle-in':
     case 'settle-out':
-      return <PersonFields {...props} />
+      return (
+        <PersonFields
+          accounts={accounts}
+          account={req.account}
+          person={req.person}
+          purchase={req.purchase}
+          recent={recent}
+          settlement={settlement}
+          mode={state.mode}
+          purchaseLink={state.purchaseLink}
+          setEntryLink={state.setEntryLink}
+        />
+      )
     case 'loan-draw':
-      return <LoanFields data={props.data} req={props.req} />
+      return <LoanFields data={data} account={req.account} />
     case 'valuation':
     case 'adjustment':
-      return <BalanceFields {...props} />
+      return (
+        <BalanceFields
+          action={req.action}
+          mode={state.mode}
+          adjusted={state.adjusted}
+          balanceAccounts={state.balanceAccounts}
+          balanceAccount={state.balanceAccount}
+          setBalanceAccount={state.setBalanceAccount}
+          adjusting={state.adjusting}
+          typedAmount={state.typedAmount}
+          entryDefault={state.entryDefault}
+        />
+      )
     default:
       return null
   }

@@ -10,23 +10,41 @@ import { Amount, Picker, accOpts, optionBlank, FundingRows } from '../form-field
 import { typedMoney } from '../entry-amount'
 import { LinkedPurchase, BillField, categoryOptions } from './fields'
 import { entryLinkId } from './entry-link'
-import type { EntrySectionProps } from './entry-section-props'
+import type { EntryRequest, ScreenProps } from '../../../shared/types'
+import type { EntryState } from './entry-section-props'
 import { Select, Tick } from '../../../shared/components/inputs'
 
-export function CreditFields({ data, req, state }: EntrySectionProps) {
-  const {
-    mode,
-    cashbackAccount,
-    setCashbackAccount,
-    purchaseLink,
-    setEntryLink,
-    refundPurchase,
-    refundRead,
-    displayedClaim,
-    claim,
-    manualRefund,
-    setRefundOwner,
-  } = state
+export function CreditFields({
+  data,
+  purchase,
+  mode,
+  cashbackAccount,
+  setCashbackAccount,
+  purchaseLink,
+  setEntryLink,
+  refundPurchase,
+  refundRead,
+  displayedClaim,
+  claim,
+  manualRefund,
+  setRefundOwner,
+}: Pick<
+  EntryState,
+  | 'mode'
+  | 'cashbackAccount'
+  | 'setCashbackAccount'
+  | 'purchaseLink'
+  | 'setEntryLink'
+  | 'refundPurchase'
+  | 'refundRead'
+  | 'displayedClaim'
+  | 'claim'
+  | 'manualRefund'
+  | 'setRefundOwner'
+> &
+  Pick<EntryRequest, 'purchase'> & {
+    data: Pick<ScreenProps['data'], 'accounts' | 'recent' | 'statements' | 'catalog'>
+  }) {
   const liquid = data.accounts.filter((a) => liquidKinds.includes(a.kind))
   const cards = data.accounts.filter((a) => a.kind === 'card')
   return (
@@ -45,7 +63,7 @@ export function CreditFields({ data, req, state }: EntrySectionProps) {
       </Field>
       <LinkedPurchase
         key={mode}
-        purchase={req.purchase}
+        purchase={purchase}
         selection={purchaseLink}
         selectPurchase={setEntryLink}
         recent={data.recent}
@@ -115,10 +133,24 @@ export function CreditFields({ data, req, state }: EntrySectionProps) {
   )
 }
 
-export function CardPaymentFields({ data, req, state }: EntrySectionProps) {
-  const { selectedCard, setCard, typedAmount, rows, setPaymentTotal, purchaseLink, setEntryLink } = state
+export function CardPaymentFields({
+  data,
+  purchase,
+  statement,
+  selectedCard,
+  setCard,
+  typedAmount,
+  rows,
+  setPaymentTotal,
+  purchaseLink,
+  setEntryLink,
+}: Pick<
+  EntryState,
+  'selectedCard' | 'setCard' | 'typedAmount' | 'rows' | 'setPaymentTotal' | 'purchaseLink' | 'setEntryLink'
+> &
+  Pick<EntryRequest, 'purchase' | 'statement'> & { data: ScreenProps['data'] }) {
   // A link that is already set must be seen. After that, only the person opens or closes it.
-  const [linked] = useState(Boolean(entryLinkId(purchaseLink, req.purchase)))
+  const [linked] = useState(Boolean(entryLinkId(purchaseLink, purchase)))
   const cards = data.accounts.filter((a) => a.kind === 'card')
   return (
     <>
@@ -134,7 +166,7 @@ export function CardPaymentFields({ data, req, state }: EntrySectionProps) {
           {accOpts(cards)}
         </Select>
       </Field>
-      <BillField statements={data.statements} card={selectedCard} initial={req.statement} />
+      <BillField statements={data.statements} card={selectedCard} initial={statement} />
       <FundingRows
         data={data}
         mode="payment"
@@ -148,7 +180,7 @@ export function CardPaymentFields({ data, req, state }: EntrySectionProps) {
           Paid directly by a friend? <ChevronDown size={15} />
         </summary>
         <LinkedPurchase
-          purchase={req.purchase}
+          purchase={purchase}
           selection={purchaseLink}
           selectPurchase={setEntryLink}
           recent={data.recent}
