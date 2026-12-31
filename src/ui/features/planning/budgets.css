@@ -7,5 +7,5 @@
 .budget-row-main .budget-actions button { min-height:var(--touch-size) }
 .budget-overage {
   margin-block-start:var(--space-xs); color:var(--error);
-  font-size:.875rem; font-weight:700;
+  font-size:var(--type-body); font-weight:var(--weight-semibold);
 }
