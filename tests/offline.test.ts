@@ -39,7 +39,7 @@ const cacheName=(source:string,scope=origin)=>'spendfolio-shell-'+encodeURICompo
 function start(
   {source,files:site}:{source:string;files:Record<string,AssetBody>},
   scope=origin,caches=new Map<string,Map<string,Stored>>(),
-  options:{quota?:number;mime?:Record<string,string>;headers?:Record<string,Record<string,string>>;gate?:Promise<void>;started?:()=>void;installing?:boolean;waiting?:boolean}={},
+  options:{quota?:number;mime?:Record<string,string>;headers?:Record<string,Record<string,string>>;gate?:Promise<void>;started?:()=>void;active?:boolean;installing?:boolean;waiting?:boolean}={},
 ){
   const handlers:Record<string,(e:unknown)=>void>={},asked:Asked[]=[]
   const busy={now:0,most:0}
@@ -62,7 +62,7 @@ function start(
     }
   }
   const network=async(request:Request)=>{busy.most=Math.max(busy.most,++busy.now);try{options.started?.();await options.gate;await new Promise(done=>setTimeout(done,1));asked.push({url:request.url,cache:request.cache,mode:request.mode});return served(request.url)}finally{busy.now--}}
-  runInNewContext(source,{self:{registration:{scope,installing:options.installing?{}:null,waiting:options.waiting?{}:null},location:new URL(scope),addEventListener:(type:string,handler:(e:unknown)=>void)=>{handlers[type]=handler},clients:{claim:async()=>{}}},caches:{open,keys:async()=>[...caches.keys()],delete:async(k:string)=>caches.delete(k)},URL,Request,Response,Headers,Promise,crypto,fetch:network})
+  runInNewContext(source,{self:{registration:{scope,active:options.active?{}:null,installing:options.installing?{}:null,waiting:options.waiting?{}:null},location:new URL(scope),addEventListener:(type:string,handler:(e:unknown)=>void)=>{handlers[type]=handler},clients:{claim:async()=>{}}},caches:{open,keys:async()=>[...caches.keys()],delete:async(k:string)=>caches.delete(k)},URL,Request,Response,Headers,Promise,crypto,fetch:network})
   const run=async(type:string,event:Record<string,unknown>={})=>{let work:unknown;handlers[type]({...event,waitUntil:(p:unknown)=>{work=p},respondWith:(p:unknown)=>{work=p}});return await work}
   const message=async(data:string)=>{let response:unknown;await run('message',{data,ports:[{postMessage:(answer:unknown)=>{response=answer}}]});return response}
   const fetch=async(address:string,mode='cors')=>run('fetch',{request:{url:address,method:'GET',mode}}) as Promise<Stored|undefined>
@@ -111,7 +111,7 @@ test('a stale HTTP 200 script cannot finish installing a new shell or replace th
   const first=await build({'index.html':'one','assets/app-1.js':'1'}),second=await build({'index.html':'two','assets/app-2.js':'2'})
   const before=start(first);await before.run('install')
   const oldName=cacheName(first.source),newName=cacheName(second.source)
-  const delivered={...second.files,'assets/app-2.js':'<html>fallback</html>'},worker=start({...second,files:delivered})
+  const delivered={...second.files,'assets/app-2.js':'<html>fallback</html>'},worker=start({...second,files:delivered},origin,undefined,{active:true})
   worker.caches.set(oldName,new Map(before.caches.get(oldName)))
   await assert.rejects(worker.run('install'),/does not match this release/)
   assert.equal(await body(worker.caches.get(oldName)!.get(origin+'assets/app-1.js')!),'1')
@@ -244,7 +244,7 @@ test('failed new installation releases only its own staging space; a valid later
   const third=await build({'index.html':'third','assets/app.js':'third','assets/extra.js':'extra'})
   const storage=new Map<string,Map<string,Stored>>(),options={quota:11},live=start(first,origin,storage,options)
   await live.run('install');await live.run('activate')
-  const stale=start({...second,files:{...second.files,'assets/app.js':'stale shell'}},origin,storage,options)
+  const stale=start({...second,files:{...second.files,'assets/app.js':'stale shell'}},origin,storage,{...options,active:true})
   await assert.rejects(stale.run('install'),/does not match this release/)
   assert.equal(storage.has(cacheName(second.source)),false)
   assert.equal(await live.message('offline-files'),true)
@@ -259,12 +259,32 @@ test('failed new installation releases only its own staging space; a valid later
   assert.equal(storage.get(cacheName(third.source)),current)
   assert.equal(await body(current.get(origin+'index.html')!),'third')
 })
+test('a first install that fails keeps what it has checked, and the next attempt or release goes on from there',async()=>{
+  const site=Object.fromEntries(Array.from({length:20},(_,i)=>['assets/part-'+String(i).padStart(2,'0')+'.js','part '+i]))
+  const first=await build({'index.html':'one',...site}),next=await build({'index.html':'two',...site})
+  const last=origin+'assets/part-19.js',delivered:Record<string,AssetBody>={...first.files,'assets/part-19.js':'<html>fallback</html>'}
+  const failing=start({...first,files:delivered})
+  await assert.rejects(failing.run('install'),/does not match this release/)
+  const kept=failing.caches.get(cacheName(first.source))!
+  assert.ok(kept.size>=15);assert.equal(kept.has(last),false)
+  assert.equal(await failing.message('offline-files'),false)
+  const missing=first.assets.length-kept.size
+
+  // A release published before the next visit takes over the files that are still the same.
+  const newer=start(next,origin,new Map([...failing.caches].map(([name,files])=>[name,new Map(files)])))
+  await newer.run('install');await newer.run('activate')
+  assert.ok(newer.asked.length<=missing+2);assert.equal(newer.caches.size,1);assert.equal(await newer.message('offline-files'),true)
+
+  const again=start(first,origin,failing.caches)
+  await again.run('install');await again.run('activate')
+  assert.equal(again.asked.length,missing);assert.equal(await again.message('offline-files'),true)
+})
 test('valid bytes with wrong HTML, script or stylesheet MIME cannot activate',async()=>{
   const buildResult=await build({'index.html':'one','assets/app.js':'script','assets/app.css':'style'})
   for(const name of ['index.html','assets/app.js','assets/app.css']){
     const worker=start(buildResult,origin,undefined,{mime:{[name]:'text/plain'}})
     await assert.rejects(worker.run('install'),/does not match this release/)
-    assert.equal(worker.caches.size,0)
+    assert.equal(worker.caches.get(cacheName(buildResult.source))!.has(origin+name),false)
   }
 })
 test('actual corrupt bytes fail readiness; cached scripts cannot bypass verification with a copied marker',async()=>{
@@ -315,7 +335,7 @@ test('offline OCR data accepts only the built gzip bytes and their exact decoded
   for(const stale of ['stale OCR bytes',new Uint8Array(gzipSync('stale OCR bytes'))]){
     const wrong=start({...built,files:{...built.files,[reader]:stale}},origin,undefined,{headers})
     await assert.rejects(wrong.run('install'),/does not match this release/)
-    assert.equal(wrong.caches.size,0)
+    assert.equal(wrong.caches.get(cacheName(built.source))!.has(url),false)
   }
   const cache=decoded.caches.get(cacheName(built.source))!
   cache.delete(url);files[reader]='stale OCR bytes'
