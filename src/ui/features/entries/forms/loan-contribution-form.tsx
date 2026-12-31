@@ -8,6 +8,7 @@ import { NameField, NoteField, MoneyAccountField } from './fields'
 import type { FormProps } from './form-shell'
 import { useFormBase, FormShell } from './form-shell'
 import { loanContributionCommand } from '../commands/repayments'
+import { DateInput, TimeInput } from '../../../shared/components/inputs'
 
 export function LoanContributionForm({
   form,
@@ -38,10 +39,10 @@ export function LoanContributionForm({
           <MoneyAccountField liquid={liquid} />
           <Amount label="Contribution received (₹)" name={entryField.amount} />
           <Field label="Date">
-            <input name={entryField.day} type="date" defaultValue={formDate} required />
+            <DateInput name={entryField.day} defaultValue={formDate} required />
           </Field>
           <Field label="Time">
-            <input name={entryField.time} type="time" defaultValue={localTime()} required />
+            <TimeInput name={entryField.time} defaultValue={localTime()} required />
           </Field>
           <NoteField />
           <p className="notice wide">

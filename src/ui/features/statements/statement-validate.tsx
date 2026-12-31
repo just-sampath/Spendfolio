@@ -13,6 +13,7 @@ import { entryNames } from '../../shared/labels'
 import { BulkMissing } from './bulk-missing'
 import { pageSize, rowNumber, displayTime, printedTime } from './review-labels'
 import type { ValidatedRow } from './review-labels'
+import { Button } from '../../shared/components/button'
 
 type Status = ValidationItem['status']
 const statuses: { id: Status; name: string; icon: typeof CheckCircle2; tone: 'green' | 'amber' | 'soft' }[] = [
@@ -220,7 +221,7 @@ export function StatementValidate({
           </p>
         </div>
         {(eligible.length > 0 || unlinked > 0) && (
-          <button type="button" className="button primary" disabled={disabled} onClick={() => setPreview(true)}>
+          <Button tone="primary" disabled={disabled} onClick={() => setPreview(true)}>
             {eligible.length > 0 ? (
               <>
                 <Plus size={17} /> Add missing ({eligible.length})
@@ -230,7 +231,7 @@ export function StatementValidate({
                 <CheckCircle2 size={17} /> Confirm matches ({unlinked})
               </>
             )}
-          </button>
+          </Button>
         )}
       </div>
       {validation.warning && (
@@ -248,22 +249,24 @@ export function StatementValidate({
       )}
       <div className="validate-filters" aria-label="Filter transaction comparisons">
         <ListFilter size={16} aria-hidden="true" />
-        <button
-          className={'button small ' + (filter === 'all' ? 'primary' : 'secondary')}
+        <Button
+          tone={filter === 'all' ? 'primary' : 'secondary'}
+          size="compact"
           aria-pressed={filter === 'all'}
           onClick={() => setPosition({ filter: 'all', page: 0 })}
         >
           All rows <span>{items.length}</span>
-        </button>
+        </Button>
         {statuses.map((s) => (
-          <button
-            className={'button small ' + (filter === s.id ? 'primary' : 'secondary')}
+          <Button
+            tone={filter === s.id ? 'primary' : 'secondary'}
+            size="compact"
             key={s.id}
             aria-pressed={filter === s.id}
             onClick={() => setPosition({ filter: s.id, page: 0 })}
           >
             {s.name} <span>{counts[s.id]}</span>
-          </button>
+          </Button>
         ))}
       </div>
       {!shown.length && <p className="caption">No rows in this view.</p>}
@@ -315,9 +318,9 @@ export function StatementValidate({
                   </span>
                 )}
                 {canReview && item.row && (
-                  <button
-                    type="button"
-                    className="button small secondary validate-row-action"
+                  <Button
+                    size="compact"
+                    className="validate-row-action"
                     aria-expanded={expanded}
                     disabled={reviewDisabled}
                     aria-label={
@@ -336,7 +339,7 @@ export function StatementValidate({
                     {expanded ? 'Close details' : 'Review'}
                     {!expanded && <ArrowRight size={14} />}
                     <span className="validate-sr-only">{projection && reviewStates[projection.status]}</span>
-                  </button>
+                  </Button>
                 )}
                 {item.status === 'book-only' && bookAction?.(item)}
               </div>
@@ -351,20 +354,15 @@ export function StatementValidate({
       </ol>
       {shown.length > pageSize && (
         <div className="review-pagination">
-          <button type="button" className="button small secondary" disabled={!at} onClick={() => changePage(at - 1)}>
+          <Button size="compact" disabled={!at} onClick={() => changePage(at - 1)}>
             Previous rows
-          </button>
+          </Button>
           <span>
             {start + 1}–{Math.min(start + pageSize, shown.length)} of {shown.length}
           </span>
-          <button
-            type="button"
-            className="button small secondary"
-            disabled={start + pageSize >= shown.length}
-            onClick={() => changePage(at + 1)}
-          >
+          <Button size="compact" disabled={start + pageSize >= shown.length} onClick={() => changePage(at + 1)}>
             Next rows
-          </button>
+          </Button>
         </div>
       )}
       {preview && (

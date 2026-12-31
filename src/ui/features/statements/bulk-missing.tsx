@@ -11,6 +11,8 @@ import { Modal } from '../../shared/components/dialog'
 import { useStatementDraft } from './statement-drafts'
 import { pageSize, rowNumber, displayTime, printedTime } from './review-labels'
 import type { ValidatedRow } from './review-labels'
+import { Button } from '../../shared/components/button'
+import { Select, TextInput, Tick, TimeInput } from '../../shared/components/inputs'
 
 type Draft = { checked: boolean; time: string; name: string; category: string; timeFilled: boolean }
 export function BulkMissing({
@@ -160,16 +162,14 @@ export function BulkMissing({
                     {row.description} · Row {rowNumber(row.id)}
                   </legend>
                   <div className="validate-draft-top">
-                    <label className="check">
-                      <input
-                        type="checkbox"
-                        checked={d.checked}
-                        disabled={!enabled}
-                        aria-label={'Add row ' + rowNumber(row.id) + ': ' + row.description}
-                        onChange={(e) => update(row.id, { checked: e.target.checked })}
-                      />{' '}
+                    <Tick
+                      checked={d.checked}
+                      disabled={!enabled}
+                      aria-label={'Add row ' + rowNumber(row.id) + ': ' + row.description}
+                      onChange={(e) => update(row.id, { checked: e.target.checked })}
+                    >
                       Add row {rowNumber(row.id)}
-                    </label>
+                    </Tick>
                     <span>{dateName(row.day, true)}</span>
                     <strong className={'validate-amount' + (row.direction === 'credit' ? ' is-credit' : '')}>
                       {fmt(row.amount)}
@@ -189,8 +189,7 @@ export function BulkMissing({
                             : 'Edited time'
                       }
                     >
-                      <input
-                        type="time"
+                      <TimeInput
                         aria-label={'Time for ' + row.description + ' on row ' + rowNumber(row.id)}
                         value={d.time}
                         onChange={(e) => update(row.id, { time: e.target.value, timeFilled: false })}
@@ -199,7 +198,7 @@ export function BulkMissing({
                       />
                     </Field>
                     <Field label="Name">
-                      <input
+                      <TextInput
                         value={d.name}
                         aria-label={'Name for ' + row.description + ' on row ' + rowNumber(row.id)}
                         onChange={(e) => update(row.id, { name: e.target.value })}
@@ -217,7 +216,7 @@ export function BulkMissing({
                             : undefined
                         }
                       >
-                        <select
+                        <Select
                           aria-label={'Category for ' + row.description + ' on row ' + rowNumber(row.id)}
                           value={d.category}
                           onChange={(e) => update(row.id, { category: e.target.value })}
@@ -230,7 +229,7 @@ export function BulkMissing({
                               {x.name}
                             </option>
                           ))}
-                        </select>
+                        </Select>
                       </Field>
                     ) : (
                       <div className="validate-draft-kind">
@@ -240,14 +239,13 @@ export function BulkMissing({
                     )}
                   </div>
                   {sameShop && d.category && (
-                    <button
-                      type="button"
-                      className="button small secondary"
+                    <Button
+                      size="compact"
                       disabled={!enabled || !d.checked}
                       onClick={() => applyCategory(item, d.category)}
                     >
                       Use this category on other rows from this shop
-                    </button>
+                    </Button>
                   )}
                 </fieldset>
               )
@@ -256,32 +254,25 @@ export function BulkMissing({
         )}
         {rows.length > pageSize && (
           <div className="review-pagination">
-            <button
-              type="button"
-              className="button small secondary"
-              disabled={!at || !enabled}
-              onClick={() => setPage(at - 1)}
-            >
+            <Button size="compact" disabled={!at || !enabled} onClick={() => setPage(at - 1)}>
               Previous preview rows
-            </button>
+            </Button>
             <span>
               {start + 1}–{Math.min(start + pageSize, rows.length)} of {rows.length}
             </span>
-            <button
-              type="button"
-              className="button small secondary"
+            <Button
+              size="compact"
               disabled={start + pageSize >= rows.length || !enabled}
               onClick={() => setPage(at + 1)}
             >
               Next preview rows
-            </button>
+            </Button>
           </div>
         )}
         {!!unlinked && (
-          <label className="check">
-            <input type="checkbox" checked={link} disabled={!enabled} onChange={(e) => setLink(e.target.checked)} />{' '}
+          <Tick checked={link} disabled={!enabled} onChange={(e) => setLink(e.target.checked)}>
             Verify {unlinked} matching {unlinked === 1 ? 'entry' : 'entries'} without changing the ledger
-          </label>
+          </Tick>
         )}
         {link && !!settlements.length && (
           <div className="notice">
@@ -312,16 +303,16 @@ export function BulkMissing({
               {selected.length} selected · {fmt(Math.abs(currentSum))} net {currentSum < 0 ? 'credit' : 'charge'}
             </p>
           )}
-          <button type="button" className="button secondary" disabled={busy} onClick={close}>
+          <Button disabled={busy} onClick={close}>
             Cancel
-          </button>
-          <button className="button primary" disabled={!enabled || (!selected.length && !link)}>
+          </Button>
+          <Button type="submit" tone="primary" disabled={!enabled || (!selected.length && !link)}>
             {busy
               ? 'Saving…'
               : selected.length
                 ? 'Add ' + selected.length + ' ' + (selected.length === 1 ? 'entry' : 'entries')
                 : 'Confirm matches'}
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>

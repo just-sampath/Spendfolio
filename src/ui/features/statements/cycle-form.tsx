@@ -10,6 +10,8 @@ import { readStatementCycle } from './field-contract'
 import { errorText } from '../../shared/errors'
 import { submittedForm } from '../../shared/form-data'
 import type { Save } from './review-labels'
+import { Button } from '../../shared/components/button'
+import { DateInput, Tick } from '../../shared/components/inputs'
 
 export function CycleForm({
   view,
@@ -69,8 +71,7 @@ export function CycleForm({
                   : 'Not read. Enter the issuer’s date.'
               }
             >
-              <input
-                type="date"
+              <DateInput
                 name={k}
                 value={m[k] ?? draft[k] ?? view.review?.cycle[k] ?? ''}
                 readOnly={Boolean(m[k])}
@@ -86,24 +87,19 @@ export function CycleForm({
             </Field>
           ))}
         </div>
-        <label className="check">
-          <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} disabled={disabled} />{' '}
+        <Tick checked={checked} onChange={(e) => setChecked(e.target.checked)} disabled={disabled}>
           I checked the card and these billing dates against the issuer’s statement.
-        </label>
+        </Tick>
         {problem && (
           <p className="notice error" role="alert">
             {problem}
           </p>
         )}
         <div className="form-actions">
-          {cancel && (
-            <button type="button" className="button secondary" onClick={cancel}>
-              Cancel
-            </button>
-          )}
-          <button className="button primary" disabled={!checked || disabled}>
+          {cancel && <Button onClick={cancel}>Cancel</Button>}
+          <Button type="submit" tone="primary" disabled={!checked || disabled}>
             Confirm cycle
-          </button>
+          </Button>
         </div>
       </form>
     </section>

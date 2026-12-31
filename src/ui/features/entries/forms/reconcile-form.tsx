@@ -8,6 +8,7 @@ import type { FormRequest } from '../../../shared/types'
 import type { FormProps } from './form-shell'
 import { useFormBase, FormShell } from './form-shell'
 import { reconcileCommand } from '../commands/tools'
+import { DateInput, DecimalInput, TextArea, TimeInput } from '../../../shared/components/inputs'
 
 export function ReconcileForm({
   form,
@@ -39,10 +40,9 @@ export function ReconcileForm({
           Spendfolio records only the difference as a separate audited adjustment.
         </p>
         <Field label="Confirmed balance (₹)" hint={owes(account?.kind) ? signHint : undefined}>
-          <input
+          <DecimalInput
             required
             name={entryField.reported}
-            inputMode="decimal"
             value={reported}
             onChange={(e) => setReported(e.target.value)}
           />
@@ -51,13 +51,13 @@ export function ReconcileForm({
           <OwedCheck kind={account.kind} value={typedMoney(reported)} was={account.balance} flip={setReported} />
         )}
         <Field label="Effective date">
-          <input type="date" name={entryField.day} defaultValue={day} max={day} required />
+          <DateInput name={entryField.day} defaultValue={day} max={day} required />
         </Field>
         <Field label="Time">
-          <input type="time" name={entryField.time} defaultValue={localTime()} required />
+          <TimeInput name={entryField.time} defaultValue={localTime()} required />
         </Field>
         <Field label="Why or source of reconciliation" wide>
-          <textarea
+          <TextArea
             name={entryField.note}
             required
             rows={2}

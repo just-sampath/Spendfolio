@@ -133,3 +133,22 @@ test('editor fields cannot bypass the shared names with raw strings', async () =
   )
   assert.equal(count(rules, 'spendfolio/form-field-names'), 3)
 })
+
+test('a screen draws the shared controls, not the native ones', async () => {
+  const code = `
+    import { field } from './field-contract'
+    export const Good = () => <><Button>Save</Button><Select name={field.card} /><input type="hidden" name={field.id} /></>
+    export const Bad = () => <>
+      <button>Save</button>
+      <input name={field.amount} />
+      <input type="checkbox" />
+      <select name={field.card} />
+      <textarea name={field.note} />
+    </>
+    export const Named = () => <><Select name="card" /><DecimalInput name={'amount'} /><Tick name="paid" /></>
+  `
+  const rules = await lint('src/ui/features/cards/cards.tsx', code)
+  assert.equal(count(rules, 'spendfolio/shared-controls'), 5)
+  assert.equal(count(rules, 'spendfolio/form-field-names'), 3)
+  assert.equal(count(await lint('src/ui/shared/components/inputs.tsx', code), 'spendfolio/shared-controls'), 0)
+})

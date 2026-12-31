@@ -9,6 +9,7 @@ import { titleSlot } from '../form-draft'
 import { EntryWhen } from '../editor-controls'
 import { NameField, NoteField } from './fields'
 import type { EntrySectionProps } from './entry-section-props'
+import { FileInput, TextInput } from '../../../shared/components/inputs'
 
 export function EntryDateTime({
   req,
@@ -88,7 +89,7 @@ export function EntryMetadata({
           </summary>
           <div className="form-grid">
             <Field label="Merchant">
-              <input
+              <TextInput
                 list="known-merchants"
                 name={entryField.merchant}
                 maxLength={100}
@@ -102,7 +103,7 @@ export function EntryMetadata({
               ))}
             </datalist>
             <Field label="Tags, separated by commas">
-              <input
+              <TextInput
                 name={entryField.tags}
                 list="known-tags"
                 maxLength={600}
@@ -122,8 +123,7 @@ export function EntryMetadata({
                   {receiptName || 'Attach a local receipt'}
                   <small>JPEG, PNG, WebP, PDF · up to 5 MiB</small>
                 </span>
-                <input
-                  type="file"
+                <FileInput
                   name={entryField.receipt}
                   accept={receiptTypes.join(',')}
                   onChange={(e) => setReceiptName(e.target.files?.[0]?.name ?? '')}

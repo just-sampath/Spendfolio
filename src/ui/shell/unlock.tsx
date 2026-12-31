@@ -14,6 +14,8 @@ import { asks, fieldText, sentValues, submittedForm, ticked } from '../shared/fo
 import { unlockField } from './field-contract'
 import { Field, Mark } from '../shared/components/panels'
 import { deviceErrorText } from '../shared/device-unlock-text'
+import { Button } from '../shared/components/button'
+import { FileInput, PasswordInput, Tick } from '../shared/components/inputs'
 
 export function Gate({
   exists,
@@ -196,13 +198,12 @@ export function Gate({
           <form className="form-grid" onSubmit={submit}>
             {mode === 'restore' && (
               <Field label="Encrypted backup" wide>
-                <input type="file" name={unlockField.backup} accept=".spendfolio,application/x-spendfolio" required />
+                <FileInput name={unlockField.backup} accept=".spendfolio,application/x-spendfolio" required />
               </Field>
             )}
             <Field label={mode === 'restore' ? 'Backup passphrase' : 'Vault passphrase'} wide>
-              <input
+              <PasswordInput
                 name={unlockField.passphrase}
-                type="password"
                 minLength={12}
                 maxLength={1024}
                 required
@@ -212,27 +213,20 @@ export function Gate({
             </Field>
             {mode === 'vault' && !exists && (
               <Field label="Confirm passphrase" wide>
-                <input
-                  type="password"
-                  name={unlockField.confirmation}
-                  minLength={12}
-                  required
-                  autoComplete="new-password"
-                />
+                <PasswordInput name={unlockField.confirmation} minLength={12} required autoComplete="new-password" />
               </Field>
             )}
             {mode === 'restore' && exists && (
-              <label className="check wide">
-                <input type="checkbox" name={unlockField.replace} required /> Replace this browser’s existing vault with
-                the backup
-              </label>
+              <Tick wide name={unlockField.replace} required>
+                Replace this browser’s existing vault with the backup
+              </Tick>
             )}
             {problem && (
               <p className="notice error wide" role="alert">
                 {problem}
               </p>
             )}
-            <button className="button primary wide" type="submit" disabled={busy}>
+            <Button tone="primary" className="wide" type="submit" disabled={busy}>
               {busy
                 ? quickBusy
                   ? 'Waiting for device unlock…'
@@ -251,18 +245,18 @@ export function Gate({
                     ? 'Unlock vault'
                     : 'Create private vault'}
               <ArrowRight size={17} />
-            </button>
+            </Button>
             {busy && mode === 'restore' && phase !== 'activating' && (
-              <button type="button" className="button secondary wide" onClick={() => restoreCancel.current?.abort()}>
+              <Button className="wide" onClick={() => restoreCancel.current?.abort()}>
                 Cancel recovery
-              </button>
+              </Button>
             )}
           </form>
           {mode === 'vault' && exists && quick?.enrolled && quick.available && (
             <div className="form-grid">
-              <button type="button" className="button secondary wide" disabled={busy} onClick={deviceUnlock}>
+              <Button className="wide" disabled={busy} onClick={deviceUnlock}>
                 <LockKeyhole size={17} /> Quick unlock
-              </button>
+              </Button>
               <p className="caption wide">
                 Verify with your fingerprint, face or device PIN, depending on your device. Your passphrase still works.
               </p>
@@ -272,17 +266,17 @@ export function Gate({
             <p className="caption">Quick unlock is unavailable right now. Use your passphrase.</p>
           )}
           {quickBusy && (
-            <button type="button" className="button secondary wide" onClick={() => quickCancel.current?.abort()}>
+            <Button className="wide" onClick={() => quickCancel.current?.abort()}>
               Cancel device unlock
-            </button>
+            </Button>
           )}
           <small className="security-explain">
             <Shield size={15} /> No passphrase recovery. Keep an encrypted backup: clearing browser data or switching
             browsers won’t carry your vault over.
           </small>
           <div className="gate-actions">
-            <button
-              className="text-button"
+            <Button
+              tone="text"
               disabled={busy}
               onClick={() => {
                 setMode(mode === 'vault' ? 'restore' : 'vault')
@@ -290,10 +284,10 @@ export function Gate({
               }}
             >
               {mode === 'vault' ? 'Restore a backup' : 'Back to vault'}
-            </button>
-            <button className="button secondary" disabled={busy} onClick={tryDemo}>
+            </Button>
+            <Button disabled={busy} onClick={tryDemo}>
               Explore with sample data <ArrowRight size={16} />
-            </button>
+            </Button>
           </div>
         </div>
       </div>

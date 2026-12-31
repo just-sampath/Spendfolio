@@ -5,6 +5,7 @@ import { Field } from '../../../shared/components/panels'
 import { FundingRows, ShareRows, asDraft } from '../form-fields'
 import { CategoryField, ProjectField, categoryOptions } from './fields'
 import type { EntrySectionProps } from './entry-section-props'
+import { NumberInput, Select } from '../../../shared/components/inputs'
 
 export function PurchaseBasics({ data, req, state }: EntrySectionProps) {
   const { defaults, fundedAmount, useReward, rows, entryDay, formDate } = state
@@ -62,7 +63,7 @@ export function PurchaseExtras({ data, req, state }: EntrySectionProps) {
             Points used at checkout <ChevronDown size={15} />
           </summary>
           <Field label="Redeem from">
-            <select
+            <Select
               value={rewardCard}
               onChange={(e) => {
                 setRewardCard(e.target.value)
@@ -77,7 +78,7 @@ export function PurchaseExtras({ data, req, state }: EntrySectionProps) {
                     {x.name} · {data.accounts.find((a) => a.id === x.card)?.name}
                   </option>
                 ))}
-            </select>
+            </Select>
           </Field>
           {useReward && (
             <>
@@ -87,8 +88,7 @@ export function PurchaseExtras({ data, req, state }: EntrySectionProps) {
                 {fmt(checkoutProgram?.checkout?.value ?? 0)}
               </p>
               <Field label="Points used">
-                <input
-                  type="number"
+                <NumberInput
                   min={1}
                   step={1}
                   required

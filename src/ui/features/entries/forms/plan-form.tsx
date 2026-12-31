@@ -11,6 +11,7 @@ import { NameField, LinkedPurchase, ProjectField } from './fields'
 import type { FormProps } from './form-shell'
 import { useFormBase, FormShell } from './form-shell'
 import { planCommand } from '../commands/repayments'
+import { DateInput, NumberInput, Select, Tick } from '../../../shared/components/inputs'
 
 export function PlanForm({ form, label }: { form: FormProps<Extract<FormRequest, { kind: 'plan' }>>; label: string }) {
   const { p, req } = form
@@ -50,19 +51,18 @@ export function PlanForm({ form, label }: { form: FormProps<Extract<FormRequest,
             />
           </Field>
           <Field label="Schedule source">
-            <select value={certainty} onChange={(e) => setCertainty(e.target.value as typeof certainty)}>
+            <Select value={certainty} onChange={(e) => setCertainty(e.target.value as typeof certainty)}>
               <option value="exact">Exact lender schedule</option>
               <option value="estimated">Estimate from totals</option>
-            </select>
+            </Select>
           </Field>
           <ProjectField projectOpts={projectOpts} initial={req.project} />
           <Field label="Friend attribution (optional)">
             <Picker name={entryField.person} initial={req.person} required={false} items={peopleOpts(data.accounts)} />
           </Field>
-          <label className="check wide">
-            <input type="checkbox" checked={cardMode} onChange={(e) => setCardMode(e.target.checked)} /> Indian
-            credit-card EMI with issuer statement postings
-          </label>
+          <Tick wide checked={cardMode} onChange={(e) => setCardMode(e.target.checked)}>
+            Indian credit-card EMI with issuer statement postings
+          </Tick>
           <LinkedPurchase
             purchase={req.purchase}
             selection={purchaseLink}
@@ -74,9 +74,9 @@ export function PlanForm({ form, label }: { form: FormProps<Extract<FormRequest,
             <CardFields day={formDate} />
           ) : (
             <>
-              <label className="check wide">
-                <input type="checkbox" name={entryField.noCost} /> No-cost label for an existing schedule
-              </label>
+              <Tick wide name={entryField.noCost}>
+                No-cost label for an existing schedule
+              </Tick>
               <Amount label="Interest offset / subsidy (₹)" name={entryField.subsidy} initial={0} required={false} />
             </>
           )}
@@ -85,10 +85,10 @@ export function PlanForm({ form, label }: { form: FormProps<Extract<FormRequest,
           ) : (
             <>
               <Field label="Installments">
-                <input type="number" name={entryField.count} min={1} max={360} defaultValue={6} required />
+                <NumberInput name={entryField.count} min={1} max={360} defaultValue={6} required />
               </Field>
               <Field label="First due">
-                <input type="date" name={entryField.first} defaultValue={formDate} required />
+                <DateInput name={entryField.first} defaultValue={formDate} required />
               </Field>
               {!cardMode && (
                 <>

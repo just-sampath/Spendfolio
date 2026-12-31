@@ -12,6 +12,7 @@ import type { ScreenProps } from '../../shared/types'
 import type { Statement } from '../../../domain/model'
 import { loadView } from '../../shared/components/recovery-boundary'
 import { ImportDialog } from './import-dialog'
+import { Button } from '../../shared/components/button'
 
 const reviewDate = (day?: string) => (day ? dateName(day, true) : 'Not read')
 const pageSize = 6
@@ -56,13 +57,13 @@ function StagedImport({
       </Badge>
       {!item.discarded && (
         <div className="import-stage-actions">
-          <button type="button" className="button small secondary" onClick={review}>
+          <Button size="compact" onClick={review}>
             Review import
-          </button>
+          </Button>
           {status?.canDiscard && (
-            <button type="button" className="text-button" onClick={discard}>
+            <Button tone="text" onClick={discard}>
               Discard unposted import
-            </button>
+            </Button>
           )}
         </div>
       )}
@@ -115,9 +116,9 @@ export function CardStatementImports({ p, card }: { p: ScreenProps; card: string
             Nothing posts without your confirmation.
           </p>
         </div>
-        <button type="button" className="button secondary" onClick={() => setOpen(true)}>
+        <Button onClick={() => setOpen(true)}>
           <ArrowUpFromLine size={17} /> Import PDF
-        </button>
+        </Button>
       </div>
       {p.demo && (
         <p className="caption">
@@ -143,9 +144,9 @@ export function CardStatementImports({ p, card }: { p: ScreenProps; card: string
         </ul>
       )}
       {list && list.items.length > shown && (
-        <button className="text-button" type="button" onClick={() => setShown((n) => n + pageSize)}>
+        <Button tone="text" onClick={() => setShown((n) => n + pageSize)}>
           Load more imports
-        </button>
+        </Button>
       )}
       {discard && (
         <Modal
@@ -166,22 +167,12 @@ export function CardStatementImports({ p, card }: { p: ScreenProps; card: string
               </p>
             )}
             <div className="form-actions">
-              <button
-                type="button"
-                className="button secondary"
-                disabled={discarding}
-                onClick={() => setDiscard(undefined)}
-              >
+              <Button disabled={discarding} onClick={() => setDiscard(undefined)}>
                 Cancel
-              </button>
-              <button
-                type="button"
-                className="button primary"
-                disabled={discarding}
-                onClick={() => void discardImport()}
-              >
+              </Button>
+              <Button tone="primary" disabled={discarding} onClick={() => void discardImport()}>
                 {discarding ? 'Discarding…' : 'Discard import'}
-              </button>
+              </Button>
             </div>
           </div>
         </Modal>

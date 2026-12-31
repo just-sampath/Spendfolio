@@ -32,6 +32,8 @@ import {
   DateTime,
 } from './statement-issuer'
 import type { Props } from './statement-issuer'
+import { Button } from '../../shared/components/button'
+import { DecimalInput, Select, Tick } from '../../shared/components/inputs'
 
 export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['plans'] }) {
   const { plans, view, row, disabled, act } = props
@@ -206,36 +208,36 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
         <>
           <div className="review-data-nav" aria-label="EMI choice">
             {pending.length > 0 ? (
-              <button
-                type="button"
-                className={'button small ' + (mode === 'choose' ? 'primary' : 'secondary')}
+              <Button
+                tone={mode === 'choose' ? 'primary' : 'secondary'}
+                size="compact"
                 aria-pressed={mode === 'choose'}
                 disabled={disabled || busy}
                 onClick={() => choose('choose')}
               >
                 Use existing plan
-              </button>
+              </Button>
             ) : (
-              <button
-                type="button"
-                className={'button small ' + (mode === 'new' ? 'primary' : 'secondary')}
+              <Button
+                tone={mode === 'new' ? 'primary' : 'secondary'}
+                size="compact"
                 aria-pressed={mode === 'new'}
                 disabled={disabled || busy}
                 onClick={() => choose('new')}
               >
                 This is a new EMI
-              </button>
+              </Button>
             )}
             {canBringIn && (
-              <button
-                type="button"
-                className={'button small ' + (mode === 'running' ? 'primary' : 'secondary')}
+              <Button
+                tone={mode === 'running' ? 'primary' : 'secondary'}
+                size="compact"
                 aria-pressed={mode === 'running'}
                 disabled={disabled || busy}
                 onClick={() => choose('running')}
               >
                 Bring in running EMI
-              </button>
+              </Button>
             )}
           </div>
           {mode === 'new' && (
@@ -249,7 +251,7 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
             <form autoComplete="off" className="review-issuer-form" onSubmit={submit} onChange={() => setError('')}>
               {mode === 'choose' && (
                 <Field label="Installment on an existing plan">
-                  <select
+                  <Select
                     value={pick}
                     required
                     disabled={disabled || busy}
@@ -265,7 +267,7 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
                         {x.plan.name} · #{x.index} · {date(x.installment.due)} · expected {fmt(billTotal(x.expected))}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </Field>
               )}
               {mode === 'running' && (
@@ -281,16 +283,10 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
                     proof={evidence}
                     issuerLoan={loan}
                   />
-                  <label className="check">
-                    <input
-                      type="checkbox"
-                      checked={opening}
-                      disabled={disabled || busy}
-                      onChange={(e) => setOpening(e.target.checked)}
-                    />{' '}
+                  <Tick checked={opening} disabled={disabled || busy} onChange={(e) => setOpening(e.target.checked)}>
                     I confirmed the opening balance does not already include this debt and the plan isn’t already in my
                     book.
-                  </label>
+                  </Tick>
                 </>
               )}
               {activeMode && (
@@ -330,8 +326,7 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
                     disabled={disabled || busy}
                   />
                   <Field label="Issuer's remaining principal after this installment (₹), if known">
-                    <input
-                      inputMode="decimal"
+                    <DecimalInput
                       value={remaining}
                       disabled={disabled || busy}
                       onChange={(e) => {
@@ -340,23 +335,21 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
                       }}
                     />
                   </Field>
-                  <label className="check">
-                    <input
-                      type="checkbox"
-                      checked={confirmed}
-                      disabled={disabled || busy}
-                      onChange={(e) => setConfirmed(e.target.checked)}
-                    />{' '}
+                  <Tick
+                    checked={confirmed}
+                    disabled={disabled || busy}
+                    onChange={(e) => setConfirmed(e.target.checked)}
+                  >
                     I checked the issuer terms and actual amount for this installment.
-                  </label>
+                  </Tick>
                   {error && (
                     <p className="notice error" role="alert">
                       {error}
                     </p>
                   )}
-                  <button className="button primary" disabled={!enable}>
+                  <Button type="submit" tone="primary" disabled={!enable}>
                     {busy ? 'Saving…' : mode === 'running' ? 'Bring in EMI debt' : 'Record actual installment'}
-                  </button>
+                  </Button>
                 </>
               )}
             </form>

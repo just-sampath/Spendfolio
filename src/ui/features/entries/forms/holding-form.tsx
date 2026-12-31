@@ -7,6 +7,7 @@ import { NameField, NoteField } from './fields'
 import type { FormProps } from './form-shell'
 import { useFormBase, FormShell } from './form-shell'
 import { holdingCommand } from '../commands/records'
+import { DateInput, Select, TextInput } from '../../../shared/components/inputs'
 
 export function HoldingForm({
   form,
@@ -38,7 +39,7 @@ export function HoldingForm({
           </Field>
           <Amount label="Contributed or insured value (₹)" name={entryField.invested} initial={hold?.invested ?? 0} />
           <Field label="Next schedule date">
-            <input type="date" name={entryField.next} defaultValue={hold?.next} />
+            <DateInput name={entryField.next} defaultValue={hold?.next} />
           </Field>
           <Amount
             label="Maturity or premium amount (₹)"
@@ -47,16 +48,16 @@ export function HoldingForm({
             required={false}
           />
           <Field label="Schedule">
-            <select name={entryField.cadence} defaultValue={hold?.cadence ?? 'once'}>
+            <Select name={entryField.cadence} defaultValue={hold?.cadence ?? 'once'}>
               {Object.entries(holdingCadenceNames).map(([id, name]) => (
                 <option key={id} value={id}>
                   {name}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
           <Field label="Linked entry reference (optional)">
-            <input name={entryField.purchaseId} defaultValue={hold?.entry} />
+            <TextInput name={entryField.purchaseId} defaultValue={hold?.entry} />
           </Field>
           <NoteField initial={hold?.note} />
         </>

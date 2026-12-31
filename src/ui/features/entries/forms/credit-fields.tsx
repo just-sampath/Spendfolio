@@ -11,6 +11,7 @@ import { typedMoney } from '../entry-amount'
 import { LinkedPurchase, BillField, categoryOptions } from './fields'
 import { entryLinkId } from './entry-link'
 import type { EntrySectionProps } from './entry-section-props'
+import { Select, Tick } from '../../../shared/components/inputs'
 
 export function CreditFields({ data, req, state }: EntrySectionProps) {
   const {
@@ -31,7 +32,7 @@ export function CreditFields({ data, req, state }: EntrySectionProps) {
   return (
     <>
       <Field label="Credited to">
-        <select
+        <Select
           name={entryField.account}
           data-live=""
           value={cashbackAccount}
@@ -40,7 +41,7 @@ export function CreditFields({ data, req, state }: EntrySectionProps) {
         >
           {optionBlank}
           {accOpts([...liquid, ...cards])}
-        </select>
+        </Select>
       </Field>
       <LinkedPurchase
         key={mode}
@@ -71,14 +72,13 @@ export function CreditFields({ data, req, state }: EntrySectionProps) {
               <p className="notice wide">
                 The default refund is allocated across remaining original shares. Choose specific owners to change that.
               </p>
-              <label className="check wide">
-                <input
-                  type="checkbox"
-                  checked={manualRefund}
-                  onChange={(event) => setRefundOwner({ purchase: displayedClaim.id, manual: event.target.checked })}
-                />{' '}
+              <Tick
+                wide
+                checked={manualRefund}
+                onChange={(event) => setRefundOwner({ purchase: displayedClaim.id, manual: event.target.checked })}
+              >
                 Allocate the credit to specific owners
-              </label>
+              </Tick>
               {manualRefund && (
                 <div className="form-set wide" key={displayedClaim.id}>
                   <Amount
@@ -123,7 +123,7 @@ export function CardPaymentFields({ data, req, state }: EntrySectionProps) {
   return (
     <>
       <Field label="Credit card">
-        <select
+        <Select
           name={entryField.card}
           data-live=""
           value={selectedCard}
@@ -132,7 +132,7 @@ export function CardPaymentFields({ data, req, state }: EntrySectionProps) {
         >
           {optionBlank}
           {accOpts(cards)}
-        </select>
+        </Select>
       </Field>
       <BillField statements={data.statements} card={selectedCard} initial={req.statement} />
       <FundingRows

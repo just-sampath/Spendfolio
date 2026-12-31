@@ -10,6 +10,7 @@ import { NameField, NoteField, MoneyAccountField } from './fields'
 import type { FormProps } from './form-shell'
 import { useFormBase, FormShell } from './form-shell'
 import { loanPaymentCommand } from '../commands/repayments'
+import { TimeInput } from '../../../shared/components/inputs'
 
 export function LoanPaymentForm({
   form,
@@ -61,7 +62,7 @@ export function LoanPaymentForm({
               amounts={loanAmounts}
               time={
                 <Field label="Time">
-                  <input name={entryField.time} type="time" defaultValue={localTime()} required />
+                  <TimeInput name={entryField.time} defaultValue={localTime()} required />
                 </Field>
               }
             />

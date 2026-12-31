@@ -9,6 +9,7 @@ import { ReadNotice, useRead } from '../../shared/components/reading'
 import { Confirm } from '../../shared/components/confirm'
 import type { ScreenProps } from '../../shared/types'
 import { useScreenState } from '../../shared/screen-history'
+import { Button } from '../../shared/components/button'
 
 function PlanParticipants({ p, plan }: { p: ScreenProps; plan: ScreenProps['data']['plans'][number] }) {
   const purchase = plan.purchase
@@ -34,9 +35,9 @@ function PlanParticipants({ p, plan }: { p: ScreenProps; plan: ScreenProps['data
     <section className="plan-participants" aria-label="Linked purchase ownership">
       <div className="today-section-head">
         <h3>Who shares the purchase?</h3>
-        <button className="text-button" onClick={() => p.navigate('people')}>
+        <Button tone="text" onClick={() => p.navigate('people')}>
           Shared money <ChevronRight size={14} />
-        </button>
+        </Button>
       </div>
       <p className="caption">
         These are purchase shares after allocated refunds, not individual installment amounts. Issuer payment and friend
@@ -103,9 +104,9 @@ function CancelPlan({
     noun = quote ? 'quote' : 'plan'
   return (
     <>
-      <button className={'button secondary ' + (quote ? '' : 'small')} onClick={() => setAsking(true)}>
+      <Button size={quote ? 'regular' : 'compact'} onClick={() => setAsking(true)}>
         Cancel this {noun}
-      </button>
+      </Button>
       {asking && (
         <Confirm
           title={'Cancel this ' + noun + '?'}
@@ -214,27 +215,21 @@ function CardPlan({ p, plan }: { p: ScreenProps; plan: ScreenProps['data']['plan
         </p>
         <div className="toolbar inline">
           {!plan.closed && principalLeft(plan) > 0 && plan.installments.some((i) => !i.actual) && (
-            <button className="button secondary" onClick={() => p.open({ kind: 'requote', id: plan.id })}>
+            <Button onClick={() => p.open({ kind: 'requote', id: plan.id })}>
               {plan.emiAccount ? 'Update remaining schedule' : 'Change instalments'}
-            </button>
+            </Button>
           )}
           {!plan.emiAccount && !plan.closed && (
-            <button className="button primary" onClick={() => show('convert')}>
+            <Button tone="primary" onClick={() => show('convert')}>
               Confirm issuer conversion
-            </button>
+            </Button>
           )}
           {!plan.emiAccount && !plan.closed && (
             <CancelPlan key={plan.id} ledger={p.ledger} day={p.day} saved={p.saved} plan={plan} quote />
           )}
-          {t.offer === 'cashback' && (
-            <button className="button secondary" onClick={() => show('offset')}>
-              Post cashback or clawback
-            </button>
-          )}
+          {t.offer === 'cashback' && <Button onClick={() => show('offset')}>Post cashback or clawback</Button>}
           {plan.emiAccount && !plan.closed && unbilled > 0 && (
-            <button className="button secondary" onClick={() => show('close')}>
-              Post issuer closure
-            </button>
+            <Button onClick={() => show('close')}>Post issuer closure</Button>
           )}
           {plan.closed && <Badge tone="green">Closed {dateName(plan.closed, true)}</Badge>}
         </div>
@@ -304,13 +299,13 @@ function CardPlan({ p, plan }: { p: ScreenProps; plan: ScreenProps['data']['plan
                   ) : plan.emiAccount && !plan.closed ? (
                     <>
                       <Badge>Scheduled</Badge>
-                      <button
-                        className="button small secondary"
+                      <Button
+                        size="compact"
                         onClick={() => show('bill', i.id)}
                         aria-label={'Post installment due ' + dateName(i.due, true)}
                       >
                         Record posting
-                      </button>
+                      </Button>
                     </>
                   ) : (
                     <Badge>{plan.closed ? 'Closed' : 'Forecast'}</Badge>
@@ -388,7 +383,7 @@ export function Plans(p: ScreenProps) {
             <ul className="switch-list">
               {p.data.plans.map((a) => (
                 <li key={a.id}>
-                  <button aria-pressed={a.id === plan.id} onClick={() => setId(a.id)}>
+                  <Button tone="bare" aria-pressed={a.id === plan.id} onClick={() => setId(a.id)}>
                     <span className="squared">
                       <CalendarDays size={18} />
                     </span>
@@ -403,7 +398,7 @@ export function Plans(p: ScreenProps) {
                       </small>
                     </span>
                     <Money value={principalLeft(a)} />
-                  </button>
+                  </Button>
                 </li>
               ))}
             </ul>
@@ -442,25 +437,16 @@ export function Plans(p: ScreenProps) {
                   {p.data.accounts.find((a) => a.id === plan.debt)?.kind === 'loan' && !plan.noCost && (
                     <>
                       <div className="inline-actions">
-                        <button
-                          className="button small secondary"
-                          onClick={() => p.open({ kind: 'loan-revise', id: plan.id })}
-                        >
+                        <Button size="compact" onClick={() => p.open({ kind: 'loan-revise', id: plan.id })}>
                           Update rate / forecast
-                        </button>
-                        <button
-                          className="button small secondary"
-                          onClick={() => p.open({ kind: 'loan-contribution', id: plan.id })}
-                        >
+                        </Button>
+                        <Button size="compact" onClick={() => p.open({ kind: 'loan-contribution', id: plan.id })}>
                           Receive contribution
-                        </button>
+                        </Button>
                         {plan.loanTerms && (
-                          <button
-                            className="button small secondary"
-                            onClick={() => p.open({ kind: 'loan-payment', id: plan.id })}
-                          >
+                          <Button size="compact" onClick={() => p.open({ kind: 'loan-payment', id: plan.id })}>
                             Record actual / part payment
-                          </button>
+                          </Button>
                         )}
                       </div>
                       {plan.loanTerms && (
@@ -476,9 +462,9 @@ export function Plans(p: ScreenProps) {
                         Earmarked contributions remaining:{' '}
                         {fmt(sum(p.data.reserves.filter((r) => r.loanPlan === plan.id).map((r) => r.amount)))}
                       </p>
-                      <button className="text-button" onClick={() => p.navigate('activity', { linked: plan.id })}>
+                      <Button tone="text" onClick={() => p.navigate('activity', { linked: plan.id })}>
                         Loan contributions and repayment history
-                      </button>
+                      </Button>
                     </>
                   )}
                   <PlanParticipants p={p} plan={plan} />
@@ -524,8 +510,8 @@ export function Plans(p: ScreenProps) {
                         </span>
                         <span role="cell">
                           {installmentDue(i) ? (
-                            <button
-                              className="button small secondary"
+                            <Button
+                              size="compact"
                               aria-label={'Pay installment due ' + dateName(i.due, true)}
                               onClick={() =>
                                 p.open({
@@ -536,7 +522,7 @@ export function Plans(p: ScreenProps) {
                               }
                             >
                               Record
-                            </button>
+                            </Button>
                           ) : (
                             <Badge tone="green">Paid</Badge>
                           )}

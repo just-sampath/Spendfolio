@@ -14,6 +14,7 @@ import { entryNames, voidedNames } from '../../shared/labels'
 import { ReadNotice } from '../../shared/components/reading'
 import { useRollupRead } from '../../shared/rollup-read'
 import { ScreenMemory } from '../../shared/screen-history'
+import { Button } from '../../shared/components/button'
 
 type QueryProps = {
   ledger: Ledger
@@ -227,9 +228,9 @@ function QueryPage({
           {!failure?.request.cursor && (
             <>
               {' '}
-              <button type="button" className="text-button" onClick={retry}>
+              <Button tone="text" onClick={retry}>
                 Try again
-              </button>
+              </Button>
             </>
           )}
         </div>
@@ -246,7 +247,11 @@ function QueryPage({
                   gone = entry.voided?.how
                 return (
                   <li key={entry.id}>
-                    <button className={'cycle-movement ' + (gone ? 'voided' : '')} onClick={() => inspect(entry)}>
+                    <Button
+                      tone="bare"
+                      className={'cycle-movement ' + (gone ? 'voided' : '')}
+                      onClick={() => inspect(entry)}
+                    >
                       <span>
                         <strong>{entry.label}</strong>
                         <small>
@@ -262,7 +267,7 @@ function QueryPage({
                       </span>
                       <Money value={delta} className={delta > 0 ? 'positive' : ''} />
                       <ChevronRight size={15} />
-                    </button>
+                    </Button>
                   </li>
                 )
               })}
@@ -284,9 +289,9 @@ function QueryPage({
               ? rows.length + ' entries shown'
               : ''}
         {next && (
-          <button type="button" className="button secondary" disabled={loading} onClick={more}>
+          <Button disabled={loading} onClick={more}>
             Load more
-          </button>
+          </Button>
         )}
       </div>
     </>

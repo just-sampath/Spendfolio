@@ -1,3 +1,4 @@
+import type { ChangeEvent } from 'react'
 import { billTotal } from '../../../domain/card-emi'
 import { dateName, fmt, sum } from '../../../domain/math'
 import type { CardComponents, Plan } from '../../../domain/model'
@@ -13,6 +14,8 @@ import { Field } from '../../shared/components/panels'
 import { displayTime } from './review-labels'
 import type { CashText, DraftTerms } from './commands/issuer-terms'
 import { partValue } from './commands/issuer-terms'
+import { Button } from '../../shared/components/button'
+import { DateInput, DecimalInput, NumberInput, TextInput, TimeInput } from '../../shared/components/inputs'
 
 export const partNames: Record<EmiPart, string> = {
   principal: 'Principal',
@@ -72,22 +75,21 @@ export function TermsFields({
     type: 'decimal' | 'numeric' | 'text' = 'decimal',
     locked = false,
   ) => {
-    const isCount = type === 'numeric'
+    const box = {
+      required: true,
+      value: draft[k],
+      maxLength: k === 'name' ? 100 : 16,
+      readOnly: locked,
+      disabled,
+      onChange: (e: ChangeEvent<HTMLInputElement>) => update({ [k]: e.target.value }),
+    }
     return (
       <Field label={label}>
-        <input
-          inputMode={type}
-          type={isCount ? 'number' : 'text'}
-          min={isCount ? 1 : undefined}
-          max={isCount ? 360 : undefined}
-          step={isCount ? 1 : undefined}
-          required
-          value={draft[k]}
-          maxLength={k === 'name' ? 100 : 16}
-          readOnly={locked}
-          disabled={disabled}
-          onChange={(e) => update({ [k]: e.target.value })}
-        />
+        {type === 'numeric' ? (
+          <NumberInput inputMode="numeric" min={1} max={360} step={1} {...box} />
+        ) : (
+          <TextInput inputMode={type} {...box} />
+        )}
       </Field>
     )
   }
@@ -142,8 +144,7 @@ export function SplitFields({
       <div className="review-date-grid two">
         {emiParts.map((k) => (
           <Field label={partNames[k] + ' (₹)'} key={k}>
-            <input
-              inputMode="decimal"
+            <DecimalInput
               name={k}
               value={value[k]}
               disabled={disabled}
@@ -162,9 +163,9 @@ export function SplitFields({
             : 'Check the component amounts.'}
         </span>
         {estimate && (
-          <button type="button" className="button small secondary" disabled={disabled} onClick={reset}>
+          <Button size="compact" disabled={disabled} onClick={reset}>
             Use the latest estimate
-          </button>
+          </Button>
         )}
       </div>
     </div>
@@ -201,7 +202,7 @@ export function DateTime({
   return (
     <div className="review-date-grid two">
       <Field label="Printed transaction date">
-        <input type="date" value={row.day} readOnly disabled={disabled} />
+        <DateInput value={row.day} readOnly disabled={disabled} />
       </Field>
       <Field
         label="Local transaction time"
@@ -213,7 +214,7 @@ export function DateTime({
               : undefined
         }
       >
-        <input type="time" value={time} required disabled={disabled} onChange={(e) => change(e.target.value)} />
+        <TimeInput value={time} required disabled={disabled} onChange={(e) => change(e.target.value)} />
       </Field>
     </div>
   )

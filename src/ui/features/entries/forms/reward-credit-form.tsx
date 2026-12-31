@@ -9,6 +9,7 @@ import { safeValue } from '../../../../domain/rewards'
 import type { FormProps } from './form-shell'
 import { useFormBase, FormShell } from './form-shell'
 import { rewardCreditCommand } from '../commands/rewards'
+import { DateInput, NumberInput, Select, TextInput, Tick, TimeInput } from '../../../shared/components/inputs'
 
 export function RewardCreditForm({ form }: { form: FormProps<Extract<FormRequest, { kind: 'reward-credit' }>> }) {
   const { p, req } = form
@@ -34,7 +35,7 @@ export function RewardCreditForm({ form }: { form: FormProps<Extract<FormRequest
     >
       {' '}
       <Field label="Credit card" wide>
-        <select
+        <Select
           name={entryField.card}
           value={card}
           required
@@ -49,7 +50,7 @@ export function RewardCreditForm({ form }: { form: FormProps<Extract<FormRequest
               {c.name}
             </option>
           ))}
-        </select>
+        </Select>
       </Field>
       <>
         <p className="notice wide">
@@ -64,17 +65,16 @@ export function RewardCreditForm({ form }: { form: FormProps<Extract<FormRequest
             : 'Configure statement-credit conversion before redeeming.'}
         </p>
         <Field label="Description" wide>
-          <input required name={entryField.title} defaultValue="Issuer reward redemption credit" />
+          <TextInput required name={entryField.title} defaultValue="Issuer reward redemption credit" />
         </Field>
         <Field label="Actual issuer posting date">
-          <input type="date" name={entryField.day} max={p.day} required defaultValue={p.day} />
+          <DateInput name={entryField.day} max={p.day} required defaultValue={p.day} />
         </Field>
         <Field label="Time">
-          <input type="time" name={entryField.time} required defaultValue={localTime()} />
+          <TimeInput name={entryField.time} required defaultValue={localTime()} />
         </Field>
         <Field label="Points redeemed">
-          <input
-            type="number"
+          <NumberInput
             name={entryField.points}
             min={Math.max(1, program?.statement?.minimumPoints ?? 1)}
             step="1"
@@ -89,9 +89,9 @@ export function RewardCreditForm({ form }: { form: FormProps<Extract<FormRequest
           already posted by your issuer, not a request for redemption.
         </p>
         <CreditApplication key={card} statements={p.data.statements} card={card} />
-        <label className="check wide">
-          <input type="checkbox" required /> Issuer has posted this credit and deducted the points.
-        </label>
+        <Tick wide required>
+          Issuer has posted this credit and deducted the points.
+        </Tick>
       </>
     </FormShell>
   )

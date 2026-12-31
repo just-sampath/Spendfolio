@@ -8,6 +8,7 @@ import { ReadNotice, useRead } from '../../shared/components/reading'
 import { iconStyle } from '../../shared/tint'
 import type { ScreenProps } from '../../shared/types'
 import { useScreenState } from '../../shared/screen-history'
+import { Button } from '../../shared/components/button'
 
 export function Budgets(p: ScreenProps) {
   const budgets = p.data.budgets.filter((b) => b.month === p.month),
@@ -75,15 +76,15 @@ export function Budgets(p: ScreenProps) {
                       <span style={{ width: progress + '%' }} />
                     </div>
                     <div className="budget-actions">
-                      <button
-                        className="button small secondary"
+                      <Button
+                        size="compact"
                         aria-label={'Edit ' + label + ' budget'}
                         onClick={() => p.open({ kind: 'budget', id: b.id })}
                       >
                         Edit
-                      </button>
-                      <button
-                        className="text-button"
+                      </Button>
+                      <Button
+                        tone="text"
                         aria-label={'View transactions for ' + label}
                         onClick={() =>
                           p.navigate('activity', {
@@ -94,7 +95,7 @@ export function Budgets(p: ScreenProps) {
                         }
                       >
                         View transactions <ChevronRight size={15} aria-hidden="true" />
-                      </button>
+                      </Button>
                     </div>
                   </li>
                 )
@@ -107,9 +108,9 @@ export function Budgets(p: ScreenProps) {
         <Panel
           title="Reserves"
           action={
-            <button className="text-button" onClick={() => p.open({ kind: 'reserve' })}>
+            <Button tone="text" onClick={() => p.open({ kind: 'reserve' })}>
               <Plus size={17} /> New reserve
-            </button>
+            </Button>
           }
         >
           {p.data.reserves.length ? (
@@ -127,9 +128,9 @@ export function Budgets(p: ScreenProps) {
                   {r.loanPlan ? (
                     <Badge>Loan contribution</Badge>
                   ) : (
-                    <button className="button small plain" onClick={() => p.open({ kind: 'reserve', id: r.id })}>
+                    <Button tone="plain" size="compact" onClick={() => p.open({ kind: 'reserve', id: r.id })}>
                       Edit
-                    </button>
+                    </Button>
                   )}
                 </li>
               ))}
@@ -142,11 +143,7 @@ export function Budgets(p: ScreenProps) {
       <Panel
         className="separate"
         title="Budget history"
-        action={
-          <button className="button secondary" onClick={() => setHistory(!history)}>
-            {history ? 'Hide history' : 'Show history'}
-          </button>
-        }
+        action={<Button onClick={() => setHistory(!history)}>{history ? 'Hide history' : 'Show history'}</Button>}
       >
         {history ? (
           <>
@@ -165,20 +162,18 @@ export function Budgets(p: ScreenProps) {
                     <span>
                       Spent {spent} · Target {fmt(target)}
                     </span>
-                    <button
-                      className="text-button"
+                    <Button
+                      tone="text"
                       onClick={() => p.navigate('activity', { from: month + '-01', through: monthEnd(month) })}
                     >
                       Journal
-                    </button>
+                    </Button>
                   </li>
                 )
               })}
             </ul>
             {historicMonths.length > historyLimit && (
-              <button className="button secondary" onClick={() => setHistoryLimit((x) => x + 24)}>
-                Load older budget months
-              </button>
+              <Button onClick={() => setHistoryLimit((x) => x + 24)}>Load older budget months</Button>
             )}
           </>
         ) : (

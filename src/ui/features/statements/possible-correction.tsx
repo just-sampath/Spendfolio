@@ -6,6 +6,8 @@ import { fmt, sum } from '../../../domain/math'
 import { simpleAmountCorrection } from '../../../domain/statement-session'
 import type { StatementImportRow } from '../../../domain/statement-import'
 import type { ScreenProps } from '../../shared/types'
+import { Button } from '../../shared/components/button'
+import { Tick } from '../../shared/components/inputs'
 
 export function PossibleCorrection({
   ledger,
@@ -39,23 +41,12 @@ export function PossibleCorrection({
         <ReadNotice read={read} loading="Checking whether this purchase can be corrected safely…" />
       ) : allowed ? (
         <>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={checked}
-              disabled={disabled}
-              onChange={(e) => setChecked(e.target.checked)}
-            />{' '}
+          <Tick checked={checked} disabled={disabled} onChange={(e) => setChecked(e.target.checked)}>
             I checked that this is the same purchase.
-          </label>
-          <button
-            type="button"
-            className="button small primary"
-            disabled={disabled || !checked}
-            onClick={() => void correct()}
-          >
+          </Tick>
+          <Button tone="primary" size="compact" disabled={disabled || !checked} onClick={() => void correct()}>
             Change entry to {fmt(row.amount)}
-          </button>
+          </Button>
         </>
       ) : (
         <p className="caption">

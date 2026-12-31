@@ -9,6 +9,7 @@ import { Picker, accOpts } from '../form-fields'
 import { inPrintedBill } from '../commands/entry'
 import type { EntryLink } from './entry-link'
 import { recentEntryLink, referencedEntryLink } from './entry-link'
+import { TextArea, TextInput } from '../../../shared/components/inputs'
 
 export function NameField({
   initial,
@@ -23,7 +24,7 @@ export function NameField({
 }) {
   return (
     <Field label={caption} wide>
-      <input
+      <TextInput
         name={entryField.title}
         autoComplete="off"
         list={mode !== undefined && mode === 'purchase' ? 'entry-description-suggestions' : undefined}
@@ -89,7 +90,7 @@ export function LinkedPurchase({
               Use an older entry’s reference <ChevronDown size={15} />
             </summary>
             <Field label="Entry reference" hint="Copy it from the original entry’s detail view.">
-              <input
+              <TextInput
                 name={entryField.purchaseId}
                 data-live=""
                 placeholder="Paste entry reference"
@@ -110,7 +111,7 @@ export function LinkedPurchase({
 export function NoteField({ initial }: { initial?: string }) {
   return (
     <Field label="Note (optional)" wide>
-      <textarea
+      <TextArea
         name={entryField.note}
         rows={2}
         placeholder="What was this for?…"

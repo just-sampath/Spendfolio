@@ -11,6 +11,7 @@ import { CheckRecord } from '../entries/check-record'
 import type { ScreenProps } from '../../shared/types'
 import { ownAccounts } from '../../shared/arrange'
 import { useScreenState } from '../../shared/screen-history'
+import { Select } from '../../shared/components/inputs'
 
 function AccountRows({
   navigate,
@@ -120,9 +121,9 @@ export function Accounts(p: ScreenProps) {
             title={g.title}
             action={
               g.route ? (
-                <button className="text-button" onClick={() => p.navigate(g.route)}>
+                <Button tone="text" onClick={() => p.navigate(g.route)}>
                   Open {g.title.toLowerCase()} <ChevronRight size={14} />
-                </button>
+                </Button>
               ) : g.items.length ? (
                 <Badge>{g.items.length} accounts</Badge>
               ) : undefined
@@ -144,14 +145,14 @@ export function Accounts(p: ScreenProps) {
         title="Reconciliation history"
         action={
           <Field label="Account">
-            <select value={auditAccount} onChange={(e) => setAuditAccount(e.target.value)}>
+            <Select value={auditAccount} onChange={(e) => setAuditAccount(e.target.value)}>
               <option value="">Choose account…</option>
               {p.data.accounts.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
         }
       >

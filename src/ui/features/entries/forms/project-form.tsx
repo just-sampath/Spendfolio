@@ -7,6 +7,7 @@ import { NameField, NoteField } from './fields'
 import type { FormProps } from './form-shell'
 import { useFormBase, FormShell } from './form-shell'
 import { projectCommand } from '../commands/records'
+import { DateInput, Select, Tick } from '../../../shared/components/inputs'
 
 export function ProjectForm({
   form,
@@ -35,28 +36,28 @@ export function ProjectForm({
         <>
           <NameField initial={proj?.name} />
           <Field label="Type">
-            <select name={entryField.projectKind} defaultValue={proj?.kind ?? 'trip'}>
+            <Select name={entryField.projectKind} defaultValue={proj?.kind ?? 'trip'}>
               {Object.entries(projectKindNames).map(([id, name]) => (
                 <option key={id} value={id}>
                   {name}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
           <Field label="Status">
-            <select name={entryField.status} defaultValue={proj?.status ?? 'open'}>
+            <Select name={entryField.status} defaultValue={proj?.status ?? 'open'}>
               {Object.entries(projectStatusNames).map(([id, name]) => (
                 <option key={id} value={id}>
                   {name}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
           <Field label="Start date">
-            <input type="date" name={entryField.start} defaultValue={proj?.start ?? formDate} required />
+            <DateInput name={entryField.start} defaultValue={proj?.start ?? formDate} required />
           </Field>
           <Field label="End date">
-            <input type="date" name={entryField.end} defaultValue={proj?.end} />
+            <DateInput name={entryField.end} defaultValue={proj?.end} />
           </Field>
           <Amount label="Planned budget (₹)" name={entryField.goal} initial={proj?.goal} required={false} />
           <TintPicker label="Accent color" name={entryField.color} initial={proj?.color ?? '#766589'} />
@@ -64,15 +65,9 @@ export function ProjectForm({
             <legend>People involved</legend>
             {people.length ? (
               people.map((a) => (
-                <label className="check" key={a.id}>
-                  <input
-                    type="checkbox"
-                    name={entryField.people}
-                    value={a.id}
-                    defaultChecked={proj?.people.includes(a.id)}
-                  />
+                <Tick key={a.id} name={entryField.people} value={a.id} defaultChecked={proj?.people.includes(a.id)}>
                   {a.name}
-                </label>
+                </Tick>
               ))
             ) : (
               <small>Add people on the Shared money page.</small>

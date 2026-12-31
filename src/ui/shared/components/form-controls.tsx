@@ -2,6 +2,7 @@ import { useId } from 'react'
 import type { ReactNode, Ref } from 'react'
 import { rupees } from '../../../domain/math'
 import { Field } from './panels'
+import { DecimalInput, Select } from './inputs'
 
 const opc = (amount: number | undefined) => (amount !== undefined ? rupees(amount) : '')
 export const amountInputProps = {
@@ -32,7 +33,7 @@ export function NativePicker<Name extends string>({
   'aria-label'?: string
 }) {
   return (
-    <select
+    <Select
       className="native-picker"
       {...access}
       name={name}
@@ -42,7 +43,7 @@ export function NativePicker<Name extends string>({
     >
       {required ? optionBlank : <option value="">None</option>}
       {items}
-    </select>
+    </Select>
   )
 }
 
@@ -71,7 +72,7 @@ export function NativeAmount<Name extends string>({
 }) {
   const id = useId()
   const input = (
-    <input
+    <DecimalInput
       ref={inputRef}
       name={name}
       {...amountInputProps}

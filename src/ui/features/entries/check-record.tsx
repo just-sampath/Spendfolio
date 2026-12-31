@@ -4,6 +4,7 @@ import { Badge, Money } from '../../shared/components/panels'
 import { ReadNotice, useRead } from '../../shared/components/reading'
 import { voidedNames } from '../../shared/labels'
 import type { ScreenProps } from '../../shared/types'
+import { Button } from '../../shared/components/button'
 
 /** A saved balance check or valuation, marked when its posting no longer counts. */
 export function CheckRecord({
@@ -34,9 +35,9 @@ export function CheckRecord({
       </div>
       <Money value={record.change} />
       {entry && (
-        <button className="text-button" onClick={() => inspect(entry)}>
+        <Button tone="text" onClick={() => inspect(entry)}>
           {open}
-        </button>
+        </Button>
       )}
     </li>
   )

@@ -29,6 +29,8 @@ import {
   statementRefundShare,
 } from './field-contract'
 import type { StatementDraftField } from './field-contract'
+import { Button } from '../../shared/components/button'
+import { DecimalInput, NumberInput, Select, TextInput, Tick, TimeInput } from '../../shared/components/inputs'
 
 type PurchaseChoice = { e: Entry; claim: Claim }
 export function PostForm({
@@ -200,9 +202,9 @@ export function PostForm({
             : 'These lines do not share the same printed transaction date.'}{' '}
           Check the original, use the appropriate ledger flow, then link the actual posting.
         </p>
-        <button type="button" className="button small secondary" disabled={disabled} onClick={() => manual('')}>
+        <Button size="compact" disabled={disabled} onClick={() => manual('')}>
           Open Activity
-        </button>
+        </Button>
       </div>
     )
   const accounts = new Map<string, Account>(allAccounts.map((a) => [a.id, a]))
@@ -228,7 +230,7 @@ export function PostForm({
         <strong>{fmt(amount)}</strong>
       </div>
       <Field label="Posting type">
-        <select
+        <Select
           required
           value={kind}
           disabled={disabled}
@@ -244,12 +246,12 @@ export function PostForm({
               {entryType[k]}
             </option>
           ))}
-        </select>
+        </Select>
       </Field>
       {kind && (
         <>
           <Field label="Ledger description">
-            <input
+            <TextInput
               name={statementField.label}
               data-statement-draft=""
               maxLength={100}
@@ -260,7 +262,7 @@ export function PostForm({
           </Field>
           <div className="review-date-grid two">
             <Field label="Effective date">
-              <select
+              <Select
                 value={availableDate}
                 required
                 disabled={disabled}
@@ -279,7 +281,7 @@ export function PostForm({
                     {day(d)}
                   </option>
                 ))}
-              </select>
+              </Select>
             </Field>
             <Field
               label="Local transaction time"
@@ -291,9 +293,8 @@ export function PostForm({
                     : 'Enter the time from your records.'
               }
             >
-              <input
+              <TimeInput
                 name={statementField.time}
-                type="time"
                 required
                 disabled={disabled}
                 value={pickedTime}
@@ -307,7 +308,7 @@ export function PostForm({
           {kind === 'purchase' && (
             <>
               <Field label="Category">
-                <select
+                <Select
                   name={statementField.category}
                   data-statement-draft=""
                   required
@@ -322,11 +323,11 @@ export function PostForm({
                         {x.name}
                       </option>
                     ))}
-                </select>
+                </Select>
               </Field>
               {!!projects.length && (
                 <Field label="Trip or project">
-                  <select
+                  <Select
                     name={statementField.project}
                     data-statement-draft=""
                     disabled={disabled}
@@ -338,7 +339,7 @@ export function PostForm({
                         {x.name}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </Field>
               )}
               <p className="caption">
@@ -375,7 +376,7 @@ export function PostForm({
                         : undefined
                     }
                   >
-                    <select
+                    <Select
                       name={statementFundingAccount(i)}
                       required
                       {...(i === 0
@@ -392,14 +393,13 @@ export function PostForm({
                           {x.name}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </Field>
                   <Field label={'Source amount ' + (i + 1) + ' (₹)'}>
-                    <input
+                    <DecimalInput
                       name={statementFundingAmount(i)}
                       data-statement-draft=""
                       defaultValue={field(statementFundingAmount(i), i === 0 ? (amount / 100).toFixed(2) : '')}
-                      inputMode="decimal"
                       required
                       disabled={disabled}
                     />
@@ -414,9 +414,8 @@ export function PostForm({
               )}
               <div className="review-data-nav">
                 {paidSources < Math.min(options.length, statementFundingLimit) && (
-                  <button
-                    type="button"
-                    className="button small secondary"
+                  <Button
+                    size="compact"
                     disabled={disabled}
                     onClick={() => {
                       setPaidSources((n) => n + 1)
@@ -424,12 +423,11 @@ export function PostForm({
                     }}
                   >
                     Add another source
-                  </button>
+                  </Button>
                 )}
                 {paidSources > 1 && (
-                  <button
-                    className="button small secondary"
-                    type="button"
+                  <Button
+                    size="compact"
                     disabled={disabled}
                     onClick={() => {
                       setPaidSources((n) => n - 1)
@@ -437,7 +435,7 @@ export function PostForm({
                     }}
                   >
                     Remove last source
-                  </button>
+                  </Button>
                 )}
               </div>
             </div>
@@ -454,7 +452,7 @@ export function PostForm({
                     : 'Showing recent purchases on this card. Use manual entry for older purchases.'
                 }
               >
-                <select
+                <Select
                   name={statementField.purchase}
                   value={purchase}
                   onChange={(e) => setPurchase(e.target.value)}
@@ -467,28 +465,26 @@ export function PostForm({
                       {day(e.day)} · {e.label} · {fmt(e.amount)}
                     </option>
                   ))}
-                </select>
+                </Select>
               </Field>
               {kind === 'refund' && !!pickedPurchase?.claim.shares.length && (
                 <div className="review-date-grid two" key={purchase}>
                   <Field label="Your refund share (₹)">
-                    <input
+                    <DecimalInput
                       name={statementField.own}
                       data-statement-draft={statementRefundDraft(purchase, statementField.own)}
                       defaultValue={field(statementRefundDraft(purchase, statementField.own))}
                       required
-                      inputMode="decimal"
                       disabled={disabled}
                     />
                   </Field>
                   {pickedPurchase.claim.shares.map((s) => (
                     <Field key={s.person} label={'Refund for ' + (accounts.get(s.person)?.name ?? 'friend') + ' (₹)'}>
-                      <input
+                      <DecimalInput
                         name={statementRefundShare(s.person)}
                         data-statement-draft={statementRefundDraft(purchase, statementRefundShare(s.person))}
                         defaultValue={field(statementRefundDraft(purchase, statementRefundShare(s.person)))}
                         required
-                        inputMode="decimal"
                         disabled={disabled}
                       />
                     </Field>
@@ -500,8 +496,7 @@ export function PostForm({
           {kind === 'reward-credit' && (
             <>
               <Field label="Actual points redeemed">
-                <input
-                  type="number"
+                <NumberInput
                   name={statementField.points}
                   data-statement-draft=""
                   defaultValue={field(statementField.points)}
@@ -522,17 +517,17 @@ export function PostForm({
           {kind === 'emi' && (
             <>
               <Field label="Converted card EMI">
-                <select value={plan} onChange={(e) => setPlan(e.target.value)} required disabled={disabled}>
+                <Select value={plan} onChange={(e) => setPlan(e.target.value)} required disabled={disabled}>
                   <option value="">Choose the converted plan</option>
                   {plans.map((x) => (
                     <option value={x.id} key={x.id}>
                       {x.name}
                     </option>
                   ))}
-                </select>
+                </Select>
               </Field>
               <Field label="Installment to post">
-                <select
+                <Select
                   key={plan}
                   name={statementField.installment}
                   data-statement-draft={statementInstallmentDraft(plan)}
@@ -546,7 +541,7 @@ export function PostForm({
                       {day(x.due)}
                     </option>
                   ))}
-                </select>
+                </Select>
               </Field>
               {!grouped ? (
                 <>
@@ -556,11 +551,10 @@ export function PostForm({
                   <div className="review-date-grid two">
                     {emiParts.map((k) => (
                       <Field key={k} label={names[k] + ' (₹)'}>
-                        <input
+                        <DecimalInput
                           name={k}
                           data-statement-draft=""
                           defaultValue={field(k)}
-                          inputMode="decimal"
                           disabled={disabled}
                           placeholder="0.00"
                         />
@@ -592,29 +586,26 @@ export function PostForm({
                 </div>
               )}
               <Field label="Issuer's remaining principal (₹), if known">
-                <input
+                <DecimalInput
                   name={statementField.remaining}
                   data-statement-draft=""
                   defaultValue={field(statementField.remaining)}
-                  inputMode="decimal"
                   disabled={disabled}
                 />
               </Field>
             </>
           )}
-          <label className="check">
-            <input
-              type="checkbox"
-              name={statementField.confirmPost}
-              checked={accept}
-              onChange={(e) => setAccept(e.target.checked)}
-              disabled={disabled || paymentUnverified || originalUnverified}
-            />{' '}
+          <Tick
+            name={statementField.confirmPost}
+            checked={accept}
+            onChange={(e) => setAccept(e.target.checked)}
+            disabled={disabled || paymentUnverified || originalUnverified}
+          >
             {distinct
               ? 'I checked the suggested match. This is a different transaction.'
               : 'I checked the type, date, time and amount. This is not already in the ledger.'}{' '}
             Post and link this movement.
-          </label>
+          </Tick>
         </>
       )}
       {error && (
@@ -623,22 +614,21 @@ export function PostForm({
         </p>
       )}
       <div className="form-actions">
-        <button
-          type="button"
-          className="button secondary"
+        <Button
           disabled={disabled}
           onClick={() => manual(kind === 'payment' ? 'card-payment' : kind === 'fees' ? 'purchase' : kind || '')}
         >
           {kind === 'emi' ? 'Open EMI plans' : kind ? 'Use manual entry instead' : 'Open Activity'}
-        </button>
-        <button
-          className="button primary"
+        </Button>
+        <Button
+          type="submit"
+          tone="primary"
           disabled={
             disabled || paymentUnverified || originalUnverified || !kind || !accept || !availableDate || !pickedTime
           }
         >
           Post {fmt(amount)}
-        </button>
+        </Button>
       </div>
     </form>
   )

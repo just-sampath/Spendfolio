@@ -42,7 +42,7 @@ export function Overview(p: ScreenProps) {
     <ul className="due-list">
       {rows.map((a) => (
         <li key={a.route + ':' + a.id}>
-          <button onClick={() => navigate(a.route)} className={a.route === 'cards' ? 'due-card' : ''}>
+          <Button onClick={() => navigate(a.route)} tone="bare" className={a.route === 'cards' ? 'due-card' : ''}>
             <time className="date-chip" dateTime={a.day}>
               <strong>{Number(a.day.slice(-2))}</strong>
               <small>{dateName(a.day).replace(/^[0-9]+\s/, '')}</small>
@@ -53,7 +53,7 @@ export function Overview(p: ScreenProps) {
             </span>
             {a.amount === undefined ? <span className="money">Not recorded</span> : <Money value={a.amount} />}
             <ChevronRight size={14} />
-          </button>
+          </Button>
         </li>
       ))}
     </ul>
@@ -166,7 +166,12 @@ export function Overview(p: ScreenProps) {
         </div>
         <div className="quick-templates">
           {data.templates.slice(0, 4).map((t) => (
-            <button key={t.id} className="quick-template" onClick={() => open({ kind: 'entry', template: t.id })}>
+            <Button
+              key={t.id}
+              tone="bare"
+              className="quick-template"
+              onClick={() => open({ kind: 'entry', template: t.id })}
+            >
               <span className="template-icon">
                 <CategoryIcon
                   name={data.catalog.categories.find((category) => category.id === t.category)?.icon}
@@ -175,19 +180,20 @@ export function Overview(p: ScreenProps) {
               </span>
               <span>{t.name}</span>
               <Money value={t.amount} />
-            </button>
+            </Button>
           ))}
           {data.templates.length === 0 && (
-            <button className="quick-template" onClick={() => open({ kind: 'entry' })}>
+            <Button tone="bare" className="quick-template" onClick={() => open({ kind: 'entry' })}>
               <Plus size={15} /> Add manually
-            </button>
+            </Button>
           )}
-          <button
+          <Button
+            tone="bare"
             className="quick-template manage-template"
             onClick={() => (data.templates.length ? navigate('settings') : open({ kind: 'template' }))}
           >
             {data.templates.length ? 'Manage templates' : 'Create a template'}
-          </button>
+          </Button>
         </div>
       </section>
       <Panel
@@ -215,9 +221,9 @@ export function Overview(p: ScreenProps) {
         className="today-list ledger-panel"
         title="Recently logged"
         action={
-          <button className="text-button" onClick={() => navigate('activity')}>
+          <Button tone="text" onClick={() => navigate('activity')}>
             All activity <ArrowRight size={15} />
-          </button>
+          </Button>
         }
       >
         {missingMonth ? (
@@ -239,9 +245,9 @@ export function Overview(p: ScreenProps) {
         <div className="today-metrics">
           <div className="today-section-head">
             <h2>Month in review</h2>
-            <button className="text-button" onClick={() => navigate('reports')}>
+            <Button tone="text" onClick={() => navigate('reports')}>
               See insights <ArrowRight size={15} />
-            </button>
+            </Button>
           </div>
           <p className="muted">{monthName(month)} · personal spending and income</p>
           <div className="summary-rail">
@@ -271,9 +277,9 @@ export function Overview(p: ScreenProps) {
           title="Cash flow"
           eyebrow="MONEY IN MOTION"
           action={
-            <button className="icon-button plain" aria-label="Open reports" onClick={() => navigate('reports')}>
+            <Button tone="icon" className="plain" aria-label="Open reports" onClick={() => navigate('reports')}>
               <ArrowUpRight size={20} />
-            </button>
+            </Button>
           }
         >
           <div className="flow-totals">

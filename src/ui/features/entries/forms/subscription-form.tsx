@@ -7,6 +7,7 @@ import { NameField, CategoryField } from './fields'
 import type { FormProps } from './form-shell'
 import { useFormBase, FormShell } from './form-shell'
 import { subscriptionCommand } from '../commands/records'
+import { DateInput, Select, Tick } from '../../../shared/components/inputs'
 
 export function SubscriptionForm({
   form,
@@ -48,30 +49,29 @@ export function SubscriptionForm({
             <Picker name={entryField.account} initial={sub?.account} items={accOpts([...liquid, ...cards])} />
           </Field>
           <Field label="Next renewal">
-            <input type="date" name={entryField.next} required defaultValue={sub?.next ?? formDate} />
+            <DateInput name={entryField.next} required defaultValue={sub?.next ?? formDate} />
           </Field>
           <Field label="Cycle">
-            <select name={entryField.cadence} defaultValue={sub?.cadence ?? 'monthly'}>
+            <Select name={entryField.cadence} defaultValue={sub?.cadence ?? 'monthly'}>
               {Object.entries(subscriptionCadenceNames).map(([id, name]) => (
                 <option key={id} value={id}>
                   {name}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
           <Field label="Status">
-            <select name={entryField.status} defaultValue={sub?.status ?? 'active'}>
+            <Select name={entryField.status} defaultValue={sub?.status ?? 'active'}>
               {Object.entries(subscriptionStatusNames).map(([id, name]) => (
                 <option key={id} value={id}>
                   {name}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
-          <label className="check wide">
-            <input type="checkbox" name={entryField.reminder} defaultChecked={sub?.reminder} /> Opt into reminders for
-            this subscription while the app is open
-          </label>
+          <Tick wide name={entryField.reminder} defaultChecked={sub?.reminder}>
+            Opt into reminders for this subscription while the app is open
+          </Tick>
         </>
       }
     </FormShell>

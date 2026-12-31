@@ -3,6 +3,8 @@ import { CircleAlert } from 'lucide-react'
 import type { LaterOpening } from '../../../domain/statement-reconciliation-work'
 import { fmt } from '../../../domain/math'
 import { signed, day } from './review-labels'
+import { Button } from '../../shared/components/button'
+import { Tick } from '../../shared/components/inputs'
 
 export function OpeningBox({
   opening,
@@ -44,25 +46,14 @@ export function OpeningBox({
               correction in Activity, because it was measured against the old opening balance.
             </p>
           )}
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={checked}
-              disabled={disabled}
-              onChange={(e) => setChecked(e.target.checked)}
-            />{' '}
+          <Tick checked={checked} disabled={disabled} onChange={(e) => setChecked(e.target.checked)}>
             {before.derived
               ? 'I checked that this was the balance before the statement.'
               : 'I checked the previous balance on the statement.'}
-          </label>
-          <button
-            type="button"
-            className="button primary small"
-            disabled={disabled || !checked}
-            onClick={() => void move(opening)}
-          >
+          </Tick>
+          <Button tone="primary" size="compact" disabled={disabled || !checked} onClick={() => void move(opening)}>
             Move opening balance
-          </button>
+          </Button>
         </>
       ) : (
         <p className="caption">

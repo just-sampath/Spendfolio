@@ -7,6 +7,7 @@ import { Amount } from '../form-fields'
 import type { FormProps } from './form-shell'
 import { useFormBase, FormShell } from './form-shell'
 import { loanReviseCommand } from '../commands/repayments'
+import { DateInput, NumberInput, Select } from '../../../shared/components/inputs'
 
 export function LoanReviseForm({
   form,
@@ -36,12 +37,11 @@ export function LoanReviseForm({
             Monthly reducing-balance estimate only; previously recorded lender payments stay unchanged.
           </p>
           <Field label="Effective date">
-            <input name={entryField.day} type="date" defaultValue={formDate} required />
+            <DateInput name={entryField.day} defaultValue={formDate} required />
           </Field>
           <Field label="Annual interest rate (%)">
-            <input
+            <NumberInput
               name={entryField.apr}
-              type="number"
               min={0}
               max={100}
               step="0.01"
@@ -60,9 +60,8 @@ export function LoanReviseForm({
             }
           />
           <Field label="Remaining months">
-            <input
+            <NumberInput
               name={entryField.months}
-              type="number"
               min={1}
               max={360}
               defaultValue={
@@ -72,16 +71,16 @@ export function LoanReviseForm({
             />
           </Field>
           <Field label="Next forecast due date">
-            <input name={entryField.first} type="date" defaultValue={plan && nextLoanDue(plan, formDate)} required />
+            <DateInput name={entryField.first} defaultValue={plan && nextLoanDue(plan, formDate)} required />
           </Field>
           <Field label="Recalculate">
-            <select name={entryField.loanMode} defaultValue={plan?.loanTerms?.mode ?? 'tenure'}>
+            <Select name={entryField.loanMode} defaultValue={plan?.loanTerms?.mode ?? 'tenure'}>
               {Object.entries(loanModeNames).map(([id, name]) => (
                 <option key={id} value={id}>
                   {name}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
         </>
       }

@@ -8,6 +8,7 @@ import type { CashbackExpectation } from '../../../../domain/model'
 import type { FormProps } from './form-shell'
 import { useFormBase, FormShell } from './form-shell'
 import { expectedCashbackCommand } from '../commands/rewards'
+import { DecimalInput } from '../../../shared/components/inputs'
 
 export function ExpectedCashbackForm({
   form,
@@ -52,9 +53,8 @@ export function ExpectedCashbackFields({ expectation }: { expectation?: Cashback
         record the actual credit separately when it arrives.
       </p>
       <Field label="Expected cashback rate (%)">
-        <input
+        <DecimalInput
           name={entryField.rate}
-          inputMode="decimal"
           defaultValue={expectation?.rateBps === undefined ? '' : rupees(expectation.rateBps)}
         />
       </Field>

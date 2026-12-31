@@ -8,6 +8,8 @@ import { RecentlyDeleted } from '../entries/deleted-entries'
 import type { ScreenProps } from '../../shared/types'
 import { QueryRows } from '../entries/entry-list'
 import { useScreenState } from '../../shared/screen-history'
+import { Button } from '../../shared/components/button'
+import { DateInput, Select, TextInput, Tick } from '../../shared/components/inputs'
 
 export function Activity(p: ScreenProps) {
   const init = p.initialFilters ?? {}
@@ -47,9 +49,7 @@ export function Activity(p: ScreenProps) {
         description="Every movement, in one dependable ledger."
         action={
           <div className="toolbar inline">
-            <button className="button secondary" onClick={() => p.open({ kind: 'batch' })}>
-              Batch entry
-            </button>
+            <Button onClick={() => p.open({ kind: 'batch' })}>Batch entry</Button>
             <Add label="New entry" click={() => p.open({ kind: 'entry' })} />
           </div>
         }
@@ -58,7 +58,7 @@ export function Activity(p: ScreenProps) {
         <div className="activity-filters">
           <label className="searchbox">
             <Search size={18} />
-            <input
+            <TextInput
               autoComplete="off"
               aria-label="Search entries"
               placeholder="Search name, note or tag"
@@ -68,18 +68,18 @@ export function Activity(p: ScreenProps) {
           </label>
           <label className="compact-select">
             <ListFilter size={16} />
-            <select aria-label="Entry type" value={kind} onChange={(e) => setKind(e.target.value)}>
+            <Select aria-label="Entry type" value={kind} onChange={(e) => setKind(e.target.value)}>
               <option value="">All entry types</option>
               {Object.entries(entryNames).map(([id, name]) => (
                 <option key={id} value={id}>
                   {name}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <label className="compact-select">
             <Wallet size={16} />
-            <select
+            <Select
               aria-label="Filter account"
               value={acc}
               onChange={(e) => {
@@ -93,18 +93,18 @@ export function Activity(p: ScreenProps) {
                   {a.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <label className="compact-select">
             <SlidersHorizontal size={16} />
-            <select aria-label="Filter category" value={category} onChange={(e) => setCategory(e.target.value)}>
+            <Select aria-label="Filter category" value={category} onChange={(e) => setCategory(e.target.value)}>
               <option value="">All categories</option>
               {p.data.catalog.categories.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
         </div>
         <details
@@ -117,7 +117,7 @@ export function Activity(p: ScreenProps) {
           </summary>
           <div className="toolbar report-controls">
             <Field label="Merchant">
-              <select value={merchant} onChange={(e) => setMerchant(e.target.value)}>
+              <Select value={merchant} onChange={(e) => setMerchant(e.target.value)}>
                 <option value="">All merchants</option>
                 {[...new Set([...p.data.catalog.merchants, ...(merchant ? [merchant] : [])])]
                   .sort((a, b) => a.localeCompare(b))
@@ -126,59 +126,51 @@ export function Activity(p: ScreenProps) {
                       {name}
                     </option>
                   ))}
-              </select>
+              </Select>
             </Field>
             <Field label="Exact tag">
-              <input autoComplete="off" value={tag} onChange={(e) => setTag(e.target.value)} />
+              <TextInput autoComplete="off" value={tag} onChange={(e) => setTag(e.target.value)} />
             </Field>
             {!all && (
               <>
                 <Field label="From">
-                  <input
-                    type="date"
+                  <DateInput
                     value={range.from}
                     onChange={(e) => setPeriod({ ...period, range: { ...range, from: e.target.value } })}
                   />
                 </Field>
                 <Field label="Through">
-                  <input
-                    type="date"
+                  <DateInput
                     value={range.through}
                     onChange={(e) => setPeriod({ ...period, range: { ...range, through: e.target.value } })}
                   />
                 </Field>
               </>
             )}
-            {linked && (
-              <button className="button secondary" onClick={() => setLinked('')}>
-                Clear linked-history filter
-              </button>
-            )}
+            {linked && <Button onClick={() => setLinked('')}>Clear linked-history filter</Button>}
           </div>
         </details>
         <div className="activity-control">
-          <label className="check">
-            <input type="checkbox" checked={all} onChange={(e) => setPeriod({ ...period, all: e.target.checked })} />{' '}
+          <Tick checked={all} onChange={(e) => setPeriod({ ...period, all: e.target.checked })}>
             All months
-          </label>
-          <label className="check">
-            <input type="checkbox" checked={totals} onChange={(e) => setTotals(e.target.checked)} /> Full matching
-            totals
-          </label>
-          <select aria-label="Sort entries" value={sort} onChange={(e) => setSort(e.target.value as Filters['order'])}>
+          </Tick>
+          <Tick checked={totals} onChange={(e) => setTotals(e.target.checked)}>
+            Full matching totals
+          </Tick>
+          <Select aria-label="Sort entries" value={sort} onChange={(e) => setSort(e.target.value as Filters['order'])}>
             <option value="new">Newest first</option>
             <option value="old">Oldest first</option>
             <option value="amount">Largest amount</option>
-          </select>
+          </Select>
         </div>
         {initialAccounts.length > 0 && (
           <div className="activity-control">
             <span>
               Accounts: {initialAccounts.map((id) => p.data.accounts.find((a) => a.id === id)?.name ?? id).join(', ')}
             </span>
-            <button className="text-button" onClick={() => setInitialAccounts([])}>
+            <Button tone="text" onClick={() => setInitialAccounts([])}>
               Clear account scope
-            </button>
+            </Button>
           </div>
         )}
         {acc && p.data.accounts.find((a) => a.id === acc)?.kind === 'bank' && (

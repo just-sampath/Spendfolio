@@ -9,6 +9,8 @@ import type { StatementPreferences } from '../../../domain/statement-validation'
 import { Field, Panel } from '../../shared/components/panels'
 import { ReadNotice, useRead } from '../../shared/components/reading'
 import type { ScreenProps } from '../../shared/types'
+import { Button } from '../../shared/components/button'
+import { NumberInput, Select, TimeInput } from '../../shared/components/inputs'
 
 export function StatementImportPreferences({
   ledger,
@@ -70,17 +72,10 @@ export function StatementImportPreferences({
       <ReadNotice read={read} />
       <form className="form-grid" onSubmit={save}>
         <Field label="Time when the issuer prints none">
-          <input
-            type="time"
-            value={time}
-            disabled={!stored || pending}
-            required
-            onChange={(e) => setTime(e.target.value)}
-          />
+          <TimeInput value={time} disabled={!stored || pending} required onChange={(e) => setTime(e.target.value)} />
         </Field>
         <Field label="Matching window (minutes either side)">
-          <input
-            type="number"
+          <NumberInput
             min={0}
             max={60}
             step={1}
@@ -97,13 +92,12 @@ export function StatementImportPreferences({
           </p>
         )}
         <div className="form-actions wide">
-          <button
+          <Button
             type="submit"
-            className="button secondary"
             disabled={!stored || pending || (time === stored.missingTime && Number(tolerance) === stored.tolerance)}
           >
             {pending ? 'Saving…' : 'Save statement settings'}
-          </button>
+          </Button>
         </div>
       </form>
     </Panel>
@@ -175,20 +169,16 @@ export function CardClosingPreference({
       </p>
       <form className="form-grid" onSubmit={save}>
         <Field label="Purchases made on the closing date">
-          <select value={value} disabled={pending} onChange={(e) => setValue(e.target.value as ClosingChoice)}>
+          <Select value={value} disabled={pending} onChange={(e) => setValue(e.target.value as ClosingChoice)}>
             <option value="default">Use issuer default</option>
             <option value="next">Go to the next bill</option>
             <option value="current">Stay on the bill closing that day</option>
-          </select>
+          </Select>
         </Field>
         <div className="form-actions">
-          <button
-            type="submit"
-            className="button secondary"
-            disabled={pending || needsIssuer || value === choice(card)}
-          >
+          <Button type="submit" disabled={pending || needsIssuer || value === choice(card)}>
             {pending ? 'Saving…' : 'Save bill timing'}
-          </button>
+          </Button>
         </div>
         {error && (
           <p className="notice error wide" role="alert">

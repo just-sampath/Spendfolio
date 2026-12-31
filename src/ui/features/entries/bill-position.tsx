@@ -11,6 +11,8 @@ import type { BeginEditorSave, ScreenProps } from '../../shared/types'
 import { billCreditChange, billLinkCommand } from './commands/journal'
 import type { BillChange } from './commands/journal'
 import { entryField } from './field-contract'
+import { Button } from '../../shared/components/button'
+import { DecimalInput, Select } from '../../shared/components/inputs'
 
 type Position<K> = Extract<ReturnType<typeof billPosition>, { kind: K }>
 interface PartProps {
@@ -29,8 +31,8 @@ function PaymentPart({ position: { closing, counted }, busy, link }: PartProps &
             billName(closing) +
             '. It does not reduce the bill unless your bank took it after closing.'}
       </p>
-      <button
-        className="button small secondary"
+      <Button
+        size="compact"
         disabled={busy}
         onClick={() =>
           link(
@@ -40,7 +42,7 @@ function PaymentPart({ position: { closing, counted }, busy, link }: PartProps &
         }
       >
         {counted ? 'Do not count it towards this bill' : 'Count it towards this bill'}
-      </button>
+      </Button>
     </div>
   )
 }
@@ -66,49 +68,44 @@ function CreditPart({
         <p>
           {fmt(entry.statementCredit!.amount)} of it reduces {billName(current)}.
         </p>
-        <button
-          className="button small secondary"
-          disabled={busy}
-          onClick={() => link({}, 'Credit taken off that bill')}
-        >
+        <Button size="compact" disabled={busy} onClick={() => link({}, 'Credit taken off that bill')}>
           Take it off this bill
-        </button>
+        </Button>
       </div>
     )
   return (
     <form autoComplete="off" className="form-grid" onSubmit={apply}>
       <p className="caption wide">If your bank took this off a bill that had already closed, record it here.</p>
       <Field label="Bill it reduced" wide>
-        <select value={chosen?.id ?? ''} required onChange={(e) => choose(e.target.value)}>
+        <Select value={chosen?.id ?? ''} required onChange={(e) => choose(e.target.value)}>
           <option value="">Choose…</option>
           {open.map((s) => (
             <option key={s.id} value={s.id}>
               {billName(s)} · {fmt(remainingBill(s))} left
             </option>
           ))}
-        </select>
+        </Select>
       </Field>
       {chosen && (
         <>
           <Field label="Amount taken off (₹)">
-            <input
+            <DecimalInput
               key={chosen.id}
               name={entryField.billAmount}
-              inputMode="decimal"
               required
               defaultValue={(Math.min(entry.amount, remainingBill(chosen)) / 100).toFixed(2)}
             />
           </Field>
           {remainingMinimum(chosen) > 0 && (
             <Field label="Of that, off the minimum due (₹)" hint="Leave blank unless your bank says so.">
-              <input name={entryField.billMinimum} inputMode="decimal" />
+              <DecimalInput name={entryField.billMinimum} />
             </Field>
           )}
         </>
       )}
-      <button className="button small secondary" disabled={busy || !chosen}>
+      <Button type="submit" size="compact" disabled={busy || !chosen}>
         Apply to this bill
-      </button>
+      </Button>
     </form>
   )
 }
@@ -128,38 +125,34 @@ function ChargePart({
             ? 'On the next ' + name + ' bill, though it is dated ' + dateName(day) + '.'
             : 'On the ' + name + ' bill that covers ' + dateName(day) + '.'}
         </p>
-        <button
-          className="button small secondary"
+        <Button
+          size="compact"
           disabled={busy}
           onClick={() =>
             link({ nextCycle }, moved ? 'Charge back on the bill of its date' : 'Charge moved to the next bill')
           }
         >
           {moved ? 'Put it back on the bill of its date' : 'My bank put this on the next bill'}
-        </button>
+        </Button>
       </div>
       {current && (
         <div>
           <p>Linked to {billName(current)}.</p>
-          <button
-            className="button small secondary"
-            disabled={busy}
-            onClick={() => link({}, 'Charge unlinked from that bill')}
-          >
+          <Button size="compact" disabled={busy} onClick={() => link({}, 'Charge unlinked from that bill')}>
             Unlink from this bill
-          </button>
+          </Button>
         </div>
       )}
       {!current && covering && (
         <div>
           <p>{billName(covering)} covers this charge.</p>
-          <button
-            className="button small secondary"
+          <Button
+            size="compact"
             disabled={busy}
             onClick={() => link({ statement: covering.id }, 'Charge linked to the bill')}
           >
             Link to this bill
-          </button>
+          </Button>
         </div>
       )}
       {billLink && !current && !covering && (

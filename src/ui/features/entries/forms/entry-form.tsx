@@ -101,9 +101,9 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
         <div className="entry-type wide">
           <div className="segmented" role="group" aria-label="Common entry types">
             {everyday.map((k) => (
-              <button type="button" key={k} aria-pressed={mode === k} onClick={() => selectMode(k)}>
+              <Button tone="bare" key={k} aria-pressed={mode === k} onClick={() => selectMode(k)}>
                 {types[k]}
-              </button>
+              </Button>
             ))}
           </div>
           <EntryTypeMenu types={types} selected={mode} pick={selectMode} />
@@ -171,20 +171,20 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
         <EntryDateTime req={req} state={state} day={p.day} today={p.todayForAction} />
         {useTemplates && (
           <div className="entry-switches wide">
-            <button type="button" className="button secondary small" onClick={() => p.open({ kind: 'batch' })}>
+            <Button size="compact" onClick={() => p.open({ kind: 'batch' })}>
               Several at once
-            </button>
+            </Button>
             {data.templates.length > 0 && (
               <div className="pick-template" role="group" aria-label="Quick templates">
                 {data.templates.map((t) => (
-                  <button
-                    type="button"
+                  <Button
                     key={t.id}
+                    tone="bare"
                     className="badge soft"
                     onClick={() => p.open({ ...req, template: t.id })}
                   >
                     {t.name}
-                  </button>
+                  </Button>
                 ))}
               </div>
             )}

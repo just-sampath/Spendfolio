@@ -2,6 +2,8 @@ import { useLayoutEffect, useRef } from 'react'
 import type { ComponentPropsWithoutRef } from 'react'
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import { addMonths, FIRST_MONTH, LAST_MONTH, monthInRange, monthName } from '../../../domain/math'
+import { Button } from './button'
+import { DateInput } from './inputs'
 
 type MonthSelection = {
   month: string
@@ -17,7 +19,7 @@ export function MonthInput({ month, onMonthChange, ...labelProps }: MonthInputPr
     if (input.current && input.current.value !== month) input.current.value = month
   }, [month])
   return (
-    <input
+    <DateInput
       {...labelProps}
       ref={input}
       type="month"
@@ -42,8 +44,9 @@ export function MonthControl({ month, onMonthChange }: MonthSelection) {
   const next = month === LAST_MONTH ? undefined : addMonths(month + '-01', 1).slice(0, 7)
   return (
     <div className="month-control">
-      <button
-        className="icon-button plain"
+      <Button
+        tone="icon"
+        className="plain"
         aria-label="Previous month"
         disabled={!previous}
         onClick={() => {
@@ -51,7 +54,7 @@ export function MonthControl({ month, onMonthChange }: MonthSelection) {
         }}
       >
         <ChevronLeft size={17} />
-      </button>
+      </Button>
       <label>
         <CalendarDays size={15} />
         <span className="month-long">{monthName(month)}</span>
@@ -61,8 +64,9 @@ export function MonthControl({ month, onMonthChange }: MonthSelection) {
         <ChevronDown size={13} />
         <MonthInput aria-label="Select month" month={month} onMonthChange={onMonthChange} />
       </label>
-      <button
-        className="icon-button plain"
+      <Button
+        tone="icon"
+        className="plain"
         aria-label="Next month"
         disabled={!next}
         onClick={() => {
@@ -70,7 +74,7 @@ export function MonthControl({ month, onMonthChange }: MonthSelection) {
         }}
       >
         <ChevronRight size={17} />
-      </button>
+      </Button>
     </div>
   )
 }

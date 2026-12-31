@@ -6,6 +6,7 @@ import type { FormRequest } from '../../../shared/types'
 import type { FormProps } from './form-shell'
 import { useFormBase, FormShell } from './form-shell'
 import { rewardProgramCommand } from '../commands/rewards'
+import { NumberInput, Select, TextInput, Tick } from '../../../shared/components/inputs'
 
 export function RewardProgramForm({
   form,
@@ -34,7 +35,7 @@ export function RewardProgramForm({
     >
       {' '}
       <Field label="Credit card" wide>
-        <select
+        <Select
           value={card}
           required
           disabled={!!req.account}
@@ -48,11 +49,11 @@ export function RewardProgramForm({
               {c.name}
             </option>
           ))}
-        </select>
+        </Select>
       </Field>
       <>
         <Field label="Program name" wide>
-          <input
+          <TextInput
             name={entryField.programName}
             defaultValue={program?.name ?? 'Reward points'}
             required
@@ -61,24 +62,21 @@ export function RewardProgramForm({
         </Field>
         <fieldset className="wide reward-fieldset">
           <legend>Checkout rewards</legend>
-          <label className="check">
-            <input type="checkbox" checked={checkout} onChange={(e) => setCheckout(e.target.checked)} /> Allow
-            redemption at purchase checkout
-          </label>
+          <Tick checked={checkout} onChange={(e) => setCheckout(e.target.checked)}>
+            Allow redemption at purchase checkout
+          </Tick>
           {checkout && <RateInputs prefix="checkout" rate={program?.checkout} />}
         </fieldset>
         <fieldset className="wide reward-fieldset">
           <legend>Statement rewards</legend>
-          <label className="check">
-            <input type="checkbox" checked={statement} onChange={(e) => setStatement(e.target.checked)} /> Allow
-            conversion to issuer statement credit
-          </label>
+          <Tick checked={statement} onChange={(e) => setStatement(e.target.checked)}>
+            Allow conversion to issuer statement credit
+          </Tick>
           {statement && (
             <>
               <RateInputs prefix="statement" rate={program?.statement} />
               <Field label="Minimum points to redeem">
-                <input
-                  type="number"
+                <NumberInput
                   name={entryField.minimumPoints}
                   min="1"
                   step="1"

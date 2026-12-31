@@ -6,6 +6,7 @@ import { dateName, fmt, remainingBill } from '../../../domain/math'
 import { canPostNextCycle, isPayment } from '../../../domain/statements'
 import { ReadNotice, useRead } from '../../shared/components/reading'
 import type { ScreenProps } from '../../shared/types'
+import { Button } from '../../shared/components/button'
 
 /** Payments made on the day a bill closed count only once confirmed. */
 export function ClosingDayPayments({
@@ -39,18 +40,18 @@ export function ClosingDayPayments({
         counted towards this bill yet.
       </p>
       {found.map((e) => (
-        <button key={e.id} className="text-button" onClick={() => inspect(e)}>
+        <Button key={e.id} tone="text" onClick={() => inspect(e)}>
           {e.label} · {fmt(e.amount)} <ChevronRight size={14} />
-        </button>
+        </Button>
       ))}
     </div>
   )
 }
 const EntryLinks = ({ inspect, entries }: { inspect: ScreenProps['inspect']; entries: Entry[] }) =>
   entries.map((e) => (
-    <button type="button" key={e.id} className="text-button" onClick={() => inspect(e)}>
+    <Button key={e.id} tone="text" onClick={() => inspect(e)}>
       {e.label} · {fmt(e.amount)} · {dateName(e.day)} <ChevronRight size={14} />
-    </button>
+    </Button>
   ))
 /** Payments and credits that a changed closing date took off this bill. */
 export function ReleasedFromBill({

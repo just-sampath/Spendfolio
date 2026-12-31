@@ -18,6 +18,7 @@ import { OpeningBox } from './opening-box'
 import { CycleForm } from './cycle-form'
 import { RowEditor, MoveNext } from './row-editor'
 import { BillBox } from './bill-box'
+import { Button } from '../../shared/components/button'
 
 export function StatementReviewDialog(props: StatementReviewProps) {
   return <StatementReview key={props.item.id} {...props} />
@@ -93,14 +94,9 @@ function StatementReview({ p, item, cardName, close, initialNotice }: StatementR
               </p>
             )}
             {feedback?.offerUndo && canUndo && !showSource && (
-              <button
-                type="button"
-                className="button small secondary"
-                disabled={reviewDisabled}
-                onClick={() => setUndoOpen(true)}
-              >
+              <Button size="compact" disabled={reviewDisabled} onClick={() => setUndoOpen(true)}>
                 <Undo2 size={15} /> Undo
-              </button>
+              </Button>
             )}
           </div>
         }
@@ -150,24 +146,26 @@ function StatementReview({ p, item, cardName, close, initialNotice }: StatementR
             </dl>
           </header>
           <div className="review-data-nav" aria-label="Statement review view">
-            <button
-              className={'button small ' + (!showSource ? 'primary' : 'secondary')}
+            <Button
+              tone={!showSource ? 'primary' : 'secondary'}
+              size="compact"
               aria-pressed={!showSource}
               onClick={() => sourceOpen(false)}
             >
               Review ledger
-            </button>
-            <button
-              className={'button small ' + (showSource ? 'primary' : 'secondary')}
+            </Button>
+            <Button
+              tone={showSource ? 'primary' : 'secondary'}
+              size="compact"
               aria-pressed={showSource}
               onClick={() => sourceOpen(true)}
             >
               <FileText size={15} /> Source PDF evidence
-            </button>
+            </Button>
             {canUndo && (
-              <button
-                type="button"
-                className="button small secondary validate-undo-link"
+              <Button
+                size="compact"
+                className="validate-undo-link"
                 disabled={reviewDisabled}
                 onClick={() => {
                   sourceOpen(false)
@@ -175,7 +173,7 @@ function StatementReview({ p, item, cardName, close, initialNotice }: StatementR
                 }}
               >
                 <Undo2 size={15} /> Undo this import
-              </button>
+              </Button>
             )}
           </div>
           {view && revisionUnverified && !needsRefresh && !saving && (
@@ -195,9 +193,9 @@ function StatementReview({ p, item, cardName, close, initialNotice }: StatementR
           {needsRefresh && (
             <div className="review-alert" role="status">
               <p>Another change affected this preview. No new confirmation can use it.</p>
-              <button className="button small secondary" disabled={pending} onClick={() => void load(true)}>
+              <Button size="compact" disabled={pending} onClick={() => void load(true)}>
                 <RefreshCw size={15} /> Refresh review
-              </button>
+              </Button>
             </div>
           )}
           {!view && !problem && (
@@ -206,9 +204,9 @@ function StatementReview({ p, item, cardName, close, initialNotice }: StatementR
             </p>
           )}
           {!view && problem && (
-            <button className="button secondary" disabled={pending} onClick={() => void load(true)}>
+            <Button disabled={pending} onClick={() => void load(true)}>
               Retry review
-            </button>
+            </Button>
           )}
           {showSource ? (
             <div className="review-section">
@@ -244,26 +242,17 @@ function StatementReview({ p, item, cardName, close, initialNotice }: StatementR
                       </p>
                     </div>
                     {view.provisionalCycle && (
-                      <button
-                        type="button"
-                        className="button small secondary"
-                        disabled={reviewDisabled}
-                        onClick={() => setEditCycle(true)}
-                      >
+                      <Button size="compact" disabled={reviewDisabled} onClick={() => setEditCycle(true)}>
                         Review billing dates
-                      </button>
+                      </Button>
                     )}
                     {view.review &&
                       !view.review.bill &&
                       !view.review.decisions.length &&
                       cycleKeys.some((k) => !item.data.period[k]) && (
-                        <button
-                          className="button small secondary"
-                          onClick={() => setEditCycle(true)}
-                          disabled={reviewDisabled}
-                        >
+                        <Button size="compact" onClick={() => setEditCycle(true)} disabled={reviewDisabled}>
                           Edit dates
-                        </button>
+                        </Button>
                       )}
                   </section>
                 )}
@@ -376,9 +365,9 @@ function StatementReview({ p, item, cardName, close, initialNotice }: StatementR
             />
           )}
           <div className="form-actions">
-            <button type="button" className="button secondary" disabled={pending} onClick={closeIfIdle}>
+            <Button disabled={pending} onClick={closeIfIdle}>
               Done
-            </button>
+            </Button>
           </div>
         </div>
         {discard && <DiscardDraft keep={() => setDiscard(undefined)} discard={discard.leave} />}

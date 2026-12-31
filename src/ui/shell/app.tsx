@@ -207,23 +207,23 @@ function MoneyBook({
         Skip to content
       </a>
       <aside className="sidebar">
-        <button className="app-brand" onClick={() => navigate('overview')} aria-label="Spendfolio, Today">
+        <Button tone="bare" className="app-brand" onClick={() => navigate('overview')} aria-label="Spendfolio, Today">
           <Mark />
           <span>
             Spendfolio<small>MONEY BOOK</small>
           </span>
-        </button>
+        </Button>
         <nav aria-label="Main navigation" className="desk-nav">
           {primaryNav.map(({ id, name, Icon }) => (
-            <button key={id} onClick={() => navigate(id)} aria-current={active === id ? 'page' : undefined}>
+            <Button tone="bare" key={id} onClick={() => navigate(id)} aria-current={active === id ? 'page' : undefined}>
               <Icon size={18} />
               <span>{name}</span>
-            </button>
+            </Button>
           ))}
-          <button onClick={auxiliary} aria-label="More sections">
+          <Button tone="bare" onClick={auxiliary} aria-label="More sections">
             <Menu size={18} />
             <span>All tools</span>
-          </button>
+          </Button>
         </nav>
         <div className="side-end">
           <span className="secure-pip" />
@@ -231,32 +231,37 @@ function MoneyBook({
             <strong>{demo ? 'Sample book' : 'Private vault'}</strong>
             <small>{demo ? 'Synthetic data · not saved' : 'Encrypted on this device'}</small>
           </div>
-          <button className="icon-button" aria-label={demo ? 'Exit sample workspace' : 'Lock vault'} onClick={lock}>
+          <Button tone="icon" aria-label={demo ? 'Exit sample workspace' : 'Lock vault'} onClick={lock}>
             {demo ? <ArrowLeft size={16} /> : <LockKeyhole size={16} />}
-          </button>
+          </Button>
         </div>
       </aside>
       <div className="app-content">
         <header className="topbar">
           <div className="top-identity">
-            <button className="mobile-brand" onClick={() => navigate('overview')} aria-label="Spendfolio, Today">
+            <Button
+              tone="bare"
+              className="mobile-brand"
+              onClick={() => navigate('overview')}
+              aria-label="Spendfolio, Today"
+            >
               <Mark />
               <span>Spendfolio</span>
-            </button>
+            </Button>
             <span className="top-section">{current.name}</span>
           </div>
           <div className="top-actions">
             <MonthControl month={month} onMonthChange={setMonth} />
             <div className="mobile-tools">
-              <button className="icon-button" aria-label="Insights" onClick={() => navigate('reports')}>
+              <Button tone="icon" aria-label="Insights" onClick={() => navigate('reports')}>
                 <BarChart3 size={18} />
-              </button>
-              <button className="icon-button" aria-label="Vault" onClick={() => navigate('settings')}>
+              </Button>
+              <Button tone="icon" aria-label="Vault" onClick={() => navigate('settings')}>
                 <LockKeyhole size={18} />
-              </button>
-              <button className="icon-button" aria-label="More sections" onClick={auxiliary}>
+              </Button>
+              <Button tone="icon" aria-label="More sections" onClick={auxiliary}>
                 <Menu size={19} />
-              </button>
+              </Button>
             </div>
             <Button tone="primary" className="header-add" onClick={() => open({ kind: 'entry' })}>
               <Plus size={18} /> New entry
@@ -333,10 +338,10 @@ function MoneyBook({
       </div>
       <nav className="mobile-nav" aria-label="Quick navigation">
         {primaryNav.slice(0, 4).map(({ id, name, Icon }) => (
-          <button key={id} aria-current={active === id ? 'page' : undefined} onClick={() => navigate(id)}>
+          <Button tone="bare" key={id} aria-current={active === id ? 'page' : undefined} onClick={() => navigate(id)}>
             <Icon size={19} />
             {name}
-          </button>
+          </Button>
         ))}
         <Button tone="primary" className="mobile-add" aria-label="New entry" onClick={() => open({ kind: 'entry' })}>
           <Plus size={19} />
@@ -350,17 +355,17 @@ function MoneyBook({
               <section key={name}>
                 <h3>{name}</h3>
                 {items.map(({ id, name, Icon }) => (
-                  <button className="button secondary" key={id} onClick={() => navigate(id)}>
+                  <Button key={id} onClick={() => navigate(id)}>
                     <Icon size={17} />
                     {name}
-                  </button>
+                  </Button>
                 ))}
               </section>
             ))}
-            <button className="button secondary" onClick={lock}>
+            <Button onClick={lock}>
               <LockKeyhole size={17} />
               {demo ? 'Exit sample' : 'Lock vault'}
-            </button>
+            </Button>
           </div>
         </Modal>
       )}

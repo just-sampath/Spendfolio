@@ -8,6 +8,7 @@ import { ReadNotice, useRead } from '../../shared/components/reading'
 import { useSave } from '../../shared/save'
 import type { BeginEditorSave, ScreenProps } from '../../shared/types'
 import { restoreEntryOutcome } from './restore-entry'
+import { Button } from '../../shared/components/button'
 
 type RestoreProps = Pick<ScreenProps, 'ledger' | 'day' | 'demo' | 'saved'>
 
@@ -45,14 +46,14 @@ function RestoreEntry({
   }
   return (
     <>
-      <button
-        className={'button secondary ' + (small ? 'small' : '')}
+      <Button
+        size={small ? 'compact' : 'regular'}
         disabled={busy || restored}
         onClick={restore}
         aria-label={'Restore ' + entry.label}
       >
         <RotateCcw size={15} /> Restore
-      </button>
+      </Button>
       {problem && (
         <p className="notice error" role="alert">
           {problem}
@@ -80,7 +81,7 @@ export function RecentlyDeleted({
   const entries = read.value ?? []
   return (
     <section className="deleted-entries">
-      <button type="button" className="deleted-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <Button tone="bare" className="deleted-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
         <Trash2 size={17} />
         <span>
           <strong>Recently deleted</strong>
@@ -94,7 +95,7 @@ export function RecentlyDeleted({
         </span>
         <span>{deletions.length === 1 ? '1 entry' : deletions.length + ' entries'}</span>
         <ChevronDown size={16} />
-      </button>
+      </Button>
       {open &&
         (deletions.length === 0 ? (
           <p className="muted">Nothing deleted lately</p>
@@ -110,12 +111,12 @@ export function RecentlyDeleted({
                 return (
                   e && (
                     <li key={d.id}>
-                      <button className="deleted-entry" onClick={() => inspect(e)}>
+                      <Button tone="bare" className="deleted-entry" onClick={() => inspect(e)}>
                         <strong>{e.label}</strong>
                         <small>
                           {dateName(e.day, true)} · Kept until {dateName(restorableUntil(d.day))}
                         </small>
-                      </button>
+                      </Button>
                       <Money value={e.amount} />
                       <RestoreEntry {...restore} entry={e} small />
                     </li>
@@ -167,9 +168,9 @@ export function VoidedNote({
         in your totals.
       </p>
       {entry.voided && (
-        <button className="text-button" onClick={() => openEntry(entry.voided!.by)}>
+        <Button tone="text" onClick={() => openEntry(entry.voided!.by)}>
           Open the reversing entry
-        </button>
+        </Button>
       )}
     </div>
   )

@@ -18,6 +18,7 @@ import { DeleteEntry } from './delete-entry'
 import { VoidedNote } from './deleted-entries'
 import { useReceiptPreview } from './use-receipt-preview'
 import type { BeginEditorSave, ScreenProps } from '../../shared/types'
+import { Button } from '../../shared/components/button'
 
 export function Detail({
   p,
@@ -216,9 +217,9 @@ export function Detail({
           </p>
         )}
         {current.kind === 'cashback' && current.linked && (
-          <button className="text-button" onClick={() => openEntry(current.linked!)}>
+          <Button tone="text" onClick={() => openEntry(current.linked!)}>
             View original purchase
-          </button>
+          </Button>
         )}
         {linkedEntry && (
           <ReadNotice
@@ -260,9 +261,9 @@ export function Detail({
                   <ul className="simple-list">
                     {actualCredits.map((credit) => (
                       <li key={credit.id}>
-                        <button className="text-button" onClick={() => openEntry(credit.id)}>
+                        <Button tone="text" onClick={() => openEntry(credit.id)}>
                           {credit.label} · {dateName(credit.day, true)} · {fmt(credit.amount)}
-                        </button>
+                        </Button>
                       </li>
                     ))}
                   </ul>
@@ -270,26 +271,17 @@ export function Detail({
               </>
             )}
             <div className="toolbar inline">
-              <button
-                className="button secondary"
-                onClick={() => p.open({ kind: 'cashback-expectation', purchase: current.id })}
-              >
+              <Button onClick={() => p.open({ kind: 'cashback-expectation', purchase: current.id })}>
                 Expected cashback
-              </button>
-              <button
-                className="button secondary"
-                onClick={() => p.open({ kind: 'link-cashback', purchase: current.id })}
-              >
+              </Button>
+              <Button onClick={() => p.open({ kind: 'link-cashback', purchase: current.id })}>
                 Link existing cashback
-              </button>
+              </Button>
             </div>
             {actualCredits.length >= 50 && (
-              <button
-                className="text-button"
-                onClick={() => p.navigate('activity', { kind: 'cashback', linked: current.id })}
-              >
+              <Button tone="text" onClick={() => p.navigate('activity', { kind: 'cashback', linked: current.id })}>
                 All linked credits
-              </button>
+              </Button>
             )}
           </section>
         )}
@@ -334,9 +326,9 @@ export function Detail({
         <section className="receipt-section">
           <div className="form-set-head">
             <strong>Encrypted receipts</strong>
-            <button className="text-button" onClick={() => p.open({ kind: 'receipt-add', source: current })}>
+            <Button tone="text" onClick={() => p.open({ kind: 'receipt-add', source: current })}>
               <Plus size={16} /> Add receipt
-            </button>
+            </Button>
           </div>
           <ReadNotice
             read={{
@@ -358,20 +350,20 @@ export function Detail({
                   {l?.name ?? 'Receipt ' + (i + 1)}
                   <small>{l?.size ? Math.ceil(l.size / 1024) + ' KiB · ' : ''}Encrypted local file</small>
                 </span>
-                <button className="button small secondary" disabled={busy} onClick={() => receipt(id, true)}>
+                <Button size="compact" disabled={busy} onClick={() => receipt(id, true)}>
                   {l?.mime === 'application/pdf' ? 'Download' : 'View'}
-                </button>
-                <button className="text-button" disabled={busy} onClick={() => receipt(id, false)}>
+                </Button>
+                <Button tone="text" disabled={busy} onClick={() => receipt(id, false)}>
                   Save file
-                </button>
-                <button
-                  className="icon-button"
+                </Button>
+                <Button
+                  tone="icon"
                   disabled={busy}
                   aria-label={'Remove receipt ' + (i + 1)}
                   onClick={() => setRemove(id)}
                 >
                   <Trash2 size={16} />
-                </button>
+                </Button>
               </div>
             )
           })}
@@ -389,21 +381,21 @@ export function Detail({
               <div>
                 Remove this attachment from the vault? Its bytes are deleted, and its history stays.{' '}
                 <div className="toolbar inline">
-                  <button className="button small secondary" disabled={busy} onClick={() => setRemove(undefined)}>
+                  <Button size="compact" disabled={busy} onClick={() => setRemove(undefined)}>
                     Cancel
-                  </button>
-                  <button className="button small primary" disabled={busy} onClick={removeAttachment}>
+                  </Button>
+                  <Button tone="primary" size="compact" disabled={busy} onClick={removeAttachment}>
                     Remove attachment permanently
-                  </button>
+                  </Button>
                 </div>
               </div>
             </div>
           )}
           {preview && activeReceipts.includes(preview.id) && (
             <div className="receipt-preview">
-              <button type="button" className="text-button" onClick={clearPreview}>
+              <Button tone="text" onClick={clearPreview}>
                 Close preview
-              </button>
+              </Button>
               <img
                 src={preview.url}
                 alt="Locally decrypted receipt preview"
@@ -415,39 +407,30 @@ export function Detail({
         </section>
         <div className="toolbar detail-actions">
           {current.voided?.how !== 'deleted' && (
-            <button
-              className="button secondary"
+            <Button
               onClick={() => p.open({ kind: 'entry', entryKind: 'amend', purchase: current.id, source: current })}
             >
               Edit details
-            </button>
+            </Button>
           )}
           {simple && active && (
             <>
-              <button
-                className="button secondary"
-                onClick={() => p.open({ kind: 'entry', entryKind: simple, source: current, action: 'correct' })}
-              >
+              <Button onClick={() => p.open({ kind: 'entry', entryKind: simple, source: current, action: 'correct' })}>
                 Correct posting
-              </button>
-              <button
-                className="button secondary"
+              </Button>
+              <Button
                 onClick={() => p.open({ kind: 'entry', entryKind: simple, source: current, action: 'duplicate' })}
               >
                 Duplicate
-              </button>
+              </Button>
             </>
           )}
           {current.kind === 'purchase' && active && (
             <>
-              <button
-                className="button secondary"
-                onClick={() => p.open({ kind: 'entry', entryKind: 'refund', purchase: current.id })}
-              >
+              <Button onClick={() => p.open({ kind: 'entry', entryKind: 'refund', purchase: current.id })}>
                 Refund
-              </button>
-              <button
-                className="button secondary"
+              </Button>
+              <Button
                 onClick={() =>
                   p.open({
                     kind: 'entry',
@@ -460,43 +443,36 @@ export function Detail({
                 }
               >
                 Cashback
-              </button>
+              </Button>
               {current.shares?.length ? (
-                <button
-                  className="button secondary"
-                  onClick={() => p.open({ kind: 'entry', entryKind: 'settle-in', purchase: current.id })}
-                >
+                <Button onClick={() => p.open({ kind: 'entry', entryKind: 'settle-in', purchase: current.id })}>
                   Settle a share
-                </button>
+                </Button>
               ) : null}
               {current.split?.some((x) =>
                 p.data.accounts.some((a) => a.id === x.account && ['card', 'loan'].includes(a.kind)),
               ) && (
-                <button
-                  className="button secondary"
-                  onClick={() => p.open({ kind: 'plan', purchase: current.id, project: current.project })}
-                >
+                <Button onClick={() => p.open({ kind: 'plan', purchase: current.id, project: current.project })}>
                   Link EMI
-                </button>
+                </Button>
               )}
             </>
           )}
           {simple && active && (
-            <button
-              className="button secondary"
+            <Button
               onClick={() => p.open({ kind: 'entry', entryKind: 'reversal', purchase: current.id, source: current })}
             >
               Reverse
-            </button>
+            </Button>
           )}
           {active && undoable.has(current.kind) && (
-            <button className="button secondary" onClick={() => setDeleting(true)}>
+            <Button onClick={() => setDeleting(true)}>
               <Trash2 size={16} /> Delete
-            </button>
+            </Button>
           )}
-          <button className="text-button" onClick={copy}>
+          <Button tone="text" onClick={copy}>
             {copied ? 'Reference copied' : 'Copy reference'}
-          </button>
+          </Button>
         </div>
         {(corrections.length > 0 || amendments.length > 0) && (
           <div className="receipt-section">
@@ -506,16 +482,16 @@ export function Detail({
                 <strong>{dateName(c.day, true)}</strong>
                 <small>{c.reason}</small>
                 <div className="toolbar inline">
-                  <button className="text-button" onClick={() => openEntry(c.original)}>
+                  <Button tone="text" onClick={() => openEntry(c.original)}>
                     Original
-                  </button>
-                  <button className="text-button" onClick={() => openEntry(c.reversal)}>
+                  </Button>
+                  <Button tone="text" onClick={() => openEntry(c.reversal)}>
                     Compensating entry
-                  </button>
+                  </Button>
                   {c.replacement && (
-                    <button className="text-button" onClick={() => openEntry(c.replacement!)}>
+                    <Button tone="text" onClick={() => openEntry(c.replacement!)}>
                       Corrected entry
-                    </button>
+                    </Button>
                   )}
                 </div>
               </div>

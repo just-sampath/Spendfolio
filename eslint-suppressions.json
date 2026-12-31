@@ -167,9 +167,6 @@
   "src/ui/features/statements/statement-import.tsx": {
     "@typescript-eslint/no-floating-promises": {
       "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
     }
   },
   "src/ui/features/statements/statement-issuer.tsx": {

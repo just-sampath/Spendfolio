@@ -7,6 +7,7 @@ import type { ScreenProps } from '../../shared/types'
 import { useScreenState } from '../../shared/screen-history'
 import { QueryRows } from '../entries/entry-list'
 import { useRollupRead } from '../../shared/rollup-read'
+import { Button } from '../../shared/components/button'
 
 export function Projects(p: ScreenProps) {
   const projects = p.data.projects
@@ -35,9 +36,9 @@ export function Projects(p: ScreenProps) {
         <>
           <div className="segmented" role="group" aria-label="Select project">
             {projects.map((x) => (
-              <button key={x.id} aria-pressed={x.id === project.id} onClick={() => setProjectId(x.id)}>
+              <Button tone="bare" key={x.id} aria-pressed={x.id === project.id} onClick={() => setProjectId(x.id)}>
                 {x.name}
-              </button>
+              </Button>
             ))}
           </div>
           <div className="project-banner" style={{ '--project': project.color } as React.CSSProperties}>
@@ -91,13 +92,9 @@ export function Projects(p: ScreenProps) {
           </div>
           <div className="toolbar">
             <Add label="Add project expense" click={() => p.open({ kind: 'entry', project: project.id })} />
-            <button className="button secondary" onClick={() => p.open({ kind: 'project', id: project.id })}>
-              Edit project
-            </button>
+            <Button onClick={() => p.open({ kind: 'project', id: project.id })}>Edit project</Button>
             {p.data.plans.some((x) => x.project === project.id) && (
-              <button className="button secondary" onClick={() => p.navigate('plans')}>
-                View repayment plans
-              </button>
+              <Button onClick={() => p.navigate('plans')}>View repayment plans</Button>
             )}
           </div>
           <Panel title="Project activity" eyebrow="LINKED POSTINGS">

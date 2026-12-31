@@ -29,6 +29,8 @@ import type { OfflineState } from '../../shared/offline'
 import { remind, reminderState } from '../../shared/reminders'
 import type { ScreenProps } from '../../shared/types'
 import { deviceErrorText } from '../../shared/device-unlock-text'
+import { Button } from '../../shared/components/button'
+import { FileInput, PasswordInput, Tick } from '../../shared/components/inputs'
 
 const offlineText: Record<OfflineState, string> = {
   checking: 'Saving the app for offline use…',
@@ -55,9 +57,9 @@ function OfflineStatus() {
         </p>
       )}
       {(state === 'missing' || state === 'failed') && (
-        <button className="button small secondary" onClick={() => void startOffline(true)}>
+        <Button size="compact" onClick={() => void startOffline(true)}>
           Try again
-        </button>
+        </Button>
       )}
     </div>
   )
@@ -298,15 +300,15 @@ export function Settings({
                 Delete or correct the entry behind it, then export again. You can still keep this file, but do not rely
                 on it.
               </p>
-              <button
-                className="button small secondary"
+              <Button
+                size="compact"
                 onClick={() => {
                   download(unproven, 'spendfolio-' + today() + '-not-restorable.spendfolio')
                   setUnproven(undefined)
                 }}
               >
                 Save the file anyway
-              </button>
+              </Button>
             </>
           )}
         </div>
@@ -323,11 +325,10 @@ export function Settings({
             site data can remove your vault.
           </p>
           <div className="toolbar inline">
-            <button className="button primary" disabled={!adapter || !!operation} onClick={backup}>
+            <Button tone="primary" disabled={!adapter || !!operation} onClick={backup}>
               <ArrowDownToLine size={17} /> Export encrypted backup
-            </button>
-            <button
-              className="button secondary"
+            </Button>
+            <Button
               disabled={!adapter || !!operation}
               onClick={() => {
                 setError('')
@@ -335,10 +336,10 @@ export function Settings({
               }}
             >
               <ArrowUpFromLine size={17} /> Restore
-            </button>
-            <button className="button secondary" onClick={lock}>
+            </Button>
+            <Button onClick={lock}>
               <LockKeyhole size={17} /> {adapter ? 'Lock vault' : 'Exit sample'}
-            </button>
+            </Button>
           </div>
           <p className="caption" role="status">
             {operation || 'Backups use your vault passphrase. Nobody can recover a lost passphrase.'}
@@ -377,15 +378,14 @@ export function Settings({
                       ? 'Device unlock enabled.'
                       : 'Device unlock is enrolled but not currently available. Use your passphrase.'}
                   </p>
-                  <button className="button secondary" disabled={!!operation} onClick={disableDevice}>
+                  <Button disabled={!!operation} onClick={disableDevice}>
                     Disable device unlock
-                  </button>
+                  </Button>
                 </>
               ) : device?.available ? (
                 <form className="form-grid" onSubmit={enableDevice}>
                   <Field label="Confirm vault passphrase" wide>
-                    <input
-                      type="password"
+                    <PasswordInput
                       name={settingsField.confirmPassphrase}
                       minLength={12}
                       maxLength={1024}
@@ -394,18 +394,14 @@ export function Settings({
                       disabled={deviceBusy}
                     />
                   </Field>
-                  <button className="button secondary wide" type="submit" disabled={!!operation}>
+                  <Button className="wide" type="submit" disabled={!!operation}>
                     Enable device unlock
-                  </button>
+                  </Button>
                 </form>
               ) : (
                 <p className="caption">Device unlock is not available in this browser.</p>
               )}
-              {deviceBusy && (
-                <button type="button" className="button secondary" onClick={() => deviceCancel.current?.abort()}>
-                  Cancel device unlock
-                </button>
-              )}
+              {deviceBusy && <Button onClick={() => deviceCancel.current?.abort()}>Cancel device unlock</Button>}
             </div>
           )}
         </Panel>
@@ -416,15 +412,15 @@ export function Settings({
               {appearanceModes.map((mode, i) => {
                 const Icon = [Monitor, Sun, Moon][i]
                 return (
-                  <button
+                  <Button
+                    tone="bare"
                     key={mode}
-                    type="button"
                     aria-pressed={appearance.mode === mode}
                     onClick={() => appearance.setMode(mode)}
                   >
                     <Icon size={16} />
                     {mode.charAt(0).toUpperCase() + mode.slice(1)}
-                  </button>
+                  </Button>
                 )
               })}
             </div>
@@ -435,12 +431,12 @@ export function Settings({
             <p className="muted">To install it, use your browser’s Install app or Add to Home Screen menu.</p>
           )}
           <div className="toolbar inline">
-            <button disabled={p.demo} className="button secondary" onClick={storage}>
+            <Button disabled={p.demo} onClick={storage}>
               <Database size={16} /> Keep storage
-            </button>
-            <button className="button secondary" disabled={p.demo} onClick={reminders}>
+            </Button>
+            <Button disabled={p.demo} onClick={reminders}>
               <Bell size={16} /> Allow reminders
-            </button>
+            </Button>
           </div>
           <ReadNotice read={capacityRead} />
           {capacity?.quota && capacity.usage !== undefined && (
@@ -472,9 +468,9 @@ export function Settings({
         className="separate"
         title="Ledger preferences"
         action={
-          <button className="button secondary" onClick={() => p.open({ kind: 'catalog' })}>
+          <Button onClick={() => p.open({ kind: 'catalog' })}>
             <Tags size={17} /> Edit categories &amp; suggestions
-          </button>
+          </Button>
         }
       >
         <div className="pill-list">
@@ -493,9 +489,9 @@ export function Settings({
         className="separate"
         title="Quick entry templates"
         action={
-          <button className="button secondary" onClick={() => p.open({ kind: 'template' })}>
+          <Button onClick={() => p.open({ kind: 'template' })}>
             <Plus size={17} /> New template
-          </button>
+          </Button>
         }
       >
         {p.data.templates.length ? (
@@ -506,12 +502,12 @@ export function Settings({
                   <strong>{t.name}</strong>
                   <small>{p.data.accounts.find((a) => a.id === t.account)?.name}</small>
                 </div>
-                <button className="button small secondary" onClick={() => p.open({ kind: 'template', id: t.id })}>
+                <Button size="compact" onClick={() => p.open({ kind: 'template', id: t.id })}>
                   Edit
-                </button>
-                <button className="text-button" onClick={() => p.open({ kind: 'entry', template: t.id })}>
+                </Button>
+                <Button tone="text" onClick={() => p.open({ kind: 'entry', template: t.id })}>
                   Use <ArrowRight size={14} />
-                </button>
+                </Button>
               </li>
             ))}
           </ul>
@@ -533,15 +529,14 @@ export function Settings({
             </p>
             <div className="form-grid">
               <Field label="Backup file" wide>
-                <input type="file" name={settingsField.backup} accept=".spendfolio" required />
+                <FileInput name={settingsField.backup} accept=".spendfolio" required />
               </Field>
               <Field label="Backup passphrase" wide>
-                <input type="password" name={settingsField.passphrase} required minLength={12} />
+                <PasswordInput name={settingsField.passphrase} required minLength={12} />
               </Field>
-              <label className="check wide">
-                <input type="checkbox" name={settingsField.replace} required /> Replace the current vault after
-                verification
-              </label>
+              <Tick wide name={settingsField.replace} required>
+                Replace the current vault after verification
+              </Tick>
             </div>
             {error && (
               <p className="notice error" role="alert">
@@ -551,13 +546,11 @@ export function Settings({
             <div className="modal-foot">
               <p role="status">{operation || 'Validated before changes'}</p>
               {operation && restorePhase !== 'activating' && (
-                <button type="button" className="button secondary" onClick={() => cancellation.current?.abort()}>
-                  Cancel recovery
-                </button>
+                <Button onClick={() => cancellation.current?.abort()}>Cancel recovery</Button>
               )}
-              <button className="button primary" disabled={!!operation}>
+              <Button type="submit" tone="primary" disabled={!!operation}>
                 Verify &amp; restore
-              </button>
+              </Button>
             </div>
           </form>
         </Modal>

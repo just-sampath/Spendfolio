@@ -40,6 +40,8 @@ import type { ScreenProps } from '../../shared/types'
 import { useScreenState } from '../../shared/screen-history'
 import { loadView } from '../../shared/components/recovery-boundary'
 import './card-analytics.css'
+import { Button } from '../../shared/components/button'
+import { Select, Tick } from '../../shared/components/inputs'
 
 const StatementReviewDialog = lazy(() =>
   loadView(async () => ({ default: (await import('../statements/statement-reconciliation')).StatementReviewDialog })),
@@ -209,8 +211,8 @@ function Distribution({ summary, name }: { summary: AnalyticsSummary; name: (kin
     <Panel className="ca-panel ca-breakdown" title="Where it went" eyebrow="AFTER REFUNDS">
       <div className="ca-tabs compact" role="group" aria-label="Spending breakdown">
         {(Object.keys(labels) as Breakdown[]).map((x) => (
-          <button
-            type="button"
+          <Button
+            tone="bare"
             key={x}
             aria-pressed={kind === x}
             onClick={() => {
@@ -219,7 +221,7 @@ function Distribution({ summary, name }: { summary: AnalyticsSummary; name: (kin
             }}
           >
             {labels[x]}
-          </button>
+          </Button>
         ))}
       </div>
       {!rows.length ? (
@@ -243,9 +245,9 @@ function Distribution({ summary, name }: { summary: AnalyticsSummary; name: (kin
             ))}
           </ul>
           {rows.length > 5 && (
-            <button type="button" className="text-button" onClick={() => setMore(!more)}>
+            <Button tone="text" onClick={() => setMore(!more)}>
               {more ? 'Show top five' : `Show all ${rows.length}`}
-            </button>
+            </Button>
           )}
         </>
       )}
@@ -460,9 +462,9 @@ function EvidenceCard({ item, name, open }: { item: SourceFacts; name: string; o
             <p className="ca-detail-text">No printed summary figure could be read. Do not treat it as zero.</p>
           )}
         </details>
-        <button type="button" className="text-button" onClick={open}>
+        <Button tone="text" onClick={open}>
           <FileCheck2 size={16} /> Open statement review
-        </button>
+        </Button>
       </div>
     </details>
   )
@@ -499,9 +501,9 @@ function SourceShelf({
         </p>
       )}
       {data.sources.length > relevant.length && (
-        <button type="button" className="text-button" onClick={() => setAll(!all)}>
+        <Button tone="text" onClick={() => setAll(!all)}>
           {all ? 'Hide supporting periods' : `Show ${data.sources.length - relevant.length} supporting source periods`}
-        </button>
+        </Button>
       )}
     </Panel>
   )
@@ -733,7 +735,7 @@ function ActivityFilters({
       <div className="ca-filter-fields">
         {options.map(({ key, label, values }) => (
           <Field key={key} label={label}>
-            <select value={f[key] ?? ''} onChange={(e) => set({ ...f, [key]: e.target.value || undefined })}>
+            <Select value={f[key] ?? ''} onChange={(e) => set({ ...f, [key]: e.target.value || undefined })}>
               <option value="">Any</option>
               {f[key] && !values.some(([id]) => id === f[key]) && <option value={f[key]}>{f[key]}</option>}
               {values.map(([id, name]) => (
@@ -741,22 +743,17 @@ function ActivityFilters({
                   {name}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
         ))}
       </div>
       <div className="ca-filter-end">
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={Boolean(f.reconciledOnly)}
-            onChange={(e) => set({ ...f, reconciledOnly: e.target.checked })}
-          />{' '}
+        <Tick checked={Boolean(f.reconciledOnly)} onChange={(e) => set({ ...f, reconciledOnly: e.target.checked })}>
           Only postings from fully reconciled reviews
-        </label>
-        <button type="button" className="text-button" disabled={!active} onClick={() => set(plainFilters)}>
+        </Tick>
+        <Button tone="text" disabled={!active} onClick={() => set(plainFilters)}>
           Clear filters
-        </button>
+        </Button>
       </div>
       <p className="ca-detail-text">
         Filters change period activity and schedules, not printed bills or current balances. A person filter shows
@@ -1069,13 +1066,9 @@ export default function CardAnalytics(p: ScreenProps) {
         title="Card analytics"
         description="Separate what you spent, what the issuer billed, and what you still owe."
         action={
-          <button
-            type="button"
-            className="button secondary"
-            onClick={() => p.navigate('cards', selection ? { account: selection } : undefined)}
-          >
+          <Button onClick={() => p.navigate('cards', selection ? { account: selection } : undefined)}>
             <ArrowLeft size={17} /> Back to cards
-          </button>
+          </Button>
         }
       />
       {!cards.length ? (
@@ -1089,8 +1082,8 @@ export default function CardAnalytics(p: ScreenProps) {
         <>
           <div className="ca-toolbar">
             <div className="ca-tabs" role="group" aria-label="Card analytics period">
-              <button
-                type="button"
+              <Button
+                tone="bare"
                 aria-pressed={mode === 'calendar'}
                 onClick={() => {
                   setMode('calendar')
@@ -1098,9 +1091,9 @@ export default function CardAnalytics(p: ScreenProps) {
                 }}
               >
                 Calendar month
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                tone="bare"
                 aria-pressed={mode === 'billing'}
                 onClick={() => {
                   setMode('billing')
@@ -1108,10 +1101,10 @@ export default function CardAnalytics(p: ScreenProps) {
                 }}
               >
                 Billing cycles
-              </button>
+              </Button>
             </div>
             <Field label="Cards">
-              <select
+              <Select
                 value={selection ?? ''}
                 onChange={(e) => {
                   setCard(e.target.value)
@@ -1125,11 +1118,11 @@ export default function CardAnalytics(p: ScreenProps) {
                     {c.archived ? ' (archived)' : ''}
                   </option>
                 ))}
-              </select>
+              </Select>
             </Field>
             {mode === 'billing' && selection && choices && choices.length > 1 && (
               <Field label="Cycle closing date">
-                <select
+                <Select
                   value={choices.some((c) => c.id === bill) ? bill : choices[0].id}
                   onChange={(e) => setBill(e.target.value)}
                 >
@@ -1138,7 +1131,7 @@ export default function CardAnalytics(p: ScreenProps) {
                       {readDay(c.close)}
                     </option>
                   ))}
-                </select>
+                </Select>
               </Field>
             )}
             <p className="ca-private">

@@ -4,6 +4,7 @@ import { dateName } from '../../../domain/math'
 import { Add, Badge, Empty, Money, Panel, Section } from '../../shared/components/panels'
 import { reminderState } from '../../shared/reminders'
 import type { ScreenProps } from '../../shared/types'
+import { Button } from '../../shared/components/button'
 
 export function Subscriptions(p: ScreenProps) {
   const records = p.data.subscriptions,
@@ -39,9 +40,9 @@ export function Subscriptions(p: ScreenProps) {
               : 'The reminders you asked for are not allowed on this device yet.'}{' '}
             Check this list or Coming up on Today instead.
           </p>
-          <button className="text-button" onClick={() => p.navigate('settings')}>
+          <Button tone="text" onClick={() => p.navigate('settings')}>
             Reminder settings <ChevronRight size={14} />
-          </button>
+          </Button>
         </div>
       )}
       <Panel title="Renewal calendar" eyebrow="NO AUTOMATIC POSTINGS">
@@ -69,16 +70,16 @@ export function Subscriptions(p: ScreenProps) {
                 <Money value={s.amount} />
                 <div className="inline-actions">
                   {s.status === 'active' && (
-                    <button
-                      className="button small secondary"
+                    <Button
+                      size="compact"
                       onClick={() => p.open({ kind: 'entry', subscription: s.id, entryKind: 'purchase' })}
                     >
                       Record paid
-                    </button>
+                    </Button>
                   )}
-                  <button className="button small plain" onClick={() => p.open({ kind: 'subscription', id: s.id })}>
+                  <Button tone="plain" size="compact" onClick={() => p.open({ kind: 'subscription', id: s.id })}>
                     Edit
-                  </button>
+                  </Button>
                 </div>
               </li>
             ))}

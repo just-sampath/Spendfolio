@@ -23,6 +23,8 @@ import type { ScreenProps } from '../../shared/types'
 import { Bars } from '../../shared/components/cash-chart'
 import { useRollupRead } from '../../shared/rollup-read'
 import { useScreenState } from '../../shared/screen-history'
+import { Button } from '../../shared/components/button'
+import { DateInput, Select, Tick } from '../../shared/components/inputs'
 
 const reportDateLabel = (date: string, emptyLabel: string) =>
   date ? (dayInRange(date) ? dateName(date, true) : 'Date incomplete') : emptyLabel
@@ -96,16 +98,16 @@ export function Reports(p: ScreenProps) {
         title="Insights"
         description="Look back over your cash flow, category spending and account composition."
         action={
-          <button className="button secondary" disabled={!rolls?.length || read.updating} onClick={exportTotals}>
+          <Button disabled={!rolls?.length || read.updating} onClick={exportTotals}>
             <ArrowDownToLine size={17} /> Export totals CSV
-          </button>
+          </Button>
         }
       />
       <div className="segmented insights-tabs" role="group" aria-label="Insight view">
         {(['spending', 'cash', 'report'] as const).map((v, i) => (
-          <button type="button" key={v} aria-pressed={view === v} onClick={() => setView(v)}>
+          <Button tone="bare" key={v} aria-pressed={view === v} onClick={() => setView(v)}>
             {['Spending', 'Cash flow', 'Report builder'][i]}
-          </button>
+          </Button>
         ))}
       </div>
       {view !== 'report' && (
@@ -120,8 +122,7 @@ export function Reports(p: ScreenProps) {
           {' '}
           <div className="toolbar report-controls">
             <Field label="From">
-              <input
-                type="date"
+              <DateInput
                 min={FIRST_DAY}
                 max={LAST_DAY}
                 value={range.from}
@@ -129,8 +130,7 @@ export function Reports(p: ScreenProps) {
               />
             </Field>
             <Field label="Through">
-              <input
-                type="date"
+              <DateInput
                 min={FIRST_DAY}
                 max={LAST_DAY}
                 value={range.through}
@@ -138,7 +138,7 @@ export function Reports(p: ScreenProps) {
               />
             </Field>
             <Field label="Merchant">
-              <select value={merchant} onChange={(e) => setMerchant(e.target.value)}>
+              <Select value={merchant} onChange={(e) => setMerchant(e.target.value)}>
                 <option value="">All merchants</option>
                 {[...p.data.catalog.merchants]
                   .sort((a, b) => a.localeCompare(b))
@@ -147,7 +147,7 @@ export function Reports(p: ScreenProps) {
                       {name}
                     </option>
                   ))}
-              </select>
+              </Select>
             </Field>
             {rolls && !read.updating && (
               <span className="muted" role="status">
@@ -162,45 +162,43 @@ export function Reports(p: ScreenProps) {
                 {p.data.accounts
                   .filter((a) => a.kind !== 'person')
                   .map((a) => (
-                    <label className="check" key={a.id}>
-                      <input
-                        type="checkbox"
-                        checked={accountIds.includes(a.id)}
-                        onChange={(e) =>
-                          setAccountIds((old) =>
-                            e.target.checked ? [...old, a.id].sort() : old.filter((id) => id !== a.id),
-                          )
-                        }
-                      />
+                    <Tick
+                      key={a.id}
+                      checked={accountIds.includes(a.id)}
+                      onChange={(e) =>
+                        setAccountIds((old) =>
+                          e.target.checked ? [...old, a.id].sort() : old.filter((id) => id !== a.id),
+                        )
+                      }
+                    >
                       {a.name}
                       {a.archived ? ' (archived)' : ''}
-                    </label>
+                    </Tick>
                   ))}
               </div>
               {accountIds.length > 0 && (
-                <button className="text-button" onClick={() => setAccountIds([])}>
+                <Button tone="text" onClick={() => setAccountIds([])}>
                   All accounts
-                </button>
+                </Button>
               )}
             </fieldset>
             <fieldset className="reward-fieldset">
               <legend>Include</legend>
               <div className="toolbar inline">
                 {(['income', 'spend', 'reimbursements'] as const).map((m, i) => (
-                  <label className="check" key={m}>
-                    <input
-                      type="checkbox"
-                      checked={measures.includes(m)}
-                      onChange={(e) =>
-                        setMeasures((old) =>
-                          e.target.checked
-                            ? allMeasures.filter((x) => x === m || old.includes(x))
-                            : old.filter((x) => x !== m),
-                        )
-                      }
-                    />
+                  <Tick
+                    key={m}
+                    checked={measures.includes(m)}
+                    onChange={(e) =>
+                      setMeasures((old) =>
+                        e.target.checked
+                          ? allMeasures.filter((x) => x === m || old.includes(x))
+                          : old.filter((x) => x !== m),
+                      )
+                    }
+                  >
                     {['Income', 'Personal spending', 'Reimbursements'][i]}
-                  </label>
+                  </Tick>
                 ))}
               </div>
             </fieldset>
@@ -313,7 +311,8 @@ export function Reports(p: ScreenProps) {
               <ul className="budget-list report-cats">
                 {totals.map((c) => (
                   <li key={c.id}>
-                    <button
+                    <Button
+                      tone="bare"
                       onClick={() =>
                         p.navigate('activity', {
                           ...range,
@@ -329,7 +328,7 @@ export function Reports(p: ScreenProps) {
                       </span>
                       <strong>{c.name}</strong>
                       <Money value={c.amount} />
-                    </button>
+                    </Button>
                     <div className="progress">
                       <span style={{ width: (Math.abs(c.amount) / maximum) * 100 + '%', background: c.tint }} />
                     </div>
@@ -353,8 +352,8 @@ export function Reports(p: ScreenProps) {
                   <li key={r.month}>
                     <strong>{monthName(r.month)}</strong>
                     <Money value={r.spend} />
-                    <button
-                      className="text-button"
+                    <Button
+                      tone="text"
                       onClick={() =>
                         p.navigate('activity', {
                           accounts: accountIds,
@@ -364,7 +363,7 @@ export function Reports(p: ScreenProps) {
                       }
                     >
                       Journal (all entry types)
-                    </button>
+                    </Button>
                   </li>
                 ))}
               </ul>

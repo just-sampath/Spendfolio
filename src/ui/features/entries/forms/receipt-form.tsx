@@ -5,6 +5,7 @@ import type { FormRequest } from '../../../shared/types'
 import type { FormProps } from './form-shell'
 import { useFormBase, FormShell } from './form-shell'
 import { receiptCommand } from '../commands/tools'
+import { FileInput } from '../../../shared/components/inputs'
 
 export function ReceiptForm({
   form,
@@ -34,7 +35,7 @@ export function ReceiptForm({
           choose to view them.
         </p>
         <Field label="Receipt file" wide>
-          <input required type="file" name={entryField.receipt} accept={receiptTypes.join(',')} />
+          <FileInput required name={entryField.receipt} accept={receiptTypes.join(',')} />
         </Field>
       </>
     </FormShell>

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { useSave } from '../save'
 import type { BeginEditorSave } from '../types'
 import { Modal } from './dialog'
+import { Button } from './button'
 
 /** Ask before an action, then keep the dialog open if the ledger refuses it. */
 export function Confirm({
@@ -39,12 +40,12 @@ export function Confirm({
         </p>
       )}
       <div className="modal-foot">
-        <button type="button" className="button secondary" disabled={busy} onClick={close}>
+        <Button disabled={busy} onClick={close}>
           Keep it
-        </button>
-        <button type="button" className={'button ' + (danger ? 'danger' : 'primary')} disabled={busy} onClick={confirm}>
+        </Button>
+        <Button tone={danger ? 'danger' : 'primary'} disabled={busy} onClick={confirm}>
           {busy ? 'Saving…' : action}
-        </button>
+        </Button>
       </div>
     </Modal>
   )

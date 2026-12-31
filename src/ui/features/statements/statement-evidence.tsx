@@ -8,6 +8,7 @@ import {
 } from '../../../domain/statement-import'
 import type { ImportIssueCode, ParsedStatement, StatementRowKind } from '../../../domain/statement-import'
 import { Badge } from '../../shared/components/panels'
+import { Button } from '../../shared/components/button'
 
 const issueLabels: Record<ImportIssueCode, string> = {
   'unreadable-page': 'No text could be read on this page.',
@@ -194,9 +195,9 @@ export function StatementEvidence({ data }: { data: ParsedStatement }) {
         </table>
       </div>
       {limit < data.rows.length && (
-        <button type="button" className="button secondary small" onClick={() => setLimit((x) => x + 30)}>
+        <Button size="compact" onClick={() => setLimit((x) => x + 30)}>
           Show next rows
-        </button>
+        </Button>
       )}
     </div>
   )

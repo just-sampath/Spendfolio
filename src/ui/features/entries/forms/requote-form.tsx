@@ -9,6 +9,8 @@ import type { Installment } from '../../../../domain/model'
 import type { FormProps } from './form-shell'
 import { useFormBase, FormShell } from './form-shell'
 import { requoteCommand } from '../commands/repayments'
+import { Button } from '../../../shared/components/button'
+import { DateInput, Select } from '../../../shared/components/inputs'
 
 export function RequoteForm({ form }: { form: FormProps<Extract<FormRequest, { kind: 'requote' }>>; label: string }) {
   const { p, req } = form
@@ -64,10 +66,10 @@ export function RequoteForm({ form }: { form: FormProps<Extract<FormRequest, { k
           old forecast rows are kept in history.
         </p>
         <Field label="Source" wide>
-          <select name={entryField.certainty} defaultValue="exact">
+          <Select name={entryField.certainty} defaultValue="exact">
             <option value="exact">Confirmed lender schedule</option>
             <option value="estimated">Updated estimate</option>
-          </select>
+          </Select>
         </Field>
         {pendingRows.map((row, i) => (
           <fieldset className="wide schedule-editor" key={row.id}>
@@ -75,7 +77,7 @@ export function RequoteForm({ form }: { form: FormProps<Extract<FormRequest, { k
               Instalment {i + 1} · {dateName(row.due, true)}
             </legend>
             <Field label="Due date">
-              <input required type="date" name={scheduleField('due', row.id)} defaultValue={row.due} />
+              <DateInput required name={scheduleField('due', row.id)} defaultValue={row.due} />
             </Field>
             {finance('Remaining principal (₹)', scheduleField('principal', row.id), row.principal)}
             {finance('Interest (₹)', scheduleField('interest', row.id), row.interest)}
@@ -91,20 +93,16 @@ export function RequoteForm({ form }: { form: FormProps<Extract<FormRequest, { k
               row.feeGst ?? taxOn(row.fee, plan?.cardTerms?.gstBps ?? 0),
             )}
             {pendingRows.length > 1 && (
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => setPendingRows((list) => list.filter((x) => x.id !== row.id))}
-              >
+              <Button tone="text" onClick={() => setPendingRows((list) => list.filter((x) => x.id !== row.id))}>
                 Remove instalment {i + 1}
-              </button>
+              </Button>
             )}
           </fieldset>
         ))}
         {pendingRows.length < 360 && (
-          <button type="button" className="button secondary wide" onClick={addRow}>
+          <Button className="wide" onClick={addRow}>
             Add an instalment
-          </button>
+          </Button>
         )}
       </>
     </FormShell>

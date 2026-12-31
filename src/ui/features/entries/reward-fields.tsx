@@ -6,16 +6,11 @@ import type { RewardRate } from '../../../domain/model'
 import { fmt, rupees, dateName, remainingBill } from '../../../domain/math'
 import { Field } from '../../shared/components/panels'
 import type { ScreenProps } from '../../shared/types'
+import { DecimalInput, NumberInput, Select } from '../../shared/components/inputs'
 
 export const moneyInput = (label: string, name: EntryField, initial?: number, required = false) => (
   <Field label={label}>
-    <input
-      type="text"
-      inputMode="decimal"
-      name={name}
-      required={required}
-      defaultValue={initial === undefined ? '' : rupees(initial)}
-    />
+    <DecimalInput name={name} required={required} defaultValue={initial === undefined ? '' : rupees(initial)} />
   </Field>
 )
 export function CreditApplication({
@@ -41,14 +36,14 @@ export function CreditApplication({
         bank-to-card repayment; the printed statement remains unchanged.
       </p>
       <Field label="Apply to statement (optional)" wide>
-        <select name={entryField.creditStatement} data-live="" value={id} onChange={(e) => setId(e.target.value)}>
+        <Select name={entryField.creditStatement} data-live="" value={id} onChange={(e) => setId(e.target.value)}>
           <option value="">Do not assume application</option>
           {bills.map((b) => (
             <option key={b.id} value={b.id}>
               {b.name} · {dateName(b.close, true)} · {fmt(remainingBill(b))} left
             </option>
           ))}
-        </select>
+        </Select>
       </Field>
       {id && (
         <>
@@ -66,8 +61,7 @@ export function RateInputs({ prefix, rate }: { prefix: keyof typeof rewardRateFi
   return (
     <div className="form-grid">
       <Field label="Number of points">
-        <input
-          type="number"
+        <NumberInput
           min="1"
           step="1"
           name={rewardRateFields[prefix].points}

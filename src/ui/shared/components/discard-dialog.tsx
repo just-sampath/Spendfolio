@@ -1,5 +1,6 @@
 import { useId } from 'react'
 import { Modal } from './dialog'
+import { Button } from './button'
 
 export function DiscardDraft({ keep, discard }: { keep: () => void; discard: () => void }) {
   const message = useId()
@@ -8,12 +9,12 @@ export function DiscardDraft({ keep, discard }: { keep: () => void; discard: () 
       <div className="discard-body">
         <p id={message}>Your unsaved changes will be lost.</p>
         <div className="discard-actions">
-          <button type="button" className="button secondary" data-dialog-initial-focus onClick={keep}>
+          <Button data-dialog-initial-focus onClick={keep}>
             Keep editing
-          </button>
-          <button type="button" className="button danger" onClick={discard}>
+          </Button>
+          <Button tone="danger" onClick={discard}>
             Discard
-          </button>
+          </Button>
         </div>
       </div>
     </Modal>

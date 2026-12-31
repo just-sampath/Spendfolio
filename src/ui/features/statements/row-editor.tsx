@@ -27,6 +27,8 @@ import { rowNames, names, day, number, blocked, displayTime, printedTime } from 
 import type { Save, Session, ValidatedRow } from './review-labels'
 import { PossibleCorrection } from './possible-correction'
 import { PostForm } from './post-form'
+import { Button } from '../../shared/components/button'
+import { RadioInput, Select, TextInput, Tick } from '../../shared/components/inputs'
 
 export function MoveNext({
   label,
@@ -40,27 +42,27 @@ export function MoveNext({
   const [open, setOpen] = useState(false)
   return (
     <>
-      <button
-        type="button"
-        className="button small secondary validate-row-action"
+      <Button
+        size="compact"
+        className="validate-row-action"
         aria-expanded={open}
         disabled={disabled}
         onClick={() => setOpen(!open)}
       >
         Move to next bill
-      </button>
+      </Button>
       {open && (
         <div className="validate-inline-confirm">
           <p>
             Move “{label}” to the next bill? Its date and amount stay the same. The printed totals of past bills do not
             change.
           </p>
-          <button type="button" className="button small secondary" disabled={disabled} onClick={() => setOpen(false)}>
+          <Button size="compact" disabled={disabled} onClick={() => setOpen(false)}>
             Keep here
-          </button>
-          <button type="button" className="button small primary" disabled={disabled} onClick={() => void move()}>
+          </Button>
+          <Button tone="primary" size="compact" disabled={disabled} onClick={() => void move()}>
             Confirm next bill
-          </button>
+          </Button>
         </div>
       )}
     </>
@@ -191,9 +193,9 @@ export function RowEditor({
                 : 'Check the original benefit in Activity or in the related EMI plan.'}{' '}
             This line stays unresolved and will not record a purchase, installment or bank movement.
           </p>
-          <button type="button" className="button small secondary" disabled={disabled} onClick={() => manual('')}>
+          <Button size="compact" disabled={disabled} onClick={() => manual('')}>
             Open Activity
-          </button>
+          </Button>
         </div>
       )}
       {linked ? (
@@ -225,17 +227,16 @@ export function RowEditor({
               This is one posting using {linked.rows.length} source rows. Clearing it reopens the whole group.
             </p>
           )}
-          <label className="check">
-            <input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} disabled={disabled} />{' '}
+          <Tick checked={accept} onChange={(e) => setAccept(e.target.checked)} disabled={disabled}>
             Remove only this review decision. Do not take back or change the journal entry.
-          </label>
-          <button
-            className="button small secondary"
+          </Tick>
+          <Button
+            size="compact"
             disabled={disabled || !accept}
             onClick={() => void save({ type: 'clear', row: row.id }, 'Link cleared. The ledger was not changed.')}
           >
             Clear decision
-          </button>
+          </Button>
         </div>
       ) : (
         <>
@@ -248,14 +249,13 @@ export function RowEditor({
                 Clear this saved decision to reopen the row. Its earlier decision stays in the review history; no
                 journal entry will change.
               </p>
-              <button
-                type="button"
-                className="button small secondary"
+              <Button
+                size="compact"
                 disabled={disabled}
                 onClick={() => void save({ type: 'clear', row: row.id }, 'Review decision cleared. No money moved.')}
               >
                 Clear decision
-              </button>
+              </Button>
             </div>
           )}
           {!unsupported && issuerInstallment && (
@@ -291,47 +291,48 @@ export function RowEditor({
           )}
           {!unsupported && (
             <div aria-label="Row decision" className="review-data-nav">
-              <button
-                className={'button small ' + (mode === 'link' ? 'primary' : 'secondary')}
+              <Button
+                tone={mode === 'link' ? 'primary' : 'secondary'}
+                size="compact"
                 aria-pressed={mode === 'link'}
                 onClick={() => reset('link')}
               >
                 Link existing
-              </button>
+              </Button>
               {!issuerInstallment && !issuerTax && (
-                <button
-                  className={'button small ' + (mode === 'post' ? 'primary' : 'secondary')}
+                <Button
+                  tone={mode === 'post' ? 'primary' : 'secondary'}
+                  size="compact"
                   aria-pressed={mode === 'post'}
                   onClick={() => reset('post')}
                 >
                   Record new
-                </button>
+                </Button>
               )}
-              <button
-                className={'button small ' + (mode === 'dismiss' ? 'primary' : 'secondary')}
+              <Button
+                tone={mode === 'dismiss' ? 'primary' : 'secondary'}
+                size="compact"
                 aria-pressed={mode === 'dismiss'}
                 onClick={() => reset('dismiss')}
               >
                 Set aside
-              </button>
+              </Button>
             </div>
           )}
           {mode !== 'dismiss' && groupable && (
             <div className="review-group">
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={group}
-                  onChange={(e) => {
-                    setGroup(e.target.checked)
-                    setParts({})
-                    setPick('')
-                    setAccept(false)
-                  }}
-                  disabled={disabled}
-                />{' '}
+              <Tick
+                checked={group}
+                onChange={(e) => {
+                  setGroup(e.target.checked)
+                  setParts({})
+                  setPick('')
+                  setAccept(false)
+                }}
+                disabled={disabled}
+              >
                 Group lines for one billed EMI
-              </label>
+              </Tick>
               {group && (
                 <div className="review-emi-rows" aria-label="Choose actual EMI components">
                   <p className="caption">
@@ -343,7 +344,7 @@ export function RowEditor({
                       key={candidate.id}
                       label={'#' + number(candidate.id) + ' ' + candidate.description + ' · ' + fmt(candidate.amount)}
                     >
-                      <select
+                      <Select
                         value={parts[candidate.id] ?? ''}
                         disabled={disabled}
                         onChange={(e) => {
@@ -361,7 +362,7 @@ export function RowEditor({
                             {names[k]}
                           </option>
                         ))}
-                      </select>
+                      </Select>
                     </Field>
                   ))}
                   {validGroup && (
@@ -397,8 +398,7 @@ export function RowEditor({
                         className={'review-candidate ' + (c.ownedBy || c.unavailable ? 'owned' : '')}
                         key={c.entry.id}
                       >
-                        <input
-                          type="radio"
+                        <RadioInput
                           name={statementField.candidate}
                           checked={pick === c.entry.id}
                           disabled={disabled || Boolean(c.ownedBy || c.unavailable)}
@@ -457,19 +457,13 @@ export function RowEditor({
                 </p>
               )}
               {active && (
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={accept}
-                    onChange={(e) => setAccept(e.target.checked)}
-                    disabled={disabled}
-                  />{' '}
+                <Tick checked={accept} onChange={(e) => setAccept(e.target.checked)} disabled={disabled}>
                   I checked that this ledger movement is the one printed on the statement.
-                </label>
+                </Tick>
               )}
               <div className="form-actions">
-                <button
-                  className="button primary"
+                <Button
+                  tone="primary"
                   disabled={disabled || !active || !accept}
                   onClick={() =>
                     active &&
@@ -480,7 +474,7 @@ export function RowEditor({
                   }
                 >
                   <Link2 size={16} /> Link selected movement
-                </button>
+                </Button>
               </div>
             </>
           )}
@@ -524,17 +518,17 @@ export function RowEditor({
               className="review-later"
             >
               <Field label="Review decision">
-                <select
+                <Select
                   value={later}
                   disabled={disabled}
                   onChange={(e) => setLater(e.target.value as 'defer' | 'skip')}
                 >
                   <option value="defer">Defer until I have more details</option>
                   <option value="skip">Skip this line with a reason</option>
-                </select>
+                </Select>
               </Field>
               <Field label="Reason">
-                <input
+                <TextInput
                   maxLength={260}
                   required
                   value={reason}
@@ -547,9 +541,9 @@ export function RowEditor({
                 Skipped and deferred rows remain unresolved. Neither action posts or makes a bill reconciled.
               </p>
               <div className="form-actions">
-                <button className="button primary" disabled={disabled || !reason.trim()}>
+                <Button type="submit" tone="primary" disabled={disabled || !reason.trim()}>
                   {later === 'defer' ? 'Defer row' : 'Skip row'}
-                </button>
+                </Button>
               </div>
             </form>
           )}

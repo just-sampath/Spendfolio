@@ -31,6 +31,8 @@ import {
   DateTime,
 } from './statement-issuer'
 import type { Props } from './statement-issuer'
+import { Button } from '../../shared/components/button'
+import { Select, Tick } from '../../shared/components/inputs'
 
 export function IssuerConversion({
   plans,
@@ -171,13 +173,13 @@ export function IssuerConversion({
         </div>
       </header>
       {!open ? (
-        <button type="button" className="button small secondary" disabled={disabled} onClick={() => setOpen(true)}>
+        <Button size="compact" disabled={disabled} onClick={() => setOpen(true)}>
           Review EMI conversion
-        </button>
+        </Button>
       ) : (
         <form autoComplete="off" className="review-issuer-form" onSubmit={submit}>
           <Field label="Original purchase">
-            <select
+            <Select
               value={purchase}
               required
               disabled={disabled || busy}
@@ -189,13 +191,13 @@ export function IssuerConversion({
                   {x.label} · {date(x.day)} · {fmt(x.amount)}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
           <Field
             label="First installment on this statement"
             hint="Only installments supported by the printed loan or purchase details are listed. If the first installment is on a later bill, verify it there."
           >
-            <select
+            <Select
               value={actualRow}
               disabled={disabled || busy || !buyer}
               onChange={(e) => {
@@ -211,7 +213,7 @@ export function IssuerConversion({
                   {x.row.description} · {date(x.row.day)} · {fmt(amountFor(view.source, x.refs))}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
           {buyer && !possible.length && (
             <p className="caption">
@@ -269,19 +271,12 @@ export function IssuerConversion({
               )}
             </div>
           )}
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={checked}
-              disabled={disabled || busy}
-              onChange={(e) => setChecked(e.target.checked)}
-            />{' '}
+          <Tick checked={checked} disabled={disabled || busy} onChange={(e) => setChecked(e.target.checked)}>
             I verified this is an EMI conversion, not a refund, and checked the actual issuer amounts.
-          </label>
+          </Tick>
           <div className="review-data-nav">
-            <button
-              type="button"
-              className="button small secondary"
+            <Button
+              size="compact"
               disabled={busy}
               onClick={() => {
                 setOpen(false)
@@ -289,11 +284,11 @@ export function IssuerConversion({
               }}
             >
               Decide later
-            </button>
-            <button className="button primary" disabled={!isEnabled}>
+            </Button>
+            <Button type="submit" tone="primary" disabled={!isEnabled}>
               <CircleCheck size={16} />
               {busy ? 'Saving…' : 'Confirm EMI conversion'}
-            </button>
+            </Button>
           </div>
           <p className="caption">
             If the bank issued a refund instead, use Record new → Purchase refund and link the original purchase.

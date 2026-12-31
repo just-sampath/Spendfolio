@@ -4,6 +4,7 @@ import { useState } from 'react'
 import type { ReviewView } from '../../../domain/statement-reconciliation-work'
 import { Modal } from '../../shared/components/dialog'
 import type { ScreenProps } from '../../shared/types'
+import { Button } from '../../shared/components/button'
 
 export function UndoImport({
   ledger,
@@ -105,17 +106,16 @@ export function UndoImport({
           </p>
         )}
         <div className="form-actions">
-          <button type="button" className="button secondary" data-dialog-initial-focus disabled={busy} onClick={close}>
+          <Button data-dialog-initial-focus disabled={busy} onClick={close}>
             Keep it
-          </button>
-          <button
-            type="button"
-            className="button danger"
+          </Button>
+          <Button
+            tone="danger"
             disabled={disabled || busy || !preview?.hasChanges || preview.blocked.length > 0}
             onClick={() => void confirm()}
           >
             {busy ? 'Undoing…' : 'Undo import'}
-          </button>
+          </Button>
         </div>
       </div>
     </Modal>

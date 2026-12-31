@@ -5,6 +5,7 @@ import { newId } from '../../../../domain/math'
 import { Confirm } from '../../../shared/components/confirm'
 import type { BeginEditorSave, ScreenProps } from '../../../shared/types'
 import type { FormProps } from './form-shell'
+import { Button } from '../../../shared/components/button'
 
 export function WithdrawStatement({
   ledger,
@@ -23,9 +24,9 @@ export function WithdrawStatement({
     [id] = useState(newId)
   return (
     <div className="wide withdraw-statement">
-      <button type="button" className="text-button" onClick={() => setAsking(true)}>
+      <Button tone="text" onClick={() => setAsking(true)}>
         <Trash2 size={15} /> Withdraw this statement
-      </button>
+      </Button>
       {asking && (
         <Confirm
           title="Withdraw this statement?"

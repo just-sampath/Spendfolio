@@ -26,6 +26,8 @@ import type { ScreenProps } from '../../shared/types'
 import { MonthInput } from '../../shared/components/month-control'
 import { QueryRows } from '../entries/entry-list'
 import { useScreenState } from '../../shared/screen-history'
+import { Button } from '../../shared/components/button'
+import { Select } from '../../shared/components/inputs'
 
 /** The remembered choice, unless the list no longer offers it, as after its bill is withdrawn. */
 export function offeredCycle(saved: string, bills: readonly { id: string }[]) {
@@ -68,7 +70,7 @@ function CardCycle({
     <Panel title="Card activity by cycle" eyebrow="ACTUAL POSTED MOVEMENTS" className="card-activity-panel">
       <div className="cycle-control">
         <Field label="Statement or cycle">
-          <select value={choice} onChange={(e) => setChoice(e.target.value)}>
+          <Select value={choice} onChange={(e) => setChoice(e.target.value)}>
             {bills.map((b) => (
               <option key={b.id} value={b.id}>
                 {b.name} · {dateName(b.close, true)}
@@ -77,7 +79,7 @@ function CardCycle({
             {latest && <option value="unbilled">Since latest close</option>}
             <option value="calendar">Calendar month</option>
             <option value="all">All recorded card activity</option>
-          </select>
+          </Select>
         </Field>
         {choice === 'calendar' && (
           <div className="toolbar report-controls">
@@ -191,23 +193,28 @@ export function Cards(p: ScreenProps) {
           </>
         )}
         <div className="card-due-actions">
-          <button
+          <Button
+            tone="bare"
             className="button card-pay"
             onClick={() => p.open({ kind: 'entry', entryKind: 'card-payment', account: card.id, statement: main?.id })}
           >
             <ArrowUpRight size={16} /> Record payment
-          </button>
-          <button className="button card-statement" onClick={() => p.open({ kind: 'statement', account: card.id })}>
+          </Button>
+          <Button
+            tone="bare"
+            className="button card-statement"
+            onClick={() => p.open({ kind: 'statement', account: card.id })}
+          >
             <FileText size={17} /> Add statement
-          </button>
+          </Button>
         </div>
       </article>
       <section className="card-position" aria-label="Current card position">
         <header className="today-section-head">
           <h2>Current position</h2>
-          <button className="text-button" onClick={() => p.open({ kind: 'account', id: card.id })}>
+          <Button tone="text" onClick={() => p.open({ kind: 'account', id: card.id })}>
             Edit card
-          </button>
+          </Button>
         </header>
         <div className="card-position-values">
           <div>
@@ -253,9 +260,9 @@ export function Cards(p: ScreenProps) {
           <div>
             <small>Reward points</small>
             <strong>{points.toLocaleString('en-IN')}</strong>
-            <button className="text-button" onClick={() => p.open({ kind: 'rewards', account: card.id })}>
+            <Button tone="text" onClick={() => p.open({ kind: 'rewards', account: card.id })}>
               Update points
-            </button>
+            </Button>
           </div>
         </div>
       </section>
@@ -272,9 +279,9 @@ export function Cards(p: ScreenProps) {
         description="Know the difference between what you’ve charged and what your issuer expects next."
         action={
           <div className="toolbar inline">
-            <button type="button" className="button secondary" onClick={() => p.navigate('card-analytics')}>
+            <Button onClick={() => p.navigate('card-analytics')}>
               <BarChart3 size={17} /> Card analytics
-            </button>
+            </Button>
             <Add label="New card" click={() => p.open({ kind: 'account', entryKind: 'card' })} />
           </div>
         }
@@ -290,18 +297,18 @@ export function Cards(p: ScreenProps) {
         <>
           <div className="segmented" role="group" aria-label="Choose card">
             {cards.map((a) => (
-              <button key={a.id} aria-pressed={a.id === card.id} onClick={() => setSelection(a.id)}>
+              <Button tone="bare" key={a.id} aria-pressed={a.id === card.id} onClick={() => setSelection(a.id)}>
                 {a.name}
-              </button>
+              </Button>
             ))}
           </div>
           <div className="segmented" role="group" aria-label="Card activity period">
-            <button type="button" aria-pressed={mode === 'bill'} onClick={() => setMode('bill')}>
+            <Button tone="bare" aria-pressed={mode === 'bill'} onClick={() => setMode('bill')}>
               By bill
-            </button>
-            <button type="button" aria-pressed={mode === 'calendar'} onClick={() => setMode('calendar')}>
+            </Button>
+            <Button tone="bare" aria-pressed={mode === 'calendar'} onClick={() => setMode('calendar')}>
               By month
-            </button>
+            </Button>
           </div>
           {mode === 'calendar' ? [cycle, summary] : [summary, cycle]}
           <CardStatementImports key={'statement-imports:' + card.id} p={p} card={card.id} />
@@ -360,12 +367,12 @@ export function Cards(p: ScreenProps) {
                         <Money value={statement.total} />
                         <small>{fmt(remainingBill(statement))} left</small>
                       </div>
-                      <button
-                        className="button small secondary"
+                      <Button
+                        size="compact"
                         onClick={() => p.open({ kind: 'statement', id: statement.id, account: card.id })}
                       >
                         Review
-                      </button>
+                      </Button>
                     </li>
                   )
                 })}
@@ -383,25 +390,18 @@ export function Cards(p: ScreenProps) {
               is a separate posted credit.
             </p>
             <div className="toolbar inline">
-              <button
-                className="button secondary"
-                onClick={() => p.open({ kind: 'entry', entryKind: 'cashback', account: card.id })}
-              >
+              <Button onClick={() => p.open({ kind: 'entry', entryKind: 'cashback', account: card.id })}>
                 Record direct cashback
-              </button>
-              <button className="button secondary" onClick={() => p.open({ kind: 'reward-program', account: card.id })}>
-                Reward program
-              </button>
-              <button className="button secondary" onClick={() => p.open({ kind: 'rewards', account: card.id })}>
-                Record points
-              </button>
-              <button
-                className="button primary"
+              </Button>
+              <Button onClick={() => p.open({ kind: 'reward-program', account: card.id })}>Reward program</Button>
+              <Button onClick={() => p.open({ kind: 'rewards', account: card.id })}>Record points</Button>
+              <Button
+                tone="primary"
                 disabled={!p.data.rewardPrograms.some((x) => x.card === card.id && x.statement)}
                 onClick={() => p.open({ kind: 'reward-credit', account: card.id })}
               >
                 Redeem to statement
-              </button>
+              </Button>
             </div>
             {p.data.rewardPrograms
               .filter((x) => x.card === card.id)

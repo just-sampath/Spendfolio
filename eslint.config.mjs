@@ -35,6 +35,9 @@ function sourceName(node) {
   if (node?.type === 'TemplateLiteral' && node.expressions.length === 0) return node.quasis[0].value.cooked
 }
 
+const nativeControls = new Set(['button', 'input', 'select', 'textarea'])
+const sharedControls = /^(\w+Input|Select|TextArea|Tick)$/
+
 const isDrawing = node => node?.type === 'JSXElement' || node?.type === 'JSXFragment' ||
   (node?.type === 'ConditionalExpression' && (isDrawing(node.consequent) || isDrawing(node.alternate))) ||
   (node?.type === 'LogicalExpression' && isDrawing(node.right))
@@ -104,16 +107,35 @@ const checks = {
         messages: { raw: 'Use the typed form field contract for this name, not an inline string.' },
       },
       create(context) {
-        const formControls = new Set(['input', 'select', 'textarea', 'Amount', 'Amt', 'Picker', 'EntryWhen', 'IconPicker', 'TintPicker'])
+        const formControls = new Set(['Amount', 'Amt', 'Picker', 'EntryWhen', 'IconPicker', 'TintPicker'])
         return {
           JSXAttribute(node) {
             if (node.name.type !== 'JSXIdentifier' || node.name.name !== 'name') return
             const tag = node.parent.name
-            if (tag.type !== 'JSXIdentifier' || !formControls.has(tag.name)) return
+            if (tag.type !== 'JSXIdentifier' || !(formControls.has(tag.name) || nativeControls.has(tag.name) || sharedControls.test(tag.name))) return
             const value = node.value?.type === 'JSXExpressionContainer' ? node.value.expression : node.value
             if (value?.type === 'Literal' || value?.type === 'TemplateLiteral' || value?.type === 'BinaryExpression') {
               context.report({ node, messageId: 'raw' })
             }
+          },
+        }
+      },
+    },
+    'shared-controls': {
+      meta: {
+        type: 'problem',
+        schema: [],
+        messages: { native: 'Use {{shared}} from src/ui/shared/components, so that every {{name}} changes in one place.' },
+      },
+      create(context) {
+        return {
+          JSXOpeningElement(node) {
+            const name = node.name.name
+            if (!nativeControls.has(name)) return
+            const type = node.attributes.find(attribute => attribute.name?.name === 'type')?.value?.value
+            // Nobody sees a hidden field, and the one colour box is already a control of its own.
+            if (name === 'input' && (type === 'hidden' || type === 'color')) return
+            context.report({ node, messageId: 'native', data: { name, shared: name === 'button' ? 'Button' : 'the shared inputs' } })
           },
         }
       },
@@ -161,6 +183,11 @@ export default [
   {
     files: ['src/ui/**/*.tsx'],
     rules: { 'spendfolio/form-field-names': 'error' },
+  },
+  {
+    files: ['src/ui/**/*.tsx'],
+    ignores: ['src/ui/shared/components/{button,inputs}.tsx'],
+    rules: { 'spendfolio/shared-controls': 'error' },
   },
   {
     files: ['src/ui/**/*.{ts,tsx}'],

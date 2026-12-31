@@ -7,6 +7,7 @@ import { NameField, NoteField, CategoryField } from './fields'
 import type { FormProps } from './form-shell'
 import { useFormBase, FormShell } from './form-shell'
 import { templateCommand } from '../commands/records'
+import { TextInput } from '../../../shared/components/inputs'
 
 export function TemplateForm({
   form,
@@ -47,10 +48,10 @@ export function TemplateForm({
           </Field>
           <Amount label="Typical amount (₹)" name={entryField.amount} initial={template?.amount} />
           <Field label="Merchant">
-            <input name={entryField.merchant} defaultValue={template?.merchant} />
+            <TextInput name={entryField.merchant} defaultValue={template?.merchant} />
           </Field>
           <Field label="Tags">
-            <input name={entryField.tags} defaultValue={template?.tags?.join(', ')} />
+            <TextInput name={entryField.tags} defaultValue={template?.tags?.join(', ')} />
           </Field>
           <NoteField initial={template?.note} />
         </>

@@ -6,6 +6,8 @@ import { CalendarDays, ChevronDown, Clock3, Layers3, Palette, Search } from 'luc
 import { localTime } from '../../../domain/math'
 import { CategoryIcon } from '../../shared/components/category-icon'
 import { categoryIconCount, iconGroups, iconName, searchIcons } from './category-icon-search'
+import { Button } from '../../shared/components/button'
+import { DateInput, Select, TextInput, TimeInput } from '../../shared/components/inputs'
 
 const colors = [
   ['Honey', '#ffc94a'],
@@ -44,9 +46,9 @@ export function TintPicker({
       <div className="editor-options">
         <div className="swatches" role="group" aria-label={label + ' presets'}>
           {colors.map(([description, value]) => (
-            <button
+            <Button
               key={value}
-              type="button"
+              tone="bare"
               className="swatch"
               aria-label={description}
               title={description}
@@ -54,7 +56,7 @@ export function TintPicker({
               onClick={() => setTint(value)}
             >
               <span style={{ background: value }} aria-hidden="true" />
-            </button>
+            </Button>
           ))}
         </div>
         <label className="custom-tint">
@@ -147,7 +149,7 @@ export function IconPicker({ name, initial, label }: { name: EntryField; initial
               <span>Search category icons</span>
               <span className="icon-search-control">
                 <Search size={17} aria-hidden="true" />
-                <input
+                <TextInput
                   id={id + '-search'}
                   type="search"
                   value={query}
@@ -163,12 +165,12 @@ export function IconPicker({ name, initial, label }: { name: EntryField; initial
             </label>
             <label className="icon-group" htmlFor={id + '-group'}>
               <span>Icon group</span>
-              <select id={id + '-group'} value={group} onChange={(e) => setGroup(e.target.value)}>
+              <Select id={id + '-group'} value={group} onChange={(e) => setGroup(e.target.value)}>
                 <option value="">All groups</option>
                 {iconGroups.map((g) => (
                   <option key={g.label}>{g.label}</option>
                 ))}
-              </select>
+              </Select>
             </label>
           </div>
           <div className="icon-library-meta">
@@ -178,9 +180,8 @@ export function IconPicker({ name, initial, label }: { name: EntryField; initial
                 : visible.length + ' of ' + categoryIconCount + ' icons'}
             </p>
             {(query || group) && (
-              <button
-                type="button"
-                className="text-button"
+              <Button
+                tone="text"
                 onClick={() => {
                   setQuery('')
                   setGroup('')
@@ -188,7 +189,7 @@ export function IconPicker({ name, initial, label }: { name: EntryField; initial
                 }}
               >
                 Reset filters
-              </button>
+              </Button>
             )}
           </div>
           <div
@@ -204,8 +205,8 @@ export function IconPicker({ name, initial, label }: { name: EntryField; initial
                   <p className="eyebrow">{g.label}</p>
                   <div className="category-icons">
                     {g.icons.map(({ id, name }) => (
-                      <button
-                        type="button"
+                      <Button
+                        tone="bare"
                         key={id}
                         data-icon-choice={id}
                         tabIndex={tabbable === id ? 0 : -1}
@@ -215,7 +216,7 @@ export function IconPicker({ name, initial, label }: { name: EntryField; initial
                       >
                         <CategoryIcon name={id} />
                         {name}
-                      </button>
+                      </Button>
                     ))}
                   </div>
                 </div>
@@ -273,9 +274,9 @@ export function EntryTypeMenu({
           <fieldset key={label}>
             <legend>{label}</legend>
             {ids.map((id) => (
-              <button
+              <Button
+                tone="bare"
                 key={id}
-                type="button"
                 aria-pressed={selected === id}
                 onClick={() => {
                   pick(id)
@@ -283,7 +284,7 @@ export function EntryTypeMenu({
                 }}
               >
                 {types[id]}
-              </button>
+              </Button>
             ))}
           </fieldset>
         ))}
@@ -318,6 +319,7 @@ export function EntryWhen({
   const id = useId(),
     ref = useRef<HTMLInputElement>(null)
   const Icon = type === 'date' ? CalendarDays : Clock3
+  const Control = type === 'date' ? DateInput : TimeInput
   function choose(value: string, updateMax = false) {
     const input = ref.current
     if (!input) return
@@ -334,22 +336,21 @@ export function EntryWhen({
           {label}
         </label>
         {type === 'time' ? (
-          <button type="button" className="temporal-shortcut" onClick={() => choose(localTime())}>
+          <Button tone="bare" className="temporal-shortcut" onClick={() => choose(localTime())}>
             Now
-          </button>
+          </Button>
         ) : (
           onToday && (
-            <button type="button" className="temporal-shortcut" onClick={() => choose(onToday(), true)}>
+            <Button tone="bare" className="temporal-shortcut" onClick={() => choose(onToday(), true)}>
               Today
-            </button>
+            </Button>
           )
         )}
       </div>
-      <input
+      <Control
         ref={ref}
         id={id}
         name={name}
-        type={type}
         defaultValue={initial}
         max={max}
         required={required}

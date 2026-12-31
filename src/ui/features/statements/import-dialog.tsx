@@ -22,6 +22,8 @@ import type { ScreenProps } from '../../shared/types'
 import { defaultStatementPreferences } from '../../../domain/statement-validation'
 import type { StatementPreferences } from '../../../domain/statement-validation'
 import { StatementEvidence } from './statement-evidence'
+import { Button } from '../../shared/components/button'
+import { FileInput, PasswordInput, Tick } from '../../shared/components/inputs'
 
 const errors: Record<StatementPdfCode, string> = {
   password: 'This issuer PDF needs a password. Enter it to open the file on this device.',
@@ -259,8 +261,7 @@ export function ImportDialog({
           {!preview ? (
             <form autoComplete="off" className="form-grid" onSubmit={read} noValidate>
               <Field label="Credit card statement PDF" wide>
-                <input
-                  type="file"
+                <FileInput
                   accept="application/pdf,.pdf"
                   disabled={Boolean(progress)}
                   onChange={(e) => {
@@ -275,9 +276,8 @@ export function ImportDialog({
               </p>
               {password && (
                 <Field label="PDF password" wide>
-                  <input
+                  <PasswordInput
                     ref={passwordInput}
-                    type="password"
                     name={statementField.password}
                     autoComplete="off"
                     onChange={(event) => setPasswordEntered(Boolean(event.currentTarget.value))}
@@ -287,15 +287,9 @@ export function ImportDialog({
                   />
                 </Field>
               )}
-              <label className="check wide">
-                <input
-                  type="checkbox"
-                  checked={scan}
-                  disabled={Boolean(progress)}
-                  onChange={(e) => setScan(e.target.checked)}
-                />{' '}
+              <Tick wide checked={scan} disabled={Boolean(progress)} onChange={(e) => setScan(e.target.checked)}>
                 Read pages as scans instead of using embedded text
-              </label>
+              </Tick>
               {problem && (
                 <p className="notice error wide" role="alert">
                   {problem}
@@ -308,18 +302,14 @@ export function ImportDialog({
               )}
               <div className="form-actions wide">
                 {progress ? (
-                  <button type="button" className="button secondary" onClick={cancelRead}>
-                    Cancel reading
-                  </button>
+                  <Button onClick={cancelRead}>Cancel reading</Button>
                 ) : (
                   <>
-                    <button type="button" className="button secondary" onClick={dismiss}>
-                      Close
-                    </button>
-                    <button type="submit" className="button primary" disabled={!file}>
+                    <Button onClick={dismiss}>Close</Button>
+                    <Button type="submit" tone="primary" disabled={!file}>
                       <FileText size={16} />
                       {password ? 'Open with password' : 'Read PDF'}
-                    </button>
+                    </Button>
                   </>
                 )}
               </div>
@@ -361,55 +351,36 @@ export function ImportDialog({
               )}
               <StatementEvidence data={preview.data} />
               {effective?.roundingCandidate !== undefined && (
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={rounding}
-                    onChange={(e) => setRounding(e.target.checked)}
-                    disabled={saving}
-                  />{' '}
+                <Tick checked={rounding} onChange={(e) => setRounding(e.target.checked)} disabled={saving}>
                   The issuer explicitly rounded the printed bill by {signed(effective.roundingCandidate)}. Keep the
                   difference in the review.
-                </label>
+                </Tick>
               )}
               {mismatch && (
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={otherNumber}
-                    onChange={(e) => setOtherNumber(e.target.checked)}
-                    disabled={saving}
-                  />{' '}
+                <Tick checked={otherNumber} onChange={(e) => setOtherNumber(e.target.checked)} disabled={saving}>
                   The numbers differ, but this statement is for {cardName}, for example after a replacement card.
-                </label>
+                </Tick>
               )}
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={reviewed}
-                  onChange={(e) => setReviewed(e.target.checked)}
-                  disabled={saving}
-                />{' '}
+              <Tick checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} disabled={saving}>
                 I checked this is the right card and statement. Save its extracted figures for review only.
-              </label>
+              </Tick>
               {problem && (
                 <p className="notice error" role="alert">
                   {problem}
                 </p>
               )}
               <div className="form-actions">
-                <button type="button" className="button secondary" onClick={reset} disabled={saving}>
+                <Button onClick={reset} disabled={saving}>
                   Choose another PDF
-                </button>
-                <button
-                  type="button"
-                  className="button primary"
+                </Button>
+                <Button
+                  tone="primary"
                   onClick={() => void save()}
                   disabled={!reviewed || (mismatch && !otherNumber) || saving}
                 >
                   <FileCheck2 size={16} />
                   {saving ? 'Saving review…' : preview.previous ? 'Reuse on this card' : 'Save for review'}
-                </button>
+                </Button>
               </div>
             </>
           )}

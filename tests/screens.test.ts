@@ -90,7 +90,7 @@ test('a copy of a purchase paid partly with points starts from the full price, a
 })
 test('a balance typed without a minus sign on a card or loan is confirmed as a credit first',()=>{
   const draw=(kind:'card'|'loan'|'bank',value?:number,was?:number)=>renderToStaticMarkup(createElement(OwedCheck,{kind,value,was,flip:noop}))
-  const typed=draw('card',5000_00,-5000_00);assert.match(typed,/says your bank owes you ₹5,000\.00/);assert.match(typed,/<input[^>]*type="checkbox"[^>]*required/);assert.ok(typed.includes('>I owe ₹5,000.00<'))
+  const typed=draw('card',5000_00,-5000_00);assert.match(typed,/says your bank owes you ₹5,000\.00/);assert.match(typed,/<input(?=[^>]*type="checkbox")[^>]*required/);assert.ok(typed.includes('>I owe ₹5,000.00<'))
   assert.equal(draw('card',-5000_00),'<p class="caption wide" role="status">You owe ₹5,000.00.</p>');assert.ok(draw('loan',1_00).includes('your lender owes me'))
   assert.ok(!draw('card',200_00,200_00).includes('checkbox'),'a credit that is already recorded needs no second confirmation');for(const html of [draw('bank',5000_00),draw('card',0),draw('card')])assert.equal(html,'')
   const change=(before:number,by:number)=>renderToStaticMarkup(createElement(OwedAfter,{kind:'card',before,change:by}))

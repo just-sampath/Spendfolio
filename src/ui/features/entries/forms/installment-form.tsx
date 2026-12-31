@@ -8,6 +8,7 @@ import { NameField, BillField } from './fields'
 import type { FormProps } from './form-shell'
 import { useFormBase, FormShell } from './form-shell'
 import { installmentCommand } from '../commands/repayments'
+import { DateInput, TimeInput } from '../../../shared/components/inputs'
 
 export function InstallmentForm({
   form,
@@ -42,10 +43,10 @@ export function InstallmentForm({
           </p>
           <NameField initial={plan?.name ? plan.name + ' installment' : undefined} caption={'Description'} />
           <Field label="Date">
-            <input type="date" name={entryField.day} defaultValue={formDate} required />
+            <DateInput name={entryField.day} defaultValue={formDate} required />
           </Field>
           <Field label="Time">
-            <input type="time" name={entryField.time} defaultValue={localTime()} required />
+            <TimeInput name={entryField.time} defaultValue={localTime()} required />
           </Field>
           <FundingRows
             data={p.data}
