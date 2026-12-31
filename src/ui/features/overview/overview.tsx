@@ -17,6 +17,8 @@ import { addMonths, dateName, FIRST_MONTH, monthName, sum } from '../../../domai
 import { balances } from '../../../data/queries'
 import type { ScreenProps } from '../../shared/types'
 import { Badge, Empty, LedgerSum, Money, Panel, Section } from '../../shared/components/panels'
+import { CategoryIcon } from '../../shared/components/category-icon'
+import { Button } from '../../shared/components/button'
 import { EntryList } from '../../shared/components/entry-rows'
 import { Bars } from '../../shared/components/cash-chart'
 
@@ -69,14 +71,14 @@ export function Overview(p: ScreenProps) {
             title="Your book starts here"
             description="Add a bank account, wallet or cash balance. Nothing starts with sample money."
             action={
-              <button className="button primary" onClick={() => open({ kind: 'account' })}>
+              <Button tone="primary" onClick={() => open({ kind: 'account' })}>
                 <CirclePlus size={17} /> Add an account
-              </button>
+              </Button>
             }
           />
         </Panel>
       )}
-      <section className="today-balance" aria-label="Live balance summary">
+      <section className="today-balance feature-balance" aria-label="Live balance summary">
         <div className="balance-highlight">
           <div>
             <p className="hero-label">Available after reserves</p>
@@ -165,6 +167,12 @@ export function Overview(p: ScreenProps) {
         <div className="quick-templates">
           {data.templates.slice(0, 4).map((t) => (
             <button key={t.id} className="quick-template" onClick={() => open({ kind: 'entry', template: t.id })}>
+              <span className="template-icon">
+                <CategoryIcon
+                  name={data.catalog.categories.find((category) => category.id === t.category)?.icon}
+                  size={17}
+                />
+              </span>
               <span>{t.name}</span>
               <Money value={t.amount} />
             </button>

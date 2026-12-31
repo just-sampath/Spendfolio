@@ -107,7 +107,6 @@ export class ReviewIntegrity {
   constructor(
     readonly docs: Map<Id, Document>,
     readonly read: Linked,
-    readonly legacy: boolean,
   ) {
     this.hasReviews = [...docs.values()].some((d) => d.type === 'statement-reconciliation')
   }
@@ -290,7 +289,7 @@ export class ReviewIntegrity {
         const e = await this.read.entry(id),
           recorded = revisionOf(id)
         must(
-          e && (a.type === 'post' ? recorded === revision : recorded !== undefined ? recorded < revision : this.legacy),
+          e && (a.type === 'post' ? recorded === revision : recorded !== undefined && recorded < revision),
           'Book integrity: A review has a missing movement or points to a future posting. Nothing was replaced.',
         )
         const marker = await this.read.document<Reversed>('reversed:' + id)
@@ -330,11 +329,7 @@ export class ReviewIntegrity {
               (a.type === 'record-bill' ? prior.revision === revision : prior.revision < revision),
             'Statement review dates, amounts or chronology differ from the recorded issuer bill.',
           )
-        } else
-          need(
-            this.legacy && !prior && a.type === 'attach-bill',
-            'A statement review refers to a bill that was withdrawn or missing at confirmation.',
-          )
+        } else need(false, 'A statement review refers to a bill that was withdrawn or missing at confirmation.')
         if (a.type === 'attach-bill' && a.rounding !== undefined && prior?.command.type === 'statement')
           need(
             (await this.historicalRounding(associated, s.card, revision)) === a.rounding,
@@ -416,6 +411,7 @@ class StatementReplay implements Reader {
   private readonly byType = new Map<string, Set<Id>>()
   private readonly byRef = new Map<string, Set<Id>>()
   private readonly byAccount = new Map<Id, Set<Id>>()
+  private readonly byLinked = new Map<Id, Set<Id>>()
   private index(m: Map<string, Set<Id>>, key: string, id: Id, add: boolean) {
     const set = m.get(key)
     if (add) {
@@ -445,11 +441,22 @@ class StatementReplay implements Reader {
         .filter((d) => d?.type === kind) as T[],
     )
   }
-  async movements(account: Id, from: Day, through: Day) {
-    const entries = [...(this.byAccount.get(account) ?? [])]
+  /** The journal's own reading order: months from the oldest, and the newest
+   * entry first inside each. A bill keeps what its dates released in this order. */
+  private datedEntries(ids: ReadonlySet<Id> | undefined, from: Day, through: Day) {
+    const order = (entry: Entry) => entry.day.slice(-2) + ':' + entry.id
+    const entries = [...(ids ?? [])]
       .map((id) => this.entries.get(id)!)
-      .filter((e) => e.day >= from && e.day <= through)
-    return structuredClone(entries.sort((a, b) => b.day.localeCompare(a.day) || b.id.localeCompare(a.id)))
+      .filter((entry) => entry.day >= from && entry.day <= through)
+    return structuredClone(
+      entries.sort((a, b) => a.day.slice(0, 7).localeCompare(b.day.slice(0, 7)) || (order(a) < order(b) ? 1 : -1)),
+    )
+  }
+  async movements(account: Id, from: Day, through: Day) {
+    return this.datedEntries(this.byAccount.get(account), from, through)
+  }
+  async linkedEntries(linked: Id, from: Day, through: Day) {
+    return this.datedEntries(this.byLinked.get(linked), from, through)
   }
   async recorded(id: Id) {
     return structuredClone(this.ops.get(id)?.command)
@@ -472,16 +479,30 @@ class StatementReplay implements Reader {
       for (const ref of referenceTerms('documents', d)) this.index(this.byRef, ref, d.id, true)
     }
     for (const id of p.removeDocs ?? []) remove(id)
-    for (const e of p.entries ?? (p.entry ? [p.entry] : [])) {
-      for (const l of this.entries.get(e.id)?.legs ?? [])
-        if (!l.account.startsWith('@')) this.index(this.byAccount, l.account, e.id, false)
-      this.entries.set(e.id, e)
-      for (const l of e.legs) if (!l.account.startsWith('@')) this.index(this.byAccount, l.account, e.id, true)
+    for (const entry of p.entries ?? (p.entry ? [p.entry] : [])) {
+      const prior = this.entries.get(entry.id)
+      for (const leg of prior?.legs ?? [])
+        if (!leg.account.startsWith('@')) this.index(this.byAccount, leg.account, entry.id, false)
+      if (prior?.linked) this.index(this.byLinked, prior.linked, entry.id, false)
+      this.entries.set(entry.id, entry)
+      for (const leg of entry.legs)
+        if (!leg.account.startsWith('@')) this.index(this.byAccount, leg.account, entry.id, true)
+      if (entry.linked) this.index(this.byLinked, entry.linked, entry.id, true)
     }
     for (const r of p.rollups ?? (p.rollup ? [p.rollup] : [])) this.rolls.set(r.month, r)
     for (const op of operations) this.ops.set(op.command!.id, op)
   }
 }
+
+/** What an entry did to its accounts, and to the bills it counts towards. Its
+ * wording is left out: it moves no money. */
+const effect = ({ legs, statement, statementAllocations, statementCredit, nextCycle }: Entry) => ({
+  legs,
+  statement,
+  statementAllocations,
+  statementCredit,
+  nextCycle,
+})
 
 /** An authenticated archive can contain many atomic child commands in the same
  * revision. Re-derive them with the production code from the prior book, and
@@ -633,11 +654,28 @@ export async function verifyStatementSessions(
       'A statement effect differs from its audited state.',
     )
   }
-  for (const id of affectedEntries) {
+  for (const d of replay.docs.values()) {
+    if (d.type !== 'statement' || affectedDocs.has(d.id)) continue
     check()
     need(
-      canonical(replay.entries.get(id)) === canonical(await currentEntry(id)),
-      'A statement posting differs from its audited state.',
+      canonical(currentDoc(d.id)) === canonical(d),
+      'A saved closing-payment snapshot differs from its audited state.',
     )
+  }
+  // Totals that agree with each other can still contradict the payments and
+  // credits as they were recorded, so every entry is compared with its replay.
+  const replayed = [...replay.entries.values()]
+  for (let i = 0; i < replayed.length; i += 512) {
+    check()
+    const rows = replayed.slice(i, i + 512),
+      current = await Promise.all(rows.map((e) => currentEntry(e.id)))
+    for (const [n, e] of rows.entries()) {
+      const saved = current[n],
+        part = affectedEntries.has(e.id) ? (x: Entry) => x : effect
+      need(
+        saved && canonical(part(e)) === canonical(part(saved)),
+        'A statement posting differs from its audited state.',
+      )
+    }
   }
 }

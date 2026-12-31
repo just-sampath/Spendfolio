@@ -464,27 +464,16 @@ test('a user-entered cycle can be corrected only after the source-created money 
   await b.restorable()
 })
 
-test('overlapping staged import blocks only while active; a legacy duplicate can be discarded without deleting evidence or postings',async()=>{
+test('an active staged import blocks overlapping evidence; discarding the unposted source preserves it and valid history restores',async()=>{
   const b=await cardBook(),otherCycle={start:'2026-11-25',close:'2026-12-15',due:'2026-12-27'}
   const first=source([charge(100_00,'2026-11-27')]),second=source([charge(100_00,'2026-11-27')],{period:otherCycle})
-  await stage(b,first)
-  await assert.rejects(stage(b,second),/overlapping PDF/)
-  // Model exactly what the preceding release wrote: valid immutable stage
-  // document and audit, but no accepted review or card transaction.
-  const revision=await b.adapter.revision()
-  const cmd={type:'statement-import',id:'legacy-overlap-stage',staged:second,day:on,label:'Stage overlapping source'} as const
-  const fingerprint=await digest(new TextEncoder().encode(canonical({cmd})))
-  assert.ok(await b.adapter.compareAndWrite(revision,[
-    {store:'documents',id:second.id,bucket:second.type,order:second.id,value:second},
-    {store:'operations',id:cmd.id,value:{id:cmd.id,revision:revision+1,command:cmd,fingerprint}},
-  ]))
-  await b.restorable()
-  await assert.rejects(cover(b,first),/Another staged PDF overlaps/)
-  await assert.rejects(cover(b,second,otherCycle),/Another staged PDF overlaps/)
+  await stage(b,second)
+  await assert.rejects(stage(b,first),/overlapping PDF/)
   const discard=await b.run({type:'statement-import-discard',day:on,importId:second.id})
   assert.deepEqual(await b.ledger.document(second.id),{...second,discarded:{day:on,operation:discard}})
   assert.equal(await b.balance('card'),0)
   await assert.rejects(cover(b,second,otherCycle),/active staged source/)
+  await stage(b,first)
   await cover(b,first)
   await post(b,first,1,expense('2026-11-27'))
   await act(b,first,{type:'record-bill'})
@@ -499,6 +488,19 @@ test('overlapping staged import blocks only while active; a legacy duplicate can
   ops.delete(discard)
   await assert.rejects(b.restorable(),/missing a later audit operation/)
   ops.set(discard,op)
+  await b.restorable()
+  // If a recorded archive falsely moves the next stage before the discard,
+  // both immutable source documents still exist but the history is illegal.
+  const prior=op as Operation,stageOp=[...ops.values()].find(value=>{
+    const cmd=(value as Operation).command
+    return cmd?.type==='statement-import'&&cmd.staged.id===first.id
+  }) as Operation
+  ops.set(discard,{...prior,revision:stageOp.revision})
+  ops.set(stageOp.command!.id,{...stageOp,revision:prior.revision})
+  try{await assert.rejects(b.restorable(),/overlapping PDF/)}
+  finally{ops.set(discard,prior);ops.set(stageOp.command!.id,stageOp)}
+  assert.equal(await b.balance('card'),-100_00)
+  assert.equal((await check(b,first)).status,'reconciled')
   await b.restorable()
 })
 

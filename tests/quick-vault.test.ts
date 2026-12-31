@@ -6,11 +6,8 @@ import { b64, un64 } from '../src/data/crypto'
 import { createVault,database,quickUnlockStatus,request,restoreVault,transaction,unlockVault,unlockVaultQuick,type VaultAdapter } from '../src/data/vault'
 import type { QuickEnvelope } from '../src/data/quick-unlock'
 import { Ledger } from '../src/data/repository'
-import { remainingBill, remainingMinimum } from '../src/domain/math'
-import type { Statement } from '../src/domain/model'
-import { installV1RepaymentVault, v1RepaymentVault } from './support/v1-repayment-vault'
 
-type Metadata={generation:string;revision:number;header:{version:1;salt:string;check:string};quick?:QuickEnvelope;quickEpoch?:string}
+type Metadata={generation:string;revision:number;header:{version:1;salt:string;check:string};quick?:QuickEnvelope;quickEpoch?:string;repaymentProjection?:number}
 const enc=new TextEncoder()
 const phrase='synthetic device unlock vault tests'
 const origin='https://spendfolio.test',hostname='spendfolio.test'
@@ -137,33 +134,24 @@ test('locking, revoking and replacing the vault invalidate pending verification 
   }finally{a.lock(false);b?.lock(false);c?.lock(false)}
 })
 
-test('device unlock finishes an installed repayment projection upgrade without replacing its enrollment',async()=>{
-  simulatedPlatform()
-  const fixture=await v1RepaymentVault()
-  await installV1RepaymentVault(fixture)
-  let a=await unlockVault(fixture.phrase)
+test('an obsolete projection marker cannot allow passphrase or device unlock to rewrite the vault',async()=>{
+  const mock=simulatedPlatform(),adapter=await createVault(phrase)
+  await seed(adapter)
+  let unlocked:VaultAdapter|undefined
   try{
-    await a.enableQuickUnlock(fixture.phrase)
-    const enrolled=await state()
-    a.lock(false)
-    // Keep the valid installed enrollment but reinstate the original V1
-    // encrypted projections, as though no passphrase unlock upgraded them.
-    const db=await database()
-    try{
-      const tx=db.transaction(['meta','documents','months'],'readwrite'),done=transaction(tx)
-      tx.objectStore('meta').put({...enrolled,repaymentProjection:undefined},'active')
-      for(const store of ['documents','months'])for(const row of fixture.rows[store]){
-        tx.objectStore(store).put({...row,data:un64(row.data).buffer})
-      }
-      await done
-    }finally{db.close()}
-    a=await unlockVaultQuick()
-    const bill=(await new Ledger(a).document<Statement>('bill-close'))!
-    assert.deepEqual([bill.paid,remainingBill(bill),remainingMinimum(bill)],[500_00,500_00,50_00])
-    assert.equal(await a.revision(),fixture.state.revision)
-    const after=await state()
-    assert.equal(after.generation,enrolled.generation)
-    assert.equal(after.quickEpoch,enrolled.quickEpoch)
-    assert.deepEqual(after.quick,enrolled.quick)
-  }finally{a.lock(false)}
+    await adapter.enableQuickUnlock(phrase)
+    const original=await state(),beforePromptCounts=mock.counts()
+    adapter.lock(false)
+    const obsolete={...original,repaymentProjection:undefined}
+    await setState(obsolete)
+    assert.deepEqual(await quickUnlockStatus(),{enrolled:true,available:false})
+    await assert.rejects(unlockVaultQuick(),/not enrolled/i)
+    assert.deepEqual(mock.counts(),beforePromptCounts, 'unsupported metadata must not trigger another OS prompt')
+    await assert.rejects(unlockVault(phrase),/cannot open that Spendfolio vault format/)
+    assert.deepEqual(await state(),obsolete)
+    await setState(original)
+    unlocked=await unlockVaultQuick()
+    assert.equal((await new Ledger(unlocked).entry('coffee'))?.amount,507)
+    assert.deepEqual(await state(),original)
+  }finally{unlocked?.lock(false);adapter.lock(false)}
 })

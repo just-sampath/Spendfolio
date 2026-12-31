@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import type { Locator, Page, BrowserContext } from '@playwright/test'
-import { nav } from './navigation'
+import { nav, entryDescription } from './navigation'
 
 /** A deterministic, text-only synthetic PDF; all data are invented. */
 type TextLine = [number, number, string]
@@ -143,7 +143,7 @@ async function purchase(page:Page,amount:string,day='2026-11-09',label='Fictiona
   await button(page,'New entry').click()
   const d=modal(page,'New entry')
   await d.getByLabel('Full amount (₹)').fill(amount)
-  await input(d,'Description').fill(label)
+  await (await entryDescription(d)).fill(label)
   await input(d,'Date').fill(day);await input(d,'Time').fill('12:00')
   await input(d,'Category').selectOption('food')
   await d.locator('select[name=fund-account]').selectOption({label:'Fictional card · Credit card'})
@@ -308,7 +308,7 @@ test('a manually entered pre-close same-day card payment with no linked bill doe
   const d=modal(page,'New entry')
   await d.getByText('More entry types',{exact:true}).click()
   await button(d,'Card payment').click()
-  await input(d,'Description').fill('Fictional before-close payment')
+  await (await entryDescription(d)).fill('Fictional before-close payment')
   await input(d,'Date').fill('2026-11-30');await input(d,'Time').fill('09:00')
   await d.getByLabel('Credit card').selectOption({label:'Fictional card · Credit card'})
   await expect(d.getByLabel('Link statement (optional)')).toHaveValue('')
@@ -324,7 +324,7 @@ test('a manually entered pre-close same-day card payment with no linked bill doe
   await expect(position(page)).toContainText('₹150.00')
   // The bill-specific action is an explicit post-close inclusion even on that date.
   await button(latest(page),'Record payment').click()
-  await input(d,'Description').fill('Fictional after-close payment')
+  await (await entryDescription(d)).fill('Fictional after-close payment')
   await input(d,'Date').fill('2026-11-30');await input(d,'Time').fill('19:00')
   await expect(d.getByLabel('Link statement (optional)')).not.toHaveValue('')
   await d.getByLabel('Funding account').selectOption({label:'Fictional bank · Bank account'})
@@ -429,12 +429,12 @@ test('non-issuer repayment credits the statement with principal alone and analyt
   await expect(s.getByText('Reconciled',{exact:true})).toBeVisible()
   await button(s,'Done').click();await button(page,'Card analytics').click()
   await input(page,'Select month').fill('2026-12');await input(page,'Select month').press('Tab')
-  await expect(page.getByText('Legacy EMI finance costs',{exact:false})).toBeVisible()
+  await expect(page.getByText('Direct EMI interest and fees',{exact:false})).toBeVisible()
   await page.getByText('Activity filters',{exact:false}).first().click()
   await page.getByLabel('Only postings from fully reconciled reviews').check()
   await expect(page.getByRole('group',{name:'Card payments',exact:true})).toContainText('₹500.00')
   await expect(page.getByRole('group',{name:'Your net card spending',exact:true})).toContainText('₹0.00')
-  await expect(page.getByText('Legacy EMI finance costs',{exact:false})).toHaveCount(0)
+  await expect(page.getByText('Direct EMI interest and fees',{exact:false})).toHaveCount(0)
   await nav(page,'Accounts')
   await expect(page.getByText('₹2,400.00',{exact:true}).first()).toBeVisible()
 })

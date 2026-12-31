@@ -31,16 +31,7 @@
 .statement-review .field input,.statement-review .field select{width:100%;min-width:0;min-height:44px}
 .statement-review .check{align-items:flex-start}
 .review-progress{background:var(--well);height:5px;border-radius:5px;overflow:hidden}
-.review-progress>span{display:block;height:100%;background:var(--sage);border-radius:5px;transition:width 140ms ease-out}
-.review-rows{margin:0;padding:0;list-style:none}
-.review-row{border-bottom:1px solid var(--line);min-width:0}
-.review-row-button{display:grid;grid-template-columns:28px minmax(0,1fr) auto 17px;align-items:center;width:100%;min-height:53px;text-align:left;gap:.55rem;padding:.48rem .25rem;border:0;background:transparent;color:var(--ink);border-radius:5px}
-.review-row-button:hover,.review-row.expanded .review-row-button{background:var(--well)}
-.review-row.expanded .review-chevron{transform:rotate(180deg)}
-.review-direction{display:grid;place-items:center;width:27px;height:27px;background:var(--quiet);border-radius:6px;color:var(--soft-ink)}
-.review-direction.credit{color:var(--sage-deep);background:var(--success-bg)}
-.review-row-copy{font-size:.86rem;overflow-wrap:anywhere}.review-row-copy small,.review-row-amount{font-size:.74rem;color:var(--muted)}
-.review-row-copy small,.review-row-amount strong{display:block}.review-row-amount{text-align:right}.review-row-amount strong{font-size:.98rem;color:var(--ink);font-family:var(--figures)}
+.review-progress>span{display:block;height:100%;background:var(--sage);border-radius:5px}
 .review-editor{display:grid;gap:.65rem;padding:.8rem .15rem 1rem}
 .review-edit-title{margin:0;font-size:.99rem}.review-source-meta{margin:0;color:var(--muted);font-size:.8rem}
 .review-candidates{margin:0;min-width:0;padding:.55rem;border:1px solid var(--line-2);border-radius:8px}
@@ -68,8 +59,7 @@
 .review-extra{font-size:.84rem}.review-extra summary{cursor:pointer;padding:.25rem}
 .review-linked p:has(svg){display:flex;align-items:center;gap:.35rem}
 @media(max-width:600px){.statement-review-dialog.modal{width:calc(100% - 12px);max-width:100%}.review-date-grid{grid-template-columns:1fr}.review-bill-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:365px){.review-direction{display:none}.review-row-button{grid-template-columns:minmax(0,1fr) auto 15px;gap:.36rem}.review-date-grid.two{grid-template-columns:1fr}.review-pagination .button{padding-inline:.4rem}.review-pagination{gap:.3rem}.review-meters dt{min-height:2.2em}.review-data-nav .button{min-height:40px}}
-@media(prefers-reduced-motion:reduce){.review-progress>span{transition:none}}
+@media(max-width:365px){.review-date-grid.two{grid-template-columns:1fr}.review-pagination .button{padding-inline:.4rem}.review-pagination{gap:.3rem}.review-meters dt{min-height:2.2em}.review-data-nav .button{min-height:40px}}
 
 /* Validation reads like a two-column receipt, then stacks each pair on a phone. */
 .statement-review-dialog.modal{width:min(940px,calc(100% - 24px));max-width:940px}

@@ -4,8 +4,8 @@ import type { Account, Command, Funding, Kind, Plan, Subscription } from '../dom
 import type { Adapter } from './repository'
 import { Ledger, MemoryAdapter } from './repository'
 
-export const DEMO_MONTH = '2026-12'
-export const DEMO_DATE = '2026-12-22'
+import { DEMO_MONTH } from './demo-calendar'
+export { DEMO_MONTH, DEMO_DATE } from './demo-calendar'
 const INR = (n: number) => Math.round(n * 100)
 export async function demoBook(adapter: Adapter = new MemoryAdapter()) {
   const l = new Ledger(adapter)
@@ -258,8 +258,20 @@ export async function demoBook(adapter: Adapter = new MemoryAdapter()) {
     statement: 'dec-hdfc',
     funding: [{ account: 'main', amount: INR(10000) }],
   })
-  await command({ ...meta('2026-12-14', 'December earned points'), type: 'reward', card: 'card', points: 4270 })
-  await command({ ...meta('2026-12-16', 'Points redeemed'), type: 'reward', card: 'card', points: -625 })
+  await command({
+    ...meta('2026-12-14', 'December earned points'),
+    type: 'reward',
+    card: 'card',
+    points: 4270,
+    kind: 'earn',
+  })
+  await command({
+    ...meta('2026-12-16', 'Points redeemed'),
+    type: 'reward',
+    card: 'card',
+    points: -625,
+    kind: 'adjust',
+  })
   const plan = (p: Plan) => command({ ...meta('2026-12-12', p.name), type: 'plan', plan: p })
   const displayQuote = estimateCardEmi(
     {

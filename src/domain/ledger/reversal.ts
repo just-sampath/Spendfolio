@@ -1,7 +1,8 @@
 import { reviewId } from '../statement-reconciliation'
 import type { StatementReconciliation } from '../statement-reconciliation'
-import type { Claim, Plan, Reversed, Obligation, ScheduleRevision } from '../model'
+import type { CashbackExpectation, Claim, Plan, Reversed, Obligation, ScheduleRevision } from '../model'
 import { canonical, key, must, sum, principalLeft } from '../math'
+import { hasCashbackExpectation } from '../rewards'
 import { cardDelta, paidCard } from '../statements'
 import { sourceLineage } from '../statement-attribution'
 import { undoable, statementEmiUndoKinds } from './kinds'
@@ -118,9 +119,9 @@ export async function planReversal(write: Write, command: CommandOf<'reversal'>)
       !q.reversed && !q.refunded && !q.cashback && !q.plans.length && q.shares.every((s) => !s.settled),
       'Other entries depend on this purchase. Delete its refund, cashback or reimbursement, or cancel its EMI quote, then try again.',
     )
-    const expectation = await write.reading<import('../model').CashbackExpectation>('cashback-expectation:' + q.id)
+    const expectation = await write.reading<CashbackExpectation>('cashback-expectation:' + q.id)
     must(
-      expectation?.rateBps === undefined && expectation?.amount === undefined,
+      !hasCashbackExpectation(expectation),
       'Clear the purchase’s cashback expectation before reversing its posting.',
     )
     q.reversed = true

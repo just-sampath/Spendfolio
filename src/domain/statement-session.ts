@@ -2,6 +2,7 @@ import type {
   Account,
   BillLink,
   CardComponents,
+  CashbackExpectation,
   Catalog,
   Claim,
   Command,
@@ -16,7 +17,8 @@ import type {
 import { Overlay, expandedCommands, planOperation } from './journal-operations'
 import { defaultCatalog } from './model'
 import { assertStatementCheckpoints, statementExternalDependents } from './ledger/checkpoints'
-import { addMonths, canonical, dateName, key, label, must, today, validDay, validTime } from './math'
+import { addMonths, canonical, dateName, key, label, LAST_DAY, must, today, validDay, validTime } from './math'
+import { hasCashbackExpectation } from './rewards'
 import { cardDelta, live } from './statements'
 import {
   isReviewLink,
@@ -183,8 +185,20 @@ export async function simpleAmountCorrection(r: Reader, source: StatementImport,
     e.category === 'fees'
   )
     return
-  const [q, expectation] = await Promise.all([r.document<Claim>(id), r.document('cashback-expectation:' + id)])
-  if (!q || q.reversed || q.refunded || q.cashback || q.plans.length || q.shares.length || expectation) return
+  const [q, expectation] = await Promise.all([
+    r.document<Claim>(id),
+    r.document<CashbackExpectation>('cashback-expectation:' + id),
+  ])
+  if (
+    !q ||
+    q.reversed ||
+    q.refunded ||
+    q.cashback ||
+    q.plans.length ||
+    q.shares.length ||
+    hasCashbackExpectation(expectation)
+  )
+    return
   return e
 }
 export interface StatementUndoPreview {
@@ -292,7 +306,7 @@ export async function statementUndoPreview(
     }
   if (bill && !live(bill)) bill = undefined
   if (bill) {
-    const names = (await r.movements(source.card, bill.close, today()))
+    const names = (await r.movements(source.card, bill.close, LAST_DAY))
       .filter(
         (e) =>
           !e.voided &&
@@ -328,9 +342,15 @@ export async function statementUndoPreview(
         )
           blocked.push(e.label + ' is used by ' + p.name + '.')
       }
-      if (await r.document('cashback-expectation:' + e.id))
-        blocked.push(e.label + ' has a cashback expectation attached.')
     }
+  // The amount correction's replacement is also taken back, even though it
+  // is not one of this source's directly posted entries.
+  for (const entry of [...entries.values(), ...extra.filter((entry) => !entries.has(entry.id))])
+    if (
+      entry.kind === 'purchase' &&
+      hasCashbackExpectation(await r.document<CashbackExpectation>('cashback-expectation:' + entry.id))
+    )
+      blocked.push(entry.label + ' has a cashback expectation attached.')
   blocked.push(
     ...(await statementExternalDependents(
       r,

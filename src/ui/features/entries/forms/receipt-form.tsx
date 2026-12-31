@@ -1,3 +1,4 @@
+import { entryField } from '../field-contract'
 import { receiptTypes } from '../../../../data/repository'
 import { Field } from '../../../shared/components/panels'
 import type { FormRequest } from '../../../shared/types'
@@ -33,7 +34,7 @@ export function ReceiptForm({
           choose to view them.
         </p>
         <Field label="Receipt file" wide>
-          <input required type="file" name="receipt" accept={receiptTypes.join(',')} />
+          <input required type="file" name={entryField.receipt} accept={receiptTypes.join(',')} />
         </Field>
       </>
     </FormShell>

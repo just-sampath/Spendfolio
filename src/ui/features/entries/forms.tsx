@@ -29,8 +29,6 @@ import { SubscriptionForm } from './forms/subscription-form'
 import { TemplateForm } from './forms/template-form'
 import { EntryForm } from './forms/entry-form'
 
-export { Detail } from './entry-detail'
-
 interface Props {
   p: ScreenProps
   req: FormRequest
@@ -75,7 +73,7 @@ function selectedForm(props: Props) {
     case 'cashback-expectation':
       return <ExpectedCashbackForm form={{ ...props, req }} label={forms[req.kind]} />
     case 'reward-credit':
-      return <RewardCreditForm form={{ ...props, req }} label={forms[req.kind]} />
+      return <RewardCreditForm form={{ ...props, req }} />
     case 'reward-program':
       return <RewardProgramForm form={{ ...props, req }} label={forms[req.kind]} />
     case 'requote':

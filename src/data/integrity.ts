@@ -43,6 +43,8 @@ import {
   validMonth,
 } from '../domain/math'
 import { applyRollup } from '../domain/ledger/rollup'
+import { issuerCashbackThroughDates } from '../domain/ledger/issuer-offsets'
+import type { DatedIssuerCashback } from '../domain/ledger/issuer-offsets'
 import { statementEmiUndoKinds, undoable } from '../domain/ledger/kinds'
 import {
   baseKind,
@@ -52,13 +54,11 @@ import {
   direction,
   isPayment,
   live,
-  oldCorrection,
   paidCard,
   statementPaid,
 } from '../domain/statements'
-import { issuerClosingLedger } from '../domain/statement-attribution'
 import { loanReserveId, loanForecast } from '../domain/loans'
-import { billTotal, financeCost, reconcileForecast, taxOn, validateTerms } from '../domain/card-emi'
+import { billTotal, financeCost, taxOn, validateTerms } from '../domain/card-emi'
 import { makeShare, shareId } from '../domain/obligations'
 import { correctionReason, entryReceipts, restorableUntil } from '../domain/journal-operations'
 import { attachmentBytes, digest } from './repository'
@@ -68,12 +68,6 @@ export interface RecordSource {
   scan<T>(store: Store): AsyncIterable<{ hash: string; value: T }>
   entry(id: Id): Promise<Entry | undefined>
   operationHash(id: Id): Promise<string>
-}
-interface Derived {
-  documents: Document[]
-  entries: Entry[]
-  months: Rollup[]
-  maxRevision: number
 }
 const fail = (message: string) => 'Book integrity: ' + message + ' Nothing was replaced.'
 const need = (ok: unknown, message: string): void => must(ok, fail(message))
@@ -230,18 +224,24 @@ type Stats = {
   reversed: boolean
 }
 const plus = (m: Map<string, number>, key: string, n: number) => m.set(key, sum([m.get(key) ?? 0, n]))
+const closingMembershipValid = (members: Statement['closingPayments']) =>
+  Array.isArray(members) &&
+  members.every(
+    (p, i) =>
+      p && typeof p.entry === 'string' && typeof p.counted === 'boolean' && (i === 0 || members[i - 1].entry < p.entry),
+  )
 const checkNames = (x: Document) => {
   key(x.id)
   if ('name' in x && x.name !== undefined) label(x.name)
   need(documentTypes.includes(x.type), 'Unsupported document type.')
 }
 /** Independent projection from authenticated source facts. Keeps only link metadata,
- * current reference records and monthly aggregates, not archive bodies/ciphertext. */
+ * current reference records and monthly aggregates, not archive bodies/ciphertext.
+ * It accepts a book exactly as it was saved, or refuses it. It never corrects one. */
 export async function validateIntegrity(
   source: RecordSource,
-  legacy: boolean,
   check: () => void = () => {},
-): Promise<Derived> {
+): Promise<{ maxRevision: number }> {
   const accounts = new Map<Id, Account>(),
     docs = new Map<Id, Document>(),
     claims = new Map<Id, Stats>(),
@@ -265,17 +265,11 @@ export async function validateIntegrity(
     plus(loanReserves, id, amount)
     if (day > (loanReserveDates.get(id) ?? '')) loanReserveDates.set(id, day)
   }
-  // Previous editions credited the whole direct-EMI debit to its debt. Keep
-  // only the exact, independently derived difference for restoring old books.
-  const grossExtras = new Map<string, NonNullable<Rollup['cardPayments']>>(),
-    sameDayGrossExtra = new Map<Id, number>()
-  const grossExtra = (e: Entry, card: Id) => direction(e) * e.amount - cardDelta(e, card)
   const planEvents = new Map<Id, Entry[]>(),
+    issuerCashback = new Map<Id, DatedIssuerCashback[]>(),
     sameDayPayments = new Map<Id, number>(),
     reversals: Entry[] = [],
-    reversedOriginal = new Set<Id>(),
-    migration: Document[] = [],
-    upgraded: Entry[] = []
+    reversedOriginal = new Set<Id>()
   const rewardRows = new Map<Id, Rewards>(),
     checkedRewards = new Set<Id>(),
     creditAmounts = new Map<Id, number>(),
@@ -310,7 +304,6 @@ export async function validateIntegrity(
       Id,
       { id: Id; statement: Id; day: string; delta: number; revision?: number; adjusted?: true; undo?: true }
     >(),
-    oldCash = new Map<string, number>(),
     originalCycles = new Map<Id, Id[] | undefined>(),
     commandTypes = new Map<Id, Command['type']>()
   const replayOperations: Operation[] = []
@@ -403,7 +396,7 @@ export async function validateIntegrity(
         d.closingDayNextBill === undefined || (d.kind === 'card' && typeof d.closingDayNextBill === 'boolean'),
         'Invalid card closing-day setting.',
       )
-      if (d.kind === 'person' && !legacy) {
+      if (d.kind === 'person') {
         money(d.receivable ?? 0, true)
         money(d.payable ?? 0, true)
         need(
@@ -455,11 +448,10 @@ export async function validateIntegrity(
       receiptLinks.push(d)
     }
   }
-  const reviewAudit = new ReviewIntegrity(
-    docs,
-    { document: async <T extends Document>(id: Id) => docs.get(id) as T | undefined, entry: (id) => source.entry(id) },
-    legacy,
-  )
+  const reviewAudit = new ReviewIntegrity(docs, {
+    document: async <T extends Document>(id: Id) => docs.get(id) as T | undefined,
+    entry: (id) => source.entry(id),
+  })
   const cat = catalog ?? defaultCatalog()
   const categoryKeys = new Set(cat.categories.map((c) => c.id))
   const acct = (id: Id, kinds?: string[]) => {
@@ -507,6 +499,8 @@ export async function validateIntegrity(
         money(d.minimumCreditApplied ?? 0, true)
         money(d.sameDayCredit ?? 0, true)
         integer(d.ledger)
+        need(closingMembershipValid(d.closingPayments), 'Invalid saved closing-payment membership.')
+        need(closingMembershipValid(d.closingCharges), 'Invalid saved closing-charge membership.')
         integer(d.deferred ?? 0)
         if (d.withdrawn)
           need(
@@ -681,37 +675,30 @@ export async function validateIntegrity(
         integer(d.points)
         need(sortedDay(d.date) && d.points !== 0, 'Invalid rewards posting.')
         label(d.note)
-        if (d.kind !== undefined) {
+        need(
+          ['earn', 'adjust', 'expire', 'checkout', 'statement-credit', 'return'].includes(d.kind),
+          'Unknown rewards posting type.',
+        )
+        if (d.kind === 'earn' || d.kind === 'return') need(d.points > 0, 'Earned or returned rewards must be positive.')
+        if (['expire', 'checkout', 'statement-credit'].includes(d.kind))
+          need(d.points < 0, 'Spent or expired points must be negative.')
+        if (['checkout', 'statement-credit', 'return'].includes(d.kind)) {
+          need(d.entry && d.rate && d.value && d.id === 'reward:' + d.entry, 'Missing redemption audit link.')
+          rewardValueCheck({
+            card: d.card,
+            points: Math.abs(d.points),
+            rate: d.rate!,
+            value: d.value!,
+            minimumPoints: d.minimumPoints,
+          })
           need(
-            ['earn', 'adjust', 'expire', 'checkout', 'statement-credit', 'return'].includes(d.kind),
-            'Unknown rewards posting type.',
+            d.kind === 'statement-credit' ? d.minimumPoints !== undefined : d.minimumPoints === undefined,
+            'Invalid historic redemption threshold.',
           )
-          if (d.kind === 'earn' || d.kind === 'return')
-            need(d.points > 0, 'Earned or returned rewards must be positive.')
-          if (['expire', 'checkout', 'statement-credit'].includes(d.kind))
-            need(d.points < 0, 'Spent or expired points must be negative.')
-          if (['checkout', 'statement-credit', 'return'].includes(d.kind)) {
-            need(d.entry && d.rate && d.value && d.id === 'reward:' + d.entry, 'Missing redemption audit link.')
-            rewardValueCheck({
-              card: d.card,
-              points: Math.abs(d.points),
-              rate: d.rate!,
-              value: d.value!,
-              minimumPoints: d.minimumPoints,
-            })
-            need(
-              d.kind === 'statement-credit' ? d.minimumPoints !== undefined : d.minimumPoints === undefined,
-              'Invalid historic redemption threshold.',
-            )
-          } else
-            need(
-              d.entry === undefined && d.rate === undefined && d.value === undefined && d.minimumPoints === undefined,
-              'Manual points cannot contain an issuer redemption.',
-            )
         } else
           need(
             d.entry === undefined && d.rate === undefined && d.value === undefined && d.minimumPoints === undefined,
-            'Legacy points cannot contain a redemption link.',
+            'Manual points cannot contain an issuer redemption.',
           )
         break
       case 'reward-program':
@@ -972,6 +959,9 @@ export async function validateIntegrity(
         must(p?.cardTerms?.offer === 'cashback' && p.purchase, fail('Cashback adjustment has no matching offer.'))
         const s = claim(p.purchase)
         s.cashback = sum([s.cashback, e.cashback])
+        const offsets = issuerCashback.get(p.id) ?? []
+        offsets.push({ day: e.day, cashback: e.cashback })
+        issuerCashback.set(p.id, offsets)
       } else if (e.linked) {
         const s = claim(e.linked)
         s.cashback = sum([s.cashback, e.cashback])
@@ -1224,7 +1214,7 @@ export async function validateIntegrity(
                 e.statement === row.statement,
               'Issuer installment differs from its actual row.',
             )
-          else need(legacy || Boolean(e.voided), 'An issuer charge has no actual installment identity.')
+          else need(e.voided, 'An issuer charge has no actual installment identity.')
           need(
             neg.length === 1 &&
               neg[0].account === p.debt &&
@@ -1261,7 +1251,7 @@ export async function validateIntegrity(
         eq(Object.fromEntries(allocatedPeople), Object.fromEntries(personDeltas)),
         'Obligation allocations do not equal the actual money movement.',
       )
-      if (e.projectSettlements || (!legacy && projects.size))
+      if (e.projectSettlements || projects.size)
         need(
           eq(
             Object.fromEntries(projects),
@@ -1270,10 +1260,7 @@ export async function validateIntegrity(
           'Project recovery does not agree with its separate claims.',
         )
     } else if (['settle-in', 'settle-out', 'emi-payment', 'card-payment'].includes(e.kind) && personDeltas.size) {
-      need(legacy, 'A person settlement is missing its ownership allocation.')
-      const purchase = e.kind === 'emi-payment' ? plans.get(e.linked ?? '')?.purchase : e.linked
-      if (purchase && claims.has(purchase))
-        for (const [p, delta] of personDeltas) plus(claim(purchase).settled, p, -delta)
+      need(false, 'A person settlement is missing its ownership allocation.')
     }
     for (const id of entryReceipts(e)) {
       key(id)
@@ -1307,56 +1294,17 @@ export async function validateIntegrity(
           s!.card === paidCard(e) &&
           s!.close <= e.day &&
           a.amount >= 0 &&
-          a.amount <= e.amount,
+          a.amount <= Math.abs(cardDelta(e, s!.card)),
         'Invalid linked bill payment.',
       )
       if (s!.close === e.day) {
         plus(sameDayPayments, a.id, cardDelta(e, s!.card))
-        plus(sameDayGrossExtra, a.id, grossExtra(e, s!.card))
       }
-    }
-    if (e.statementAllocations && baseKind(e) === 'emi-payment' && paidCard(e)) {
-      const amount = Math.abs(cardDelta(e, paidCard(e)!))
-      if (e.statementAllocations.some((a) => a.amount > amount))
-        upgraded.push({
-          ...e,
-          statementAllocations: e.statementAllocations.map((a) => ({ ...a, amount: Math.min(a.amount, amount) })),
-        })
-    }
-    if (
-      legacy &&
-      !e.statementAllocations &&
-      e.statement &&
-      bills.get(e.statement)?.close === e.day &&
-      ['card-payment', 'emi-payment'].includes(e.kind)
-    ) {
-      // The first archives kept a closing-day payment's bill in one field. Write down
-      // that it counts, so that deleting it takes it off the bill again.
-      const card = bills.get(e.statement)!.card,
-        amount = cardDelta(e, card)
-      plus(sameDayPayments, e.statement, amount)
-      plus(sameDayGrossExtra, e.statement, grossExtra(e, card))
-      if (!e.voided)
-        upgraded.push({
-          ...e,
-          statementAllocations: [{ id: e.statement, amount: Math.min(amount, bills.get(e.statement)!.total) }],
-        })
     }
     const month = e.day.slice(0, 7)
-    if (isPayment(e)) {
-      const card = paidCard(e),
-        extra = card ? grossExtra(e, card) : 0
-      if (card && extra) {
-        const byCard = grossExtras.get(month) ?? {},
-          days = (byCard[card] ??= {})
-        days[e.day] = sum([days[e.day] ?? 0, extra])
-        grossExtras.set(month, byCard)
-      }
-    }
     const roll = rolls.get(month) ?? addRollup(month)
     applyRollup(roll, e)
     rolls.set(month, roll)
-    if (oldCorrection(e)) plus(oldCash, month, e.cashIn + e.cashOut)
     need(!entryHashes.has(e.id), 'Duplicate journal identity.')
     entryHashes.set(e.id, hash)
     sourceMeta.set(e.id, {
@@ -1391,8 +1339,12 @@ export async function validateIntegrity(
         (!e.reversalKind || e.reversalKind === original.kind),
       'Compensating movement differs from its original.',
     )
-    if (e.cashIn < 0 || e.cashOut < 0)
-      need(e.day === original.day, 'Only an entry taken back on its own date removes its cash movement.')
+    need(
+      e.day === original.day
+        ? e.cashIn === -original.cashIn && e.cashOut === -original.cashOut
+        : e.cashIn >= 0 && e.cashOut >= 0,
+      'An entry removes its cash movement when it is taken back on its own date, and only then.',
+    )
     if (!['purchase', 'transfer', 'income', 'adjustment', 'valuation'].includes(original.kind))
       need(e.day === original.day, 'A linked entry was taken back on another date.')
     need(
@@ -1483,17 +1435,15 @@ export async function validateIntegrity(
       o.remaining = loanReversals.has(o.id) ? 0 : sum([o.original, -applied])
     }
     const stored = obligations.get(o.id)
-    if (legacy && !stored) migration.push(o)
-    else
-      need(
-        Boolean(stored) &&
-          stored!.person === o.person &&
-          stored!.source === o.source &&
-          stored!.kind === o.kind &&
-          stored!.original === o.original &&
-          stored!.remaining === o.remaining,
-        'Separate obligation does not agree with its movements.',
-      )
+    need(
+      stored &&
+        stored.person === o.person &&
+        stored.source === o.source &&
+        stored.kind === o.kind &&
+        stored.original === o.original &&
+        stored.remaining === o.remaining,
+      'Separate obligation does not agree with its movements.',
+    )
     ;(
       obligationsByPerson.get(o.person) ?? (obligationsByPerson.set(o.person, []), obligationsByPerson.get(o.person)!)
     ).push(o)
@@ -1502,47 +1452,23 @@ export async function validateIntegrity(
     need(a.balance === (totals.get(a.id) ?? 0), 'Account balance differs from the source journal.')
     if (a.kind !== 'person') continue
     const rows = obligationsByPerson.get(a.id) ?? []
-    const gap = a.balance - sum(rows.map((o) => o.remaining)),
-      legacyId = 'legacy:' + a.id
-    const old = obligations.get(legacyId)
-    if (gap || old) {
-      need(legacy || old?.kind === 'legacy', 'Unallocated person balance in a current archive.')
-      const o: Obligation = {
-        type: 'obligation',
-        id: legacyId,
-        person: a.id,
-        source: legacyId,
-        day: '1900-01-01',
-        label: 'Unallocated legacy balance; confirm the original obligation',
-        kind: 'legacy',
-        original: gap,
-        remaining: gap,
-      }
-      if (old) {
-        const applied = allocated.get(old.id) ?? 0
-        need(
-          (!applied ||
-            (Math.sign(applied) === Math.sign(old.original) && Math.abs(applied) <= Math.abs(old.original))) &&
-            old.remaining === gap &&
-            old.person === a.id &&
-            old.kind === 'legacy' &&
-            old.source === legacyId &&
-            old.remaining === old.original - applied,
-          'Legacy opening allocation differs from the ledger.',
-        )
-      } else migration.push(o)
-      rows.push(old ?? o)
-      expectedObligations.set(o.id, old ?? o)
-    }
     const recv = sum(rows.map((o) => Math.max(0, o.remaining))),
       pay = sum(rows.map((o) => Math.max(0, -o.remaining)))
-    if (legacy && a.receivable === undefined) migration.push({ ...a, receivable: recv, payable: pay })
-    else need(a.receivable === recv && a.payable === pay, 'Person gross totals differ from obligations.')
+    need(a.receivable === recv && a.payable === pay, 'Person gross totals differ from obligations.')
   }
   for (const o of obligations.values()) need(expectedObligations.has(o.id), 'An obligation has no source movement.')
   for (const p of plans.values()) {
     const postings = (planEvents.get(p.id) ?? []).filter((e) => !e.voided && !reversedOriginal.has(e.id))
     if (p.cardTerms) {
+      const offsets = issuerCashback.get(p.id) ?? []
+      const purchaseDay = p.purchase ? claims.get(p.purchase)?.purchase?.day : undefined
+      const cashback = !offsets.length ? 0 : purchaseDay && issuerCashbackThroughDates(purchaseDay, offsets)
+      need(cashback !== undefined, 'Issuer cashback precedes its purchase or a dated clawback exceeds received credit.')
+      need(
+        cashback === (p.offsetNet ?? 0) &&
+          (offsets.length ? offsets.some(({ day }) => day === p.offsetPosted) : !p.offsetPosted),
+        'The plan’s posted issuer cashback does not match its journal.',
+      )
       const converts = postings.filter((e) => e.kind === 'emi-convert' || e.kind === 'emi-adopt')
       need(converts.length === (p.emiAccount ? 1 : 0), 'Duplicate or missing issuer conversion.')
       if (p.converted)
@@ -1574,19 +1500,12 @@ export async function validateIntegrity(
           sum(actual.map(financeCost)) === sum(billsPosted.map((e) => e.spend)),
         'Actual issuer charges differ from the schedule.',
       )
-      if (
-        !p.closed &&
-        !p.cancelled &&
-        sum(p.installments.filter((i) => !i.actual).map((i) => i.principal)) !== principalLeft(p)
-      ) {
-        need(legacy, 'Remaining schedule lost unbilled principal.')
-        reconcileForecast(
-          p,
-          p.installments.find((i) => i.actual)?.actual?.day ?? p.cardTerms.booking,
-          'migration:' + p.id,
-        )
-        migration.push(p)
-      }
+      need(
+        p.closed ||
+          p.cancelled ||
+          sum(p.installments.filter((i) => !i.actual).map((i) => i.principal)) === principalLeft(p),
+        'Remaining schedule lost unbilled principal.',
+      )
     } else
       need(
         sum(p.installments.map((i) => i.paidPrincipal + i.paidInterest + i.paidFee)) ===
@@ -1687,79 +1606,17 @@ export async function validateIntegrity(
           (d.sameDayCredit ?? 0) === (sameDayCredits.get(d.id) ?? 0),
         'Statement credits disagree with their actual issuer postings.',
       )
-      const oldSameDay = sum([sameDay, sameDayGrossExtra.get(d.id) ?? 0])
-      const oldAfter = sum([
-        after,
-        ...[...grossExtras.values()].flatMap((r) =>
-          Object.entries(r[d.card] ?? {})
-            .filter(([day]) => day > d.close)
-            .map(([, v]) => v),
-        ),
-      ])
-      const oldExpected = statementPaid(d.total, credit, oldAfter, oldSameDay)
-      const sameDayChanged = (d.sameDayPayment ?? 0) !== sameDay
-      // Do not accept arbitrary changed figures: an overstated repayment must
-      // agree with the old gross-funding calculation, not merely be plausible.
       need(
-        !sameDayChanged || legacy || (d.sameDayPayment ?? 0) === oldSameDay,
+        (d.sameDayPayment ?? 0) === sameDay && d.paid === expected && (d.deferred ?? 0) === (deferred.get(d.id) ?? 0),
         'Statement repayments disagree with the source journal.',
       )
-      need(
-        (legacy && sameDayChanged) || (d.deferred ?? 0) === (deferred.get(d.id) ?? 0),
-        'Statement repayments disagree with the source journal.',
-      )
-      if (d.paid !== expected)
-        need(
-          legacy || d.paid === oldExpected || (d.paid < expected && d.paid >= statementPaid(d.total, credit, after, 0)),
-          'Statement repayments disagree with the source journal.',
-        )
-      if (sameDayChanged || d.paid !== expected) {
-        const balance = sum(
-          [...rolls.values()].flatMap((r) =>
-            Object.entries(r.accounts[d.card] ?? {})
-              .filter(([day]) => day <= d.close)
-              .map(([, v]) => v),
-          ),
-        )
-        const related = sameDayChanged
-          ? [...plans.values()].filter((p) => p.debt === d.card).flatMap((p) => planEvents.get(p.id) ?? [])
-          : []
-        migration.push({
-          ...d,
-          paid: expected,
-          sameDayPayment: sameDay || undefined,
-          ...(sameDayChanged
-            ? {
-                ledger: issuerClosingLedger(balance, { ...d, sameDayPayment: sameDay }, d, related, bills),
-              }
-            : {}),
-        })
-      }
     }
   }
-  // Source monthly summaries are checked, then replaced by independent projection.
   for await (const { value: old } of source.scan<Rollup>('months')) {
     const got = rolls.get(old.month)
     seenMonths.add(old.month)
     need(Boolean(got), 'Monthly rollup has no source journal.')
-    const comparable = legacy ? { ...got, cardPayments: old.cardPayments } : got
-    const inflated = oldCash.get(old.month)
-    const matches = (candidate: Rollup | undefined) =>
-      eq(old, candidate) ||
-      (inflated &&
-        eq(old, { ...candidate, cashIn: sum([got!.cashIn, inflated]), cashOut: sum([got!.cashOut, inflated]) }))
-    let valid = matches(comparable as Rollup | undefined)
-    const extra = grossExtras.get(old.month)
-    if (!valid && !legacy && extra) {
-      const oldPayments = structuredClone(got!.cardPayments ?? {})
-      for (const [card, days] of Object.entries(extra))
-        for (const [day, n] of Object.entries(days)) {
-          const target = (oldPayments[card] ??= {})
-          target[day] = sum([target[day] ?? 0, n])
-        }
-      valid = matches({ ...got!, cardPayments: oldPayments })
-    }
-    need(valid, 'Monthly summary differs from the independently rebuilt journal.')
+    need(eq(old, got), 'Monthly summary differs from the independently rebuilt journal.')
   }
   need(seenMonths.size === rolls.size, 'A journal month has no stored summary.')
   need(eq([...rolls.keys()].sort(), [...cat.months].sort()), 'Catalog months do not agree with the journal.')
@@ -1773,26 +1630,44 @@ export async function validateIntegrity(
     receiptHashes.set(att.id, await digest(value))
     const link = activeReceiptLinks.get(att.id)
     need(
-      (legacy && !link) || (link && link.name === att.name && link.mime === att.mime && link.size === att.bytes.length),
+      link && link.name === att.name && link.mime === att.mime && link.size === att.bytes.length,
       'Receipt metadata differs from the authenticated attachment.',
     )
   }
   need(seenReceipts.size === receipts.size, 'A linked receipt is missing.')
   let maxRevision = 0
-  const statementRecordings = new Map<Id, { operation: Id; revision: number }>()
-  // A receipt follows an entry that was deleted and then restored.
+  const statementRecordings = new Map<
+    Id,
+    {
+      operation: Id
+      revision: number
+      statement: Extract<Command, { type: 'statement' }>['statement']
+    }
+  >()
+  // Receipts and confirmed credits follow an entry that was deleted and then restored.
   const owns = (now: Id, then: Id) => {
     for (let id: Id | undefined = then, i = 0; id && i <= deletions.size; id = deletions.get(id)?.restored, i++)
       if (id === now) return true
     return false
   }
   // A credit keeps the bill it was recorded with, unless it was linked again later
-  // or that bill was corrected.
+  // or that bill was corrected. The bill's right date also brings the credit back to
+  // an entry restored in between, which was confirmed under its earlier identity.
+  const recordedCredits = new Map<Id, Entry['statementCredit']>()
   const sameCredit = (id: Id, first: Entry['statementCredit'], now: Entry['statementCredit']) => {
+    recordedCredits.set(id, first)
+    const edited = (credit: Entry['statementCredit']) => (billEdits.get(credit?.id ?? '') ?? 0) > 1
+    const confirmedBefore = () =>
+      [...recordedCredits].some(
+        ([then, credit]) =>
+          then !== id &&
+          owns(id, then) &&
+          (linkedLater.has(then) || eq(normalizedCredit(credit), normalizedCredit(now))),
+      )
     if (!eq(normalizedCredit(first), normalizedCredit(now)))
       laterChecks.push(() =>
         need(
-          linkedLater.has(id) || (Boolean(first) && !now && (billEdits.get(first!.id) ?? 0) > 1),
+          linkedLater.has(id) || (first && !now && edited(first)) || (now && edited(now) && confirmedBefore()),
           'An issuer credit counts towards a bill without a confirmation.',
         ),
       )
@@ -1824,7 +1699,7 @@ export async function validateIntegrity(
       )
       maxRevision = Math.max(maxRevision, op.revision!)
       if (c.type === 'statement' && (statementRecordings.get(c.statement.id)?.revision ?? 0) < op.revision!)
-        statementRecordings.set(c.statement.id, { operation: c.id, revision: op.revision! })
+        statementRecordings.set(c.statement.id, { operation: c.id, revision: op.revision!, statement: c.statement })
       replayOperations.push(op)
       if (
         c.type === 'statement-session' ||
@@ -1845,7 +1720,14 @@ export async function validateIntegrity(
         if (original && statementEmiUndoKinds.includes(original.kind))
           need(op.parent && c.statementUndo, 'A dependent issuer reversal has no owning statement confirmation.')
       }
-      if (actual && reviewAudit.hasReviews) actual.revision = op.revision
+      if (
+        actual &&
+        (reviewAudit.hasReviews ||
+          actual.kind === 'card-payment' ||
+          actual.kind === 'emi-payment' ||
+          canPostNextCycle(actual.kind))
+      )
+        actual.revision = op.revision
       if (actual?.kind === 'statement-rounding') {
         const rounding = roundings.get(c.id)
         need(
@@ -2212,15 +2094,50 @@ export async function validateIntegrity(
       if (op.parent) commandParents.push({ child: c.id, parent: op.parent, command: c, revision: op.revision! })
       if (c.receipt && receiptHashes.has(c.receipt))
         need(receiptHashes.get(c.receipt) === op.attachmentHash, 'Attached bytes differ from operation history.')
-    } else need(legacy, 'A current operation is missing its canonical command.')
+    } else need(false, 'A current operation is missing its canonical command.')
   }
   await flushFingerprints()
-  for (const b of bills.values())
-    if (b.recordedBy !== undefined)
+  for (const b of bills.values()) {
+    const recording = statementRecordings.get(b.id)
+    must(
+      recording && b.recordedBy === recording.operation,
+      fail('A bill recording identity differs from its canonical statement operation.'),
+    )
+    need(
+      b.card === recording.statement.card &&
+        b.name === recording.statement.name &&
+        b.start === recording.statement.start &&
+        b.close === recording.statement.close &&
+        b.due === recording.statement.due &&
+        b.total === recording.statement.total &&
+        b.minimum === recording.statement.minimum,
+      'A bill’s printed total or recorded cycle differs from its canonical statement operation.',
+    )
+    for (const payment of b.closingPayments) {
+      const e = sourceMeta.get(payment.entry)
       need(
-        statementRecordings.get(b.id)?.operation === b.recordedBy,
-        'A bill recording identity differs from its canonical statement operation.',
+        e &&
+          (e.kind === 'card-payment' || e.kind === 'emi-payment') &&
+          (e.card ?? e.creditAccount) === b.card &&
+          e.day === b.close &&
+          e.revision !== undefined &&
+          e.revision <= recording.revision,
+        'Saved closing-payment membership must refer to a payment present at recording.',
       )
+    }
+    for (const charge of b.closingCharges) {
+      const e = sourceMeta.get(charge.entry)
+      need(
+        e &&
+          canPostNextCycle(e.kind) &&
+          e.day >= b.start &&
+          e.day <= b.close &&
+          e.revision !== undefined &&
+          e.revision <= recording.revision,
+        'Saved closing-charge membership must refer to a charge present at recording.',
+      )
+    }
+  }
   billLinked.sort((a, b) => a.revision - b.revision)
   for (const { command: c } of billLinked) {
     linkedLater.add(c.entry)
@@ -2247,15 +2164,14 @@ export async function validateIntegrity(
         x.revision && previous !== 0 && next !== 0 && Math.abs(next) <= 100,
         'Issuer rounding revision did not replace an earlier adjustment with a valid net amount.',
       )
-    if (x.undo && (!legacy || x.revision))
-      need(next === 0, 'Issuer rounding cancellation did not remove the previous net amount.')
+    if (x.undo) need(next === 0, 'Issuer rounding cancellation did not remove the previous net amount.')
     roundingNet.set(key, next)
   }
   // Old, over-rounded books remain restorable so the user can correct them;
   // never let a declared adjustment differ from the actual source postings.
   for (const d of bills.values()) {
     const expected = roundingNet.get(canonical([d.id, d.close])) ?? 0
-    if (!legacy) need(expected === (d.roundingDelta ?? 0), 'Issuer rounding does not agree with its audit postings.')
+    need(expected === (d.roundingDelta ?? 0), 'Issuer rounding does not agree with its audit postings.')
   }
   for (const [id, a] of linkAudits) {
     need(
@@ -2318,14 +2234,11 @@ export async function validateIntegrity(
   }
   const rewardHistory = new Map<Id, Map<string, { points: number; debit: boolean }>>()
   for (const d of rewardRows.values()) {
-    need(
-      checkedRewards.has(d.id) || (legacy && d.kind === undefined),
-      'Points movement is missing its source operation.',
-    )
+    need(checkedRewards.has(d.id), 'Points movement is missing its source operation.')
     const byDay = rewardHistory.get(d.card) ?? new Map<string, { points: number; debit: boolean }>(),
       row = byDay.get(d.date) ?? { points: 0, debit: false }
     row.points = sum([row.points, d.points])
-    row.debit ||= d.kind !== undefined && d.points < 0
+    row.debit ||= d.points < 0
     byDay.set(d.date, row)
     rewardHistory.set(d.card, byDay)
   }
@@ -2339,7 +2252,6 @@ export async function validateIntegrity(
     }
   }
   for (const [id, e] of sourceMeta) {
-    if (legacy && !originalTimes.has(id) && !timeHistory.has(id)) continue
     let time = originalTimes.get(id)
     const history = timeHistory.get(id) ?? []
     for (const amendment of history.sort((a, b) => a.revision - b.revision)) {
@@ -2445,34 +2357,14 @@ export async function validateIntegrity(
       )
     }
   }
-  if (sessionArchive)
-    await verifyStatementSessions(
-      replayOperations,
-      (id) => docs.get(id) ?? claims.get(id)?.q,
-      (id) => source.entry(id),
-      check,
-    )
-  else await reviewAudit.validate((id) => sourceMeta.get(id)?.revision, check)
-  // Earlier editions could withdraw a bill without clearing explicitly moved
-  // issuer charges dated before its start. The matching plan and journal
-  // pointers have already been validated above. Repair only this known stale
-  // projection after validating the complete original operation/source audit.
-  for (const p of plans.values()) {
-    check()
-    let changed = false
-    for (const e of planEvents.get(p.id) ?? []) {
-      if ((e.kind !== 'emi-bill' && e.kind !== 'emi-close') || !e.statement) continue
-      const bill = bills.get(e.statement)
-      if (!bill?.withdrawn || bill.card !== p.debt || e.day >= bill.start || !e.nextCycle?.includes(p.debt)) continue
-      const actual = e.kind === 'emi-close' ? p.closeBill : p.installments.find((i) => i.id === e.installment)?.actual
-      if (actual?.statement !== bill.id) continue
-      delete actual.statement
-      const current = { ...e }
-      delete current.statement
-      upgraded.push(current)
-      changed = true
-    }
-    if (changed && !migration.some((d) => d.id === p.id)) migration.push(p)
-  }
-  return { documents: migration, entries: upgraded, months: [...rolls.values()], maxRevision }
+  if (!sessionArchive) await reviewAudit.validate((id) => sourceMeta.get(id)?.revision, check)
+  // Totals that agree are not proof. Replay the saved commands, and compare every
+  // posting and bill with what they give.
+  await verifyStatementSessions(
+    replayOperations,
+    (id) => docs.get(id) ?? claims.get(id)?.q,
+    (id) => source.entry(id),
+    check,
+  )
+  return { maxRevision }
 }

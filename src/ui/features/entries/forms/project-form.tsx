@@ -1,3 +1,4 @@
+import { entryField } from '../field-contract'
 import { Field } from '../../../shared/components/panels'
 import type { FormRequest } from '../../../shared/types'
 import { TintPicker } from '../editor-controls'
@@ -33,25 +34,25 @@ export function ProjectForm({
         <>
           <NameField initial={proj?.name} />
           <Field label="Type">
-            <select name="project-kind" defaultValue={proj?.kind ?? 'trip'}>
+            <select name={entryField.projectKind} defaultValue={proj?.kind ?? 'trip'}>
               <option value="trip">Trip</option>
               <option value="project">Project</option>
             </select>
           </Field>
           <Field label="Status">
-            <select name="status" defaultValue={proj?.status ?? 'open'}>
+            <select name={entryField.status} defaultValue={proj?.status ?? 'open'}>
               <option value="open">In progress</option>
               <option value="complete">Complete</option>
             </select>
           </Field>
           <Field label="Start date">
-            <input type="date" name="start" defaultValue={proj?.start ?? formDate} required />
+            <input type="date" name={entryField.start} defaultValue={proj?.start ?? formDate} required />
           </Field>
           <Field label="End date">
-            <input type="date" name="end" defaultValue={proj?.end} />
+            <input type="date" name={entryField.end} defaultValue={proj?.end} />
           </Field>
-          <Amount label="Planned budget (₹)" name="goal" initial={proj?.goal} required={false} />
-          <TintPicker label="Accent color" name="color" initial={proj?.color ?? '#766589'} />
+          <Amount label="Planned budget (₹)" name={entryField.goal} initial={proj?.goal} required={false} />
+          <TintPicker label="Accent color" name={entryField.color} initial={proj?.color ?? '#766589'} />
           <fieldset className="wide check-grid">
             <legend>People involved</legend>
             {data.accounts.filter((a) => a.kind === 'person').length ? (
@@ -59,7 +60,12 @@ export function ProjectForm({
                 .filter((a) => a.kind === 'person')
                 .map((a) => (
                   <label className="check" key={a.id}>
-                    <input type="checkbox" name="people" value={a.id} defaultChecked={proj?.people.includes(a.id)} />
+                    <input
+                      type="checkbox"
+                      name={entryField.people}
+                      value={a.id}
+                      defaultChecked={proj?.people.includes(a.id)}
+                    />
                     {a.name}
                   </label>
                 ))

@@ -12,7 +12,7 @@ A private money book for India that runs only in the browser: React 19, TypeScri
 
 ## Commands
 
-Bun 1.5.0 and Node 22.13 or newer. Check `bun --version` first: on 1.4.5, `bun run lint` passes without checking anything. Install packages with Bun, not npm.
+Bun 1.5.0 and Node 22.13 or newer. The pinned Bun version in `package.json` is checked before lint, types or formatting run. Bun 1.4.5 could report success without checking anything. Install packages with Bun, not npm.
 
 ```sh
 bun install --frozen-lockfile
@@ -21,12 +21,13 @@ bun test tests/undo.test.ts    # one test file
 bun run format                 # formats src, except CSS
 bun run check                  # types
 bun run lint
+bun run verify:quick           # format, types, lint and selected money tests
 bun run test                   # all fast tests
 bun run build
 bun run test:browser tests/browser/app.spec.ts    # one browser test file, after a build
 ```
 
-- Don't run a bare `bun test`: it puts every file in one process, and then a test fails.
+- Don't run a bare `bun test` across the whole repo: tests that use the browser database shim need separate processes. `bun run verify:quick tests/undo.test.ts` checks a named test file instead of the default money selection. It does not replace the final full run.
 - Vite builds the app, because Bun's own bundler leaves out the background workers.
 
 ## How much to check
@@ -64,7 +65,8 @@ To add a screen, form, command or kind of record, start with its type: `Route` o
 - Use component state, native form fields read on submit, and plain CSS. There is no router, store, or query, form or style library.
 - Read with `useRead` and `ReadNotice` (`src/ui/shared/components/reading.tsx`). Save with `useSave` (`src/ui/shared/save.ts`) or `FormShell`. Don't write loading, busy or error flags by hand.
 - A figure is read, still being read, or failed. Never show a missing one as zero, or one under another account, month, card or plan.
-- A form field's `name` is plain text that its command function reads. Change both together: lint, types and the fast tests don't notice a mismatch, and what the user typed can be lost.
+- Use the feature's typed field contract for a form's controls, draft and command parser. Do not invent a literal `name` in JSX. Add or update a save test when changing a control; confirm the saved ledger record, not just the submitted field. Reject incomplete repeated rows, and preserve the difference between a blank field and zero.
+- For repeated amounts, bind the submitted columns to the rendered row count or exact row IDs. Test a whole missing row, not just one missing cell. A blank amount can be an intentional zero; an absent required control cannot.
 - Handle every failed read, or write down why it is safe to ignore. If a save worked and the refresh failed, say both.
 - Ask for today's date when the user acts (`todayForAction`), not when the screen was drawn. The sample book keeps its own date.
 - Read shared data once per action, never inside a loop.
@@ -83,10 +85,10 @@ Some older code breaks these rules, like components that take the whole screen a
 - Push your branch after each finished step. Never push to `main`, merge or deploy: `main` goes live at once.
 - No co-author or other attribution lines. Don't mention AI or coding assistants in commits, branches, PRs or the app.
 - Keep the PR text short: what changed, why, what you checked and what you couldn't.
-- Reproduce a problem from a review before you change code for it.
+- Reproduce a problem from a review before you change code for it. Add newly discovered failure classes to the [regression ledger](docs/regression-ledger.md); the next review should check the same invariant across sibling paths, not repeat an unchanged review.
 
 ## Documents
 
-Before you change a money rule, read [Financial invariants](docs/financial-invariants.md) and the page in `docs` named after the area. The [code and test map](docs/contributor-verification.md#code-and-test-map) shows which tests belong to which files.
+Before you change a money rule, read [Financial invariants](docs/financial-invariants.md) and the page in `docs` named after the area. The [code and test map](docs/contributor-verification.md#code-and-test-map) shows which tests belong to which files. Start an adversarial review with the [regression ledger](docs/regression-ledger.md).
 
 If a page there asks for more checks than this file, follow this file. If your change makes a line here wrong, correct it in the same PR.

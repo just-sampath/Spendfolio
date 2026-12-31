@@ -100,7 +100,8 @@ for(const saved of ['light','dark'] as const){
       await expect(page.locator('html')).toHaveAttribute('data-theme',saved)
       await expect(page.locator('html')).toHaveCSS('color-scheme',saved)
       await expect(page.locator('meta[name=theme-color]')).toHaveAttribute('content',color)
-      await expect(page.locator('#root')).toBeEmpty()
+      await expect(page.locator('#root').getByRole('heading',{name:'Opening Spendfolio…',exact:true})).toBeVisible()
+      await expect(page.getByRole('heading',{name:'Create your private book',exact:true})).toHaveCount(0)
     }finally{releaseModule()}
     await expect(page.getByRole('heading',{name:'Create your private book'})).toBeVisible()
     await page.waitForFunction(()=>Boolean(navigator.serviceWorker.controller))

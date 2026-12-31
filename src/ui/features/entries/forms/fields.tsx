@@ -1,3 +1,4 @@
+import { entryField } from '../field-contract'
 import type { ReactNode } from 'react'
 import { ChevronDown, Link2 } from 'lucide-react'
 import type { Account, Entry, Statement } from '../../../../domain/model'
@@ -7,18 +8,30 @@ import { Field } from '../../../shared/components/panels'
 import type { ScreenProps } from '../../../shared/types'
 import { Picker, accOpts } from '../form-fields'
 import { inPrintedBill } from '../commands/entry'
+import type { EntryLink } from './entry-link'
+import { recentEntryLink, referencedEntryLink } from './entry-link'
 
-export function NameField({ initial, caption = 'Name', mode }: { initial?: string; caption?: string; mode?: string }) {
+export function NameField({
+  initial,
+  caption = 'Name',
+  mode,
+  required = true,
+}: {
+  initial?: string
+  caption?: string
+  mode?: string
+  required?: boolean
+}) {
   return (
     <Field label={caption} wide>
       <input
-        name="title"
+        name={entryField.title}
         autoComplete="off"
         list={mode !== undefined && mode === 'purchase' ? 'entry-description-suggestions' : undefined}
         placeholder={mode !== undefined ? 'Merchant or description' : 'Give it a name'}
         maxLength={100}
         defaultValue={initial}
-        required
+        required={required}
       />
     </Field>
   )
@@ -27,22 +40,20 @@ export function NameField({ initial, caption = 'Name', mode }: { initial?: strin
 export function LinkedPurchase({
   mandatory = false,
   purchase,
-  linkedPurchase,
-  setLinkedPurchase,
-  linkedReference,
-  setLinkedReference,
+  selection,
+  selectPurchase,
   recent,
   voided,
 }: {
   mandatory?: boolean
   purchase?: string
-  linkedPurchase?: Entry
-  setLinkedPurchase: (entry: Entry | undefined) => void
-  linkedReference: string
-  setLinkedReference: (value: string) => void
+  selection: EntryLink
+  selectPurchase: (selection: EntryLink) => void
   recent: Entry[]
   voided: ScreenProps['data']['voided']
 }) {
+  const linkedPurchase = selection.kind === 'recent' ? selection.entry : undefined
+  const linkedReference = selection.kind === 'reference' ? selection.text : ''
   const recentPurchases = recent.filter((e) => e.kind === 'purchase')
   const linkable = (
     linkedPurchase && !recentPurchases.some((e) => e.id === linkedPurchase.id)
@@ -60,24 +71,33 @@ export function LinkedPurchase({
         <>
           <Field label={mandatory ? 'Original purchase' : 'Linked purchase (optional)'} wide>
             <Picker
-              name="purchase"
-              items={refOptions}
+              name={entryField.purchase}
+              items={
+                <>
+                  {linkedPurchase && !linkable.some((entry) => entry.id === linkedPurchase.id) && (
+                    <option value={linkedPurchase.id} disabled>
+                      Selected purchase is no longer available
+                    </option>
+                  )}
+                  {refOptions}
+                </>
+              }
               required={false}
               selected={linkedPurchase?.id ?? ''}
-              onPick={(id) => setLinkedPurchase(linkable.find((e) => e.id === id))}
+              onPick={(id) => selectPurchase(recentEntryLink(linkable.find((e) => e.id === id)))}
             />
           </Field>
-          <details className="wide form-details">
+          <details className="wide form-details" open={selection.kind === 'reference' || undefined}>
             <summary>
               Use an older entry’s reference <ChevronDown size={15} />
             </summary>
             <Field label="Entry reference" hint="Copy it from the original entry’s detail view.">
               <input
-                name="purchase-id"
+                name={entryField.purchaseId}
                 data-live=""
                 placeholder="Paste entry reference"
                 value={linkedReference}
-                onChange={(event) => setLinkedReference(event.target.value)}
+                onChange={(event) => selectPurchase(referencedEntryLink(event.target.value))}
               />
             </Field>
           </details>
@@ -93,28 +113,43 @@ export function LinkedPurchase({
 export function NoteField({ initial }: { initial?: string }) {
   return (
     <Field label="Note (optional)" wide>
-      <textarea name="note" rows={2} placeholder="Anything worth remembering" maxLength={2000} defaultValue={initial} />
+      <textarea
+        name={entryField.note}
+        rows={2}
+        placeholder="What was this for?…"
+        maxLength={2000}
+        defaultValue={initial}
+      />
     </Field>
   )
+}
+export function categoryOptions(categories: ScreenProps['data']['catalog']['categories']) {
+  return categories
+    .filter((category) => !category.archived)
+    .map((category) => (
+      <option key={category.id} value={category.id}>
+        {category.name}
+      </option>
+    ))
 }
 export function CategoryField({ initial, categories }: { initial?: string; categories: ReactNode }) {
   return (
     <Field label="Category">
-      <Picker name="category" initial={initial} items={categories} />
+      <Picker name={entryField.category} initial={initial} items={categories} />
     </Field>
   )
 }
 export function MoneyAccountField({ initial, liquid }: { initial?: string; liquid: Account[] }) {
   return (
     <Field label="Money account">
-      <Picker name="account" initial={initial} items={accOpts(liquid)} />
+      <Picker name={entryField.account} initial={initial} items={accOpts(liquid)} />
     </Field>
   )
 }
 export function ProjectField({ initial, projectOpts }: { initial?: string; projectOpts: ReactNode }) {
   return (
     <Field label="Trip or project">
-      <Picker name="project" initial={initial} items={projectOpts} required={false} />
+      <Picker name={entryField.project} initial={initial} items={projectOpts} required={false} />
     </Field>
   )
 }
@@ -127,7 +162,7 @@ export function BillField({ initial, card, statements }: { initial?: string; car
     >
       <Picker
         key={card}
-        name="statement"
+        name={entryField.statement}
         initial={initial}
         items={
           <>

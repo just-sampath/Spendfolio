@@ -63,7 +63,7 @@ test('icon search and pen selection work offline without external image requests
   await page.setViewportSize({width:360,height:800})
   await page.emulateMedia({colorScheme:'dark',reducedMotion:'reduce'})
   await openSample(page)
-  await expect(page.getByText('Works offline. Every app file is saved on this device.',{exact:false})).toBeVisible()
+  await expect(page.getByText('Works offline. Required app files are saved on this device.',{exact:false})).toBeVisible()
   await context.setOffline(true)
   await openSample(page)
   const e=await openEditor(page)

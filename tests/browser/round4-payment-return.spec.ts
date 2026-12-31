@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import type { Locator, Page, BrowserContext } from '@playwright/test'
-import { nav } from './navigation'
+import { nav, entryDescription } from './navigation'
 import { fileURLToPath } from 'node:url'
 
 import { hdfcFixture } from '../support/hdfc-fixture'
@@ -119,7 +119,7 @@ test('offline HDFC review links an actual ₹250 return fee but leaves the ₹40
   await button(page,'New entry').click()
   const entry=modal(page,'New entry')
   await input(entry,'Full amount (₹)').fill('250')
-  await input(entry,'Description').fill('Fictional returned debit fee')
+  await (await entryDescription(entry)).fill('Fictional returned debit fee')
   await input(entry,'Date').fill('2026-11-08')
   await input(entry,'Time').fill('12:03')
   await input(entry,'Category').selectOption('fees')

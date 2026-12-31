@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Ledger, MemoryAdapter, type Store, type Write } from '../src/data/repository'
+import { Ledger, MemoryAdapter, type Operation, type Store, type Write } from '../src/data/repository'
+import { demoBook } from '../src/data/demo'
 import { validateIntegrity, type RecordSource } from '../src/data/integrity'
 import type { Entry, Statement, Rewards, Command } from '../src/domain/model'
 
@@ -39,7 +40,7 @@ async function rewardBook(){
 
 test('restore integrity rebuilds exact reward and cashback postings after a subsequent rate and time edit',async()=>{
   const {adapter,l}=await rewardBook()
-  await validateIntegrity(adapter.source(),false)
+  await validateIntegrity(adapter.source())
   assert.equal((await l.entry('coffee'))?.time,'10:43')
   assert.equal((await l.entry('free-purchase'))?.amount,0)
   assert.deepEqual((await l.entry('free-purchase'))?.legs,[])
@@ -49,17 +50,31 @@ test('restore integrity rebuilds exact reward and cashback postings after a subs
 
 test('restore integrity rejects corrupted point movements, statement credit, cashback link, and local time',async()=>{
   const {adapter}=await rewardBook()
-  await assert.rejects(validateIntegrity(adapter.source((store,id,value)=>store==='documents'&&id==='reward:coffee'?{...value as Rewards,points:-25}:undefined),false),/Reward transaction|conversion rate|points/i)
-  await assert.rejects(validateIntegrity(adapter.source((store,id,value)=>store==='documents'&&id==='bill'?{...value as Statement,creditApplied:250}:undefined),false),/Statement credits|Statement repayments/i)
-  await assert.rejects(validateIntegrity(adapter.source((store,id)=>store==='documents'&&id==='associate'?null:undefined),false),/Cashback association|Later cashback/i)
-  await assert.rejects(validateIntegrity(adapter.source((store,id,value)=>store==='entries'&&id==='coffee'?{...value as Entry,time:'10:45'}:undefined),false),/Transaction time/i)
+  await assert.rejects(validateIntegrity(adapter.source((store,id,value)=>store==='documents'&&id==='reward:coffee'?{...value as Rewards,points:-25}:undefined)),/Reward transaction|conversion rate|points/i)
+  await assert.rejects(validateIntegrity(adapter.source((store,id,value)=>store==='documents'&&id==='bill'?{...value as Statement,creditApplied:250}:undefined)),/Statement credits|Statement repayments/i)
+  await assert.rejects(validateIntegrity(adapter.source((store,id)=>store==='documents'&&id==='associate'?null:undefined)),/Cashback association|Later cashback/i)
+  await assert.rejects(validateIntegrity(adapter.source((store,id,value)=>store==='entries'&&id==='coffee'?{...value as Entry,time:'10:45'}:undefined)),/Transaction time/i)
 })
 
+
+test('every points movement says what it is, in the book, on restore and in the sample book',async()=>{
+  const {adapter,l}=await rewardBook()
+  const untyped=(points:number,id='untyped')=>({...m(id),type:'reward',card:'card',points}) as unknown as Command
+  for(const points of [40,-40])await assert.rejects(l.command(untyped(points)),/manual reward action/)
+  const withoutKind=adapter.source((store,id,value)=>{
+    if(store==='documents'&&id==='earn'){const {kind,...row}=value as Rewards;assert.equal(kind,'earn');return row}
+    if(store==='operations'&&id==='earn')return {...value as Operation,command:untyped(100,'earn')}
+  })
+  await assert.rejects(validateIntegrity(withoutKind),/Unknown rewards posting type/)
+
+  const sample=await (await demoBook()).related<Rewards>('reward','card','card')
+  assert.deepEqual(sample.map(row=>[row.kind,row.points]).sort(),[['adjust',-625],['earn',4270]])
+})
 
 test('restore integrity accepts a zero-funded purchase reversal and preserves the original converted value',async()=>{
   const {adapter,l}=await rewardBook()
   await l.command({...m('void-free','2026-03-15'),manual:true,time:'13:11',type:'reversal',entry:'free-purchase'})
-  await validateIntegrity(adapter.source(),false)
+  await validateIntegrity(adapter.source())
   const undo=await l.entry('void-free')
   assert.equal(undo?.amount,0);assert.deepEqual(undo?.legs,[]);assert.equal(undo?.rewardUse?.value,2000)
   assert.equal((await l.document<Rewards>('reward:void-free'))?.points,20)

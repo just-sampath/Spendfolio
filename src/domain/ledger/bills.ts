@@ -1,7 +1,7 @@
 import { earlierChargeDates } from '../statement-attribution'
 import { liquidKinds } from '../model'
 import type { Claim, Entry, Statement, Plan, Reversed, Deletion, ReleasedLink, BillState, BillLink } from '../model'
-import { canonical, key, label, money, must, sum, today, validDay, remainingBill } from '../math'
+import { canonical, key, label, LAST_DAY, money, must, sum, today, validDay, remainingBill } from '../math'
 import {
   baseKind,
   billTotals,
@@ -16,7 +16,6 @@ import {
 } from '../statements'
 import {
   closingRuleOn,
-  inferredAfterClose,
   placedClosingLedger,
   placedMovements,
   movedIssuerCharges,
@@ -39,6 +38,7 @@ import {
   unlinkCharge,
   coversCharge,
   linkPayment,
+  changeClosingDaySettlement,
   postNextCycle,
   undoRounding,
 } from './bill-links'
@@ -82,6 +82,13 @@ export async function planStatement(write: Write, command: CommandOf<'statement'
     released = old?.released ?? []
   const counts = async (entry: Entry) =>
     entry.kind !== 'reversal' && !entry.voided && !(await write.reading<Reversed>('reversed:' + entry.id))
+  const current = async (id: string) =>
+    write.touched.get(id) ?? near.find((x) => x.id === id) ?? (await write.reader.entry(id))
+  /** The posting that cancels an entry which was deleted and can still be restored. */
+  const cancelling = async (entry: Entry) => {
+    const deletion = await write.reading<Deletion>('deletion:' + entry.id)
+    return deletion && !deletion.restored ? current(deletion.reversal) : undefined
+  }
   const taken: ReleasedLink[] = []
   if (moved)
     for (const entry of near) {
@@ -107,7 +114,10 @@ export async function planStatement(write: Write, command: CommandOf<'statement'
         link.statement = true
         await unlinkCharge(write, entry)
       }
-      if ((link.statement || link.allocation !== undefined || link.statementCredit) && (await counts(entry)))
+      if (
+        (link.statement || link.allocation !== undefined || link.statementCredit) &&
+        ((await counts(entry)) || (await cancelling(entry)))
+      )
         taken.push(link)
     }
   must(
@@ -116,14 +126,18 @@ export async function planStatement(write: Write, command: CommandOf<'statement'
   )
   if (moved) {
     // What an earlier change of dates took off comes back with the right date,
-    // unless it was deleted, or linked to a bill again, in the meantime.
+    // unless it was linked to a bill again in the meantime. A deleted entry gets its
+    // link back together with the posting that cancels it, so the bill counts neither.
     const waiting: ReleasedLink[] = []
     for (const link of released) {
-      const id = (await write.reading<Deletion>('deletion:' + link.entry))?.restored ?? link.entry
-      const entry = write.touched.get(id) ?? near.find((x) => x.id === id) ?? (await write.reader.entry(id))
+      let id = link.entry
+      for (let next: string | undefined = id; next; next = (await write.reading<Deletion>('deletion:' + id))?.restored)
+        id = next
+      const entry = await current(id),
+        cancelled = entry && (await cancelling(entry))
       if (
         !entry ||
-        !(await counts(entry)) ||
+        !(cancelled || (await counts(entry))) ||
         entry.statementCredit ||
         (isPayment(entry) && entry.statementAllocations?.some((a) => a.id === s.id)) ||
         (canPostNextCycle(entry.kind) && entry.statement)
@@ -133,16 +147,22 @@ export async function planStatement(write: Write, command: CommandOf<'statement'
       if (
         credit &&
         entry.day >= s.close &&
-        sum([creditApplied, credit.amount]) <= s.total &&
-        sum([minimumApplied, credit.minimum ?? 0]) <= s.minimum
+        (cancelled ||
+          (sum([creditApplied, credit.amount]) <= s.total && sum([minimumApplied, credit.minimum ?? 0]) <= s.minimum))
       ) {
-        creditApplied = sum([creditApplied, credit.amount])
-        minimumApplied = sum([minimumApplied, credit.minimum ?? 0])
         entry.statementCredit = credit
+        if (cancelled) cancelled.statementCredit = credit
+        else {
+          creditApplied = sum([creditApplied, credit.amount])
+          minimumApplied = sum([minimumApplied, credit.minimum ?? 0])
+        }
       } else if (isPayment(entry) && entry.day >= s.close) {
         if (link.statement) entry.statement ??= s.id
-        if (link.allocation !== undefined)
-          (entry.statementAllocations ??= []).push({ id: s.id, amount: link.allocation })
+        if (link.allocation !== undefined) {
+          const allocation = { id: s.id, amount: link.allocation }
+          for (const posting of cancelled ? [entry, cancelled] : [entry])
+            posting.statementAllocations = [...(posting.statementAllocations ?? []), allocation]
+        }
       } else if (
         canPostNextCycle(entry.kind) &&
         entry.day >= s.start &&
@@ -156,6 +176,7 @@ export async function planStatement(write: Write, command: CommandOf<'statement'
         continue
       }
       write.touched.set(entry.id, entry)
+      if (cancelled) write.touched.set(cancelled.id, cancelled)
     }
     released = [...waiting, ...taken]
     // A payment recorded after the bill closed keeps its side when the close
@@ -169,9 +190,14 @@ export async function planStatement(write: Write, command: CommandOf<'statement'
         entry.statementAllocations?.some((a) => a.id === s.id)
       )
         continue
-      if ((await counts(entry)) && cardDelta(entry, s.card) > 0)
-        (entry.statementAllocations ??= []).push({ id: s.id, amount: Math.min(cardDelta(entry, s.card), s.total) })
-      else delete entry.statement
+      const cancelled = await cancelling(entry)
+      if ((cancelled || (await counts(entry))) && cardDelta(entry, s.card) > 0) {
+        const allocation = { id: s.id, amount: Math.min(cardDelta(entry, s.card), s.total) }
+        for (const posting of cancelled ? [entry, cancelled] : [entry]) {
+          posting.statementAllocations = [...(posting.statementAllocations ?? []), allocation]
+          write.touched.set(posting.id, posting)
+        }
+      } else delete entry.statement
       write.touched.set(entry.id, entry)
     }
   }
@@ -198,12 +224,35 @@ export async function planStatement(write: Write, command: CommandOf<'statement'
   const closingEntries = [
     ...new Map([...movedCharges, ...placed, ...near].map((e) => [e.id, write.touched.get(e.id) ?? e])).values(),
   ]
-  const ledger = placedClosingLedger(balance, totals, s, closingEntries, bills, placement)
+  const closingPayments: Statement['closingPayments'] = [],
+    closingCharges: Statement['closingCharges'] = []
+  const ledger = placedClosingLedger(balance, totals, s, closingEntries, bills, placement, (entry, count) => {
+    if (
+      entry.day === s.close &&
+      entry.kind !== 'reversal' &&
+      !entry.voided &&
+      isPayment(entry) &&
+      cardDelta(entry, s.card) > 0
+    )
+      closingPayments.push({ entry: entry.id, counted: count === 1 })
+    if (
+      entry.day >= s.start &&
+      entry.day <= s.close &&
+      !entry.voided &&
+      canPostNextCycle(entry.kind) &&
+      cardDelta(entry, s.card) < 0
+    )
+      closingCharges.push({ entry: entry.id, counted: count === 1 })
+  })
+  for (const members of [closingPayments, closingCharges])
+    members.sort((a, b) => (a.entry < b.entry ? -1 : a.entry > b.entry ? 1 : 0))
   const snapshot: Statement = {
     ...s,
     type: 'statement',
     recordedBy: command.id,
     ledger,
+    closingPayments,
+    closingCharges,
     paid: statementPaid(s.total, creditApplied, after, totals.sameDayPayment),
     roundingEntry: old?.roundingEntry,
     roundingDelta: old?.roundingDelta,
@@ -258,7 +307,7 @@ export async function planStatementWithdraw(write: Write, command: CommandOf<'st
   const earlier = new Set(
     (await write.related<Plan>('plan', 'debt', s.card)).flatMap((p) => [...earlierChargeDates(p, s.id, s.start)]),
   )
-  const movements = await write.reader.movements(s.card, s.start, today())
+  const movements = await write.reader.movements(s.card, s.start, LAST_DAY)
   for (const day of earlier) movements.push(...(await write.reader.movements(s.card, day, day)))
   for (const entry of movements) {
     if (entry.statementCredit?.id === s.id) {
@@ -280,6 +329,9 @@ export async function planStatementWithdraw(write: Write, command: CommandOf<'st
     total: s.total,
     minimum: s.minimum,
     ledger: s.ledger,
+    closingPayments: s.closingPayments,
+    closingCharges: s.closingCharges,
+    recordedBy: s.recordedBy,
     rounding: false,
     paid: 0,
     closingDayNextBill: s.closingDayNextBill,
@@ -395,8 +447,9 @@ export async function planStatementPaymentAllocation(
       want = Boolean(audit.previous.statementAllocations?.some((a) => a.id === target.id))
     if (had !== want) {
       const delta = (want ? 1 : -1) * cardDelta(entry, target.card)
-      target.sameDayPayment = sum([target.sameDayPayment ?? 0, delta]) || undefined
-      if (!target.closingDayNextBill || !inferredAfterClose(entry)) target.ledger = sum([target.ledger, -delta])
+      // This audited allocation was made against printed evidence. Clear may
+      // already have released that link; Undo still reverses only settlement.
+      changeClosingDaySettlement(target, entry, delta, 'preserve')
       await repay(write, target)
     }
     if (audit.previous.statement) entry.statement = audit.previous.statement
@@ -422,7 +475,7 @@ export async function planStatementPaymentAllocation(
         !entry.statementAllocations?.some((a) => !earlier.has(a.id)),
       'The payment has a different confirmed settlement. Review it before changing this allocation.',
     )
-    await linkPayment(write, entry, target.id)
+    await linkPayment(write, entry, target.id, 'printed')
   }
   write.touched.set(entry.id, entry)
   write.put({ type: 'bill-link', id: command.id, entry: entry.id, day: command.day, previous, after: snapshot() })

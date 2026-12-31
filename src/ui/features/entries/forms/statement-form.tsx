@@ -1,3 +1,4 @@
+import { entryField } from '../field-contract'
 import { useState } from 'react'
 import { Field } from '../../../shared/components/panels'
 import { ClosingDateEffect, ReleasedFromBill } from '../entry-parts'
@@ -54,25 +55,25 @@ export function StatementForm({
             </select>
           </Field>
           <Field label="Period start">
-            <input type="date" name="start" required defaultValue={statement?.start ?? p.month + '-01'} />
+            <input type="date" name={entryField.start} required defaultValue={statement?.start ?? p.month + '-01'} />
           </Field>
           <Field label="Closing date">
             <input
               type="date"
-              name="close"
+              name={entryField.close}
               required
               defaultValue={statement?.close ?? formDate}
               onChange={(e) => setClosing(e.target.value)}
             />
           </Field>
           <Field label="Due date">
-            <input type="date" name="due" required defaultValue={statement?.due} />
+            <input type="date" name={entryField.due} required defaultValue={statement?.due} />
           </Field>
-          <Amount label="Total due (₹)" name="amount" initial={statement?.total} />
-          <Amount label="Minimum due (₹)" name="minimum" initial={statement?.minimum ?? 0} />
+          <Amount label="Total due (₹)" name={entryField.amount} initial={statement?.total} />
+          <Amount label="Minimum due (₹)" name={entryField.minimum} initial={statement?.minimum ?? 0} />
           <label className="check wide">
-            <input type="checkbox" name="rounding" defaultChecked={statement?.rounding} /> Post issuer-confirmed
-            rounding
+            <input type="checkbox" name={entryField.rounding} defaultChecked={statement?.rounding} /> Post
+            issuer-confirmed rounding
           </label>
           <p className="notice wide">
             Explicit confirmation posts a separate signed paise adjustment up to ₹1 at the closing date. Larger

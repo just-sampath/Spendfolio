@@ -1,3 +1,4 @@
+import { syntheticReceiptPng } from '../support/receipt-image'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 import 'fake-indexeddb/auto'
@@ -6,7 +7,7 @@ import { readFile } from 'node:fs/promises'
 import { Ledger } from '../../src/data/repository'
 import { createVault, restoreVault } from '../../src/data/vault'
 import type { Account, Claim, ReceiptLink, Statement } from '../../src/domain/model'
-import { nav } from './navigation'
+import { nav, entryDescription } from './navigation'
 
 const phrase='fictional entry read failures only'
 const day='2026-12-21'
@@ -16,7 +17,7 @@ const funding='fictional-cash'
 const owner='fictional-friend-a'
 const anotherOwner='fictional-friend-b'
 const receiptIds=['fictional-receipt-a','fictional-receipt-b']
-const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X/9sAAAAASUVORK5CYII=','base64')
+const png=syntheticReceiptPng
 let archive:Buffer
 
 test.beforeAll(async()=>{
@@ -123,7 +124,7 @@ test('a failed shared refund read cannot post by click or direct form submit; re
   await arm(page,'documents',{hold:true})
   await original.getByRole('button',{name:'Refund',exact:true}).click()
   const form=page.getByRole('dialog',{name:'New entry',exact:true})
-  await form.getByLabel('Description').fill('Fictional owner-only refund')
+  await (await entryDescription(form)).fill('Fictional owner-only refund')
   await form.getByLabel('Amount (₹)',{exact:true}).fill('50.99')
   await form.getByLabel('Credited to').selectOption(funding)
   const save=form.getByRole('button',{name:'Save ₹50.99',exact:true})

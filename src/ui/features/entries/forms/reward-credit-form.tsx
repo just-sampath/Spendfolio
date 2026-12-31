@@ -1,3 +1,4 @@
+import { entryField } from '../field-contract'
 import { moneyInput } from '../reward-fields'
 import { useState } from 'react'
 import { fmt, localTime } from '../../../../domain/math'
@@ -9,12 +10,7 @@ import type { FormProps } from './form-shell'
 import { useFormBase, FormShell } from './form-shell'
 import { rewardCreditCommand } from '../commands/rewards'
 
-export function RewardCreditForm({
-  form,
-}: {
-  form: FormProps<Extract<FormRequest, { kind: 'reward-credit' }>>
-  label: string
-}) {
+export function RewardCreditForm({ form }: { form: FormProps<Extract<FormRequest, { kind: 'reward-credit' }>> }) {
   const { p, req } = form
   const title = 'Record reward statement credit'
   const base = { ...useFormBase(p, title), day: p.day }
@@ -33,12 +29,13 @@ export function RewardCreditForm({
       ready={!!program?.statement}
       action="Record credit"
       saved="Saved to your money book"
-      command={(f) => rewardCreditCommand(f, base, card, points)}
+      command={(f) => rewardCreditCommand(f, base)}
       footer="On-device records only"
     >
       {' '}
       <Field label="Credit card" wide>
         <select
+          name={entryField.card}
           value={card}
           required
           onChange={(e) => {
@@ -67,17 +64,18 @@ export function RewardCreditForm({
             : 'Configure statement-credit conversion before redeeming.'}
         </p>
         <Field label="Description" wide>
-          <input required name="title" defaultValue="Issuer reward redemption credit" />
+          <input required name={entryField.title} defaultValue="Issuer reward redemption credit" />
         </Field>
         <Field label="Actual issuer posting date">
-          <input type="date" name="day" max={p.day} required defaultValue={p.day} />
+          <input type="date" name={entryField.day} max={p.day} required defaultValue={p.day} />
         </Field>
         <Field label="Time">
-          <input type="time" name="time" required defaultValue={localTime()} />
+          <input type="time" name={entryField.time} required defaultValue={localTime()} />
         </Field>
         <Field label="Points redeemed">
           <input
             type="number"
+            name={entryField.points}
             min={Math.max(1, program?.statement?.minimumPoints ?? 1)}
             step="1"
             required
@@ -85,7 +83,7 @@ export function RewardCreditForm({
             onChange={(e) => setPoints(e.target.value)}
           />
         </Field>
-        {moneyInput('Actual credited amount (₹)', 'actual-credit', undefined, true)}
+        {moneyInput('Actual credited amount (₹)', entryField.actualCredit, undefined, true)}
         <p className="caption wide">
           Converted value: {value === undefined ? 'Enter a valid number of points' : fmt(value)}. Enter the exact credit
           already posted by your issuer, not a request for redemption.

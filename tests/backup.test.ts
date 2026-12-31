@@ -3,19 +3,23 @@ import { readFile } from 'node:fs/promises'
 import { beforeEach, test } from 'node:test'
 import { IDBFactory } from 'fake-indexeddb'
 import 'fake-indexeddb/auto'
-import type { Account, Entry, Statement, Rollup } from '../src/domain/model'
-import { remainingBill } from '../src/domain/math'
+import type { Account, Attachment, Entry, Statement, Rollup } from '../src/domain/model'
+import { canonical, remainingBill } from '../src/domain/math'
+import { planPurchase } from '../src/domain/ledger/everyday'
+import { finishWrite, startWrite } from '../src/domain/ledger/write'
 import { queryEvents, monthReports, monthRolls } from '../src/data/queries'
 import type { Filters } from '../src/data/queries'
 import { effective, shows, totals } from './support/effective'
-import { Ledger, stores } from '../src/data/repository'
-import { BackupCheckError, createVault, database, LINE_LIMIT, restoreVault, unlockVault } from '../src/data/vault'
+import { bill, emi, pay, posting, spend } from './support/book'
+import { digest, Ledger, stores } from '../src/data/repository'
+import type { Write } from '../src/data/repository'
+import { BackupCheckError, createVault, database, LINE_LIMIT, request, restoreVault, unlockVault } from '../src/data/vault'
 
 const phrase='a passphrase with a quiet river'
 const fresh=()=>{Object.defineProperty(globalThis,'indexedDB',{value:new IDBFactory(),configurable:true,writable:true})}
 beforeEach(fresh)
 type Loose=Record<string,unknown>
-const recorder=(ledger:Ledger,prefix='b')=>{let n=0;return (c:Loose)=>ledger.command({id:prefix+ ++n,day:'2026-12-20',label:'Test entry',...c} as never)}
+const recorder=(ledger:Ledger,prefix='b')=>{let n=0;return (c:Loose,attachment?:Attachment)=>ledger.command({id:prefix+ ++n,day:'2026-12-20',label:'Test entry',...c} as never,attachment)}
 const open=(kind:string,id:string,opening=0)=>({type:'account',day:'2026-01-01',account:{type:'account',id,name:id,kind,balance:0},opening})
 
 test('a long loan with many schedule changes still exports lines the restore accepts',async()=>{
@@ -40,8 +44,8 @@ test('a book that would not restore is caught while exporting, and the last back
   await adapter.compareAndWrite(await adapter.revision(),[]);adapter.lock(false)
 })
 
-interface EarlierBook {backup:string;vault:Record<string,[unknown,unknown][]>;balances:Record<string,number>;entries:[string,string,string,number][]}
-const earlier=JSON.parse(await readFile(new URL('./fixtures/earlier-books.json',import.meta.url),'utf8')) as {phrase:string;book:EarlierBook;stuck:EarlierBook}
+interface EarlierBook {vault:Record<string,[unknown,unknown][]>;balances:Record<string,number>;entries:[string,string,string,number][]}
+const earlier=JSON.parse(await readFile(new URL('./fixtures/earlier-books.json',import.meta.url),'utf8')) as {phrase:string;book:EarlierBook}
 const unpack=(v:unknown):unknown=>{
   if(Array.isArray(v))return v.map(unpack)
   if(!v||typeof v!=='object')return v
@@ -60,10 +64,13 @@ async function everything(ledger:Ledger){
   return entries
 }
 const same=(a:Entry[],b:EarlierBook['entries'])=>assert.deepEqual(a.map(e=>[e.id,e.day,e.label,e.amount]).sort(),b)
-/** That version put no mark on a corrected or same-day reversed entry, and counted
- * its amount as money in and out again. Every figure has to leave both halves out. */
+/** A corrected or same-day reversed entry must not count its original or cancelling
+ * half in the reports, while a later-day reversal still affects dated cash flow. */
 async function countsOnce(ledger:Ledger){
-  const all=await everything(ledger),match=shows(all),left=effective(all);assert.ok(left.length<all.length-2&&all.every(e=>!e.voided))
+  const all=await everything(ledger),match=shows(all),left=effective(all);assert.equal(all.length-left.length,6)
+  assert.deepEqual(all.filter(e=>e.voided).map(e=>[e.id,e.voided!.by,e.voided!.how]).sort(),[
+    ['moved','old23','reversed'],['rent','rent-fix:reversal','corrected'],['sip','old21','reversed'],['tablet','old9','reversed'],
+  ])
   const count=(rolls:Rollup[])=>totals(rolls,rolls.reduce((n,x)=>n+x.entries,0))
   for(const f of [{},{kind:'purchase'},{kind:'transfer'},{search:'rent'},{category:'home'},{kind:'purchase',accounts:['bank']},{from:'2026-12-01',through:'2026-12-31'}] as Filters[])for(const report of [true,false]){
     const mine=left.filter(e=>match(e,f)),got=count(await monthReports(ledger,{...f,report}));if(!f.accounts)assert.deepEqual(got,totals(mine,mine.length),JSON.stringify(f));else assert.equal(got.entries,mine.length)
@@ -72,18 +79,59 @@ async function countsOnce(ledger:Ledger){
 }
 const balances=async(l:Ledger)=>Object.fromEntries((await l.accounts()).map(a=>[a.id,a.balance]))
 
-test('a vault made by the earlier version opens with every entry, and its bill and money totals can be put right',async()=>{
-  await install(earlier.book.vault);const adapter=await unlockVault(earlier.phrase),ledger=new Ledger(adapter)
-  same(await everything(ledger),earlier.book.entries);assert.deepEqual(await balances(ledger),earlier.book.balances)
-  assert.equal((await ledger.receipt('slip'))!.name,'Slip.pdf');await countsOnce(ledger)
-  // Its own backup was refused by the version that wrote it; now it exports and restores.
-  const restored=await restoreVault(await adapter.backup(),earlier.phrase,true),after=new Ledger(restored)
-  same(await everything(after),earlier.book.entries);assert.deepEqual(await balances(after),earlier.book.balances)
-  assert.equal((await after.document<Statement>('bill'))!.paid,120_00,'the closing-day payment counts again')
-  restored.lock(false);adapter.lock(false)
+test('an installed vault without a current projection marker is rejected without modifying any stored row',async()=>{
+  await install(earlier.book.vault)
+  const contents=async()=>{
+    const db=await database()
+    try{
+      const tx=db.transaction(['meta',...stores])
+      return await Promise.all([request(tx.objectStore('meta').get('active')),...stores.map(store=>request(tx.objectStore(store).getAll()))])
+    }finally{db.close()}
+  }
+  const before=await contents()
+  await assert.rejects(unlockVault(earlier.phrase),/cannot open that Spendfolio vault format/)
+  assert.deepEqual(await contents(),before)
 })
-test('a backup made by the earlier version restores with every entry, and the new actions work on it',async()=>{
-  const adapter=await restoreVault(new Blob([earlier.book.backup]),earlier.phrase,false),ledger=new Ledger(adapter),run=recorder(ledger,'new')
+/** Rebuild the financial scenario with today's writer, not an unsupported old vault. */
+async function recordCorrectionBook(ledger:Ledger){
+  const run=recorder(ledger,'record-')
+  const record=(command:Loose,attachment?:Attachment)=>run({label:'Earlier entry',...command},attachment)
+  await record({id:'old1',...open('bank','bank',100000_00)})
+  await record({id:'old2',...open('card','card'),account:{type:'account',id:'card',name:'card',kind:'card',balance:0,limit:500000_00}})
+  await record({id:'old3',...open('person','ann')})
+  await record({id:'old4',...open('investment','fund')})
+  await record({id:'phone',...spend(6000_00,{category:'shopping'}),day:'2026-11-05'})
+  await record({id:'old6',...emi('p','phone',6000_00,2)})
+  await record({id:'old7',type:'emi-convert',day:'2026-11-06',plan:'p'})
+  await record({id:'tablet',label:'Tablet',...spend(4000_00,{category:'shopping'}),day:'2026-11-05'})
+  await record({id:'old9',type:'reversal',day:'2026-11-05',entry:'tablet'})
+  // The old scenario also created a quote on the reversed tablet. That invalid
+  // command is now explicitly denied and had no actual postings.
+  await assert.rejects(record({id:'old10',...emi('q','tablet',4000_00,2)}),/corrected|reversed|deleted/i)
+  const receipt={id:'slip',name:'Synthetic dinner receipt.pdf',mime:'application/pdf',bytes:new TextEncoder().encode('%PDF-1.4 synthetic dinner receipt')}
+  await record({id:'dinner',label:'Dinner',day:'2026-12-01',...spend(200_00,{shares:[{person:'ann',amount:50_00}],receipt:receipt.id})},receipt)
+  await record({id:'old12',...bill(100_00)})
+  await record({id:'closing-day',...pay(20_00,'2026-12-10',{statement:'bill'})})
+  await record({id:'wrong-payment',...pay(100_00,'2026-12-12')})
+  await record({id:'old15',...bill(200_00)})
+  await record({id:'old16',day:'2026-12-01',type:'save',record:{type:'subscription',id:'sub',name:'Assistant',amount:500_00,category:'tools',account:'card',next:'2026-11-30',cadence:'monthly',status:'active',reminder:false}})
+  await record({id:'renewal',label:'Assistant',day:'2026-12-02',...spend(5000_00,{category:'tools',subscription:'sub',subscriptionDue:'2026-11-30'})})
+  await record({id:'rent',label:'Rent',day:'2026-12-03',...spend(100_00,{category:'home',funding:[{account:'bank',amount:100_00}]})})
+  await record({id:'rent-fix',type:'correct',day:'2026-12-04',entry:'rent',reason:'User corrected posting',replacement:{id:'rent-fix:corrected',day:'2026-12-03',label:'Rent',...spend(150_00,{category:'home',funding:[{account:'bank',amount:150_00}]})}})
+  await record({id:'sip',day:'2026-12-03',label:'SIP',type:'transfer',from:'bank',to:'fund',amount:100_00})
+  await record({id:'old21',type:'reversal',day:'2026-12-03',entry:'sip'})
+  await record({id:'moved',day:'2026-12-03',label:'Moved',type:'transfer',from:'bank',to:'fund',amount:70_00})
+  await record({id:'old23',type:'reversal',day:'2026-12-06',entry:'moved'})
+  await record({id:'lent',day:'2026-12-05',type:'lend',person:'ann',account:'bank',amount:300_00})
+  await record({id:'back',day:'2026-12-08',type:'settle-in',person:'ann',account:'bank',amount:120_00})
+  await record({id:'emi-row',day:'2026-12-05',type:'emi-bill',plan:'p',installment:'p:0',actual:posting('2026-12-05',3000_00)})
+  return receipt
+}
+test('a current-format backup with corrections restores from the exact journal',async()=>{
+  const original=await createVault(phrase),receipt=await recordCorrectionBook(new Ledger(original))
+  const adapter=await restoreVault(await original.backup(),phrase,true),ledger=new Ledger(adapter),run=recorder(ledger,'new')
+  original.lock(false)
+  assert.deepEqual(await ledger.receipt(receipt.id),receipt)
   same(await everything(ledger),earlier.book.entries);assert.deepEqual(await balances(ledger),earlier.book.balances)
   assert.equal(remainingBill((await ledger.document<Statement>('bill'))!),80_00)
   // The rent counts once, at its corrected 150, and the entry reversed on its own date not at all.
@@ -92,12 +140,52 @@ test('a backup made by the earlier version restores with every entry, and the ne
   await run({type:'delete',entry:'wrong-payment'});assert.equal(remainingBill((await ledger.document<Statement>('bill'))!),180_00)
   await run({type:'delete',entry:'renewal'});await run({type:'delete',entry:'back'});await run({type:'delete',entry:'lent'})
   await run({type:'restore',entry:'renewal'});assert.ok(!(await queryEvents(ledger,{})).items.some(e=>['wrong-payment','renewal','back','lent'].includes(e.id)))
-  const again=await restoreVault(await adapter.backup(),earlier.phrase,true);assert.deepEqual(await balances(new Ledger(again)),{...earlier.book.balances,bank:earlier.book.balances.bank+100_00-120_00+300_00,card:earlier.book.balances.card-100_00,ann:50_00});again.lock(false);adapter.lock(false)
+  const again=await restoreVault(await adapter.backup(),phrase,true),againLedger=new Ledger(again)
+  assert.deepEqual(await balances(againLedger),{...earlier.book.balances,bank:earlier.book.balances.bank+100_00-120_00+300_00,card:earlier.book.balances.card-100_00,ann:50_00})
+  assert.equal(remainingBill((await againLedger.document<Statement>('bill'))!),180_00)
+  assert.deepEqual(await againLedger.receipt(receipt.id),receipt);again.lock(false);adapter.lock(false)
 })
-test('an earlier book with spending on an unbilled EMI account opens, says so on export, and is put right by deleting that entry',async()=>{
-  await install(earlier.stuck.vault);const adapter=await unlockVault(earlier.phrase),ledger=new Ledger(adapter),run=recorder(ledger,'new')
-  same(await everything(ledger),earlier.stuck.entries)
-  await assert.rejects(adapter.backup(),e=>e instanceof BackupCheckError)
-  await run({type:'delete',entry:'odd'})
-  const restored=await restoreVault(await adapter.backup(),earlier.phrase,true);assert.equal((await new Ledger(restored).document<Account>('emi:p'))!.balance,-6000_00);restored.lock(false);adapter.lock(false)
+test('an invalid archive spending from unbilled EMI debt cannot replace a current vault',async()=>{
+  // Create the corrupt case with the current record schema and archive writer.
+  // Only the final storage write bypasses the guard, as if the old bug had
+  // allowed this posting. Its journal, rollup, claim, balance and retry record
+  // otherwise agree, so neither a malformed archive nor a missing field can
+  // satisfy the expected semantic rejection.
+  const bad=await createVault(phrase),badLedger=new Ledger(bad),record=recorder(badLedger)
+  await record(open('bank','bank',100000_00))
+  await record({...open('card','card'),account:{type:'account',id:'card',name:'card',kind:'card',balance:0,limit:500000_00}})
+  await record({id:'phone',...spend(6000_00,{category:'shopping'}),day:'2026-11-05'})
+  await record(emi('p','phone',6000_00,2))
+  await record({type:'emi-convert',day:'2026-11-06',plan:'p'})
+  const command={id:'odd',day:'2026-12-01',label:'Paid from the unbilled account',type:'purchase' as const,funding:[{account:'emi:p',amount:100_00}],category:'food',shares:[]}
+  const before=await bad.revision()
+  await assert.rejects(badLedger.command(command),/unbilled EMI principal/i)
+  assert.equal(await bad.revision(),before)
+  const corrupted=startWrite(badLedger,command)
+  await planPurchase(corrupted,command)
+  // Test-only fault injection; production Ledger.command is deliberately not used
+  // to create a state it correctly refuses above.
+  corrupted.issuerOnly=async()=>{}
+  const patch=await finishWrite(corrupted),entry=patch.entry!,month=patch.rollup!
+  const writes:Write[]=patch.docs.map(d=>({store:'documents',id:d.id,value:d,bucket:d.type,order:d.id}))
+  writes.push({store:'entries',id:entry.id,value:entry,bucket:entry.day.slice(0,7),order:entry.day.slice(-2)+':'+entry.id},
+    {store:'months',id:month.month,value:month},
+    {store:'operations',id:command.id,value:{id:command.id,command,revision:before+1,fingerprint:await digest(new TextEncoder().encode(canonical({cmd:command})))}})
+  assert.equal(await bad.compareAndWrite(before,writes),true)
+  assert.equal((await badLedger.document<Account>('emi:p'))?.balance,-6100_00)
+  let invalid:Blob|undefined
+  await assert.rejects(bad.backup(),e=>{assert.ok(e instanceof BackupCheckError);assert.match(e.message,/Unbilled principal differs from its ledger/);invalid=e.file;return true})
+  assert.ok(invalid)
+  bad.lock(false)
+
+  fresh()
+  const adapter=await createVault(phrase),ledger=new Ledger(adapter),run=recorder(ledger)
+  try{
+    await run(open('bank','bank',1000_00))
+    const revision=await adapter.revision()
+    await assert.rejects(restoreVault(invalid,phrase,true),/Unbilled principal differs from its ledger/)
+    assert.equal(await adapter.revision(),revision)
+    assert.equal((await ledger.document<Account>('bank'))?.balance,1000_00)
+    assert.equal(await ledger.document<Account>('emi:p'),undefined)
+  }finally{adapter.lock(false)}
 })

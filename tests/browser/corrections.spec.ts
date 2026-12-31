@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { nav } from './navigation'
+import { nav, entryDescription } from './navigation'
 
 const phrase='sample browser vault test phrase'
 async function sample(page:Page){
@@ -9,18 +9,21 @@ async function sample(page:Page){
 }
 const row=(page:Page,label:string)=>page.locator('.entry-row').filter({has:page.getByText(label,{exact:true})}).first()
 
-test('changing the entry type keeps what was typed, also when it is changed back',async({page})=>{
+test('changing the entry type keeps shared fields and restores the description for that type',async({page})=>{
   await sample(page);await page.getByRole('button',{name:'New entry',exact:true}).first().click()
   const d=page.getByRole('dialog',{name:'New entry'})
-  await d.getByLabel('Description').fill('Auto to station');await d.getByLabel('Full amount (₹)').fill('84.50')
+  await (await entryDescription(d)).fill('Auto to station');await d.getByLabel('Full amount (₹)').fill('84.50')
   await d.getByLabel('Category',{exact:true}).selectOption('transport');await d.getByLabel('Funding account').selectOption('wallet')
   await d.getByLabel('Note (optional)').fill('Two of us');await d.getByText('Merchant, tags & receipt').click();await d.getByLabel('Merchant',{exact:true}).fill('City autos')
   await d.getByRole('button',{name:'Income',exact:true}).click()
-  await expect(d.getByLabel('Description')).toHaveValue('Auto to station');await expect(d.getByLabel('Amount (₹)')).toHaveValue('84.50');await expect(d.getByLabel('Merchant',{exact:true})).toHaveValue('City autos')
+  await expect(d.getByLabel('Description',{exact:true})).toBeHidden()
+  await expect(await entryDescription(d)).toHaveValue('')
+  await expect(d.getByLabel('Amount (₹)')).toHaveValue('84.50');await expect(d.getByLabel('Merchant',{exact:true})).toHaveValue('City autos');await expect(d.getByLabel('Note (optional)')).toHaveValue('Two of us')
   await d.getByText('More entry types',{exact:true}).click();await d.getByRole('button',{name:'Card payment',exact:true}).click()
   await expect(d.getByLabel('Funding amount 1')).toHaveValue('84.50');await expect(d.getByLabel('Note (optional)')).toHaveValue('Two of us')
   await d.getByRole('button',{name:'Expense',exact:true}).click()
-  await expect(d.getByLabel('Description')).toHaveValue('Auto to station');await expect(d.getByLabel('Full amount (₹)')).toHaveValue('84.50')
+  await expect(d.getByLabel('Description',{exact:true})).toBeVisible()
+  await expect(d.getByLabel('Description',{exact:true})).toHaveValue('Auto to station');await expect(d.getByLabel('Full amount (₹)')).toHaveValue('84.50')
   await expect(d.getByLabel('Category',{exact:true})).toHaveValue('transport');await expect(d.getByLabel('Funding account')).toHaveValue('wallet');await expect(d.getByLabel('Note (optional)')).toHaveValue('Two of us')
   await d.getByRole('button',{name:'Save ₹84.50',exact:true}).click();await expect(d).toHaveCount(0)
   await expect(row(page,'Auto to station')).toContainText('₹84.50')
@@ -37,7 +40,7 @@ test('a deleted entry leaves the book, waits at the end of Activity and comes ba
 })
 test('a corrected entry is struck through and marked, and no longer offers changes',async({page})=>{
   await sample(page);await nav(page,'Activity');await row(page,'Farmers’ market').click();await page.getByRole('button',{name:'Correct posting'}).click()
-  const d=page.getByRole('dialog',{name:'Correct posting'});await d.getByLabel('Description').fill('Farmers’ market, two bags');await d.getByLabel('Full amount (₹)').fill('1545');await d.getByLabel('Time',{exact:true}).fill('18:20');await d.getByRole('button',{name:'Save correction'}).click();await expect(d).toHaveCount(0)
+  const d=page.getByRole('dialog',{name:'Correct posting'});await (await entryDescription(d)).fill('Farmers’ market, two bags');await d.getByLabel('Full amount (₹)').fill('1545');await d.getByLabel('Time',{exact:true}).fill('18:20');await d.getByRole('button',{name:'Save correction'}).click();await expect(d).toHaveCount(0)
   const old=row(page,'Farmers’ market');await expect(old).toContainText('Corrected');expect(await old.locator('.row-title strong').evaluate(n=>getComputedStyle(n).textDecorationLine)).toBe('line-through')
   await old.click();await expect(page.getByText('A corrected entry replaced this one.',{exact:false})).toBeVisible()
   for(const name of ['Correct posting','Reverse','Delete','Refund'])await expect(page.getByRole('button',{name,exact:true})).toHaveCount(0)
@@ -46,11 +49,30 @@ test('a closing-day payment, a changed total and a withdrawn statement all follo
   await sample(page);await nav(page,'Credit cards')
   const bill=page.getByRole('article',{name:'Latest card bill'});await expect(bill.getByText('₹13,990.35',{exact:true})).toBeVisible()
   await bill.getByRole('button',{name:'Record payment'}).click()
-  const d=page.getByRole('dialog',{name:'New entry'});await d.getByLabel('Description').fill('Closing day payment');await d.getByLabel('Date',{exact:true}).fill('2026-12-12')
+  const d=page.getByRole('dialog',{name:'New entry'});await (await entryDescription(d)).fill('Closing day payment');await d.getByLabel('Date',{exact:true}).fill('2026-12-12')
   await d.getByLabel('Funding account').selectOption('main');await d.getByLabel('Funding amount 1').fill('990.35');await d.getByRole('button',{name:'Save ₹990.35',exact:true}).click();await expect(d).toHaveCount(0)
   await expect(bill.getByText('₹13,000.00',{exact:true})).toBeVisible();const cycle=page.getByRole('list',{name:'Card statement movements'})
   await page.getByLabel('Statement or cycle').selectOption('unbilled');await cycle.getByRole('button',{name:/Closing day payment/}).click();await page.getByRole('button',{name:'Do not count it towards this bill'}).click()
   await expect(bill.getByText('₹13,990.35',{exact:true})).toBeVisible();await expect(bill).toContainText('A payment on the closing day is not counted towards this bill yet.')
+  // Important bill evidence must remain legible on the deep-green balance surface.
+  const notice=bill.locator('.closing-payments').filter({hasText:'not counted towards this bill yet'})
+  const contrast=await notice.evaluate(element=>{
+    const luminance=(value:string)=>{
+      const channels=value.match(/[0-9.]+/g)!.slice(0,3).map(raw=>{
+        const n=Number(raw)/255
+        return n<=.04045?n/12.92:((n+.055)/1.055)**2.4
+      })
+      return channels[0]*.2126+channels[1]*.7152+channels[2]*.0722
+    }
+    const style=getComputedStyle(element)
+    const bg=luminance(style.backgroundColor)
+    const ratio=(color:string)=>{
+      const fg=luminance(color)
+      return (Math.max(bg,fg)+.05)/(Math.min(bg,fg)+.05)
+    }
+    return Math.min(ratio(style.color),ratio(getComputedStyle(element.querySelector('button')!).color))
+  })
+  expect(contrast).toBeGreaterThanOrEqual(4.5)
   await bill.getByRole('button',{name:/Closing day payment/}).click();await page.getByRole('button',{name:'Count it towards this bill'}).click();await expect(bill.getByText('₹13,000.00',{exact:true})).toBeVisible()
   const history=page.locator('.statement-list li').filter({hasText:'December statement'})
   await history.getByRole('button',{name:'Review'}).click();const edit=page.getByRole('dialog',{name:'Edit card statement'});await edit.getByLabel('Total due (₹)').fill('24000.35');await edit.getByRole('button',{name:'Save',exact:true}).click();await expect(edit).toHaveCount(0)
@@ -60,7 +82,7 @@ test('a closing-day payment, a changed total and a withdrawn statement all follo
 })
 test('a closing-day payment left off its bill is still off it after a delete and restore',async({page})=>{
   await sample(page);await nav(page,'Credit cards');const bill=page.getByRole('article',{name:'Latest card bill'})
-  await bill.getByRole('button',{name:'Record payment'}).click();const d=page.getByRole('dialog',{name:'New entry'});await d.getByLabel('Description').fill('Closing day payment');await d.getByLabel('Date',{exact:true}).fill('2026-12-12')
+  await bill.getByRole('button',{name:'Record payment'}).click();const d=page.getByRole('dialog',{name:'New entry'});await (await entryDescription(d)).fill('Closing day payment');await d.getByLabel('Date',{exact:true}).fill('2026-12-12')
   await d.getByLabel('Funding account').selectOption('main');await d.getByLabel('Funding amount 1').fill('990.35');await d.getByRole('button',{name:'Save ₹990.35',exact:true}).click();await expect(d).toHaveCount(0)
   await page.getByLabel('Statement or cycle').selectOption('unbilled');await page.getByRole('list',{name:'Card statement movements'}).getByRole('button',{name:/Closing day payment/}).click();await page.getByRole('button',{name:'Do not count it towards this bill'}).click()
   await expect(bill.getByText('₹13,990.35',{exact:true})).toBeVisible();await bill.getByRole('button',{name:/Closing day payment/}).click();await page.getByRole('button',{name:'Delete',exact:true}).click()
@@ -87,7 +109,7 @@ test('an unconverted card EMI quote can change its instalments and be cancelled'
 test('project cost counts an advance paid before its start date',async({page})=>{
   await sample(page);await nav(page,'Trips & projects');await page.getByRole('button',{name:'Home studio',exact:true}).click()
   const cost=page.locator('.summary-rail>div').filter({hasText:'Your cost'}).locator('.money');await expect(cost).toHaveText('₹18,429.74')
-  await page.getByRole('button',{name:'Add project expense'}).click();const d=page.getByRole('dialog',{name:'New entry'});await d.getByLabel('Description').fill('Desk advance');await d.getByLabel('Full amount (₹)').fill('100.50')
+  await page.getByRole('button',{name:'Add project expense'}).click();const d=page.getByRole('dialog',{name:'New entry'});await (await entryDescription(d)).fill('Desk advance');await d.getByLabel('Full amount (₹)').fill('100.50')
   await d.getByLabel('Date',{exact:true}).fill('2026-09-20');await d.getByLabel('Category',{exact:true}).selectOption('shopping');await d.getByLabel('Funding account').selectOption('main');await d.getByRole('button',{name:'Save ₹100.50',exact:true}).click();await expect(d).toHaveCount(0)
   await expect(cost).toHaveText('₹18,530.24')
 })

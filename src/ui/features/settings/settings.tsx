@@ -30,8 +30,8 @@ import { deviceErrorText } from '../../shared/device-unlock-text'
 
 const offlineText: Record<OfflineState, string> = {
   checking: 'Saving the app for offline use…',
-  ready: 'Works offline. Every app file is saved on this device.',
-  missing: 'Not ready for offline use. Some app files are missing from this browser.',
+  ready: 'Works offline. Required app files are saved on this device.',
+  missing: 'Not ready for offline use. Some app files are missing or could not be verified.',
   failed: 'Not ready for offline use. The app files could not be saved.',
   unsupported: 'This browser cannot keep the app for offline use.',
   off: 'Offline use is only set up in the published app.',
@@ -46,8 +46,14 @@ function OfflineStatus() {
         </Badge>{' '}
         {offlineText[state]}
       </p>
+      {state === 'ready' && (
+        <p className="caption">
+          Some browsers need an internet connection to download the optional local PDF reader files. Statements are
+          still processed on this device.
+        </p>
+      )}
       {(state === 'missing' || state === 'failed') && (
-        <button className="button small secondary" onClick={() => void startOffline()}>
+        <button className="button small secondary" onClick={() => void startOffline(true)}>
           Try again
         </button>
       )}

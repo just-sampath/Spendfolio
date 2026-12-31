@@ -18,15 +18,13 @@ export async function planReward(write: Write, command: CommandOf<'reward'>): Pl
   await write.account(command.card, ['card'])
   integer(command.points, REWARD_LIMIT)
   must(command.points !== 0, 'Enter a positive or negative points change.')
-  if (command.kind !== undefined) {
-    must(['earn', 'adjust', 'expire'].includes(command.kind), 'Choose a manual reward action.')
-    must(
-      command.kind === 'adjust' ||
-        (command.kind === 'earn' && command.points > 0) ||
-        (command.kind === 'expire' && command.points < 0),
-      'Use a positive earn or negative expiry amount.',
-    )
-  }
+  must(['earn', 'adjust', 'expire'].includes(command.kind), 'Choose a manual reward action.')
+  must(
+    command.kind === 'adjust' ||
+      (command.kind === 'earn' && command.points > 0) ||
+      (command.kind === 'expire' && command.points < 0),
+    'Use a positive earn or negative expiry amount.',
+  )
   if (command.points < 0) checkRewardDebit(await rewardRows(write, command.card), command.day, -command.points)
   write.put({
     type: 'reward',
@@ -35,7 +33,7 @@ export async function planReward(write: Write, command: CommandOf<'reward'>): Pl
     date: command.day,
     points: command.points,
     note: command.label.trim(),
-    ...(command.kind ? { kind: command.kind } : {}),
+    kind: command.kind,
   })
 }
 

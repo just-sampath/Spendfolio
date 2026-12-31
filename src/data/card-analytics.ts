@@ -523,7 +523,7 @@ async function buildCardAnalytics(
         if (
           !r.entry ||
           r.value === undefined ||
-          !['checkout', 'return'].includes(r.kind ?? '') ||
+          !['checkout', 'return'].includes(r.kind) ||
           ![...now, ...then].some((w) => dayInWindow(w, r.date))
         )
           continue

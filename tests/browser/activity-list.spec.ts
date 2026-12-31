@@ -5,7 +5,7 @@ import 'fake-indexeddb/auto'
 import { Ledger } from '../../src/data/repository'
 import { createVault } from '../../src/data/vault'
 import type { Account } from '../../src/domain/model'
-import { nav } from './navigation'
+import { nav, entryDescription } from './navigation'
 
 const phrase='synthetic activity list only'
 const river='synthetic-river', lake='synthetic-lake', riverName='Synthetic River', lakeName='Synthetic Lake'
@@ -150,7 +150,7 @@ test('failed Load more retries its own page; saving with 113 visible maintains t
   await hold(page)
   await page.getByRole('button',{name:'New entry',exact:true}).filter({visible:true}).first().click()
   const entry=page.getByRole('dialog',{name:'New entry',exact:true})
-  await entry.getByLabel('Description').fill('Synthetic newest River expense')
+  await (await entryDescription(entry)).fill('Synthetic newest River expense')
   await entry.getByLabel('Full amount (₹)').fill('2.09')
   await entry.getByLabel('Category',{exact:true}).selectOption('food')
   await entry.getByLabel('Funding account').selectOption(river)

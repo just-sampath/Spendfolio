@@ -4,13 +4,22 @@ import { billTotals } from './statements'
 import { movedIssuerCharges, placedClosingLedger, placedMovements, sourcePlacements } from './statement-attribution'
 import type { Reader, Plan, Account, Statement } from './model'
 
+/** Only recent recorded statements get live closing recalculation. Older
+ * statements retain their separately recorded historical evidence. */
+export const liveStatementBills = (bills: readonly Statement[]) => bills.slice(0, 8)
+
+/** The displayed settlement includes both paid cash and applied issuer credit. */
+export function settlementPercent(bill: Pick<Statement, 'total' | 'paid' | 'creditApplied'>) {
+  return bill.total ? Math.min(100, (sum([bill.paid, bill.creditApplied ?? 0]) / bill.total) * 100) : 100
+}
+
 export async function closingBalances(
   reader: Reader,
   months: string[],
   card: Account | undefined,
   bills: Statement[],
 ): Promise<Record<string, number>> {
-  const liveBills = bills.slice(0, 8) // bounded live recalculation; historical snapshots remain preserved
+  const liveBills = liveStatementBills(bills)
   if (!card || !liveBills.length) return {}
   const known = new Map(bills.map((statement) => [statement.id, statement]))
   const [{ placement }, oldMoved] = await Promise.all([
@@ -37,7 +46,7 @@ export function cardUse(card: Account | undefined, plans: Plan[]) {
     limit = card?.limit ?? 0
   const unbilled = sum(plans.filter((x) => x.debt === card?.id && x.cardTerms && x.emiAccount).map(principalLeft))
   const use = limit ? Math.round(((now + unbilled) / limit) * 100) : 0
-  return { owed: now, unbilled, percent: use }
+  return { owed: now, unbilled, limit, available: Math.max(0, limit - now - unbilled), percent: use }
 }
 export const latestBillLeft = (bills: Statement[], card: string) =>
   remainingBill(

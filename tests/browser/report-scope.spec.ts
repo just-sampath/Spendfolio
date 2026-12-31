@@ -1,4 +1,4 @@
-import { nav } from './navigation'
+import { nav, entryDescription } from './navigation'
 import {test,expect} from '@playwright/test'
 import {readFile} from 'node:fs/promises'
 test('report account and income/spend/reimbursement controls, precise net, CSV and merchant selection',async({page})=>{
@@ -34,17 +34,17 @@ test('a corrected purchase counts once under its merchant, and its refund comes 
  await page.getByRole('button',{name:'Explore with sample data'}).click()
  await page.getByRole('button',{name:'New entry',exact:true}).first().click()
  const entry=page.getByRole('dialog',{name:'New entry'})
- await entry.getByLabel('Description').fill('Desk lamp');await entry.getByLabel('Full amount (₹)').fill('100');await entry.getByLabel('Category',{exact:true}).selectOption('shopping');await entry.getByLabel('Funding account').selectOption('main')
+ await (await entryDescription(entry)).fill('Desk lamp');await entry.getByLabel('Full amount (₹)').fill('100');await entry.getByLabel('Category',{exact:true}).selectOption('shopping');await entry.getByLabel('Funding account').selectOption('main')
  await entry.getByText('Merchant, tags & receipt').click();await entry.getByLabel('Merchant',{exact:true}).fill('Corner shop')
  await entry.getByRole('button',{name:'Save ₹100.00',exact:true}).click();await expect(entry).toHaveCount(0)
  const row=(label:string)=>page.locator('.entry-row').filter({has:page.getByText(label,{exact:true})}).first()
  await nav(page,'Activity');await row('Desk lamp').click();await page.getByRole('button',{name:'Correct posting'}).click()
- const fix=page.getByRole('dialog',{name:'Correct posting'});await fix.getByLabel('Description').fill('Desk lamp, brass');await fix.getByLabel('Full amount (₹)').fill('150');await fix.getByLabel('Time',{exact:true}).fill('18:20');await fix.getByRole('button',{name:'Save correction'}).click();await expect(fix).toHaveCount(0)
+ const fix=page.getByRole('dialog',{name:'Correct posting'});await (await entryDescription(fix)).fill('Desk lamp, brass');await fix.getByLabel('Full amount (₹)').fill('150');await fix.getByLabel('Time',{exact:true}).fill('18:20');await fix.getByRole('button',{name:'Save correction'}).click();await expect(fix).toHaveCount(0)
  await page.setViewportSize({width:390,height:844});await nav(page,'Reports')
  const spending=page.locator('.number-band > div').filter({has:page.getByText('Personal spending',{exact:true})}).first(),merchant=page.getByLabel('Merchant',{exact:true})
  await merchant.selectOption('Corner shop');await expect(spending).toContainText('₹150.00')
  await nav(page,'Activity');await row('Desk lamp, brass').click();await page.getByRole('button',{name:'Refund',exact:true}).click()
- const refund=page.getByRole('dialog').filter({has:page.getByLabel('Credited to')});await refund.getByLabel('Description').fill('Lamp refund');await refund.getByLabel('Amount (₹)').fill('30');await refund.getByLabel('Credited to').selectOption('main')
+ const refund=page.getByRole('dialog').filter({has:page.getByLabel('Credited to')});await (await entryDescription(refund)).fill('Lamp refund');await refund.getByLabel('Amount (₹)').fill('30');await refund.getByLabel('Credited to').selectOption('main')
  await refund.getByRole('button',{name:'Save ₹30.00',exact:true}).click();await expect(refund).toHaveCount(0)
  await nav(page,'Reports');await merchant.selectOption('Corner shop');await expect(spending).toContainText('₹120.00')
  const exported=page.waitForEvent('download');await page.getByRole('button',{name:'Export totals CSV'}).click()

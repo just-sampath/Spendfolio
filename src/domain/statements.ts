@@ -49,11 +49,3 @@ export function billTotals(
 export const closingLedger = (balance: Paise, t: Partial<BillTotals>): Paise =>
   sum([balance, -(t.sameDayPayment ?? 0), -(t.sameDayCredit ?? 0), -(t.deferred ?? 0)])
 export const live = (s: Statement) => !s.withdrawn
-
-/** Corrections saved by an earlier version counted the cancelled amount as money
- * that came back in. They are always dated with their original, so they remove its
- * cash movement like every correction since. */
-export const oldCorrection = (e: Entry) =>
-  e.kind === 'reversal' && e.id.endsWith(':reversal') && e.cashIn >= 0 && e.cashOut >= 0 && e.cashIn + e.cashOut > 0
-export const cashMoved = (e: Entry) =>
-  oldCorrection(e) ? { cashIn: 0 - e.cashOut, cashOut: 0 - e.cashIn } : { cashIn: e.cashIn, cashOut: e.cashOut }

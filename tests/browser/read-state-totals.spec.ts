@@ -1,6 +1,6 @@
 import {expect,test} from '@playwright/test'
 import type {Page} from '@playwright/test'
-import {nav} from './navigation'
+import { nav, entryDescription } from './navigation'
 
 interface ReadGates {
   rollups:boolean
@@ -57,7 +57,7 @@ async function start(page:Page){
 async function postExpense(page:Page,label:string,amount:string,projectEntry=false){
   await page.getByRole('button',{name:projectEntry?'Add project expense':'New entry',exact:true}).filter({visible:true}).first().click()
   const entry=page.getByRole('dialog',{name:'New entry'})
-  await entry.getByLabel('Description').fill(label)
+  await (await entryDescription(entry)).fill(label)
   await entry.getByLabel('Full amount (₹)').fill(amount)
   await entry.getByLabel('Category',{exact:true}).selectOption('food')
   await entry.getByLabel('Funding account').selectOption({label:cash+' · Cash'})

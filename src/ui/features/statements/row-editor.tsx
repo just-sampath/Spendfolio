@@ -1,3 +1,4 @@
+import { statementField } from './field-contract'
 import { ReadNotice, useRead } from '../../shared/components/reading'
 import { useState } from 'react'
 import { Check, Link2 } from 'lucide-react'
@@ -396,7 +397,7 @@ export function RowEditor({
                       >
                         <input
                           type="radio"
-                          name="review-candidate"
+                          name={statementField.candidate}
                           checked={pick === c.entry.id}
                           disabled={disabled || Boolean(c.ownedBy || c.unavailable)}
                           onChange={() => {

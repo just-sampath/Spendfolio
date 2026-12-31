@@ -1,6 +1,6 @@
 import type { Entry, Id, Reader, Rollup } from '../model'
-import { sum } from '../math'
-import { baseKind, cashMoved, cardDelta, direction, isPayment, paidCard } from '../statements'
+import { addDays, LAST_DAY, sum } from '../math'
+import { baseKind, cardDelta, direction, isPayment, paidCard } from '../statements'
 import { statementEmiUndoKinds } from './kinds'
 
 const deltaAt = (map: Record<Id, number>, id: Id, delta: number) => {
@@ -10,10 +10,8 @@ const deltaAt = (map: Record<Id, number>, id: Id, delta: number) => {
 export function applyRollup(roll: Rollup, e: Entry): void {
   // A deleted entry and its cancelling posting are not counted at all.
   roll.entries += e.kind === 'reversal' && e.hidden ? -1 : 1
-  for (const key of ['income', 'spend', 'cashback', 'refund'] as const) roll[key] = sum([roll[key], e[key]])
-  const cash = cashMoved(e)
-  roll.cashIn = sum([roll.cashIn, cash.cashIn])
-  roll.cashOut = sum([roll.cashOut, cash.cashOut])
+  for (const key of ['income', 'spend', 'cashback', 'refund', 'cashIn', 'cashOut'] as const)
+    roll[key] = sum([roll[key], e[key]])
   if (baseKind(e) === 'reward-credit') roll.rewardCredits = sum([roll.rewardCredits ?? 0, direction(e) * e.amount])
   if (e.rewardUse && (e.kind === 'purchase' || (e.kind === 'reversal' && e.reversalKind === 'purchase')))
     roll.rewardSavings = sum([roll.rewardSavings ?? 0, e.kind === 'reversal' ? -e.rewardUse.value : e.rewardUse.value])
@@ -64,13 +62,33 @@ export function applyRollup(roll: Rollup, e: Entry): void {
   }
 }
 
-export async function balanceAt(r: Reader, months: string[], account: Id, close: string) {
-  const rolls = await Promise.all(months.filter((m) => m <= close.slice(0, 7)).map((m) => r.month(m)))
-  return sum(
-    rolls.flatMap((r) =>
-      Object.entries(r?.accounts[account] ?? {})
-        .filter(([day]) => day <= close)
-        .map(([, delta]) => delta),
-    ),
+async function accountDays(reader: Reader, months: string[], account: Id) {
+  const rolls = await Promise.all(months.map((month) => reader.month(month)))
+  return rolls.flatMap((roll) => Object.entries(roll?.accounts[account] ?? {}))
+}
+
+export async function balanceAt(reader: Reader, months: string[], account: Id, close: string) {
+  const days = await accountDays(
+    reader,
+    months.filter((month) => month <= close.slice(0, 7)),
+    account,
   )
+  return sum(days.filter(([day]) => day <= close).map(([, delta]) => delta))
+}
+
+/** Leaves out an entry that was taken back on its own date, with the posting that
+ * cancels it: neither moved the balance. Money that came back on another day did. */
+function realMovements(entries: readonly Entry[]) {
+  const days = new Map(entries.map((e) => [e.id, e.day]))
+  return entries.filter((e) => days.get((e.kind === 'reversal' ? e.linked : e.voided?.by) ?? '') !== e.day)
+}
+export async function balanceAtOrAfterLastMovement(reader: Reader, months: string[], account: Id, date: string) {
+  const days = await accountDays(reader, months, account)
+  // The rollup keeps a date key even when several movements on that day net to zero.
+  if (
+    days.some(([day]) => day > date) &&
+    realMovements(await reader.movements(account, addDays(date), LAST_DAY)).length
+  )
+    return undefined
+  return sum(days.map(([, delta]) => delta))
 }

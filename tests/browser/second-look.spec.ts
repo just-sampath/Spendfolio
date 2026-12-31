@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
-import { nav } from './navigation'
+import { nav, entryDescription } from './navigation'
 
 async function sample(page:Page){
   await page.goto('./');await page.getByRole('button',{name:'Explore with sample data'}).click()
@@ -50,14 +50,14 @@ test('a loan instalment paid early moves the forecast on, and an extra payment l
 })
 test('a deleted valuation is marked in the valuation records',async({page})=>{
   await sample(page);await nav(page,'Holdings');const fund=account(page,'Index funds');await fund.getByRole('button',{name:'Valuation',exact:true}).click()
-  const d=page.getByRole('dialog',{name:'New entry'});await d.getByLabel('Description').fill('Fund value');await d.locator('input[name=amount]').fill('28344000');await d.getByRole('button',{name:/^(Save ₹|Record entry)/}).click();await expect(d).toHaveCount(0)
+  const d=page.getByRole('dialog',{name:'New entry'});await (await entryDescription(d)).fill('Fund value');await d.locator('input[name=amount]').fill('28344000');await d.getByRole('button',{name:/^(Save ₹|Record entry)/}).click();await expect(d).toHaveCount(0)
   await fund.getByRole('button',{name:'Valuation records',exact:true}).click();const record=page.locator('.simple-list li').filter({hasText:'₹2,83,44,000.00'});await expect(record).not.toContainText('Deleted')
   await record.getByRole('button',{name:'Open posting'}).click();await page.getByRole('button',{name:'Delete',exact:true}).click();await page.getByRole('dialog',{name:'Delete this entry?'}).getByRole('button',{name:'Delete entry'}).click();await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(record).toContainText('Deleted');expect(await record.locator('strong').first().evaluate(n=>getComputedStyle(n).textDecorationLine)).toBe('line-through')
 })
 test('money taken back on a later day comes off its merchant too',async({page})=>{
   await sample(page);await page.getByRole('button',{name:'New entry',exact:true}).first().click();const entry=page.getByRole('dialog',{name:'New entry'})
-  await entry.getByLabel('Description').fill('Desk lamp');await entry.getByLabel('Full amount (₹)').fill('100');await entry.getByLabel('Date',{exact:true}).fill('2026-12-20');await entry.getByLabel('Category',{exact:true}).selectOption('shopping');await entry.getByLabel('Funding account').selectOption('main')
+  await (await entryDescription(entry)).fill('Desk lamp');await entry.getByLabel('Full amount (₹)').fill('100');await entry.getByLabel('Date',{exact:true}).fill('2026-12-20');await entry.getByLabel('Category',{exact:true}).selectOption('shopping');await entry.getByLabel('Funding account').selectOption('main')
   await entry.getByText('Merchant, tags & receipt').click();await entry.getByLabel('Merchant',{exact:true}).fill('Corner shop');await entry.getByRole('button',{name:'Save ₹100.00',exact:true}).click();await expect(entry).toHaveCount(0)
   await nav(page,'Activity');await row(page,'Desk lamp').click();await page.getByRole('button',{name:'Reverse',exact:true}).click();const back=page.getByRole('dialog',{name:'Reverse posting'});await back.getByLabel('Date',{exact:true}).fill('2026-12-22');await back.getByRole('button',{name:'Record reversal'}).click();await expect(back).toHaveCount(0)
   await nav(page,'Reports');await page.getByLabel('Merchant',{exact:true}).selectOption('Corner shop');await expect(page.locator('.number-band > div').filter({has:page.getByText('Personal spending',{exact:true})}).first()).toContainText('₹0.00')

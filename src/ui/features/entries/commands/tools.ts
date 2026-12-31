@@ -1,47 +1,62 @@
+import { batchField, batchRowFields, checkEditorSubmission, entryField } from '../field-contract'
 import type { Account, Command, Entry, SimpleCommand } from '../../../../domain/model'
-import { must, parseMoney } from '../../../../domain/math'
+import { must, parseMoney, validTime } from '../../../../domain/math'
 import type { FormBase } from './meta'
+import { submittedDate } from './meta'
 import { value, optional, amount, readReceipt } from './read'
 
 export function reconcileCommand(f: FormData, base: FormBase, account?: Account): Command {
   const meta = {
     id: base.operation,
     label: base.label,
-    day: value(f, 'day') || base.day,
-    time: value(f, 'time'),
+    day: submittedDate(f),
+    time: validTime(value(f, entryField.time)),
     manual: true,
-    note: optional(f, 'note'),
+    note: optional(f, entryField.note),
   }
   must(account, 'Choose an account.')
-  return { ...meta, type: 'reconcile', account: account.id, reported: amount(f, 'reported') }
+  return { ...meta, type: 'reconcile', account: account.id, reported: amount(f, entryField.reported) }
 }
 export function batchCommand(f: FormData, base: FormBase, rows: number[]): Command {
-  const meta = { id: base.operation, label: base.label, day: value(f, 'day') || base.day, note: optional(f, 'note') }
+  checkEditorSubmission(f, 'batch', undefined, rows.flatMap(batchRowFields))
+  const meta = {
+    id: base.operation,
+    label: base.label,
+    day: value(f, entryField.day) || base.day,
+    note: optional(f, entryField.note),
+  }
   const postings: SimpleCommand[] = rows.map((id, i) => {
     const item = {
       id: base.operation + ':' + i,
-      day: value(f, 'day-' + id),
-      time: value(f, 'time-' + id),
+      day: value(f, batchField('day', id)),
+      time: value(f, batchField('time', id)),
       manual: true,
-      label: value(f, 'label-' + id),
+      label: value(f, batchField('label', id)),
     }
-    const amount = parseMoney(value(f, 'amount-' + id)),
-      account = value(f, 'account-' + id),
-      kind = value(f, 'kind-' + id)
+    const amount = parseMoney(value(f, batchField('amount', id))),
+      account = value(f, batchField('account', id)),
+      kind = value(f, batchField('kind', id))
+    must(kind === 'purchase' || kind === 'income' || kind === 'transfer', 'Choose a type for each batch row.')
     if (kind === 'income') return { ...item, type: 'income', amount, account }
-    if (kind === 'transfer') return { ...item, type: 'transfer', amount, from: account, to: value(f, 'to-' + id) }
+    if (kind === 'transfer')
+      return { ...item, type: 'transfer', amount, from: account, to: value(f, batchField('to', id)) }
     return {
       ...item,
       type: 'purchase',
       funding: [{ account, amount }],
-      category: value(f, 'category-' + id),
+      category: value(f, batchField('category', id)),
       shares: [],
     }
   })
   return { ...meta, type: 'batch', postings }
 }
 export async function receiptCommand(f: FormData, base: FormBase, source: Entry) {
-  const meta = { id: base.operation, label: base.label, day: value(f, 'day') || base.day, note: optional(f, 'note') }
+  const meta = {
+    id: base.operation,
+    label: base.label,
+    day: value(f, entryField.day) || base.day,
+    note: optional(f, entryField.note),
+  }
   const attachment = (await readReceipt(f, base.operation, true))!
   const command: Command = {
     ...meta,

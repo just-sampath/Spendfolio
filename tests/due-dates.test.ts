@@ -20,7 +20,7 @@ async function dues(b:Book,id:string,count:number){const list:string[]=[];for(le
 async function saveAs(b:Book,d:Document){
   await b.adapter.compareAndWrite(await b.adapter.revision(),[{store:'documents',id:d.id,value:d,bucket:d.type,order:d.id}]);await checked(b)
 }
-const checked=(b:Book)=>validateIntegrity(b.adapter.source(),false)
+const checked=(b:Book)=>validateIntegrity(b.adapter.source())
 const withoutDay=async(b:Book,id:string)=>{const d=await schedule(b,id);delete d.anchorDay;await saveAs(b,d)}
 
 test('premiums and subscriptions due at the end of a month keep their day after a short one',async()=>{

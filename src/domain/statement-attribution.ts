@@ -81,28 +81,6 @@ export async function movedIssuerCharges(
   return result
 }
 
-/** An explicitly moved charge was not yet owed on the issuer side before its
- * destination close. Don't subtract it twice if this cycle already deferred it. */
-export function issuerClosingLedger(
-  raw: Paise,
-  totals: Partial<BillTotals>,
-  cycle: { card: Id; close: Day; start?: Day },
-  entries: Iterable<Entry>,
-  bills: ReadonlyMap<Id, IssuerBill>,
-) {
-  const { card, close, start } = cycle
-  const outside: Paise[] = []
-  for (const e of entries) {
-    if (e.day > close) continue
-    const pinned = explicitChargeBill(e, card, bills)
-    if (!pinned) continue
-    const deferred = Boolean(start && e.day >= start && e.nextCycle?.includes(card)),
-      pending = pinned.close > close
-    if (pending !== deferred) outside.push((pending ? -1 : 1) * cardDelta(e, card))
-  }
-  return sum([closingLedger(raw, totals), ...outside])
-}
-
 /** Corrections are permanent audit rows, but only their net counts as issuer
  * activity. Match the bill AND original close so unrelated adjustments never cancel. */
 export function netIssuerRounding(entries: Iterable<Entry>, card: Id, bills: ReadonlyMap<Id, Statement>) {
@@ -254,6 +232,7 @@ export function placedClosingLedger(
   entries: Iterable<Entry>,
   bills: ReadonlyMap<Id, IssuerBill>,
   placements: PlacementIndex,
+  onCount?: (entry: Entry, count: number) => void,
 ) {
   const { card, close, start } = cycle
   const adjustment: Paise[] = []
@@ -282,6 +261,7 @@ export function placedClosingLedger(
     let count = Number(inRaw) - alreadyRemoved
     if (source || pinned) count = Number((source ?? pinned)!.close <= close)
     else if (cycle.closingDayNextBill && e.day === close && inferredAfterClose(e)) count = 0
+    onCount?.(e, count)
     const residual = count - (Number(inRaw) - alreadyRemoved)
     if (residual) adjustment.push(residual * cardDelta(e, card))
   }

@@ -1,4 +1,5 @@
-import { nav } from './navigation'
+import { syntheticReceiptPng } from '../support/receipt-image'
+import { nav, entryDescription } from './navigation'
 import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
@@ -27,7 +28,7 @@ test('batch, correction, duplicate and category report drill lead to actual jour
   await row(page,'Batch first coffee').click()
   await page.getByRole('button',{name:'Correct posting'}).click()
   const correction=page.getByRole('dialog',{name:'Correct posting'})
-  await correction.getByLabel('Description').fill('Corrected coffee expense')
+  await (await entryDescription(correction)).fill('Corrected coffee expense')
   await correction.getByLabel('Full amount (₹)').fill('56.20')
   await correction.getByLabel('Time',{exact:true}).fill('13:40')
   await expect(correction.getByLabel('Reason for correction')).toHaveCount(0)
@@ -37,7 +38,7 @@ test('batch, correction, duplicate and category report drill lead to actual jour
   await expect(page.getByRole('button',{name:'Compensating entry'})).toBeVisible()
   await page.getByRole('button',{name:'Duplicate',exact:true}).click()
   const duplicate=page.getByRole('dialog',{name:'Duplicate posting'})
-  await duplicate.getByLabel('Description').fill('Another coffee')
+  await (await entryDescription(duplicate)).fill('Another coffee')
   await duplicate.getByRole('button',{name:/^(Save ₹|Record entry)/}).click()
   await expect(duplicate).toHaveCount(0)
   await nav(page,'Reports')
@@ -68,7 +69,7 @@ test('account reconciliation, directional claim settlement and actual holding pr
   const linked=settlement.getByRole('group',{name:'Linked settlement'})
   await expect(linked).toContainText('Hillside homestay');await expect(linked).toContainText('Outstanding');await expect(linked).toContainText('₹3,900.00')
   await expect(settlement.getByLabel('Amount (₹)')).toHaveValue('3900.00')
-  await settlement.getByLabel('Description').fill('Asha sent a reimbursement')
+  await (await entryDescription(settlement)).fill('Asha sent a reimbursement')
   await settlement.getByLabel('Money account').selectOption('main')
   await settlement.getByLabel('Amount (₹)').fill('3900.01')
   await settlement.getByRole('button',{name:'Save ₹3,900.01',exact:true}).click()
@@ -88,7 +89,7 @@ test('account reconciliation, directional claim settlement and actual holding pr
   const fd=page.locator('.record-list li').filter({has:page.getByText('SBI fixed deposit',{exact:true})})
   await fd.getByRole('button',{name:'Valuation',exact:true}).click()
   const value=page.getByRole('dialog',{name:'New entry'})
-  await value.getByLabel('Description').fill('FD valuation check')
+  await (await entryDescription(value)).fill('FD valuation check')
   await value.locator('input[name=amount]').fill('375500.00')
   await value.getByRole('button',{name:/^(Save ₹|Record entry)/}).click()
   await expect(value).toHaveCount(0);await expect(fd).toContainText('3,75,500')
@@ -108,7 +109,7 @@ test('multiple attached files can be viewed and removed; a narrow split editor k
   await page.setViewportSize({width:360,height:800});await sample(page);await nav(page,'Activity')
   await row(page,'Farmers’ market').click()
   await page.getByRole('button',{name:'Add receipt'}).click()
-  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/2ioAAAAASUVORK5CYII=','base64')
+  const png=syntheticReceiptPng
   let form=page.getByRole('dialog',{name:'Attach a receipt'})
   await form.getByLabel('Receipt file').setInputFiles({name:'synthetic-one.png',mimeType:'image/png',buffer:png})
   await form.getByRole('button',{name:'Save',exact:true}).click()
@@ -120,7 +121,13 @@ test('multiple attached files can be viewed and removed; a narrow split editor k
   await expect(form).toHaveCount(0);await row(page,'Farmers’ market').click()
   await expect(page.locator('.receipt-row').filter({hasText:'synthetic-one.png'})).toBeVisible();await expect(page.locator('.receipt-row').filter({hasText:'synthetic-two.png'})).toBeVisible()
   await page.getByRole('button',{name:'View',exact:true}).first().click()
-  await expect(page.getByAltText('Locally decrypted receipt preview')).toBeVisible()
+  const image=page.getByAltText('Locally decrypted receipt preview')
+  await expect(image).toBeVisible()
+  await expect(image).toHaveAttribute('width','320')
+  await expect(image).toHaveAttribute('height','160')
+  const size=await image.boundingBox()
+  expect(size).not.toBeNull()
+  expect(Math.abs(size!.width/size!.height-2)).toBeLessThan(.03)
   await page.getByRole('button',{name:'Remove receipt 1'}).click()
   await page.getByRole('button',{name:'Remove attachment permanently'}).click()
   await expect(page.getByText(/Removed synthetic-one.png/)).toBeVisible()
@@ -135,7 +142,7 @@ test('multiple attached files can be viewed and removed; a narrow split editor k
   await expect(save).toBeVisible()
   const box=await save.boundingBox();expect(box).toBeTruthy();expect(box!.y+box!.height).toBeLessThanOrEqual(800)
   const pen=await context.newCDPSession(page)
-  const description=entry.getByLabel('Description');await description.scrollIntoViewIfNeeded();const target=await description.boundingBox();expect(target).toBeTruthy()
+  const description=await entryDescription(entry);await description.scrollIntoViewIfNeeded();const target=await description.boundingBox();expect(target).toBeTruthy()
   await pen.send('Input.dispatchMouseEvent',{type:'mousePressed',x:target!.x+10,y:target!.y+10,button:'left',pointerType:'pen',clickCount:1,force:.6})
   await pen.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:target!.x+10,y:target!.y+10,button:'left',pointerType:'pen',clickCount:1})
   await description.fill('Handwriting-compatible native input');await expect(description).toHaveValue('Handwriting-compatible native input')

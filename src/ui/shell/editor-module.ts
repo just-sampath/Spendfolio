@@ -9,7 +9,9 @@ function loadEditorModule() {
   }))
 }
 export const Forms = lazy(() => loadView(loadEditorModule))
-export const Detail = lazy(() => loadView(async () => ({ default: (await loadEditorModule()).Detail })))
+export const Detail = lazy(() =>
+  loadView(async () => ({ default: (await import('../features/entries/entry-detail')).Detail })),
+)
 
 export function warmEditorAtIdle() {
   if (editorModule) return

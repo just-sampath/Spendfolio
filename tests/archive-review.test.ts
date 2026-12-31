@@ -53,29 +53,53 @@ test('restore a full production-pattern synthetic workspace and compare precise 
   assert.deepEqual((await next.accounts()).map(x=>[x.id,x.balance]).sort(),before)
   restored.lock(false);a.lock(false)
 })
-test('prior PR2 v1 backup upgrades into separate obligations and new manifest format',async()=>{
-  const phrase='synthetic legacy fixture, no real data'
-  const source=new Blob([new Uint8Array(await readFile(new URL('./fixtures/legacy-v1.spendfolio',import.meta.url)))])
-  const a=await restoreVault(source,phrase,false),l=new Ledger(a)
-  const person=(await l.document<Account>('mira'))!
-  assert.equal(person.balance,-15000);assert.equal(person.receivable,25000);assert.equal(person.payable,40000)
-  assert.equal((await l.receipt('legacy-receipt'))?.name,'synthetic.pdf')
-  const nextFile=await a.backup();assert.equal(JSON.parse((await nextFile.text()).split('\n')[0]).archive,2)
-  const b=await restoreVault(nextFile,phrase,true)
-  assert.equal((await new Ledger(b).document<Account>('mira'))!.receivable,25000)
-  b.lock(false);a.lock(false)
+test('an empty current-format vault has a valid sealed manifest and restores at revision zero',async()=>{
+  const adapter=await createVault(phrase)
+  try{
+    const file=await adapter.backup(),next=await restoreVault(file,phrase,true)
+    try{
+      assert.equal(await next.revision(),0)
+      assert.deepEqual(await new Ledger(next).accounts(),[])
+      assert.ok(await next.lastBackup())
+    }finally{next.lock(false)}
+  }finally{adapter.lock(false)}
 })
-test('a closing-day payment from a v1 backup can be deleted and restored like any other',async()=>{
-  const phrase='synthetic legacy fixture, no real data',source=new Blob([new Uint8Array(await readFile(new URL('./fixtures/legacy-v1.spendfolio',import.meta.url)))])
-  const a=await restoreVault(source,phrase,false),old=new Ledger(a),meta=(id:string,day='2026-12-20')=>({id,day,label:'Synthetic'})
+test('reject obsolete archive headers atomically; the live vault and current export still open',async()=>{
+  const {adapter,l}=await fixture()
+  const current=await adapter.backup()
+  const [line,...frames]=(await current.text()).trimEnd().split('\n')
+  const header=JSON.parse(line)
+  const source=new Blob([new Uint8Array(await readFile(new URL('./fixtures/legacy-v1.spendfolio',import.meta.url)))])
+  const restore=async(blob:Blob,password=phrase)=>assert.rejects(restoreVault(blob,password,true),/current-format.*Nothing was replaced/)
+  await restore(source,'synthetic legacy fixture, no real data')
+  for(const unsupported of [{...header,archive:99},{...header,legacyRecords:true}]){
+    await restore(new Blob([[JSON.stringify(unsupported),...frames].join('\n')+'\n']))
+  }
+  const {archive:_archive,...originalHeader}=header
+  await restore(new Blob([[JSON.stringify(originalHeader),...frames].join('\n')+'\n']))
+  const keys=await makeKeys(phrase,un64(header.salt))
+  const finalIndex=frames.length-1
+  const last=await unseal<Frame>(keys.data,un64(frames[finalIndex]).buffer,line+'|'+finalIndex)
+  assert.ok(last.end&&last.manifest)
+  const noManifest=b64(await seal(keys.data,{end:true,count:last.count},line+'|'+finalIndex))
+  await assert.rejects(restoreVault(new Blob([[line,...frames.slice(0,-1),noManifest].join('\n')+'\n']),phrase,true),/manifest/)
+  assert.equal((await l.document<Account>('bank'))?.balance,99000)
+  const db=await database()
+  try{
+    const keys=await request(db.transaction('meta').objectStore('meta').getAllKeys())
+    assert.ok(!keys.some(key=>String(key).startsWith('stage:')))
+  }finally{db.close()}
+  const restored=await restoreVault(current,phrase,true)
+  assert.equal((await new Ledger(restored).document<Account>('bank'))?.balance,99000)
+  restored.lock(false);adapter.lock(false)
+})
+test('a closing-day payment from a current backup can be deleted and restored like any other',async()=>{
+  const a=await createVault(phrase),old=new Ledger(a),meta=(id:string,day='2026-12-20')=>({id,day,label:'Synthetic'})
   await old.command({...meta('new-bank','2026-01-01'),type:'account',account:{type:'account',id:'new-bank',name:'Bank',kind:'bank',balance:0},opening:100000})
   await old.command({...meta('new-card','2026-01-01'),type:'account',account:{type:'account',id:'new-card',name:'Card',kind:'card',balance:0,limit:500000},opening:0})
   await old.command({...meta('spent','2026-12-01'),type:'purchase',funding:[{account:'new-card',amount:20000}],category:'food',shares:[]})
   await old.command({...meta('new-bill'),type:'statement',statement:{id:'new-bill',name:'December',card:'new-card',start:'2026-11-11',close:'2026-12-10',due:'2026-12-28',total:20000,minimum:0,rounding:false}})
   await old.command({...meta('paid','2026-12-10'),type:'card-payment',card:'new-card',statement:'new-bill',funding:[{account:'new-bank',amount:5000}]})
-  // The way the first archive format recorded it.
-  const {statementAllocations:_allocations,...paid}=(await old.entry('paid'))!
-  await a.compareAndWrite(await a.revision(),[{store:'entries',id:'paid',value:paid,bucket:'2026-12',order:'10:paid'}])
   const b=await restoreVault(await a.backup(),phrase,true),l=new Ledger(b),bill=async()=>(await l.document<Statement>('new-bill'))!.paid
   assert.equal(await bill(),5000);assert.deepEqual((await l.entry('paid'))!.statementAllocations,[{id:'new-bill',amount:5000}])
   await l.command({...meta('gone'),type:'delete',entry:'paid'});assert.equal(await bill(),0)
@@ -176,7 +200,7 @@ test('opaque indexed filters choose the smallest range and invalidate cross-revi
   db.close();adapter.lock(false)
 })
 
-test('unlock migrates an actual prior version IndexedDB vault, preserving source figures and replacing plaintext order keys',async()=>{
+test('unlock refuses the obsolete v1 IndexedDB schema before changing its database version or rows',async()=>{
   const phrase='synthetic legacy fixture, no real data',encoded=await readFile(new URL('./fixtures/legacy-v1.spendfolio',import.meta.url),'utf8')
   const [header,...lines]=encoded.trimEnd().split('\n'),h=JSON.parse(header),keys=await makeKeys(phrase,un64(h.salt))
   const oldRequest=indexedDB.open('spendfolio-money-book',1)
@@ -196,12 +220,19 @@ test('unlock migrates an actual prior version IndexedDB vault, preserving source
   }
   const tx=old.transaction('meta','readwrite'),done=transaction(tx)
   tx.objectStore('meta').put({generation:'legacy-db',revision:12,header:{version:h.version,salt:h.salt,check:h.check}},'active')
-  await done;old.close()
-  const current=await unlockVault(phrase),ledger=new Ledger(current)
-  assert.notEqual(current.generation,'legacy-db');assert.equal((await ledger.document<Account>('mira'))?.receivable,25000)
-  const db=await database(),docs=await request(db.transaction('documents').objectStore('documents').getAll())
-  assert.ok(docs.every(r=>r.g===current.generation&&r.o===r.id))
-  db.close();current.lock(false)
+  await done
+  const oldDocs=await request(old.transaction('documents').objectStore('documents').getAll())
+  old.close()
+  await assert.rejects(unlockVault(phrase),/cannot open that Spendfolio vault format/)
+  const stillOld=await request(indexedDB.open('spendfolio-money-book'))
+  try{
+    assert.equal(stillOld.version,1)
+    const tx=stillOld.transaction(['meta','documents'])
+    const [active,docs]=await Promise.all([request(tx.objectStore('meta').get('active')),request(tx.objectStore('documents').getAll())])
+    assert.equal(active.generation,'legacy-db')
+    assert.equal(active.revision,12)
+    assert.deepEqual(docs,oldDocs)
+  }finally{stillOld.close()}
 })
 
 test('current-format archive restores atomic batch and correction children and their canonical parent audit',async()=>{
@@ -241,7 +272,7 @@ test('authenticated internally balanced source still cannot overpay a standalone
   adapter.lock(false)
 })
 
-test('authenticated gross direct-card EMI projections restore to principal-only balances and survive re-export',async()=>{
+test('inconsistent gross-funded statement projections are rejected; current principal-only balances restore and survive re-export',async()=>{
   const a=await createVault(phrase),l=new Ledger(a),meta=(id:string,day='2026-12-20')=>({id,day,label:'Synthetic direct repayment'})
   await l.command({...meta('bank','2026-01-01'),type:'account',account:{id:'bank',type:'account',name:'Bank',kind:'bank',balance:0},opening:100000})
   await l.command({...meta('card','2026-01-01'),type:'account',account:{id:'card',type:'account',name:'Card',kind:'card',balance:0,limit:500000},opening:0})
@@ -249,14 +280,21 @@ test('authenticated gross direct-card EMI projections restore to principal-only 
   await l.command({...meta('bill-op'),type:'statement',statement:{id:'bill',name:'December',card:'card',start:'2026-11-11',close:'2026-12-10',due:'2026-12-28',total:100000,minimum:0,rounding:false}})
   await l.command({...meta('plan-op'),type:'plan',plan:{type:'plan',id:'direct',name:'Direct repayment',debt:'card',certainty:'exact',noCost:false,subsidy:0,installments:[{id:'i1',due:'2026-12-10',principal:50000,interest:8000,fee:2000,paidPrincipal:0,paidInterest:0,paidFee:0}]}})
   await l.command({...meta('paid','2026-12-10'),type:'emi-payment',plan:'direct',installment:'i1',funding:[{account:'bank',amount:60000}],statement:'bill'})
-  const old=await rewrite(await a.backup(),(store,r)=>{
+  const valid=await a.backup()
+  const old=await rewrite(valid,(store,r)=>{
     // Reproduce the earlier version's authenticated gross-funding projections;
     // keep the original command, journal legs, expenditure and debt unchanged.
     if(store==='documents'&&r.id==='bill')return {...r,ledger:-110000,sameDayPayment:60000,paid:60000}
     if(store==='months'&&r.month==='2026-12')return {...r,cardPayments:{card:{'2026-12-10':60000}}}
     if(store==='entries'&&r.id==='paid')return {...r,statementAllocations:[{id:'bill',amount:60000}]}
   })
-  const b=await restoreVault(old,phrase,true),restored=new Ledger(b)
+  // Only the ₹500 principal reached the card, so it is refused, never corrected.
+  await assert.rejects(restoreVault(old,phrase,true),/Invalid linked bill payment/)
+  const original=(await l.document<Statement>('bill'))!
+  assert.deepEqual([original.ledger,original.sameDayPayment,original.paid],[-100000,50000,50000])
+  assert.equal((await l.document<Account>('card'))!.balance,-50000)
+  assert.equal((await l.document<Account>('bank'))!.balance,40000)
+  const b=await restoreVault(valid,phrase,true),restored=new Ledger(b)
   const bill=(await restored.document<Statement>('bill'))!
   assert.deepEqual([bill.ledger,bill.sameDayPayment,bill.paid,bill.total-bill.paid],[-100000,50000,50000,50000])
   assert.equal((await restored.document<Account>('card'))!.balance,-50000)
@@ -266,4 +304,36 @@ test('authenticated gross direct-card EMI projections restore to principal-only 
   const c=await restoreVault(await b.backup(),phrase,true)
   assert.equal((await new Ledger(c).document<Statement>('bill'))!.paid,50000)
   c.lock(false);b.lock(false);a.lock(false)
+})
+
+test('a current sealed archive preserves a late-charge fallback and rejects changed saved charge membership',async()=>{
+  const {adapter,l}=await fixture()
+  let restored: Awaited<ReturnType<typeof restoreVault>> | undefined
+  try {
+    await l.command({...m('card-setup'),type:'account',account:{type:'account',id:'card',name:'Card',kind:'card',balance:0,limit:500000},opening:0})
+    await l.command({...m('base-charge'),day:'2026-04-10',type:'purchase',funding:[{account:'card',amount:100000}],shares:[],category:'food'})
+    await l.command({...m('bill-op'),day:'2026-05-21',type:'statement',statement:{id:'bill',name:'April',card:'card',start:'2026-04-01',close:'2026-04-30',due:'2026-05-19',total:100000,minimum:0,rounding:false,closingDayNextBill:false}})
+    await l.command({...m('late-charge'),day:'2026-04-29',type:'purchase',funding:[{account:'card',amount:25013}],shares:[],category:'food'})
+    await l.command({...m('move-late'),day:'2026-05-22',type:'bill-link',entry:'late-charge',nextCycle:['card']})
+    const before=(await l.document<Statement>('bill'))!
+    assert.deepEqual(before.closingCharges,[{entry:'base-charge',counted:true}])
+    assert.equal(before.ledger,-100000)
+    assert.equal(before.deferred,-25013)
+    const valid=await adapter.backup()
+    for(const change of [
+      {closingCharges:[]},
+      {closingCharges:[{entry:'base-charge',counted:false}]},
+      {closingCharges:[{entry:'base-charge',counted:true},{entry:'late-charge',counted:false}]},
+      {ledger:-74987},
+    ]){
+      const altered=await rewrite(valid,(store,row)=>store==='documents'&&row.id==='bill'?{...row,...change}:undefined)
+      await assert.rejects(restoreVault(altered,phrase,true),/saved closing-charge membership|saved closing-payment snapshot/i)
+      assert.equal(canonical(await l.document<Statement>('bill')),canonical(before))
+      assert.equal((await l.document<Account>('card'))?.balance,-125013)
+    }
+    restored=await restoreVault(valid,phrase,true)
+    const after=new Ledger(restored)
+    assert.equal(canonical(await after.document<Statement>('bill')),canonical(before))
+    assert.equal((await after.document<Account>('card'))?.balance,-125013)
+  }finally{restored?.lock(false);adapter.lock(false)}
 })

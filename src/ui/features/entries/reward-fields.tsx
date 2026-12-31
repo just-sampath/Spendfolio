@@ -1,10 +1,12 @@
+import type { EntryField } from './field-contract'
+import { entryField, rewardRateFields } from './field-contract'
 import { useState } from 'react'
 import type { RewardRate } from '../../../domain/model'
 import { fmt, rupees, dateName, remainingBill } from '../../../domain/math'
 import { Field } from '../../shared/components/panels'
 import type { ScreenProps } from '../../shared/types'
 
-export const moneyInput = (label: string, name: string, initial?: number, required = false) => (
+export const moneyInput = (label: string, name: EntryField, initial?: number, required = false) => (
   <Field label={label}>
     <input
       type="text"
@@ -38,7 +40,7 @@ export function CreditApplication({
         bank-to-card repayment; the printed statement remains unchanged.
       </p>
       <Field label="Apply to statement (optional)" wide>
-        <select name="credit-statement" data-live="" value={id} onChange={(e) => setId(e.target.value)}>
+        <select name={entryField.creditStatement} data-live="" value={id} onChange={(e) => setId(e.target.value)}>
           <option value="">Do not assume application</option>
           {bills.map((b) => (
             <option key={b.id} value={b.id}>
@@ -50,8 +52,8 @@ export function CreditApplication({
       {id && (
         <>
           <div className="form-grid">
-            {moneyInput('Amount issuer applied (₹)', 'credit-applied', undefined, true)}
-            {moneyInput('Of that, confirmed minimum-due reduction (₹)', 'credit-minimum')}
+            {moneyInput('Amount issuer applied (₹)', entryField.creditApplied, undefined, true)}
+            {moneyInput('Of that, confirmed minimum-due reduction (₹)', entryField.creditMinimum)}
           </div>
           <p className="caption">Leave minimum-due reduction blank unless the issuer separately confirms it.</p>
         </>
@@ -59,13 +61,20 @@ export function CreditApplication({
     </fieldset>
   )
 }
-export function RateInputs({ prefix, rate }: { prefix: string; rate?: RewardRate }) {
+export function RateInputs({ prefix, rate }: { prefix: keyof typeof rewardRateFields; rate?: RewardRate }) {
   return (
     <div className="form-grid">
       <Field label="Number of points">
-        <input type="number" min="1" step="1" name={prefix + '-points'} defaultValue={rate?.points ?? 1} required />
+        <input
+          type="number"
+          min="1"
+          step="1"
+          name={rewardRateFields[prefix].points}
+          defaultValue={rate?.points ?? 1}
+          required
+        />
       </Field>
-      {moneyInput('Equal to value (₹)', prefix + '-value', rate?.value, true)}
+      {moneyInput('Equal to value (₹)', rewardRateFields[prefix].value, rate?.value, true)}
     </div>
   )
 }

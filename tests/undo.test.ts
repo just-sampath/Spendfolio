@@ -4,7 +4,7 @@ import { bill, Book, cardBook, emi, pay, spend } from './support/book'
 import { entryNow, monthReports, projectSlice, queryEvents } from '../src/data/queries'
 import { openShare } from '../src/domain/obligations'
 import { remainingBill } from '../src/domain/math'
-import type { Claim, Entry, Holding, Obligation, Reconciliation, Subscription } from '../src/domain/model'
+import type { Claim, Entry, Holding, Obligation, Reconciliation, Rollup, Subscription } from '../src/domain/model'
 
 const remove=(entry:string,day='2026-12-20')=>({id:'delete-'+entry,type:'delete',day,entry})
 const restore=(entry:string,day='2026-12-20')=>({id:'restore-'+entry,type:'restore',day,entry})
@@ -116,14 +116,20 @@ test('money that really came back on another day still counts as money in',async
   const b=await cardBook();await b.run({id:'rent',type:'purchase',day:'2026-12-01',funding:[{account:'bank',amount:100_00}],category:'home',shares:[]});await b.run({type:'reversal',day:'2026-12-05',entry:'rent'})
   assert.deepEqual([(await b.month()).cashIn,(await b.month()).cashOut],[100_00,100_00]);await b.restorable()
 })
-test('a correction saved by the earlier version stops counting as money in once restored',async()=>{
-  const b=await cardBook();await b.run({id:'first',type:'purchase',funding:[{account:'bank',amount:100_00}],category:'food',shares:[]});await b.run({id:'fix',type:'correct',day:'2026-12-02',entry:'first',reason:'User corrected posting'})
-  const reversal=(await b.ledger.entry('fix:reversal'))!,original=(await b.ledger.entry('first'))!,month=await b.month();delete original.voided
-  await b.adapter.compareAndWrite(await b.adapter.revision(),[{store:'entries',id:'fix:reversal',value:{...reversal,cashIn:100_00,cashOut:0} satisfies Entry,bucket:'2026-12',order:'01:fix:reversal'},{store:'entries',id:'first',value:original,bucket:'2026-12',order:'01:first'},{store:'months',id:'2026-12',value:{...month,cashIn:100_00,cashOut:100_00}}])
-  await b.run({type:'income',account:'bank',amount:1}) // the revision above has no operation; the next command's does
-  const rebuilt=(await b.restorable()).months.find(m=>m.month==='2026-12')!
-  assert.deepEqual([rebuilt.cashIn,rebuilt.cashOut],[1,0])
-  const report=(await monthReports(b.ledger,{report:true,through:'2026-12-31'})).at(-1)!;assert.deepEqual([report.cashIn,report.cashOut],[1,0])
+test('a month that counts a cancelled amount as money in, or hides money that came back, is refused and never corrected',async()=>{
+  const rent={id:'rent',type:'purchase',day:'2026-12-01',funding:[{account:'bank',amount:100_00}],category:'home',shares:[]}
+  for(const [undo,by,saved,wrong] of [
+    [{id:'fix',type:'correct',day:'2026-12-02'},'fix:reversal',[0,0],[100_00,100_00]],
+    [{id:'gone',type:'delete',day:'2026-12-02'},'gone:reversal',[0,0],[100_00,100_00]],
+    [{id:'back',type:'reversal',day:'2026-12-05'},'back',[100_00,100_00],[0,0]],
+  ] as const){
+    const b=await cardBook();await b.run(rent);await b.run({...undo,entry:'rent'});await b.restorable()
+    const month=b.adapter.records.get('months')!.get('2026-12') as Rollup,posting=b.adapter.records.get('entries')!.get(by) as Entry
+    assert.deepEqual([month.cashIn,month.cashOut],saved);assert.deepEqual([posting.cashIn,posting.cashOut+0],[saved[0],saved[1]-100_00])
+    // The posting and its month agree with each other, so only its date gives it away.
+    Object.assign(month,{cashIn:wrong[0],cashOut:wrong[1]});Object.assign(posting,{cashIn:wrong[0],cashOut:wrong[1]-100_00})
+    await assert.rejects(b.restorable(),/removes its cash movement/)
+  }
 })
 test('trip totals count a linked advance and refund whatever their dates',async()=>{
   const b=await cardBook();await b.run({type:'save',record:{type:'project',id:'trip',name:'Trip',kind:'trip',start:'2026-12-10',color:'#777390',people:[],status:'open'}})

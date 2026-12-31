@@ -18,18 +18,20 @@ import { Planning } from '../features/planning/planning'
 import { Accounts } from '../features/accounts/accounts'
 import { Activity } from '../features/activity/activity'
 import { Budgets } from '../features/planning/budgets'
-import { Cards } from '../features/cards/cards'
 import { Holdings } from '../features/holdings/holdings'
 import { People } from '../features/people/people'
-import { Plans } from '../features/planning/plans'
 import { Projects } from '../features/planning/projects'
-import { Reports } from '../features/reports/reports'
 import { loadView } from '../shared/components/recovery-boundary'
 import { Subscriptions } from '../features/planning/subscriptions'
 import type { Route, ScreenProps } from '../shared/types'
 import type { LucideIcon } from 'lucide-react'
 import type { ComponentType } from 'react'
 
+// Keep the daily book and its common navigation eager. These larger tools
+// load on first use; the release worker already makes their files offline-ready.
+const Cards = lazy(() => loadView(async () => ({ default: (await import('../features/cards/cards')).Cards })))
+const Plans = lazy(() => loadView(async () => ({ default: (await import('../features/planning/plans')).Plans })))
+const Reports = lazy(() => loadView(async () => ({ default: (await import('../features/reports/reports')).Reports })))
 const CardAnalytics = lazy(() => loadView(() => import('../features/cards/card-analytics')))
 interface Screen {
   name: string

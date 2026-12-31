@@ -1,9 +1,13 @@
 import { useId } from 'react'
-import { Delete, Keyboard } from 'lucide-react'
+import { Delete, Keyboard, Calculator } from 'lucide-react'
+import { Button } from '../../../shared/components/button'
 
 export function AmountKeypad({
   keypadOpen,
-  setKeypadOpen,
+  amountMethod,
+  showKeypad,
+  hideKeypad,
+  useDeviceKeyboard,
   saving,
   busy,
   mode,
@@ -11,7 +15,10 @@ export function AmountKeypad({
   changeAmount,
 }: {
   keypadOpen: boolean
-  setKeypadOpen: (open: boolean) => void
+  amountMethod: 'keypad' | 'keyboard'
+  showKeypad: () => void
+  hideKeypad: () => void
+  useDeviceKeyboard: () => void
   saving: boolean
   busy: boolean
   mode: string
@@ -43,37 +50,43 @@ export function AmountKeypad({
   }
   return (
     <>
-      {' '}
-      <button
-        type="button"
-        className="button secondary keypad-toggle"
-        disabled={saving}
-        aria-expanded={keypadOpen}
-        aria-controls={keypadId}
-        onClick={() => setKeypadOpen(!keypadOpen)}
-      >
-        <Keyboard size={17} aria-hidden="true" />
-        {keypadOpen ? 'Hide keypad' : 'Show keypad'}
-      </button>
+      <div className="entry-keypad-actions" data-draft-ui="">
+        <Button
+          className="keypad-toggle"
+          size="compact"
+          disabled={saving || busy}
+          aria-expanded={keypadOpen}
+          aria-controls={keypadId}
+          onClick={keypadOpen ? hideKeypad : showKeypad}
+        >
+          <Calculator size={16} aria-hidden="true" />
+          {keypadOpen ? 'Hide keypad' : 'Show keypad'}
+        </Button>
+        {amountMethod === 'keypad' && (
+          <Button className="keyboard-toggle" size="compact" disabled={saving || busy} onClick={useDeviceKeyboard}>
+            <Keyboard size={16} aria-hidden="true" /> Use device keyboard
+          </Button>
+        )}
+      </div>
       <div className="calculator-keys" id={keypadId} role="group" aria-label="Amount keypad">
         {[
-          '1',
-          '2',
-          '3',
-          '4',
-          '5',
-          '6',
           '7',
           '8',
           '9',
+          '4',
+          '5',
+          '6',
+          '1',
+          '2',
+          '3',
           '.',
           '0',
           mode === 'adjustment' ? 'sign' : '00',
           'backspace',
         ].map((key) => (
-          <button
+          <Button
             key={key}
-            className={'button secondary key-' + (key === 'backspace' ? 'backspace' : 'digit')}
+            className={'key-' + (key === 'backspace' ? 'backspace' : 'digit')}
             aria-label={
               key === 'backspace'
                 ? 'Erase last digit'
@@ -87,8 +100,8 @@ export function AmountKeypad({
             disabled={saving || busy}
             onClick={() => amountKey(key)}
           >
-            {key === 'backspace' ? <Delete size={19} /> : key === 'sign' ? '±' : key}
-          </button>
+            {key === 'backspace' ? <Delete size={19} aria-hidden="true" /> : key === 'sign' ? '±' : key}
+          </Button>
         ))}
       </div>
     </>

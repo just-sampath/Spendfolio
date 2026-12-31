@@ -1,3 +1,4 @@
+import { entryField } from '../field-contract'
 import { liquidKinds } from '../../../../domain/model'
 import { Field } from '../../../shared/components/panels'
 import type { FormRequest } from '../../../shared/types'
@@ -33,10 +34,10 @@ export function ReserveForm({
         <>
           <NameField initial={reserve?.name} />
           <Field label="Bank, wallet or cash account">
-            <Picker name="account" initial={reserve?.account} items={accOpts(liquid)} />
+            <Picker name={entryField.account} initial={reserve?.account} items={accOpts(liquid)} />
           </Field>
-          <Amount label="Amount to set aside (₹)" name="amount" initial={reserve?.amount} />
-          <Amount label="Optional target (₹)" name="goal" initial={reserve?.goal} required={false} />
+          <Amount label="Amount to set aside (₹)" name={entryField.amount} initial={reserve?.amount} />
+          <Amount label="Optional target (₹)" name={entryField.goal} initial={reserve?.goal} required={false} />
         </>
       }
     </FormShell>

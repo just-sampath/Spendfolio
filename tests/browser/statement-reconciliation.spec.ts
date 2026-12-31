@@ -1,7 +1,7 @@
 import { test,expect } from '@playwright/test'
 import type { Locator,Page } from '@playwright/test'
 import { fileURLToPath } from 'node:url'
-import { nav } from './navigation'
+import { nav, entryDescription } from './navigation'
 
 test.use({actionTimeout:12_000})
 
@@ -35,7 +35,7 @@ async function prepare(page:Page){
   await page.getByRole('button',{name:'New entry',exact:true}).click()
   const d=page.getByRole('dialog',{name:'New entry'})
   await d.getByLabel('Full amount (₹)').fill('180.25')
-  await d.getByLabel('Description',{exact:true}).fill('FICTIONAL COFFEE SHOP')
+  await (await entryDescription(d)).fill('FICTIONAL COFFEE SHOP')
   await d.getByLabel('Date',{exact:true}).fill('2026-11-05')
   await d.getByLabel('Time',{exact:true}).fill('12:15')
   await d.getByLabel('Category',{exact:true}).selectOption('food')
@@ -157,7 +157,7 @@ test('private offline PDF review links and posts explicitly, survives stale tab 
   await expect(banner).toContainText('₹0.00 paid')
   await banner.getByRole('button',{name:'Record payment'}).click()
   const repayment=page.getByRole('dialog',{name:'New entry'})
-  await repayment.getByLabel('Description',{exact:true}).fill('Fictional after-close payment')
+  await (await entryDescription(repayment)).fill('Fictional after-close payment')
   await repayment.getByLabel('Date',{exact:true}).fill('2026-12-05')
   await repayment.getByLabel('Time',{exact:true}).fill('11:35')
   await repayment.getByLabel('Funding account').selectOption({label:'Fictional bank · Bank account'})

@@ -83,6 +83,10 @@ export interface Statement {
   total: Paise
   minimum: Paise
   ledger: Paise
+  /** Closing-day payments present at this recording and their contribution to the saved close. */
+  closingPayments: { entry: Id; counted: boolean }[]
+  /** Then-active movable charge legs dated within the recorded cycle and their saved closing side. */
+  closingCharges: { entry: Id; counted: boolean }[]
   rounding: boolean
   paid: Paise
   roundingEntry?: Id
@@ -142,7 +146,7 @@ export interface Rewards {
   date: Day
   points: number
   note: string
-  kind?: 'earn' | 'adjust' | 'expire' | 'checkout' | 'statement-credit' | 'return'
+  kind: 'earn' | 'adjust' | 'expire' | 'checkout' | 'statement-credit' | 'return'
   entry?: Id
   rate?: RewardRate
   value?: Paise
@@ -601,6 +605,8 @@ export type Command =
         | 'type'
         | 'paid'
         | 'ledger'
+        | 'closingPayments'
+        | 'closingCharges'
         | 'creditApplied'
         | 'minimumCreditApplied'
         | 'sameDayCredit'
@@ -622,7 +628,7 @@ export type Command =
   | (Meta & { type: 'card-closing-preference'; card: Id; nextBill?: boolean })
   | (Meta & { type: 'statement-payment-allocation'; entry: Id; bill: Id; restore?: true; prior?: Id })
   | (Meta & { type: 'bill-link'; entry: Id; statement?: Id; amount?: Paise; minimum?: Paise; nextCycle?: Id[] })
-  | (Meta & { type: 'reward'; card: Id; points: number; kind?: 'earn' | 'adjust' | 'expire' })
+  | (Meta & { type: 'reward'; card: Id; points: number; kind: 'earn' | 'adjust' | 'expire' })
   | (Meta & { type: 'reward-program'; program: RewardProgram })
   | (Meta & { type: 'reward-credit'; card: Id; points: number; amount: Paise; statementCredit?: StatementCredit })
   | (Meta & { type: 'cashback-expectation'; purchase: Id; rateBps?: number; amount?: Paise })
@@ -678,6 +684,8 @@ export interface Reader {
   related?<T extends Document>(kind: T['type'], field: string, value: Id): Promise<T[]>
   /** Every entry that moved this account between two days, both included. */
   movements(account: Id, from: Day, through: Day): Promise<Entry[]>
+  /** Entries linked to one record across all accounts, with inclusive dates. */
+  linkedEntries(linked: Id, from: Day, through: Day): Promise<Entry[]>
   /** The command that recorded an entry, when this book still has it. */
   recorded?(id: Id): Promise<Command | undefined>
   operationRevision?(id: Id): Promise<number | undefined>

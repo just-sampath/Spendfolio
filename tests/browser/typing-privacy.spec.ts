@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import { fileURLToPath } from 'node:url'
-import { nav } from './navigation'
+import { nav, entryDescription } from './navigation'
 
 const phrase='invented typing privacy test passphrase'
 const tag='synthetic-typing-tag'
@@ -55,7 +55,7 @@ async function fillPurchase(page:Page,name:string,amount:string){
   const dialog=page.getByRole('dialog',{name:'New entry',exact:true})
   await expect(dialog.locator('form')).toHaveAttribute('autocomplete','off')
   await dialog.getByLabel('Full amount (₹)').fill(amount)
-  await dialog.getByLabel('Description',{exact:true}).fill(name)
+  await (await entryDescription(dialog)).fill(name)
   await dialog.getByLabel('Category',{exact:true}).selectOption('food')
   await dialog.locator('select[name=fund-account]').selectOption({label:'Fictional bank · Bank account'})
   await dialog.locator('summary').filter({hasText:/^Merchant, tags/}).click()

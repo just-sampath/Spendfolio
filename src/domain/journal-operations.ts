@@ -82,6 +82,12 @@ export class Overlay implements Reader {
     for (const e of this.entries.values()) if (moved(e)) rows.set(e.id, e)
     return structuredClone([...rows.values()])
   }
+  async linkedEntries(linked: Id, from: string, through: string) {
+    const rows = (await this.base.linkedEntries(linked, from, through)).filter((entry) => !this.entries.has(entry.id))
+    for (const entry of this.entries.values())
+      if (entry.linked === linked && entry.day >= from && entry.day <= through) rows.push(entry)
+    return structuredClone(rows)
+  }
   recorded(id: Id) {
     return this.operations.has(id)
       ? Promise.resolve(this.operations.get(id))

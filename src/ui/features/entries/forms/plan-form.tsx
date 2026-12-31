@@ -1,5 +1,7 @@
+import { entryField } from '../field-contract'
 import { useState } from 'react'
-import type { Entry } from '../../../../domain/model'
+import type { EntryLink } from './entry-link'
+import { requirePurchaseSelection } from './entry-link'
 import { CardFields } from '../card-fields'
 import { ownAccounts } from '../../../shared/arrange'
 import { Field } from '../../../shared/components/panels'
@@ -16,8 +18,7 @@ export function PlanForm({ form, label }: { form: FormProps<Extract<FormRequest,
   const base = useFormBase(p, label)
   const [cardMode, setCardMode] = useState(false)
   const [certainty, setCertainty] = useState<'estimated' | 'exact'>('exact')
-  const [linkedPurchase, setLinkedPurchase] = useState<Entry>(),
-    [linkedReference, setLinkedReference] = useState('')
+  const [purchaseLink, setEntryLink] = useState<EntryLink>({ kind: 'none' })
   const own = ownAccounts(data)
   const projectOpts = data.projects.map((s) => (
     <option value={s.id} key={s.id}>
@@ -33,14 +34,17 @@ export function PlanForm({ form, label }: { form: FormProps<Extract<FormRequest,
       ready={true}
       action="Save"
       saved="Saved to your money book"
-      command={(f) => planCommand(f, base, cardMode, certainty, req.purchase)}
+      command={(f) => {
+        requirePurchaseSelection(f, purchaseLink, req.purchase)
+        return planCommand(f, base, cardMode, certainty, req.purchase)
+      }}
     >
       {
         <>
           <NameField />
           <Field label="Card or loan">
             <Picker
-              name="debt"
+              name={entryField.debt}
               initial={req.account}
               items={accOpts(own.filter((a) => a.kind === 'card' || a.kind === 'loan'))}
             />
@@ -53,7 +57,7 @@ export function PlanForm({ form, label }: { form: FormProps<Extract<FormRequest,
           </Field>
           <ProjectField projectOpts={projectOpts} initial={req.project} />
           <Field label="Friend attribution (optional)">
-            <Picker name="person" initial={req.person} required={false} items={peopleOpts(data.accounts)} />
+            <Picker name={entryField.person} initial={req.person} required={false} items={peopleOpts(data.accounts)} />
           </Field>
           <label className="check wide">
             <input type="checkbox" checked={cardMode} onChange={(e) => setCardMode(e.target.checked)} /> Indian
@@ -61,10 +65,8 @@ export function PlanForm({ form, label }: { form: FormProps<Extract<FormRequest,
           </label>
           <LinkedPurchase
             purchase={req.purchase}
-            linkedPurchase={linkedPurchase}
-            setLinkedPurchase={setLinkedPurchase}
-            linkedReference={linkedReference}
-            setLinkedReference={setLinkedReference}
+            selection={purchaseLink}
+            selectPurchase={setEntryLink}
             recent={data.recent}
             voided={data.voided}
             mandatory={cardMode}
@@ -74,9 +76,9 @@ export function PlanForm({ form, label }: { form: FormProps<Extract<FormRequest,
           ) : (
             <>
               <label className="check wide">
-                <input type="checkbox" name="no-cost" /> No-cost label for an existing schedule
+                <input type="checkbox" name={entryField.noCost} /> No-cost label for an existing schedule
               </label>
-              <Amount label="Interest offset / subsidy (₹)" name="subsidy" initial={0} required={false} />
+              <Amount label="Interest offset / subsidy (₹)" name={entryField.subsidy} initial={0} required={false} />
             </>
           )}
           {certainty === 'exact' ? (
@@ -84,16 +86,16 @@ export function PlanForm({ form, label }: { form: FormProps<Extract<FormRequest,
           ) : (
             <>
               <Field label="Installments">
-                <input type="number" name="count" min={1} max={360} defaultValue={6} required />
+                <input type="number" name={entryField.count} min={1} max={360} defaultValue={6} required />
               </Field>
               <Field label="First due">
-                <input type="date" name="first" defaultValue={formDate} required />
+                <input type="date" name={entryField.first} defaultValue={formDate} required />
               </Field>
               {!cardMode && (
                 <>
-                  <Amount label="Principal total (₹)" name="principal" />
-                  <Amount label="Known interest total (₹)" name="interest" initial={0} />
-                  <Amount label="Known fees total (₹)" name="fee" initial={0} />
+                  <Amount label="Principal total (₹)" name={entryField.principal} />
+                  <Amount label="Known interest total (₹)" name={entryField.interest} initial={0} />
+                  <Amount label="Known fees total (₹)" name={entryField.fee} initial={0} />
                 </>
               )}
               <p className="notice wide">
