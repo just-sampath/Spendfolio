@@ -1,4 +1,4 @@
-import { addMonths, today } from '../../../domain/math'
+import { addMonths, LAST_DAY } from '../../../domain/math'
 import type { Account, Claim, Entry } from '../../../domain/model'
 import { previousPayer, purchasesToLink } from '../../../domain/statement-choices'
 import type { ReviewPosting } from '../../../domain/statement-reconciliation'
@@ -40,7 +40,7 @@ export function usePostingEvidence({
   const laterAccountsRead = useRead(paymentScope, rev, async () => {
     const accounts = await Promise.all(
       liquid.map(async (account) =>
-        (await ledger.movements(account.id, effective, today()))
+        (await ledger.movements(account.id, effective, LAST_DAY))
           .filter((entry) => entry.kind === 'opening')
           .map((entry) => ({ name: account.name, day: entry.day })),
       ),

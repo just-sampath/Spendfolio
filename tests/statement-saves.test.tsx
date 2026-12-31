@@ -14,6 +14,7 @@ import { PostForm } from '../src/ui/features/statements/post-form'
 import { StatementValidate } from '../src/ui/features/statements/statement-validate'
 import { UndoImport } from '../src/ui/features/statements/undo-import'
 import { Book, emi, spend } from './support/book'
+import { atClock } from './support/clock'
 import { settled } from './support/open-form'
 import type { Step } from './support/open-form'
 import { renderedForm } from './support/rendered-form'
@@ -158,6 +159,19 @@ test('a payment from one account takes the typed time and moves only that accoun
   await assertPosted(review, stored, 'payment', 500_05)
   assert.equal(await book.balance('bank'), 100_000_00 - 500_05)
   await book.restorable()
+})
+
+test('the note about a source added later does not depend on the device clock', async () => {
+  const { review } = await ui.stagedBook(statement([payment(500_05)]), async (book) => {
+    await book.run({
+      ...{ type: 'account', day: '2026-12-10', opening: 100_00 },
+      account: { type: 'account', id: 'later', name: 'Later bank', kind: 'bank', balance: 0 },
+    })
+  })
+  await review.confirm({ type: 'cycle', cycle: november })
+  await review.saved()
+  const form = await atClock('2026-12-01T10:00:00', () => postForm(review, 'payment'))
+  assert.match(form.html.replaceAll('<!-- -->', ''), /Added after this payment: Later bank \(/)
 })
 
 test('a payment from two sources keeps both amounts and the linked purchase', async () => {
