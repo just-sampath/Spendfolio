@@ -136,7 +136,9 @@ export function CreditFields({
 export function CardPaymentFields({
   data,
   purchase,
-  statement,
+  day,
+  paymentBill,
+  setPaymentBill,
   selectedCard,
   setCard,
   typedAmount,
@@ -146,9 +148,18 @@ export function CardPaymentFields({
   setEntryLink,
 }: Pick<
   EntryState,
-  'selectedCard' | 'setCard' | 'typedAmount' | 'rows' | 'setPaymentTotal' | 'purchaseLink' | 'setEntryLink'
+  | 'selectedCard'
+  | 'setCard'
+  | 'paymentBill'
+  | 'setPaymentBill'
+  | 'typedAmount'
+  | 'rows'
+  | 'setPaymentTotal'
+  | 'purchaseLink'
+  | 'setEntryLink'
 > &
-  Pick<EntryRequest, 'purchase' | 'statement'> & {
+  Pick<EntryRequest, 'purchase'> & {
+    day: string
     data: Pick<ScreenProps['data'], 'accounts' | 'statements' | 'recent'>
   }) {
   // A link that is already set must be seen. After that, only the person opens or closes it.
@@ -168,7 +179,13 @@ export function CardPaymentFields({
           {accOpts(cards)}
         </Select>
       </Field>
-      <BillField statements={data.statements} card={selectedCard} initial={statement} />
+      <BillField
+        statements={data.statements}
+        card={selectedCard}
+        day={day}
+        selected={paymentBill}
+        onPick={setPaymentBill}
+      />
       <FundingRows
         data={data}
         mode="payment"

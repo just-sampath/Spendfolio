@@ -173,7 +173,7 @@ export function EntryModeFields({
   state,
 }: {
   data: Pick<ScreenProps['data'], 'accounts' | 'statements' | 'recent' | 'catalog'>
-  req: Pick<EntryRequest, 'action' | 'account' | 'person' | 'purchase' | 'statement'>
+  req: Pick<EntryRequest, 'action' | 'account' | 'person' | 'purchase'>
   state: Pick<
     EntryState,
     | 'mode'
@@ -195,6 +195,8 @@ export function EntryModeFields({
     | 'setRefundOwner'
     | 'selectedCard'
     | 'setCard'
+    | 'paymentBill'
+    | 'setPaymentBill'
     | 'typedAmount'
     | 'setPaymentTotal'
     | 'adjusted'
@@ -249,7 +251,9 @@ export function EntryModeFields({
         <CardPaymentFields
           data={data}
           purchase={req.purchase}
-          statement={req.statement}
+          day={state.entryDay ?? state.formDate}
+          paymentBill={state.paymentBill}
+          setPaymentBill={state.setPaymentBill}
           selectedCard={state.selectedCard}
           setCard={state.setCard}
           typedAmount={state.typedAmount}

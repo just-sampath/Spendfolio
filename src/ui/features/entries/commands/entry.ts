@@ -3,6 +3,7 @@ import type { SubmittedForm } from '../../../shared/forms/form-data'
 import { checkEditorSubmission, entryField, refundShareField } from '../field-contract'
 import type {
   Account,
+  BillPaymentChoice,
   Command,
   Entry,
   Claim,
@@ -13,6 +14,7 @@ import type {
 } from '../../../../domain/core/model'
 import { must, parseMoney, sum } from '../../../../domain/core/math'
 import { renewalDue } from '../../../../domain/ledger/renewals'
+import { live } from '../../../../domain/statements/statements'
 import type { FormBase } from './meta'
 import { entryMeta } from './meta'
 import type { formMeta } from './meta'
@@ -31,17 +33,31 @@ import {
 import type { EntryMode } from '../../../shared/core/types'
 
 export const inPrintedBill = 'in-printed-bill'
-/** Only its owner knows which side of the close a closing-day payment fell on. */
-export const billChoice = (f: SubmittedForm, card: string, day: string, statements: Statement[]) => {
-  const choice = optional(f, entryField.statement),
-    closed = statements.find((s) => s.card === card && s.close === day)
-  if (choice === inPrintedBill) return closed ? { beforeClose: true as const } : {}
-  if (closed && !choice)
-    throw new Error(
-      closed.name +
-        ' closed on this date. Under Link statement, choose that bill if you paid after it closed, or “Already in the bill that closed that day”.',
+export const printedBillOption = (bill: string) => inPrintedBill + ':' + bill
+
+export function paymentBillOptions(statements: Statement[], card: string, day: string) {
+  const eligible = statements.filter((bill) => live(bill) && bill.card === card && bill.close <= day)
+  return { eligible, closed: eligible.find((bill) => bill.close === day) }
+}
+
+/** Tie the selected intent to the same statement (or absence) that the form showed. */
+export const billChoice = (f: SubmittedForm, card: string, day: string, statements: Statement[]): BillPaymentChoice => {
+  const choice = optional(f, entryField.statement)
+  const { eligible, closed } = paymentBillOptions(statements, card, day)
+  const expectedClosingBill = closed?.id ?? null
+  if (choice === inPrintedBill || choice?.startsWith(inPrintedBill + ':')) {
+    must(
+      closed && choice === printedBillOption(closed.id),
+      'The closing bill changed. Choose again under Link statement.',
     )
-  return { statement: choice }
+    return { beforeClose: true, expectedClosingBill }
+  }
+  must(
+    !choice || eligible.some((bill) => bill.id === choice),
+    'That bill is not available on this date. Choose again under Link statement.',
+  )
+  must(!closed || choice, 'A bill closed on this date. Under Link statement, choose how this payment relates to it.')
+  return { statement: choice, expectedClosingBill }
 }
 
 type PostingMeta = ReturnType<typeof formMeta> & { receipt?: string }

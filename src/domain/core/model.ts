@@ -564,6 +564,13 @@ export interface Meta {
   tags?: string[]
   receipt?: Id
 }
+/** A persisted manual choice is tied to the live closing bill that was shown.
+ * Undefined means the posting came from a non-form path; null is a checked absence. */
+export interface BillPaymentChoice {
+  statement?: Id
+  beforeClose?: true
+  expectedClosingBill?: Id | null
+}
 export type Command =
   | StatementSessionCommand
   | (Meta & { type: 'statement-preferences'; preferences: StatementPreferences })
@@ -597,7 +604,7 @@ export type Command =
     })
   | (Meta & { type: 'transfer'; from: Id; to: Id; amount: Paise })
   | (Meta & { type: 'adjustment' | 'valuation'; account: Id; amount: Paise; absolute?: boolean })
-  | (Meta & { type: 'card-payment'; funding: Funding[]; card: Id; statement?: Id; purchase?: Id; beforeClose?: true })
+  | (Meta & BillPaymentChoice & { type: 'card-payment'; funding: Funding[]; card: Id; purchase?: Id })
   | (Meta & {
       type: 'statement'
       statement: Omit<
@@ -645,15 +652,14 @@ export type Command =
   | (Meta & { type: 'loan-revise'; plan: Id; terms: LoanTerms })
   | (Meta & { type: 'loan-contribution'; plan: Id; account: Id; amount: Paise })
   | (Meta & { type: 'plan'; plan: Plan })
-  | (Meta & {
-      type: 'emi-payment'
-      plan: Id
-      installment: Id
-      funding: Funding[]
-      statement?: Id
-      beforeClose?: true
-      loanActual?: { principal: Paise; interest: Paise; fee: Paise; reserve: Paise; next: Day }
-    })
+  | (Meta &
+      BillPaymentChoice & {
+        type: 'emi-payment'
+        plan: Id
+        installment: Id
+        funding: Funding[]
+        loanActual?: { principal: Paise; interest: Paise; fee: Paise; reserve: Paise; next: Day }
+      })
   | (Meta & { type: 'emi-convert'; plan: Id })
   | (Meta & { type: 'emi-adopt'; plan: Plan; source: Id; first: number; total: number })
   | (Meta & { type: 'emi-tax'; card: Id; amount: Paise; plan?: Id; installment?: Id; reference?: string })

@@ -1,4 +1,4 @@
-import type { Entry, Id, Statement, Plan, StatementCredit, Day } from '../core/model'
+import type { BillPaymentChoice, Entry, Id, Statement, Plan, StatementCredit, Day } from '../core/model'
 import { money, must, sum, remainingBill, remainingMinimum } from '../core/math'
 import { canPostNextCycle, cardDelta, isPayment, live, paidCard, statementPaid } from '../statements/statements'
 import { inferredAfterClose, sourcePlacements } from '../statements/statement-attribution'
@@ -79,7 +79,7 @@ export const repay = async (write: Write, s: Statement) => {
   s.paid = statementPaid(s.total, s.creditApplied ?? 0, after, s.sameDayPayment ?? 0)
   write.put(s)
 }
-export const oneSide = (write: Write, cmd: { beforeClose?: true; statement?: Id }) =>
+export const oneSide = (write: Write, cmd: BillPaymentChoice) =>
   must(
     cmd.beforeClose === undefined || (cmd.beforeClose === true && (!cmd.statement || Boolean(write.was))),
     'A before-close payment cannot also be applied explicitly to the closing bill.',
@@ -87,15 +87,25 @@ export const oneSide = (write: Write, cmd: { beforeClose?: true; statement?: Id 
 export const allocateBill = async (
   write: Write,
   card: Id,
-  id: Id | undefined,
+  command: BillPaymentChoice & { day: Day },
   amount: number,
-  day: string,
   e: Entry,
-  beforeClose = false,
 ) => {
-  if (id) {
-    const s = await write.requireDoc<Statement>(id, 'statement')
-    must(live(s) && s.card === card && day >= s.close, 'Choose a statement for this card which has already closed.')
+  const { statement: id, day, beforeClose, expectedClosingBill } = command
+  const bills = await cardBills(write, card)
+  if (id)
+    must(
+      bills.some((s) => s.id === id && s.close <= day),
+      'Choose a statement for this card which has already closed.',
+    )
+  if (expectedClosingBill !== undefined && !write.was) {
+    const closing = bills.find((s) => s.close === day)
+    must(
+      (closing?.id ?? null) === expectedClosingBill,
+      'The closing bill changed. Review Link statement before saving.',
+    )
+    must(!beforeClose || closing, 'Choose the closing bill that already includes this payment.')
+    must(!closing || beforeClose || id, 'Confirm which side of the closing bill this payment belongs to.')
   }
   // A payment on the closing day counts towards that bill unless it was already
   // in the printed total. A selected older bill is not confirmation that the
@@ -104,7 +114,7 @@ export const allocateBill = async (
     delete e.statement
     return
   }
-  const eligible = (await cardBills(write, card))
+  const eligible = bills
     .filter(
       (s) =>
         s.close < day ||

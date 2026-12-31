@@ -6,7 +6,7 @@ import { dateName, fmt } from '../../../../domain/core/math'
 import { Field } from '../../../shared/components/panels'
 import type { ScreenProps } from '../../../shared/core/types'
 import { Picker, accOpts } from './form-fields'
-import { inPrintedBill } from '../commands/entry'
+import { paymentBillOptions, printedBillOption } from '../commands/entry'
 import type { EntryLink } from './entry-link'
 import { recentEntryLink, referencedEntryLink } from './entry-link'
 import { TextArea, TextInput } from '../../../shared/components/inputs'
@@ -151,32 +151,48 @@ export function ProjectField({ initial, projectOpts }: { initial?: string; proje
     </Field>
   )
 }
-export function BillField({ initial, card, statements }: { initial?: string; card: string; statements: Statement[] }) {
+export function BillField({
+  card,
+  day,
+  statements,
+  selected,
+  onPick,
+}: {
+  card: string
+  day: string
+  statements: Statement[]
+  selected: string
+  onPick: (id: string) => void
+}) {
+  const { eligible, closed } = paymentBillOptions(statements, card, day)
+  const printedOption = closed && printedBillOption(closed.id)
+  const unavailable = Boolean(selected && selected !== printedOption && !eligible.some((bill) => bill.id === selected))
   return (
     <Field
-      label="Link statement (optional)"
-      hint="On the day a bill closes, choose that bill if you paid after it closed."
+      label={closed ? 'Link statement' : 'Link statement (optional)'}
+      hint={
+        closed
+          ? 'Choose the closing bill if you paid after it closed.'
+          : 'Only bills closed by the payment date are listed.'
+      }
       wide
     >
       <Picker
-        key={card}
         name={entryField.statement}
-        initial={initial}
+        selected={selected}
+        onPick={onPick}
         items={
           <>
-            {statements
-              .filter((s) => s.card === card)
-              .map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name} · {dateName(s.close)}
-                </option>
-              ))}
-            {statements.some((s) => s.card === card) && (
-              <option value={inPrintedBill}>Already in the bill that closed that day</option>
-            )}
+            {unavailable && <option value={selected}>Previous choice no longer applies. Choose again.</option>}
+            {eligible.map((bill) => (
+              <option key={bill.id} value={bill.id}>
+                {bill.name} · {dateName(bill.close)}
+              </option>
+            ))}
+            {printedOption && <option value={printedOption}>Already in the bill that closed that day</option>}
           </>
         }
-        required={false}
+        required={Boolean(closed)}
       />
     </Field>
   )

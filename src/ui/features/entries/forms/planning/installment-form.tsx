@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { entryField } from '../../field-contract'
 import { liquidKinds } from '../../../../../domain/core/model'
 import { dateName, fmt, localTime, installmentDue } from '../../../../../domain/core/math'
@@ -22,7 +23,8 @@ export function InstallmentForm({
   const base = useFormBase(p, label, req.id)
   const plan = data.plans.find((x) => x.id === req.id),
     installment = plan?.installments.find((i) => i.id === req.schedule)
-  const formDate = base.day
+  const [day, setDay] = useState(base.day)
+  const [bill, setBill] = useState('')
 
   return (
     <FormShell
@@ -43,7 +45,7 @@ export function InstallmentForm({
           </p>
           <NameField initial={plan?.name ? plan.name + ' installment' : undefined} caption={'Description'} />
           <Field label="Date">
-            <DateInput name={entryField.day} defaultValue={formDate} required />
+            <DateInput name={entryField.day} value={day} onChange={(event) => setDay(event.target.value)} required />
           </Field>
           <Field label="Time">
             <TimeInput name={entryField.time} defaultValue={localTime()} required />
@@ -54,7 +56,9 @@ export function InstallmentForm({
             permitted={[...liquidKinds, 'person']}
             firstAmount={installment ? installmentDue(installment) : undefined}
           />
-          {plan && <BillField statements={data.statements} card={plan.debt} />}
+          {plan && (
+            <BillField statements={data.statements} card={plan.debt} day={day} selected={bill} onPick={setBill} />
+          )}
           <p className="notice wide">
             Partial payments cover fees, then interest, then principal. Include only the part not already recorded as a
             separate card payment.
