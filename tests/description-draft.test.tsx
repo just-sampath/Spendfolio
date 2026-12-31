@@ -9,9 +9,11 @@ import type { Draft } from '../src/ui/features/entries/form-draft'
 import { entryCommand } from '../src/ui/features/entries/commands/entry'
 import { entryDefaults, oneNoteEntry } from '../src/ui/features/entries/commands/entry-defaults'
 import Forms from '../src/ui/features/entries/forms'
-import { CustomDescription } from '../src/ui/features/entries/forms/entry-context-fields'
+import { CustomDescription, EntryMetadata } from '../src/ui/features/entries/forms/entry-context-fields'
 import type { EntryMode, EntryRequest, ScreenProps } from '../src/ui/shared/types'
 import { renderedForm } from './support/rendered-form'
+import { entryAfter } from './support/entry-steps'
+import type { EntryState } from './support/entry-steps'
 
 class InputControl {
   readonly type = 'text'
@@ -192,6 +194,35 @@ test('intentional custom labels stay in their own mode, are visible on return, a
   assert.equal(entry?.amount, 2217)
   assert.equal(entry?.note, 'Chai with friends')
   assert.equal(entry?.label, 'Evening cafe')
+})
+
+test('a note carried to an entry type that folds it away opens its section', async () => {
+  const p = await workspace()
+  const leave = (typed: Partial<Record<'note' | 'merchant' | 'tags', string>>, next: EntryMode) => (state: EntryState) => {
+    state.formRef.current = form(...Object.entries(typed).map(([name, value]) => new InputControl(name, value)))
+    state.selectMode(next)
+  }
+  const open = (noteVisible: boolean, ...steps: ((state: EntryState) => void)[]) =>
+    withControls(() => {
+      const req = request('income')
+      const { html } = entryAfter(p, req, steps, (state) => (
+        <EntryMetadata data={p.data} req={req} state={state} singleNote={false} noteVisible={noteVisible} />
+      ))
+      assert.equal(renderedForm(html).has(entryField.note), !noteVisible)
+      return /<details[^>]* open=""/.test(html)
+    })
+  const empty = { note: '', merchant: '', tags: '' }
+  const typed = { ...empty, note: 'Chai with friends' }
+  assert.equal(open(false), false)
+  assert.equal(open(false, leave(empty, 'lend')), false)
+  assert.equal(open(false, leave({ ...empty, note: ' \n' }, 'lend')), false)
+  for (const mode of ['lend', 'refund', 'card-payment', 'adjustment'] as const)
+    assert.equal(open(false, leave(typed, mode)), true, mode)
+  // Back where the note has its own place, only what else was typed in the section keeps it open.
+  const back = (kept: typeof empty) => open(true, leave(typed, 'lend'), leave(kept, 'income'))
+  assert.equal(back(typed), false)
+  assert.equal(back({ ...typed, merchant: 'Corner cafe' }), true)
+  assert.equal(back({ ...typed, tags: 'weekend' }), true)
 })
 
 test('the required and optional roles within a mode cannot restore each other', () =>

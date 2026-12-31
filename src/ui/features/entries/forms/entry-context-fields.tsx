@@ -65,16 +65,18 @@ export function EntryMetadata({
   singleNote,
   noteVisible,
 }: EntrySectionProps & { singleNote: boolean; noteVisible: boolean }) {
-  const { mode, originalEntry, receiptName, setReceiptName } = state
+  const { mode, originalEntry, receiptName, setReceiptName, drafted } = state
   const { dup, template } = state.defaults
   const receiptAllowed = mode !== 'amend' && req.action !== 'correct'
   const metadataLabel = ['Merchant', 'tags', ...(!noteVisible ? ['note'] : []), ...(receiptAllowed ? ['receipt'] : [])]
   const summary = metadataLabel.slice(0, -1).join(', ') + ' & ' + metadataLabel.at(-1)
+  // Text carried over from another entry type is saved with this one, so it must be seen.
+  const carried = (!noteVisible && drafted(entryField.note)) || drafted(entryField.merchant) || drafted(entryField.tags)
   return (
     <>
       {singleNote && <CustomDescription key={titleSlot(mode, false)} mode={mode} initial={state.draftCustomTitle} />}
       {mode !== 'reversal' && (
-        <details className="wide form-details" open={mode === 'amend' || undefined}>
+        <details className="wide form-details" open={mode === 'amend' || carried || undefined}>
           <summary>
             {summary} <ChevronDown size={15} />
           </summary>
