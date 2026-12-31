@@ -85,13 +85,7 @@
   }
   .review-detail-grid .schedule-table .schedule-cols strong[role=cell] {grid-area:1/1}
   .review-detail-grid .schedule-table .schedule-cols span[role=cell]:last-child {grid-area:1/2;justify-self:end;text-align:end}
-  .review-detail-grid .schedule-table .schedule-cols span[role=cell]:nth-child(2)::before {content:"Principal"}
-  .review-detail-grid .schedule-table .schedule-cols span[role=cell]:nth-child(3)::before {content:"Interest"}
-  .review-detail-grid .schedule-table .schedule-cols span[role=cell]:nth-child(4)::before {content:"Fees"}
-  .review-detail-grid .schedule-table .schedule-cols span[role=cell]:nth-child(5)::before {content:"Outstanding"}
-  .review-detail-grid .card-schedule .schedule-cols span[role=cell]:nth-child(3)::before {content:"Interest + GST"}
-  .review-detail-grid .card-schedule .schedule-cols span[role=cell]:nth-child(4)::before {content:"Fees + GST"}
-  .review-detail-grid .card-schedule .schedule-cols span[role=cell]:nth-child(5)::before {content:"Card charge"}
+  .review-detail-grid .schedule-table .schedule-cols span[role=cell][data-label]::before {content:attr(data-label)}
   .review-detail-grid .schedule-table .schedule-cols span[role=cell]:not(:last-child)::before {display:block;font-size:.73rem;color:var(--muted);font-weight:650}
   .review-detail-grid .schedule-cols .button.small {min-height:44px}
 }

@@ -465,13 +465,7 @@ dl,dd,dt {margin:0}
   .schedule-table .schedule-cols{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 12px;min-height:0;padding:11px 0;font-size:.83rem}
   .schedule-table .schedule-cols strong[role=cell]{grid-column:1;grid-row:1;font-size:.86rem}
   .schedule-table .schedule-cols span[role=cell]:last-child{grid-column:2;grid-row:1;justify-self:end}
-  .schedule-table .schedule-cols span[role=cell]:nth-child(2)::before{content:"Principal"}
-  .schedule-table .schedule-cols span[role=cell]:nth-child(3)::before{content:"Interest"}
-  .schedule-table .schedule-cols span[role=cell]:nth-child(4)::before{content:"Fees"}
-  .schedule-table .schedule-cols span[role=cell]:nth-child(5)::before{content:"Outstanding"}
-  .card-schedule .schedule-cols span[role=cell]:nth-child(3)::before{content:"Interest + GST"}
-  .card-schedule .schedule-cols span[role=cell]:nth-child(4)::before{content:"Fees + GST"}
-  .card-schedule .schedule-cols span[role=cell]:nth-child(5)::before{content:"Card charge"}
+  .schedule-table .schedule-cols span[role=cell][data-label]::before{content:attr(data-label)}
   .schedule-table .schedule-cols span[role=cell]:not(:last-child)::before{display:block;font-size:.69rem;color:var(--muted);font-weight:650}
   .schedule-table .schedule-cols .button.small{min-height:42px;padding:7px 12px;font-size:.76rem}
   .receipt-row .button,.receipt-row .text-button{min-height:42px}

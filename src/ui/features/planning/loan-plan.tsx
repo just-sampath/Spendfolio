@@ -118,16 +118,16 @@ function LoanSchedule({
               {dateName(i.due, true)}
               <small>{fmt(installmentPaid(i))} paid</small>
             </strong>
-            <span role="cell">
+            <span role="cell" data-label="Principal">
               <Money value={i.principal} />
             </span>
-            <span role="cell">
+            <span role="cell" data-label="Interest">
               <Money value={i.interest} />
             </span>
-            <span role="cell">
+            <span role="cell" data-label="Fees">
               <Money value={i.fee} />
             </span>
-            <span role="cell">
+            <span role="cell" data-label="Outstanding">
               <Money value={installmentDue(i)} />
             </span>
             <span role="cell">

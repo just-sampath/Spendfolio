@@ -175,22 +175,22 @@ function CardSchedule({
                   <small>Counts on {dateName(actual.day, true)}</small>
                 )}
               </strong>
-              <span role="cell">
+              <span role="cell" data-label="Principal">
                 <Money value={row.principal} />
                 {i.prior && i.prior.principal !== row.principal && <small>Previously {fmt(i.prior.principal)}</small>}
               </span>
-              <span role="cell">
+              <span role="cell" data-label="Interest + GST">
                 <Money value={row.interest} />
                 <small>
                   +{fmt(sum([row.interestGst, delayedTax]))}
                   {actual?.laterTax ? ' · includes ' + fmt(delayedTax) + ' billed separately on a later statement' : ''}
                 </small>
               </span>
-              <span role="cell">
+              <span role="cell" data-label="Fees + GST">
                 <Money value={row.fee} />
                 <small>+{fmt(row.feeGst)}</small>
               </span>
-              <span role="cell">
+              <span role="cell" data-label="Card charge">
                 <Money value={sum([billTotal(row), delayedTax])} />
                 {row.adjustment !== 0 && <small>{fmt(row.adjustment)} rounding</small>}
               </span>
