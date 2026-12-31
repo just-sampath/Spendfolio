@@ -215,7 +215,7 @@ export function CardPosting({
           </p>
         </>
       )}
-      <Tick wide required>
+      <Tick wide name={entryField.confirmed} required>
         The issuer has already posted this movement
       </Tick>
     </>

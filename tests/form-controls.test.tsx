@@ -524,12 +524,12 @@ const forms: Record<Exclude<FormMode, 'entry'>, Cases> = {
   },
   'reward-credit': () => {
     const req = { kind: 'reward-credit', account: 'card' } as const
-    const fill = { points: '20', 'actual-credit': '24.00' }
+    const fill = { points: '20', 'actual-credit': '24.00', confirmed: 'on' }
     return [
-      opened(req, 'card title day time points actual-credit credit-statement (checkbox)', { fill }),
+      opened(req, 'card title day time points actual-credit credit-statement confirmed', { fill }),
       opened(
         req,
-        'card title day time points actual-credit credit-statement credit-applied credit-minimum (checkbox)',
+        'card title day time points actual-credit credit-statement credit-applied credit-minimum confirmed',
         { redraw: creditApplied, fill: { ...fill, ...applied } },
       ),
     ]
@@ -586,11 +586,11 @@ const forms: Record<Exclude<FormMode, 'entry'>, Cases> = {
     const req = { kind: 'card-emi-post', id: 'display-emi', schedule: unpaid('display-emi').id } as const
     const left = principalLeft(planOf('display-emi'))
     const billed =
-      'title day time actual-principal actual-interest actual-interest-gst actual-fee actual-fee-gst actual-rounding remaining actual-statement (checkbox)'
-    const charged = { ...actual, 'actual-statement': 'dec-neo', day: '2026-12-19' }
-    const offset = { 'offset-account': 'main', 'offset-amount': '15.15' }
+      'title day time actual-principal actual-interest actual-interest-gst actual-fee actual-fee-gst actual-rounding remaining actual-statement confirmed'
+    const charged = { ...actual, 'actual-statement': 'dec-neo', day: '2026-12-19', confirmed: 'on' }
+    const offset = { 'offset-account': 'main', 'offset-amount': '15.15', confirmed: 'on' }
     return [
-      opened({ ...req, id: 'new-emi', entryKind: 'convert' }, 'title day time (checkbox)'),
+      opened({ ...req, id: 'new-emi', entryKind: 'convert' }, 'title day time confirmed', { fill: { confirmed: 'on' } }),
       opened({ ...req, entryKind: 'bill' }, billed, {
         fill: { ...charged, 'actual-principal': '100.10', remaining: rupees(left - 10010) },
       }),
@@ -600,7 +600,7 @@ const forms: Record<Exclude<FormMode, 'entry'>, Cases> = {
       ...[null, 'on'].map((clawback) =>
         opened(
           { ...req, id: 'cashback-emi', entryKind: 'offset' },
-          'title day time offset-account offset-amount clawback (checkbox)',
+          'title day time offset-account offset-amount clawback confirmed',
           { fill: { ...offset, clawback } },
         ),
       ),
@@ -1047,12 +1047,12 @@ test('the amounts of a credit are never dropped when its bill is gone', async ()
     ['credit-minimum', '1.05'],
   ]
   for (const save of [
-    await opened({ kind: 'reward-credit', account: 'card' }, '', { fill: { points: '20', 'actual-credit': '24.00' } }),
+    await opened({ kind: 'reward-credit', account: 'card' }, '', { fill: { points: '20', 'actual-credit': '24.00', confirmed: 'on' } }),
     await editor('cashback', '', { req: { account: 'card', purchase: bought.id }, fill: { amount: '10.10' } }),
     // Neither form asks about a bill here, because the account has none.
     await opened({ kind: 'reward-credit', account: 'card' }, '', {
       data: { ...p.data, statements: [] },
-      fill: { points: '20', 'actual-credit': '24.00' },
+      fill: { points: '20', 'actual-credit': '24.00', confirmed: 'on' },
     }),
     await editor('cashback', '', {
       req: { purchase: bought.id },

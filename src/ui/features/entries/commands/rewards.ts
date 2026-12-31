@@ -1,4 +1,5 @@
 import { entryField } from '../field-contract'
+import { ticked } from '../../../shared/form-data'
 import type { SubmittedForm } from '../../../shared/form-data'
 import type { Command, RewardProgram, Statement } from '../../../../domain/model'
 import { must, parseMoney, validTime } from '../../../../domain/math'
@@ -39,6 +40,7 @@ export function rewardCreditCommand(f: SubmittedForm, base: FormBase, statements
   const card = value(f, entryField.card)
   const points = value(f, entryField.points)
   must(card && points, 'Choose the card and enter the actual points redeemed.')
+  must(ticked(f, entryField.confirmed), 'Confirm that the issuer has posted this credit.')
   const meta = {
     id: base.operation,
     day: submittedDate(f),

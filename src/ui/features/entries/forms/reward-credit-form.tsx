@@ -89,7 +89,7 @@ export function RewardCreditForm({ form }: { form: FormProps<Extract<FormRequest
           already posted by your issuer, not a request for redemption.
         </p>
         <CreditApplication key={card} statements={p.data.statements} card={card} />
-        <Tick wide required>
+        <Tick wide name={entryField.confirmed} required>
           Issuer has posted this credit and deducted the points.
         </Tick>
       </>

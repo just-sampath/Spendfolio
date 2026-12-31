@@ -258,7 +258,7 @@ test('date-bearing editors reject lost, empty or impossible dates rather than us
       prepare: (data) => accountCommand(data, base, 'bank'), timed: true },
     { name: 'reward points', data: readControls(p, { kind: 'rewards', account: 'card' }, {points:'2'}),
       prepare: (data) => pointsCommand(data, base) },
-    { name: 'statement reward credit', data: readControls(p, { kind: 'reward-credit', account: 'card' }, {points:'10', 'actual-credit':'12.00', time}),
+    { name: 'statement reward credit', data: readControls(p, { kind: 'reward-credit', account: 'card' }, {points:'10', 'actual-credit':'12.00', confirmed:'on', time}),
       prepare: (data) => rewardCreditCommand(data, base, p.data.statements), timed: true },
     { name: 'loan revised on selected day', data: readControls(p, { kind: 'loan-revise', id:loan.id }, {apr:'8.25', emi:'10000.77', first:'2027-01-07'}),
       prepare: (data) => loanReviseCommand(data, base, loan) },
@@ -272,7 +272,7 @@ test('date-bearing editors reject lost, empty or impossible dates rather than us
       prepare: (data) => reconcileCommand(data, base, account), timed: true },
     ...(['convert','bill','offset','close'] as const).map(mode => ({
       name: 'issuer ' + mode,
-      data: readControls(p, {kind:'card-emi-post' as const, id:cardPlan.id, entryKind:mode, schedule:cardRow.id}, {time}),
+      data: readControls(p, {kind:'card-emi-post' as const, id:cardPlan.id, entryKind:mode, schedule:cardRow.id}, {time, confirmed:'on'}),
       prepare: (data:SubmittedForm) => emiPostingCommand(data, base, mode, cardPlan, cardRow), timed: true, titled: true,
     })),
   ]
@@ -670,7 +670,7 @@ const forms: Record<Exclude<FormMode, 'entry'>, FormCase> = {
     const data = readControls(
       p,
       { kind: 'card-emi-post', id: plan.id, entryKind: 'bill', schedule: installment.id },
-      { time },
+      { time, confirmed: 'on' },
     )
     return save(p, emiPostingCommand(data, base, 'bill', plan, installment), {
       type: 'emi-bill',
@@ -763,7 +763,7 @@ const forms: Record<Exclude<FormMode, 'entry'>, FormCase> = {
     const data = readControls(
       p,
       { kind: 'reward-credit', account: 'card' },
-      { 'actual-credit': '12.00', points: '10', time },
+      { 'actual-credit': '12.00', points: '10', time, confirmed: 'on' },
     )
     return save(p, rewardCreditCommand(data, base, p.data.statements), {
       type: 'reward-credit',
@@ -922,7 +922,7 @@ test('manual EMI bill and close distinguish missing components from confirmed bl
     const data = readControls(
       p,
       { kind: 'card-emi-post', id: plan.id, entryKind: mode, schedule: row.id },
-      { ...amounts, [entryField.remaining]: '0.00', time },
+      { ...amounts, [entryField.remaining]: '0.00', time, confirmed: 'on' },
     )
     const command = emiPostingCommand(data, base, mode, plan, row)
     assert.ok(command.type === 'emi-bill' || command.type === 'emi-close')
@@ -943,7 +943,7 @@ test('manual EMI bill and close distinguish missing components from confirmed bl
       data.data.set(field, value)
     }
   }
-  const convert = readControls(p, { kind: 'card-emi-post', id: plan.id, entryKind: 'convert' }, { time })
+  const convert = readControls(p, { kind: 'card-emi-post', id: plan.id, entryKind: 'convert' }, { time, confirmed: 'on' })
   assert.equal(emiPostingCommand(convert, base, 'convert', plan).type, 'emi-convert')
   const offset = readControls(
     p,
@@ -952,6 +952,7 @@ test('manual EMI bill and close distinguish missing components from confirmed bl
       [entryField.offsetAccount]: 'main',
       [entryField.offsetAmount]: '3.01',
       time,
+      confirmed: 'on',
     },
   )
   assert.equal(emiPostingCommand(offset, base, 'offset', plan).type, 'emi-offset')

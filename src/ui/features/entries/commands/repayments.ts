@@ -110,6 +110,7 @@ export function emiPostingCommand(
 ): Command {
   const meta = labeledDatedFormMeta(f, base, ['title'])
   must(plan?.cardTerms, 'Choose an Indian credit card EMI plan.')
+  must(ticked(f, entryField.confirmed), 'Confirm that the issuer has already posted this movement.')
   if (mode === 'convert') return { ...meta, type: 'emi-convert', plan: plan.id }
   else if (mode === 'offset')
     return {

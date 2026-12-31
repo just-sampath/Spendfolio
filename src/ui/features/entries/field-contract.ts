@@ -40,6 +40,7 @@ export const entryField = {
   clawback: 'clawback',
   close: 'close',
   color: 'color',
+  confirmed: 'confirmed',
   count: 'count',
   covers: 'covers',
   credit: 'credit',
@@ -280,7 +281,7 @@ const forms = {
     fields.statementValue,
     fields.minimumPoints,
   ],
-  'reward-credit': [fields.card, fields.points, fields.actualCredit, ...statementCredit],
+  'reward-credit': [fields.card, fields.points, fields.actualCredit, ...statementCredit, fields.confirmed],
   reconcile: [fields.reported],
   plan: [
     ...linked,
@@ -298,7 +299,7 @@ const forms = {
     fields.interest,
     fields.fee,
   ],
-  'card-emi-post': [...actual, fields.offsetAccount, fields.offsetAmount, fields.clawback],
+  'card-emi-post': [...actual, fields.offsetAccount, fields.offsetAmount, fields.clawback, fields.confirmed],
   installment: [fields.fundCount, ...fundingFields, fields.statement],
   'loan-payment': [
     fields.account,
