@@ -7,8 +7,9 @@ export interface SubmittedForm {
 }
 export function submittedForm(form: HTMLFormElement): SubmittedForm {
   const drawn = new Map<string, number>()
-  for (const { name } of Array.from(form.elements) as HTMLInputElement[])
-    if (name) drawn.set(name, (drawn.get(name) ?? 0) + 1)
+  // A switched off control sends nothing, so it counts as lost and never as blank or unticked.
+  for (const control of Array.from(form.elements) as HTMLInputElement[])
+    if (control.name && !control.matches(':disabled')) drawn.set(control.name, (drawn.get(control.name) ?? 0) + 1)
   return { data: new FormData(form), drawn }
 }
 

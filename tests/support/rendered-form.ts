@@ -122,10 +122,8 @@ export function renderedControls(html: string, filled: FilledFields = {}): Drawn
   const counts = new Map<string, number>()
   const drawn: DrawnControl[] = []
   for (const control of controls) {
-    if (control.disabled) {
-      drawn.push([control.name, null])
-      continue
-    }
+    // A form submission leaves these out, and `submittedForm` does too.
+    if (control.disabled) continue
     const position = counts.get(control.name) ?? 0
     counts.set(control.name, position + 1)
     const override = Object.hasOwn(filled, control.name) ? filled[control.name] : undefined

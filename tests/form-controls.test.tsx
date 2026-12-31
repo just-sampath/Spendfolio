@@ -16,7 +16,7 @@ import { recentEntryLink, referencedEntryLink } from '../src/ui/features/entries
 import type { EntryLink } from '../src/ui/features/entries/forms/entry-link'
 import { CreditApplication } from '../src/ui/features/entries/reward-fields'
 import { CycleForm } from '../src/ui/features/statements/cycle-form'
-import { asks, choice, fieldText, ticked } from '../src/ui/shared/form-data'
+import { asks, choice, fieldText, submittedForm, ticked } from '../src/ui/shared/form-data'
 import type { SubmittedForm } from '../src/ui/shared/form-data'
 import { PostForm } from '../src/ui/features/statements/post-form'
 import { loadWorkspace } from '../src/ui/shell/load-workspace'
@@ -950,6 +950,19 @@ test('a form that drew more or fewer boxes than its answer needs is refused', ()
   assert.throws(() => asks(form, 'people', 3), /missing from this form/)
   assert.throws(() => asks(form, 'statement', true), /missing from this form/)
   assert.throws(() => asks(form, 'people', 0), /do not match/)
+})
+
+test('a switched off control counts as lost, not as blank or unticked', () => {
+  const drawn = [
+    { name: 'amount', off: false },
+    { name: 'minimum', off: true },
+    { name: 'reminder', off: true },
+  ]
+  const elements = drawn.map(({ name, off }) => ({ name, matches: (state: string) => off && state === ':disabled' }))
+  const form = submittedForm({ elements } as unknown as HTMLFormElement)
+  assert.equal(fieldText(form, 'amount'), '')
+  assert.throws(() => fieldText(form, 'minimum'), /missing from this form/)
+  assert.throws(() => ticked(form, 'reminder'), /missing from this form/)
 })
 
 test('a drawn box that is not ticked is saved as no', async () => {

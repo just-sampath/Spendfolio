@@ -56,7 +56,7 @@ export async function submitWith(submit: EntryState['submit'], { data, drawn }: 
   globalThis.FormData = function () {
     return data
   } as unknown as typeof FormData
-  const currentTarget = { elements: [...drawn].flatMap(([name, count]) => Array.from({ length: count }, () => ({ name }))) }
+  const currentTarget = { elements: [...drawn].flatMap(([name, count]) => Array.from({ length: count }, () => ({ name, matches: () => false }))) }
   let saving
   try {
     saving = submit({ preventDefault: noop, currentTarget } as unknown as Parameters<EntryState['submit']>[0])
