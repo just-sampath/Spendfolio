@@ -12,6 +12,41 @@ export const deleteCommand = (id: Id, entry: Id, day: string): Command => ({
   label: 'Delete entry',
 })
 
+/** `delete` and `restore` share one member of Command, so `Extract` needs both names first. */
+export type RestoreCommand = Extract<Command, { type: 'delete' | 'restore' }> & { type: 'restore' }
+export const restoreCommand = (id: Id, entry: Id, day: string): RestoreCommand => ({
+  id,
+  type: 'restore',
+  entry,
+  day,
+  label: 'Restore entry',
+})
+
+export const receiptRemoveCommand = (id: Id, entry: Id, attachment: Id, day: string): Command => ({
+  id,
+  type: 'receipt-remove',
+  entry,
+  attachment,
+  day,
+  label: 'Remove receipt',
+})
+
+export const removeBudgetCommand = (id: Id, budget: Id, day: string): Command => ({
+  id,
+  type: 'remove-budget',
+  budget,
+  day,
+  label: 'Remove budget',
+})
+
+export const withdrawStatementCommand = (id: Id, statement: Id, day: string): Command => ({
+  id,
+  type: 'statement-withdraw',
+  statement,
+  day,
+  label: 'Withdraw statement',
+})
+
 /** The bill that an entry counts towards. Without one, it comes off its bill. */
 export type BillChange = Omit<Extract<Command, { type: 'bill-link' }>, 'id' | 'type' | 'day' | 'label' | 'entry'>
 export const billLinkCommand = (id: Id, entry: Id, day: string, change: BillChange): Command => ({

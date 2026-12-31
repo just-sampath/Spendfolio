@@ -4,6 +4,7 @@ import { newId } from '../../../../domain/math'
 import { Confirm } from '../../../shared/components/confirm'
 import type { BeginEditorSave, ScreenProps } from '../../../shared/types'
 import type { FormProps } from './form-shell'
+import { removeBudgetCommand } from '../commands/journal'
 import { Button } from '../../../shared/components/button'
 
 export function RemoveBudget({
@@ -34,7 +35,7 @@ export function RemoveBudget({
           beginSave={beginSave}
           close={() => setAsking(false)}
           run={async () => {
-            await ledger.command({ id, type: 'remove-budget', budget: budget.id, day: day, label: 'Remove budget' })
+            await ledger.command(removeBudgetCommand(id, budget.id, day))
             after('Budget removed')
           }}
         >

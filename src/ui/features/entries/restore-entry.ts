@@ -1,7 +1,5 @@
-import type { Command } from '../../../domain/model'
 import type { Ledger } from '../../../data/repository'
-
-type RestoreCommand = Extract<Command, { type: 'delete' | 'restore' }> & { type: 'restore' }
+import type { RestoreCommand } from './commands/journal'
 
 /** A committed restore and its optional credit verification are separate results. */
 export async function restoreEntryOutcome(

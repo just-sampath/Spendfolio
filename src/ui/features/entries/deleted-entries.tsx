@@ -8,6 +8,7 @@ import { ReadNotice, useRead } from '../../shared/components/reading'
 import { useSave } from '../../shared/save'
 import type { BeginEditorSave, ScreenProps } from '../../shared/types'
 import { restoreEntryOutcome } from './restore-entry'
+import { restoreCommand } from './commands/journal'
 import { Button } from '../../shared/components/button'
 
 type RestoreProps = Pick<ScreenProps, 'ledger' | 'day' | 'demo' | 'saved'>
@@ -34,7 +35,7 @@ function RestoreEntry({
       async () => {
         notice = await restoreEntryOutcome(
           ledger,
-          { id, type: 'restore', entry: entry.id, day: demo ? day : today(), label: 'Restore entry' },
+          restoreCommand(id, entry.id, demo ? day : today()),
           Boolean(entry.statementCredit),
         )
       },
