@@ -35,7 +35,7 @@ export function Overview(p: ScreenProps) {
         </Panel>
       )}
       <div className="today-columns">
-        <div className="today-stack">
+        <div className="today-stack today-current">
           <BalanceHero accounts={data.accounts} reserves={data.reserves} />
           <section className="today-quick" aria-label="Quick log">
             <div className="today-section-head">
@@ -73,9 +73,8 @@ export function Overview(p: ScreenProps) {
               </Button>
             </div>
           </section>
-          <MonthReview months={data.months} month={month} missingMonth={missingMonth} navigate={navigate} />
         </div>
-        <div className="today-stack">
+        <div className="today-stack today-next">
           <ComingUp queue={queue} navigate={navigate} />
           <RecentEntries
             recent={data.recent}
@@ -87,6 +86,7 @@ export function Overview(p: ScreenProps) {
             inspect={inspect}
           />
         </div>
+        <MonthReview months={data.months} month={month} missingMonth={missingMonth} navigate={navigate} />
       </div>
       <TodayCashFlow months={data.months} month={month} missingMonth={missingMonth} navigate={navigate} open={open} />
     </div>

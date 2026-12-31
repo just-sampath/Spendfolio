@@ -17,10 +17,10 @@ export function MonthReport({ rolls, openMonth }: { rolls: ReportRollup[]; openM
             <div className="aligned-actions">
               <Button
                 tone="text"
-                aria-label={'View entries in ' + monthName(r.month)}
+                aria-label={'View all entry types in ' + monthName(r.month)}
                 onClick={() => openMonth(r.month)}
               >
-                View entries
+                View all entry types
               </Button>
             </div>
           </li>
