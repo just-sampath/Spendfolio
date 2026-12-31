@@ -29,6 +29,7 @@ const moneyTests = [
   'tests/financial-chronology.test.ts',
   'tests/issuer-offset-chronology.test.ts',
   'tests/form-saves.test.tsx',
+  'tests/form-controls.test.tsx',
   'tests/form-draft.test.tsx',
   'tests/balance-draft.test.tsx',
   'tests/purchase-link.test.tsx',
