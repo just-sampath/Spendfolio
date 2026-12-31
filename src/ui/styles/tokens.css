@@ -23,9 +23,9 @@
   --field-text-min:0rem;
   --touch-size:44px; --corner-small:7px; --corner-control:10px; --corner-panel:15px; --corner-pill:999px;
   --space-xs:4px; --space-sm:8px; --space-md:12px; --space-lg:16px; --space-xl:24px;
-  /* Selection is distinct from the yellow action in both themes. */
+  /* Keep a visible selection boundary against the surrounding theme surface. */
   --selection-fill:var(--feature-surface); --selection-ink:var(--feature-ink);
-  --selection-muted:var(--feature-muted); --selection-edge:var(--feature-line);
+  --selection-muted:var(--feature-muted); --selection-edge:#4f7163;
   --feature-surface:#23443b; --feature-ink:#f5fbf7; --feature-muted:#c5dfd1; --feature-line:#628276; --feature-well:#31584d; --feature-link:#f7d77c;
 }
 @media(max-width:767px) {
@@ -35,7 +35,7 @@
   color-scheme:dark;
   --ink:#f0f6f2; --soft-ink:#cbd8d1; --muted:#aabfb5;
   --paper:#11181c; --panel:#1c272c; --well:#26363c; --deck:#141e22;
-  --key:#2a373c; --edge:#0c1518; --line:#34474c; --line-2:#45595a;
+  --key:#2a373c; --edge:#0c1518; --line:#34474c; --line-2:#45595a; --selection-edge:#8eb3a3;
   --action:#ffc94a; --action-hover:#ffd670; --action-edge:#936a12; --action-ink:#211b0b;
   --link:#a9d3ff; --focus:#a9d3ff; --sage:#79af97; --sage-deep:#9cdebb; --success-bg:#203d32;
   --warn:#f1d393; --warn-bg:#3d3423; --error:#ffb69f; --error-bg:#432d29;
@@ -47,7 +47,7 @@
     color-scheme:dark;
     --ink:#f0f6f2; --soft-ink:#cbd8d1; --muted:#aabfb5;
     --paper:#11181c; --panel:#1c272c; --well:#26363c; --deck:#141e22;
-    --key:#2a373c; --edge:#0c1518; --line:#34474c; --line-2:#45595a;
+    --key:#2a373c; --edge:#0c1518; --line:#34474c; --line-2:#45595a; --selection-edge:#8eb3a3;
     --action:#ffc94a; --action-hover:#ffd670; --action-edge:#936a12; --action-ink:#211b0b;
     --link:#a9d3ff; --focus:#a9d3ff; --sage:#79af97; --sage-deep:#9cdebb; --success-bg:#203d32;
     --warn:#f1d393; --warn-bg:#3d3423; --error:#ffb69f; --error-bg:#432d29;

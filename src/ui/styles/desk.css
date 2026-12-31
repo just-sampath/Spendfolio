@@ -73,7 +73,7 @@
 @media (hover: hover) and (pointer: fine) {
   .desk-nav button:hover {background:var(--well)}
 }
-.desk-nav button[aria-current=page] {background:var(--panel);color:var(--ink);border-color:var(--line-2)}
+.desk-nav button[aria-current=page] {background:var(--panel);color:var(--ink);border-color:var(--selection-edge)}
 .side-end {padding-left:4px;border-color:var(--line-2)}
 .side-end strong,.side-end small {color:var(--soft-ink);line-height:1.25}
 .side-end .icon-button {min-width:44px;min-height:44px}
@@ -202,7 +202,7 @@
     padding:5px max(8px,env(safe-area-inset-right),calc((100vw - 660px)/2)) max(6px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left),calc((100vw - 660px)/2))}
   .mobile-nav button {font:var(--weight-semibold) var(--type-caption)/1.15 var(--text);color:var(--muted);min-height:48px;gap:3px}
   .mobile-nav button:not(.mobile-add) {border:1px solid transparent}
-  .mobile-nav button[aria-current=page] {color:var(--ink);background:var(--panel);border-color:var(--line-2)}
+  .mobile-nav button[aria-current=page] {color:var(--ink);background:var(--panel);border-color:var(--selection-edge)}
   .mobile-nav .button.mobile-add {margin:0;display:flex;flex-direction:row;font-size:var(--type-body);color:var(--action-ink)}
   .mobile-add>svg {background:none;color:inherit;width:19px;height:19px;padding:0;border-radius:0}
 }
