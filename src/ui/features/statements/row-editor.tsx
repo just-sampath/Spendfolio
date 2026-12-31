@@ -23,6 +23,7 @@ import { IssuerInstallment } from './issuer-installment'
 import { IssuerTax } from './issuer-tax'
 import { useStatementDraft } from './statement-drafts'
 import type { ScreenProps } from '../../shared/types'
+import type { ReviewData } from './use-statement-review'
 import { rowNames, names, day, number, blocked, displayTime, printedTime } from './review-labels'
 import type { Save, Session, ValidatedRow } from './review-labels'
 import { PossibleCorrection } from './possible-correction'
@@ -69,7 +70,9 @@ export function MoveNext({
   )
 }
 export function RowEditor({
-  p,
+  ledger,
+  rev,
+  data,
   view,
   row,
   state,
@@ -79,8 +82,8 @@ export function RowEditor({
   act,
   stale,
   manual,
-}: {
-  p: ScreenProps
+}: Pick<ScreenProps, 'ledger' | 'rev'> & {
+  data: ReviewData
   view: ReviewView
   row: StatementImportRow
   state: ReviewRowProjection
@@ -140,7 +143,7 @@ export function RowEditor({
   const key = JSON.stringify([view.source.id, refs, group])
   const read = useRead(linked || mode !== 'link' || !validGroup ? undefined : key, view.revision, async (signal) => {
     try {
-      return await p.ledger.statementCandidates(
+      return await ledger.statementCandidates(
         view.source.id,
         view.revision,
         refs,
@@ -259,24 +262,17 @@ export function RowEditor({
             </div>
           )}
           {!unsupported && issuerInstallment && (
-            <IssuerInstallment plans={p.data.plans} view={view} row={row} disabled={disabled} act={act} />
+            <IssuerInstallment plans={data.plans} view={view} row={row} disabled={disabled} act={act} />
           )}
           {!unsupported && issuerTax && (
-            <IssuerTax ledger={p.ledger} view={view} row={row} disabled={disabled} act={act} />
+            <IssuerTax ledger={ledger} view={view} row={row} disabled={disabled} act={act} />
           )}
           {!unsupported && row.direction === 'credit' && (
-            <IssuerConversion
-              plans={p.data.plans}
-              ledger={p.ledger}
-              view={view}
-              row={row}
-              disabled={disabled}
-              act={act}
-            />
+            <IssuerConversion plans={data.plans} ledger={ledger} view={view} row={row} disabled={disabled} act={act} />
           )}
           {!unsupported && match.status === 'possible' && match.possibleReason === 'amount' && match.entry && (
             <PossibleCorrection
-              ledger={p.ledger}
+              ledger={ledger}
               view={view}
               disabled={disabled}
               before={match.entry}
@@ -485,12 +481,12 @@ export function RowEditor({
               ) : (
                 <PostForm
                   key={key}
-                  accounts={p.data.accounts}
-                  plans={p.data.plans}
-                  catalog={p.data.catalog}
-                  projects={p.data.projects}
-                  ledger={p.ledger}
-                  rev={p.rev}
+                  accounts={data.accounts}
+                  plans={data.plans}
+                  catalog={data.catalog}
+                  projects={data.projects}
+                  ledger={ledger}
+                  rev={rev}
                   view={view}
                   row={row}
                   refs={refs}

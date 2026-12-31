@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef } from 'react'
 import type { MouseEvent, MutableRefObject } from 'react'
 import type { BeginEditorSave, FormRequest, ScreenProps, FormMode } from '../../shared/types'
 import { formSnapshot } from './form-draft'
+import type { FormProps } from './forms/form-shell'
 import { AccountForm } from './forms/account-form'
 import { BatchForm } from './forms/batch-form'
 import { BudgetForm } from './forms/budget-form'
@@ -30,7 +31,7 @@ import { TemplateForm } from './forms/template-form'
 import { EntryForm } from './forms/entry-form'
 
 interface Props {
-  p: ScreenProps
+  p: FormProps['p'] & Pick<ScreenProps, 'inspect'>
   req: FormRequest
   close: () => void
   after: (name: string) => void

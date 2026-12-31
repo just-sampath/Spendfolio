@@ -38,7 +38,7 @@ async function props():Promise<ScreenProps>{
 }
 const p=await props(),entry=async(id:string)=>(await ledger.entry(id))!
 const form=(req:FormRequest)=>renderToStaticMarkup(createElement(Forms,{p,req,close:noop,after:noop,beginSave:()=>noop,saving:false}))
-const detail=(e:Entry)=>renderToStaticMarkup(createElement(Detail,{p,entry:e,close:noop,beginSave:()=>noop,saving:false}))
+const detail=(e:Entry)=>renderToStaticMarkup(createElement(Detail,{...p,entry:e,close:noop,beginSave:()=>noop,saving:false}))
 const find=(label:string)=>p.data.recent.find(e=>e.label===label)
 
 test('every screen and form draws with paise on each amount',()=>{

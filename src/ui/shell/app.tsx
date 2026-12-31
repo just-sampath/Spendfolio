@@ -287,7 +287,17 @@ function MoneyBook({
                   {form && (
                     <Forms
                       req={form.request}
-                      p={props}
+                      p={{
+                        data: props.data,
+                        ledger,
+                        month,
+                        day,
+                        demo,
+                        rev,
+                        open,
+                        inspect,
+                        todayForAction: refreshCalendar,
+                      }}
                       close={closeEditor}
                       after={(text) => finishEditor(form.id, text)}
                       beginSave={() => beginSave(form.id)}
@@ -297,7 +307,15 @@ function MoneyBook({
                   )}
                   {selected && !form && (
                     <Detail
-                      p={{ ...props, saved: (text) => finishEditor(selected.id, text) }}
+                      ledger={ledger}
+                      rev={rev}
+                      day={day}
+                      demo={demo}
+                      data={props.data}
+                      inspect={inspect}
+                      open={open}
+                      navigate={navigate}
+                      saved={(text) => finishEditor(selected.id, text)}
                       entry={selected.entry}
                       close={closeEditor}
                       beginSave={() => beginSave(selected.id)}
@@ -321,7 +339,18 @@ function MoneyBook({
                   <Suspense fallback={<Message>Opening this view…</Message>}>
                     {Current && <Current {...props} />}
                     {route === 'settings' && (
-                      <Settings p={props} lock={lock} activate={activate} appearance={appearance} />
+                      <Settings
+                        ledger={ledger}
+                        day={day}
+                        demo={demo}
+                        data={props.data}
+                        remindersFailed={remindersFailed}
+                        open={open}
+                        saved={reportSaved}
+                        lock={lock}
+                        activate={activate}
+                        appearance={appearance}
+                      />
                     )}
                   </Suspense>
                 </div>

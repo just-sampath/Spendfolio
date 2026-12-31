@@ -197,7 +197,7 @@ export async function rowEditor(review: Review, id: string, steps: Step[] = []) 
   const { view } = review
   const row = view.source.data.rows.find((candidate) => candidate.id === id)!
   const props: Parameters<typeof RowEditor>[0] = {
-    ...{ p: await screenOf(review.book), view, row, disabled: false },
+    ...{ ...(await screenOf(review.book)), view, row, disabled: false },
     state: view.report.rows.find((candidate) => candidate.row === id)!,
     match: { ...view.validation!.items.find((item) => item.row === id)!, row },
     ...{ save: review.confirm, act: review.session },

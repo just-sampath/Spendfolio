@@ -1,7 +1,7 @@
 import { useSave } from '../../shared/save'
 import { ReadNotice, useRead } from '../../shared/components/reading'
 import { importStatus } from '../../../data/statement-import-status'
-import { lazy, Suspense, useState } from 'react'
+import { useState } from 'react'
 import { ArrowUpFromLine } from 'lucide-react'
 import { dateName } from '../../../domain/math'
 import { issuerNames, newestImports } from '../../../domain/statement-import'
@@ -9,16 +9,14 @@ import type { StatementImport } from '../../../domain/statement-import'
 import { Badge, Panel } from '../../shared/components/panels'
 import { Modal } from '../../shared/components/dialog'
 import type { ScreenProps } from '../../shared/types'
+import type { ReviewData } from './use-statement-review'
 import type { Statement } from '../../../domain/model'
-import { loadView } from '../../shared/components/recovery-boundary'
+import { SavedReview } from './saved-review'
 import { ImportDialog } from './import-dialog'
 import { Button } from '../../shared/components/button'
 
 const reviewDate = (day?: string) => (day ? dateName(day, true) : 'Not read')
 const pageSize = 6
-const StatementReviewDialog = lazy(() =>
-  loadView(async () => ({ default: (await import('./statement-reconciliation')).StatementReviewDialog })),
-)
 
 function StagedImport({
   ledger,
@@ -71,19 +69,28 @@ function StagedImport({
     </li>
   )
 }
-export function CardStatementImports({ p, card }: { p: ScreenProps; card: string }) {
+export function CardStatementImports({
+  ledger,
+  rev,
+  demo,
+  data,
+  navigate,
+  open: openForm,
+  saved: reportSaved,
+  card,
+}: Pick<ScreenProps, 'ledger' | 'rev' | 'demo' | 'navigate' | 'open' | 'saved'> & { data: ReviewData; card: string }) {
   const [open, setOpen] = useState(false),
     [saved, setSaved] = useState<{ item: StatementImport; notice?: string }>()
   const [discard, setDiscard] = useState<StatementImport>()
   const { busy: discarding, problem: discardError, setProblem: setDiscardError, save, operation } = useSave()
   const [shown, setShown] = useState(pageSize)
-  const cardName = p.data.accounts.find((a) => a.id === card)?.name ?? 'Selected card'
+  const cardName = data.accounts.find((a) => a.id === card)?.name ?? 'Selected card'
 
-  const read = useRead(card, p.rev, async () => {
-    const items = newestImports(await p.ledger.related<StatementImport>('statement-import', 'card', card))
+  const read = useRead(card, rev, async () => {
+    const items = newestImports(await ledger.related<StatementImport>('statement-import', 'card', card))
     let pending: Promise<Statement[]> | undefined
     const bills = () =>
-      (pending ??= p.ledger.related<Statement>('statement', 'card', card).catch((error) => {
+      (pending ??= ledger.related<Statement>('statement', 'card', card).catch((error) => {
         pending = undefined
         throw error
       }))
@@ -94,7 +101,7 @@ export function CardStatementImports({ p, card }: { p: ScreenProps; card: string
     if (!discard) return
     await save(
       () =>
-        p.ledger.command({
+        ledger.command({
           ...operation(discard.id),
           type: 'statement-import-discard',
           label: 'Discard staged credit card PDF',
@@ -103,7 +110,7 @@ export function CardStatementImports({ p, card }: { p: ScreenProps; card: string
       () => {
         setDiscard(undefined)
         read.again()
-        p.saved('Import discarded. No transactions or balances changed.')
+        reportSaved('Import discarded. No transactions or balances changed.')
       },
     )
   }
@@ -120,7 +127,7 @@ export function CardStatementImports({ p, card }: { p: ScreenProps; card: string
           <ArrowUpFromLine size={17} /> Import PDF
         </Button>
       </div>
-      {p.demo && (
+      {demo && (
         <p className="caption">
           In the sample book, saved imports are temporary. Try only a synthetic or redacted PDF here.
         </p>
@@ -131,7 +138,7 @@ export function CardStatementImports({ p, card }: { p: ScreenProps; card: string
           {list.items.slice(0, shown).map((item) => (
             <StagedImport
               key={item.id}
-              ledger={p.ledger}
+              ledger={ledger}
               item={item}
               bills={list.bills}
               review={() => setSaved({ item })}
@@ -179,8 +186,8 @@ export function CardStatementImports({ p, card }: { p: ScreenProps; card: string
       )}
       {open && (
         <ImportDialog
-          accounts={p.data.accounts}
-          ledger={p.ledger}
+          accounts={data.accounts}
+          ledger={ledger}
           card={card}
           cardName={cardName}
           close={() => setOpen(false)}
@@ -188,28 +195,23 @@ export function CardStatementImports({ p, card }: { p: ScreenProps; card: string
             setSaved({ item, notice })
             setOpen(false)
             read.again()
-            p.saved()
+            reportSaved()
           }}
         />
       )}
       {saved && (
-        <Suspense
-          fallback={
-            <Modal title="Saved statement import" close={() => setSaved(undefined)}>
-              <p className="entry-form" role="status">
-                Opening the local statement review…
-              </p>
-            </Modal>
-          }
-        >
-          <StatementReviewDialog
-            p={p}
-            item={saved.item}
-            initialNotice={saved.notice}
-            cardName={cardName}
-            close={() => setSaved(undefined)}
-          />
-        </Suspense>
+        <SavedReview
+          ledger={ledger}
+          rev={rev}
+          data={data}
+          navigate={navigate}
+          open={openForm}
+          saved={reportSaved}
+          item={saved.item}
+          initialNotice={saved.notice}
+          cardName={cardName}
+          close={() => setSaved(undefined)}
+        />
       )}
     </Panel>
   )

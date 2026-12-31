@@ -65,12 +65,18 @@ function OfflineStatus() {
   )
 }
 export function Settings({
-  p,
+  ledger,
+  day,
+  demo,
+  data,
+  remindersFailed,
+  open,
+  saved,
   lock,
   activate,
   appearance,
-}: {
-  p: ScreenProps
+}: Pick<ScreenProps, 'ledger' | 'day' | 'demo' | 'remindersFailed' | 'open' | 'saved'> & {
+  data: Pick<ScreenProps['data'], 'accounts' | 'catalog' | 'templates'>
   lock: () => void
   activate: (a: VaultAdapter) => void
   appearance: ReturnType<typeof useAppearance>
@@ -80,7 +86,7 @@ export function Settings({
     [status, setStatus] = useState(''),
     [restore, setRestore] = useState(false),
     [unproven, setUnproven] = useState<Blob>()
-  const adapter = p.ledger.adapter instanceof VaultAdapter ? p.ledger.adapter : undefined
+  const adapter = ledger.adapter instanceof VaultAdapter ? ledger.adapter : undefined
   const installed = useSyncExternalStore(watchStandalone, standaloneMode)
   const backupRead = useRead(adapter ? 'backup' : undefined, adapter, () => adapter!.lastBackup())
   const lastBackup = backupRead.value
@@ -431,10 +437,10 @@ export function Settings({
             <p className="muted">To install it, use your browser’s Install app or Add to Home Screen menu.</p>
           )}
           <div className="toolbar inline">
-            <Button disabled={p.demo} onClick={storage}>
+            <Button disabled={demo} onClick={storage}>
               <Database size={16} /> Keep storage
             </Button>
-            <Button disabled={p.demo} onClick={reminders}>
+            <Button disabled={demo} onClick={reminders}>
               <Bell size={16} /> Allow reminders
             </Button>
           </div>
@@ -447,9 +453,9 @@ export function Settings({
             </p>
           )}
           <p className="caption">
-            {p.demo
+            {demo
               ? 'Reminders work in your own book.'
-              : p.remindersFailed
+              : remindersFailed
                 ? 'This browser would not show the last reminder. Renewals still appear under Coming up.'
                 : {
                     on: 'Reminders are allowed. They appear for the subscriptions you choose, while Spendfolio is open.',
@@ -463,18 +469,18 @@ export function Settings({
           </p>
         </Panel>
       </div>
-      <StatementImportPreferences ledger={p.ledger} saved={p.saved} />
+      <StatementImportPreferences ledger={ledger} saved={saved} />
       <Panel
         className="separate"
         title="Ledger preferences"
         action={
-          <Button onClick={() => p.open({ kind: 'catalog' })}>
+          <Button onClick={() => open({ kind: 'catalog' })}>
             <Tags size={17} /> Edit categories &amp; suggestions
           </Button>
         }
       >
         <div className="pill-list">
-          {p.data.catalog.categories
+          {data.catalog.categories
             .filter((c) => !c.archived)
             .map((c) => (
               <Badge key={c.id}>{c.name}</Badge>
@@ -489,23 +495,23 @@ export function Settings({
         className="separate"
         title="Quick entry templates"
         action={
-          <Button onClick={() => p.open({ kind: 'template' })}>
+          <Button onClick={() => open({ kind: 'template' })}>
             <Plus size={17} /> New template
           </Button>
         }
       >
-        {p.data.templates.length ? (
+        {data.templates.length ? (
           <ul className="simple-list">
-            {p.data.templates.map((t) => (
+            {data.templates.map((t) => (
               <li key={t.id}>
                 <div>
                   <strong>{t.name}</strong>
-                  <small>{p.data.accounts.find((a) => a.id === t.account)?.name}</small>
+                  <small>{data.accounts.find((a) => a.id === t.account)?.name}</small>
                 </div>
-                <Button size="compact" onClick={() => p.open({ kind: 'template', id: t.id })}>
+                <Button size="compact" onClick={() => open({ kind: 'template', id: t.id })}>
                   Edit
                 </Button>
-                <Button tone="text" onClick={() => p.open({ kind: 'entry', template: t.id })}>
+                <Button tone="text" onClick={() => open({ kind: 'entry', template: t.id })}>
                   Use <ArrowRight size={14} />
                 </Button>
               </li>
@@ -555,7 +561,7 @@ export function Settings({
           </form>
         </Modal>
       )}
-      <p className="caption bottom-cap">Local edition 1.0 · INR paise · {dateName(p.day, true)}</p>
+      <p className="caption bottom-cap">Local edition 1.0 · INR paise · {dateName(day, true)}</p>
     </>
   )
 }

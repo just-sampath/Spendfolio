@@ -140,6 +140,47 @@ const checks = {
         }
       },
     },
+    'named-props': {
+      meta: {
+        type: 'problem',
+        schema: [],
+        messages: {
+          type: "Only a screen takes all of ScreenProps. Name what this uses, as in Pick<ScreenProps, 'ledger' | 'rev'>.",
+          pass: 'Pass only the values that are used there, not the whole screen.',
+        },
+      },
+      create(context) {
+        const isScreen = node =>
+          node?.type === 'FunctionDeclaration' && node.params.length === 1 && node.parent.type.startsWith('Export')
+        return {
+          'TSTypeReference[typeName.name="ScreenProps"]'(node) {
+            const { parent } = node
+            if (parent.type === 'TSIndexedAccessType' && parent.objectType === node) return
+            if (parent.parent?.type === 'TSTypeReference' && parent.parent.typeName.name === 'Pick') return
+            const parameter = parent.type === 'TSTypeAnnotation' && parent.parent,
+              screen = parameter && parameter.parent
+            if (!isScreen(screen) || screen.params[0] !== parameter) return context.report({ node, messageId: 'type' })
+            if (parameter.type !== 'Identifier') {
+              for (const part of parameter.properties ?? []) {
+                if (part.type === 'RestElement') context.report({ node: part, messageId: 'pass' })
+              }
+              return
+            }
+            // A screen may read a value or take values out by name. Anything else hands all of them on.
+            const props = context.sourceCode.getDeclaredVariables(screen).find(variable => variable.name === parameter.name)
+            for (const { identifier } of props.references) {
+              const use = identifier.parent
+              if (use.type === 'MemberExpression' && use.object === identifier) continue
+              if (
+                use.type === 'VariableDeclarator' && use.id.type === 'ObjectPattern' &&
+                use.id.properties.every(part => part.type !== 'RestElement')
+              ) continue
+              context.report({ node: identifier, messageId: 'pass' })
+            }
+          },
+        }
+      },
+    },
     'no-inner-drawing': {
       meta: {
         type: 'problem',
@@ -183,6 +224,11 @@ export default [
   {
     files: ['src/ui/**/*.tsx'],
     rules: { 'spendfolio/form-field-names': 'error' },
+  },
+  {
+    // The shell puts the props together and hands them to the screen.
+    files: ['src/ui/{features,shared}/**/*.{ts,tsx}'],
+    rules: { 'spendfolio/named-props': 'error' },
   },
   {
     files: ['src/ui/**/*.tsx'],

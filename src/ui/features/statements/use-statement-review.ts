@@ -12,18 +12,13 @@ import type { ScreenProps } from '../../shared/types'
 import { blocked } from './review-labels'
 import type { Save } from './review-labels'
 
-export type StatementReviewProps = {
-  p: ScreenProps
-  item: StatementImport
-  cardName: string
-  close: () => void
-  initialNotice?: string
-}
-export function useStatementReview({
-  p: { ledger, rev, saved },
-  item: { id: importId },
-  initialNotice,
-}: StatementReviewProps) {
+/** What a review reads from the book beyond its own statement. */
+export type ReviewData = Pick<ScreenProps['data'], 'accounts' | 'plans' | 'catalog' | 'projects'>
+type ReviewSource = Pick<ScreenProps, 'ledger' | 'rev' | 'saved'> & { item: StatementImport; initialNotice?: string }
+export type StatementReviewProps = ReviewSource &
+  Pick<ScreenProps, 'navigate' | 'open'> & { data: ReviewData; cardName: string; close: () => void }
+
+export function useStatementReview({ ledger, rev, saved, item: { id: importId }, initialNotice }: ReviewSource) {
   const [drafts] = useState(() => new StatementDrafts())
   const [position, setPosition] = useState<ReviewPosition>({ filter: 'all', page: 0 })
   const [discard, setDiscard] = useState<{ leave: () => void }>()

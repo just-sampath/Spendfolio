@@ -35,7 +35,7 @@ async function editorProps(review: Review): Promise<Parameters<typeof RowEditor>
   const { view } = review
   const row = view.source.data.rows[0]
   return {
-    ...{ p: await ui.screenOf(review.book), view, row, disabled: false },
+    ...{ ...(await ui.screenOf(review.book)), view, row, disabled: false },
     state: view.report.rows.find((candidate) => candidate.row === row.id)!,
     match: { ...view.validation!.items.find((item) => item.row === row.id)!, row },
     ...{ save: review.confirm, act: review.session },
@@ -96,7 +96,7 @@ test('a line linked elsewhere leaves the group that would be linked', async () =
       asked.push(rows)
       return { status: 'candidate', repeats: 0, total: 1, items: [movement] }
     },
-  } as unknown as typeof after.p.ledger
+  } as unknown as typeof after.ledger
   const sent: unknown[] = []
   const save: typeof after.save = async (action) => {
     sent.push(action)
@@ -105,7 +105,7 @@ test('a line linked elsewhere leaves the group that would be linked', async () =
   const form = await redrawn(
     RowEditor,
     before,
-    { ...after, p: { ...after.p, ledger }, save },
+    { ...after, ledger, save },
     [ui.click('Record new'), ...groupLines],
     [
       ui.click('Link existing'),

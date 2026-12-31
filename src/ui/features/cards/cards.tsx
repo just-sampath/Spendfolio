@@ -36,13 +36,20 @@ export function offeredCycle(saved: string, bills: readonly { id: string }[]) {
 }
 
 function CardCycle({
-  p,
+  ledger,
+  rev,
+  month,
+  day,
+  inspect,
+  accounts,
+  categories,
   card,
   bills,
   mode,
   setMode,
-}: {
-  p: ScreenProps
+}: Pick<ScreenProps, 'ledger' | 'rev' | 'month' | 'day' | 'inspect'> & {
+  accounts: ScreenProps['data']['accounts']
+  categories: ScreenProps['data']['catalog']['categories']
   card: string
   bills: ScreenProps['data']['statements']
   mode: 'bill' | 'calendar'
@@ -52,9 +59,9 @@ function CardCycle({
   const [savedCycle, setCycle] = useScreenState('card-cycle', () => ({
     card,
     bill: latest?.id ?? 'all',
-    calendar: p.month,
+    calendar: month,
   }))
-  const cycle = savedCycle.card === card ? savedCycle : { card, bill: latest?.id ?? 'all', calendar: p.month }
+  const cycle = savedCycle.card === card ? savedCycle : { card, bill: latest?.id ?? 'all', calendar: month }
   if (cycle !== savedCycle) setCycle(cycle)
   const { calendar } = cycle
   const choice = mode === 'calendar' ? 'calendar' : offeredCycle(cycle.bill, bills)
@@ -65,7 +72,7 @@ function CardCycle({
       setMode('bill')
     }
   }
-  const { filters, movementCycle } = cardMovementSelection(card, bills, choice, calendar, p.day)
+  const { filters, movementCycle } = cardMovementSelection(card, bills, choice, calendar, day)
   return (
     <Panel title="Card activity by cycle" eyebrow="ACTUAL POSTED MOVEMENTS" className="card-activity-panel">
       <div className="cycle-control">
@@ -96,11 +103,11 @@ function CardCycle({
         Points used at checkout don't create an extra posting.
       </p>
       <QueryRows
-        ledger={p.ledger}
-        rev={p.rev}
-        accounts={p.data.accounts}
-        categories={p.data.catalog.categories}
-        inspect={p.inspect}
+        ledger={ledger}
+        rev={rev}
+        accounts={accounts}
+        categories={categories}
+        inspect={inspect}
         filters={filters}
         empty={choice === 'calendar' ? 'No card movements in this calendar month' : 'No card movements in this cycle'}
         movementAccount={card}
@@ -269,7 +276,20 @@ export function Cards(p: ScreenProps) {
     </div>
   ) : null
   const cycle = card ? (
-    <CardCycle key={'cycle:' + card.id} p={p} card={card.id} bills={bills} mode={mode} setMode={setMode} />
+    <CardCycle
+      key={'cycle:' + card.id}
+      ledger={p.ledger}
+      rev={p.rev}
+      month={p.month}
+      day={p.day}
+      inspect={p.inspect}
+      accounts={p.data.accounts}
+      categories={p.data.catalog.categories}
+      card={card.id}
+      bills={bills}
+      mode={mode}
+      setMode={setMode}
+    />
   ) : null
   return (
     <div className="cards-view">
@@ -311,7 +331,17 @@ export function Cards(p: ScreenProps) {
             </Button>
           </div>
           {mode === 'calendar' ? [cycle, summary] : [summary, cycle]}
-          <CardStatementImports key={'statement-imports:' + card.id} p={p} card={card.id} />
+          <CardStatementImports
+            key={'statement-imports:' + card.id}
+            ledger={p.ledger}
+            rev={p.rev}
+            demo={p.demo}
+            data={p.data}
+            navigate={p.navigate}
+            open={p.open}
+            saved={p.saved}
+            card={card.id}
+          />
           <CardClosingPreference
             key={'card-closing:' + card.id}
             ledger={p.ledger}

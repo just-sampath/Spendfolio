@@ -1,5 +1,5 @@
 import { ReadNotice, useRead } from '../../shared/components/reading'
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   ArrowLeft,
@@ -35,17 +35,13 @@ import type {
 } from '../../../domain/card-analytics'
 import { dateName, monthName, sum } from '../../../domain/math'
 import { Badge, Empty, Field, Panel, Section } from '../../shared/components/panels'
-import { Modal } from '../../shared/components/dialog'
 import type { ScreenProps } from '../../shared/types'
 import { useScreenState } from '../../shared/screen-history'
-import { loadView } from '../../shared/components/recovery-boundary'
+import { SavedReview } from '../statements/saved-review'
 import './card-analytics.css'
 import { Button } from '../../shared/components/button'
 import { Select, Tick } from '../../shared/components/inputs'
 
-const StatementReviewDialog = lazy(() =>
-  loadView(async () => ({ default: (await import('../statements/statement-reconciliation')).StatementReviewDialog })),
-)
 const sourceLabels: Record<SourceStatus, string> = {
   staged: 'Staged source',
   'in-review': 'Review in progress',
@@ -766,13 +762,14 @@ function ActivityFilters({
 
 function AnalyticsResult({
   data,
-  p,
+  accounts,
+  catalog,
+  projects,
   filters,
   setFilters,
   openSource,
-}: {
+}: Pick<ScreenProps['data'], 'accounts' | 'catalog' | 'projects'> & {
   data: CardAnalyticsData
-  p: ScreenProps
   filters: CardFilters
   setFilters: (f: CardFilters) => void
   openSource: (id: string) => void
@@ -803,12 +800,12 @@ function AnalyticsResult({
     if (row.labels.merchant) rawMerchants.set(normalizeLabel(row.labels.merchant), row.labels.merchant)
   const name = (kind: Breakdown, id: string) =>
     kind === 'category'
-      ? (p.data.catalog.categories.find((x) => x.id === id)?.name ?? 'Uncategorised')
+      ? (catalog.categories.find((x) => x.id === id)?.name ?? 'Uncategorised')
       : kind === 'merchant'
         ? (rawMerchants.get(id) ?? 'Not tagged to a merchant')
         : kind === 'card'
           ? (names.get(id) ?? 'Card')
-          : (p.data.projects.find((x) => x.id === id)?.name ?? 'Outside a trip or project')
+          : (projects.find((x) => x.id === id)?.name ?? 'Outside a trip or project')
   const range =
     calendar && dates?.through
       ? dateRange(dates.start, dates.through)
@@ -836,9 +833,9 @@ function AnalyticsResult({
         </span>
       </div>
       <ActivityFilters
-        catalog={p.data.catalog}
-        accounts={p.data.accounts}
-        projects={p.data.projects}
+        catalog={catalog}
+        accounts={accounts}
+        projects={projects}
         data={data}
         f={filters}
         set={setFilters}
@@ -1144,7 +1141,9 @@ export default function CardAnalytics(p: ScreenProps) {
           {read.value && (
             <AnalyticsResult
               data={read.value}
-              p={p}
+              accounts={p.data.accounts}
+              catalog={p.data.catalog}
+              projects={p.data.projects}
               filters={filters}
               setFilters={setFilters}
               openSource={(id) => (id === sourceId ? sourceRead.again() : openSource(id))}
@@ -1153,22 +1152,17 @@ export default function CardAnalytics(p: ScreenProps) {
         </>
       )}
       {source && (
-        <Suspense
-          fallback={
-            <Modal title="Saved statement import" close={() => openSource(undefined)}>
-              <p className="entry-form" role="status">
-                Opening local statement review…
-              </p>
-            </Modal>
-          }
-        >
-          <StatementReviewDialog
-            p={p}
-            item={source}
-            cardName={cards.find((c) => c.id === source.card)?.name ?? 'Card'}
-            close={() => openSource(undefined)}
-          />
-        </Suspense>
+        <SavedReview
+          ledger={p.ledger}
+          rev={p.rev}
+          data={p.data}
+          navigate={p.navigate}
+          open={p.open}
+          saved={p.saved}
+          item={source}
+          cardName={cards.find((c) => c.id === source.card)?.name ?? 'Card'}
+          close={() => openSource(undefined)}
+        />
       )}
     </div>
   )

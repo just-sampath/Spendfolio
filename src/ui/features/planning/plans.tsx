@@ -11,9 +11,18 @@ import type { ScreenProps } from '../../shared/types'
 import { useScreenState } from '../../shared/screen-history'
 import { Button } from '../../shared/components/button'
 
-function PlanParticipants({ p, plan }: { p: ScreenProps; plan: ScreenProps['data']['plans'][number] }) {
+function PlanParticipants({
+  ledger,
+  rev,
+  navigate,
+  accounts,
+  plan,
+}: Pick<ScreenProps, 'ledger' | 'rev' | 'navigate'> & {
+  accounts: ScreenProps['data']['accounts']
+  plan: ScreenProps['data']['plans'][number]
+}) {
   const purchase = plan.purchase
-  const read = useRead(purchase, p.rev, async () => p.ledger.document<Claim>(purchase!))
+  const read = useRead(purchase, rev, async () => ledger.document<Claim>(purchase!))
   if (!purchase) return null
   if (read.loading || read.updating || read.error)
     return <ReadNotice read={read} loading="Reading purchase shares…" updating="Reading purchase shares…" />
@@ -35,7 +44,7 @@ function PlanParticipants({ p, plan }: { p: ScreenProps; plan: ScreenProps['data
     <section className="plan-participants" aria-label="Linked purchase ownership">
       <div className="today-section-head">
         <h3>Who shares the purchase?</h3>
-        <Button tone="text" onClick={() => p.navigate('people')}>
+        <Button tone="text" onClick={() => navigate('people')}>
           Shared money <ChevronRight size={14} />
         </Button>
       </div>
@@ -53,7 +62,7 @@ function PlanParticipants({ p, plan }: { p: ScreenProps; plan: ScreenProps['data
           <Money value={claim.own - claim.ownRefunded} />
         </li>
         {claim.shares.map((s) => {
-          const name = p.data.accounts.find((a) => a.id === s.person)?.name ?? 'Friend',
+          const name = accounts.find((a) => a.id === s.person)?.name ?? 'Friend',
             pending = openShare(s)
           return (
             <li className="participant" key={s.person}>
@@ -130,19 +139,30 @@ function CancelPlan({
     </>
   )
 }
-function CardPlan({ p, plan }: { p: ScreenProps; plan: ScreenProps['data']['plans'][number] }) {
+function CardPlan({
+  ledger,
+  rev,
+  day,
+  open,
+  navigate,
+  saved,
+  accounts,
+  statements,
+  plan,
+}: Pick<ScreenProps, 'ledger' | 'rev' | 'day' | 'open' | 'navigate' | 'saved'> &
+  Pick<ScreenProps['data'], 'accounts' | 'statements'> & { plan: ScreenProps['data']['plans'][number] }) {
   const t = plan.cardTerms!
   const quote = cardQuote(plan)
-  const card = p.data.accounts.find((a) => a.id === plan.debt)
-  const terms = p.data.statements.filter((s) => s.card === card?.id).toSorted((a, b) => b.close.localeCompare(a.close))
+  const card = accounts.find((a) => a.id === plan.debt)
+  const terms = statements.filter((s) => s.card === card?.id).toSorted((a, b) => b.close.localeCompare(a.close))
   const last = terms[0]
   const unbilled = plan.emiAccount ? principalLeft(plan) : 0
-  const historyRead = useRead(plan.id, p.rev, () =>
-    p.ledger.related<ScheduleRevision>('schedule-revision', 'plan', plan.id),
+  const historyRead = useRead(plan.id, rev, () =>
+    ledger.related<ScheduleRevision>('schedule-revision', 'plan', plan.id),
   )
   const history = historyRead.value
   const show = (mode: 'convert' | 'bill' | 'offset' | 'close', schedule?: string) =>
-    p.open({ kind: 'card-emi-post', id: plan.id, entryKind: mode, schedule })
+    open({ kind: 'card-emi-post', id: plan.id, entryKind: mode, schedule })
   return (
     <>
       <Panel
@@ -174,7 +194,7 @@ function CardPlan({ p, plan }: { p: ScreenProps; plan: ScreenProps['data']['plan
             {last ? <Money value={remainingBill(last)} /> : <span className="money">No bill yet</span>}
           </div>
         </div>
-        <PlanParticipants p={p} plan={plan} />
+        <PlanParticipants ledger={ledger} rev={rev} navigate={navigate} accounts={accounts} plan={plan} />
         <section className="plan-cost" aria-label="Estimated plan cost">
           <h3>What this EMI costs</h3>
           <LedgerSum
@@ -215,7 +235,7 @@ function CardPlan({ p, plan }: { p: ScreenProps; plan: ScreenProps['data']['plan
         </p>
         <div className="toolbar inline">
           {!plan.closed && principalLeft(plan) > 0 && plan.installments.some((i) => !i.actual) && (
-            <Button onClick={() => p.open({ kind: 'requote', id: plan.id })}>
+            <Button onClick={() => open({ kind: 'requote', id: plan.id })}>
               {plan.emiAccount ? 'Update remaining schedule' : 'Change instalments'}
             </Button>
           )}
@@ -225,7 +245,7 @@ function CardPlan({ p, plan }: { p: ScreenProps; plan: ScreenProps['data']['plan
             </Button>
           )}
           {!plan.emiAccount && !plan.closed && (
-            <CancelPlan key={plan.id} ledger={p.ledger} day={p.day} saved={p.saved} plan={plan} quote />
+            <CancelPlan key={plan.id} ledger={ledger} day={day} saved={saved} plan={plan} quote />
           )}
           {t.offer === 'cashback' && <Button onClick={() => show('offset')}>Post cashback or clawback</Button>}
           {plan.emiAccount && !plan.closed && unbilled > 0 && (
@@ -405,7 +425,17 @@ export function Plans(p: ScreenProps) {
           </Panel>
           <div className="plan-main">
             {plan.cardTerms ? (
-              <CardPlan p={p} plan={plan} />
+              <CardPlan
+                ledger={p.ledger}
+                rev={p.rev}
+                day={p.day}
+                open={p.open}
+                navigate={p.navigate}
+                saved={p.saved}
+                accounts={p.data.accounts}
+                statements={p.data.statements}
+                plan={plan}
+              />
             ) : (
               <>
                 <Panel
@@ -467,7 +497,13 @@ export function Plans(p: ScreenProps) {
                       </Button>
                     </>
                   )}
-                  <PlanParticipants p={p} plan={plan} />
+                  <PlanParticipants
+                    ledger={p.ledger}
+                    rev={p.rev}
+                    navigate={p.navigate}
+                    accounts={p.data.accounts}
+                    plan={plan}
+                  />
                   {!plan.loanTerms &&
                     !plan.closed &&
                     plan.installments.every((i) => !i.paidPrincipal && !i.paidInterest && !i.paidFee) && (

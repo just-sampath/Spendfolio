@@ -21,13 +21,21 @@ import type { BeginEditorSave, ScreenProps } from '../../shared/types'
 import { Button } from '../../shared/components/button'
 
 export function Detail({
-  p,
+  ledger,
+  rev,
+  day,
+  demo,
+  data,
+  inspect,
+  open,
+  navigate,
+  saved,
   entry,
   close,
   beginSave,
   saving,
-}: {
-  p: ScreenProps
+}: Pick<ScreenProps, 'ledger' | 'rev' | 'day' | 'demo' | 'inspect' | 'open' | 'navigate' | 'saved'> & {
+  data: Pick<ScreenProps['data'], 'accounts' | 'plans' | 'statements' | 'deletions'>
   entry: Entry
   close: () => void
   beginSave: BeginEditorSave
@@ -36,22 +44,22 @@ export function Detail({
   const { problem, setProblem, busy, save } = useSave(beginSave)
   const [copied, setCopied] = useState(false)
   const [removedReceipts, setRemovedReceipts] = useState<string[]>([])
-  const cashbackRead = useRead(entry.kind === 'purchase' ? entry.id : undefined, p.rev, async () => {
+  const cashbackRead = useRead(entry.kind === 'purchase' ? entry.id : undefined, rev, async () => {
     const [expectation, credits] = await Promise.all([
-      p.ledger.document<CashbackExpectation>('cashback-expectation:' + entry.id),
-      queryEvents(p.ledger, { kind: 'cashback', linked: entry.id }),
+      ledger.document<CashbackExpectation>('cashback-expectation:' + entry.id),
+      queryEvents(ledger, { kind: 'cashback', linked: entry.id }),
     ])
     return { expectation, actualCredits: credits.items }
   })
   const { expectation, actualCredits = [] } = cashbackRead.value ?? {}
-  const detailRead = useRead(entry.id, p.rev, async () => {
+  const detailRead = useRead(entry.id, rev, async () => {
     const [current, links, amendments, originals, replacements, reversals] = await Promise.all([
-      p.ledger.entry(entry.id),
-      p.ledger.related<ReceiptLink>('receipt-link', 'entry', entry.id),
-      p.ledger.related<Amendment>('amendment', 'entry', entry.id),
-      p.ledger.related<Correction>('correction', 'original', entry.id),
-      p.ledger.related<Correction>('correction', 'replacement', entry.id),
-      p.ledger.related<Correction>('correction', 'reversal', entry.id),
+      ledger.entry(entry.id),
+      ledger.related<ReceiptLink>('receipt-link', 'entry', entry.id),
+      ledger.related<Amendment>('amendment', 'entry', entry.id),
+      ledger.related<Correction>('correction', 'original', entry.id),
+      ledger.related<Correction>('correction', 'replacement', entry.id),
+      ledger.related<Correction>('correction', 'reversal', entry.id),
     ])
     must(current, 'The entry could not be found.')
     return { current, links, amendments, corrections: [...originals, ...replacements, ...reversals] }
@@ -74,7 +82,7 @@ export function Detail({
     setProblem('')
     const request = wantPreview ? beginPreview() : undefined
     try {
-      const attachment = await p.ledger.receipt(id)
+      const attachment = await ledger.receipt(id)
       if (request?.signal.aborted) return
       must(attachment, 'No attached receipt could be found.')
       const blob = new Blob([attachment.bytes], { type: attachment.mime })
@@ -90,9 +98,9 @@ export function Detail({
     await save(
       async () => {
         if (removalOperation.current?.attachment !== attachment)
-          removalOperation.current = { id: newId(), attachment, day: p.day }
+          removalOperation.current = { id: newId(), attachment, day }
         const operation = removalOperation.current
-        await p.ledger.command({
+        await ledger.command({
           id: operation.id,
           type: 'receipt-remove',
           entry: current.id,
@@ -117,11 +125,11 @@ export function Detail({
     linkRequest.current = request
     setLinkedEntry({ id })
     try {
-      const found = await p.ledger.entry(id)
+      const found = await ledger.entry(id)
       must(found, 'The linked entry could not be found.')
       if (!request.signal.aborted) {
         setLinkedEntry(undefined)
-        p.inspect(found)
+        inspect(found)
       }
     } catch (error) {
       if (!request.signal.aborted)
@@ -153,11 +161,11 @@ export function Detail({
         </div>
         {current.voided && (
           <VoidedNote
-            ledger={p.ledger}
-            day={p.day}
-            demo={p.demo}
-            saved={p.saved}
-            deletions={p.data.deletions}
+            ledger={ledger}
+            day={day}
+            demo={demo}
+            saved={saved}
+            deletions={data.deletions}
             entry={current}
             how={current.voided.how}
             openEntry={openEntry}
@@ -184,14 +192,14 @@ export function Detail({
         )}
         {current.kind === 'loan-contribution' && (
           <p className="notice">
-            Contribution received for {p.data.plans.find((x) => x.id === current.linked)?.name ?? 'the linked loan'}:{' '}
+            Contribution received for {data.plans.find((x) => x.id === current.linked)?.name ?? 'the linked loan'}:{' '}
             {fmt(current.amount)} reserved for principal, not personal income.
           </p>
         )}
         {current.kind === 'emi-payment' &&
-          p.data.plans.some((x) => x.id === current.linked && x.loanTerms) &&
+          data.plans.some((x) => x.id === current.linked && x.loanTerms) &&
           (() => {
-            const plan = p.data.plans.find((x) => x.id === current.linked)
+            const plan = data.plans.find((x) => x.id === current.linked)
             const row =
               current.installment === current.id + ':actual'
                 ? plan?.installments.find((x) => x.id === current.installment)
@@ -212,7 +220,7 @@ export function Detail({
         {current.statementCredit && (
           <p className="notice">
             Issuer-confirmed application {fmt(current.statementCredit.amount)} to{' '}
-            {p.data.statements.find((s) => s.id === current.statementCredit?.id)?.name ?? 'linked statement'}; separate
+            {data.statements.find((s) => s.id === current.statementCredit?.id)?.name ?? 'linked statement'}; separate
             from payment.
           </p>
         )}
@@ -271,15 +279,15 @@ export function Detail({
               </>
             )}
             <div className="toolbar inline">
-              <Button onClick={() => p.open({ kind: 'cashback-expectation', purchase: current.id })}>
+              <Button onClick={() => open({ kind: 'cashback-expectation', purchase: current.id })}>
                 Expected cashback
               </Button>
-              <Button onClick={() => p.open({ kind: 'link-cashback', purchase: current.id })}>
+              <Button onClick={() => open({ kind: 'link-cashback', purchase: current.id })}>
                 Link existing cashback
               </Button>
             </div>
             {actualCredits.length >= 50 && (
-              <Button tone="text" onClick={() => p.navigate('activity', { kind: 'cashback', linked: current.id })}>
+              <Button tone="text" onClick={() => navigate('activity', { kind: 'cashback', linked: current.id })}>
                 All linked credits
               </Button>
             )}
@@ -301,7 +309,7 @@ export function Detail({
             .filter((l) => !l.account.startsWith('@'))
             .map((l) => (
               <li key={l.account}>
-                <span>{p.data.accounts.find((a) => a.id === l.account)?.name ?? l.account}</span>
+                <span>{data.accounts.find((a) => a.id === l.account)?.name ?? l.account}</span>
                 <Money value={l.delta} />
               </li>
             ))}
@@ -314,11 +322,11 @@ export function Detail({
         </ul>
         {active && (
           <BillPosition
-            ledger={p.ledger}
-            day={p.day}
-            saved={p.saved}
-            accounts={p.data.accounts}
-            statements={p.data.statements}
+            ledger={ledger}
+            day={day}
+            saved={saved}
+            accounts={data.accounts}
+            statements={data.statements}
             entry={current}
             beginSave={beginSave}
           />
@@ -326,7 +334,7 @@ export function Detail({
         <section className="receipt-section">
           <div className="form-set-head">
             <strong>Encrypted receipts</strong>
-            <Button tone="text" onClick={() => p.open({ kind: 'receipt-add', source: current })}>
+            <Button tone="text" onClick={() => open({ kind: 'receipt-add', source: current })}>
               <Plus size={16} /> Add receipt
             </Button>
           </div>
@@ -407,37 +415,31 @@ export function Detail({
         </section>
         <div className="toolbar detail-actions">
           {current.voided?.how !== 'deleted' && (
-            <Button
-              onClick={() => p.open({ kind: 'entry', entryKind: 'amend', purchase: current.id, source: current })}
-            >
+            <Button onClick={() => open({ kind: 'entry', entryKind: 'amend', purchase: current.id, source: current })}>
               Edit details
             </Button>
           )}
           {simple && active && (
             <>
-              <Button onClick={() => p.open({ kind: 'entry', entryKind: simple, source: current, action: 'correct' })}>
+              <Button onClick={() => open({ kind: 'entry', entryKind: simple, source: current, action: 'correct' })}>
                 Correct posting
               </Button>
-              <Button
-                onClick={() => p.open({ kind: 'entry', entryKind: simple, source: current, action: 'duplicate' })}
-              >
+              <Button onClick={() => open({ kind: 'entry', entryKind: simple, source: current, action: 'duplicate' })}>
                 Duplicate
               </Button>
             </>
           )}
           {current.kind === 'purchase' && active && (
             <>
-              <Button onClick={() => p.open({ kind: 'entry', entryKind: 'refund', purchase: current.id })}>
-                Refund
-              </Button>
+              <Button onClick={() => open({ kind: 'entry', entryKind: 'refund', purchase: current.id })}>Refund</Button>
               <Button
                 onClick={() =>
-                  p.open({
+                  open({
                     kind: 'entry',
                     entryKind: 'cashback',
                     purchase: current.id,
                     account: current.split?.find((x) =>
-                      p.data.accounts.some((a) => a.id === x.account && a.kind === 'card'),
+                      data.accounts.some((a) => a.id === x.account && a.kind === 'card'),
                     )?.account,
                   })
                 }
@@ -445,14 +447,14 @@ export function Detail({
                 Cashback
               </Button>
               {current.shares?.length ? (
-                <Button onClick={() => p.open({ kind: 'entry', entryKind: 'settle-in', purchase: current.id })}>
+                <Button onClick={() => open({ kind: 'entry', entryKind: 'settle-in', purchase: current.id })}>
                   Settle a share
                 </Button>
               ) : null}
               {current.split?.some((x) =>
-                p.data.accounts.some((a) => a.id === x.account && ['card', 'loan'].includes(a.kind)),
+                data.accounts.some((a) => a.id === x.account && ['card', 'loan'].includes(a.kind)),
               ) && (
-                <Button onClick={() => p.open({ kind: 'plan', purchase: current.id, project: current.project })}>
+                <Button onClick={() => open({ kind: 'plan', purchase: current.id, project: current.project })}>
                   Link EMI
                 </Button>
               )}
@@ -460,7 +462,7 @@ export function Detail({
           )}
           {simple && active && (
             <Button
-              onClick={() => p.open({ kind: 'entry', entryKind: 'reversal', purchase: current.id, source: current })}
+              onClick={() => open({ kind: 'entry', entryKind: 'reversal', purchase: current.id, source: current })}
             >
               Reverse
             </Button>
@@ -514,9 +516,9 @@ export function Detail({
       </fieldset>
       {deleting && (
         <DeleteEntry
-          ledger={p.ledger}
-          day={p.day}
-          saved={p.saved}
+          ledger={ledger}
+          day={day}
+          saved={saved}
           entry={current}
           close={() => setDeleting(false)}
           beginSave={beginSave}

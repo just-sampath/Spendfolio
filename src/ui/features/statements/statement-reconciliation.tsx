@@ -23,7 +23,18 @@ import { Button } from '../../shared/components/button'
 export function StatementReviewDialog(props: StatementReviewProps) {
   return <StatementReview key={props.item.id} {...props} />
 }
-function StatementReview({ p, item, cardName, close, initialNotice }: StatementReviewProps) {
+function StatementReview({
+  ledger,
+  rev,
+  data,
+  navigate,
+  open,
+  saved,
+  item,
+  cardName,
+  close,
+  initialNotice,
+}: StatementReviewProps) {
   const {
     drafts,
     position,
@@ -50,7 +61,7 @@ function StatementReview({ p, item, cardName, close, initialNotice }: StatementR
     session,
     confirm,
     busy,
-  } = useStatementReview({ p, item, cardName, close, initialNotice })
+  } = useStatementReview({ ledger, rev, saved, item, initialNotice })
   const feedbackId = useId()
   const leaveReview = (after?: () => void) => {
     if (busy.current) return
@@ -274,7 +285,7 @@ function StatementReview({ p, item, cardName, close, initialNotice }: StatementR
                         statement={view.source}
                         validation={view.validation}
                         projections={r!.rows}
-                        catalog={p.data.catalog}
+                        catalog={data.catalog}
                         disabled={reviewDisabled || Boolean(r!.opening)}
                         reviewDisabled={reviewDisabled}
                         position={position}
@@ -296,7 +307,9 @@ function StatementReview({ p, item, cardName, close, initialNotice }: StatementR
                           item.row && (
                             <RowEditor
                               key={item.row.id + ':' + view.revision}
-                              p={p}
+                              ledger={ledger}
+                              rev={rev}
+                              data={data}
                               view={view}
                               row={item.row}
                               state={state}
@@ -307,17 +320,17 @@ function StatementReview({ p, item, cardName, close, initialNotice }: StatementR
                               stale={() => setStale(true)}
                               manual={(kind) =>
                                 leaveReview(() => {
-                                  if (kind === 'emi') p.navigate('plans')
+                                  if (kind === 'emi') navigate('plans')
                                   else if (kind === 'reward-credit')
-                                    p.open({ kind: 'reward-credit', account: view.source.card })
+                                    open({ kind: 'reward-credit', account: view.source.card })
                                   else if (
                                     kind === 'purchase' ||
                                     kind === 'card-payment' ||
                                     kind === 'refund' ||
                                     kind === 'cashback'
                                   )
-                                    p.open({ kind: 'entry', entryKind: kind, account: view.source.card })
-                                  else p.navigate('activity')
+                                    open({ kind: 'entry', entryKind: kind, account: view.source.card })
+                                  else navigate('activity')
                                 })
                               }
                             />
@@ -352,7 +365,7 @@ function StatementReview({ p, item, cardName, close, initialNotice }: StatementR
           {undoOpen && view && (
             <UndoImport
               key={'undo:' + view.revision}
-              ledger={p.ledger}
+              ledger={ledger}
               view={view}
               disabled={reviewDisabled}
               stale={() => setStale(true)}
