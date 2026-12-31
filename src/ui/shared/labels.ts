@@ -38,7 +38,4 @@ export const entryNames: Record<Entry['kind'], string> = {
   'emi-tax': 'Delayed EMI interest GST',
   'statement-rounding': 'Issuer rounding adjustment',
 }
-/** How an entry was taken out of the totals, including by an earlier version. */
-export const voidedAs = (e: Entry, marks: ReadonlyMap<string, 'corrected' | 'reversed'>) =>
-  e.voided?.how ?? marks.get(e.id)
 export const voidedNames = { corrected: 'Corrected', reversed: 'Reversed', deleted: 'Deleted' }

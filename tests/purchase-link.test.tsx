@@ -75,7 +75,6 @@ test('choosing recent purchase B after entering older purchase A applies the ₹
         selection = next
       },
       recent: [b],
-      voided: data.voided,
       mandatory: true,
     })
   control(field(), entryField.purchaseId)!.props.onChange!({ target: { value: a.id } })

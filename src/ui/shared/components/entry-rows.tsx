@@ -4,18 +4,16 @@ import { dateName } from '../../../domain/math'
 import { iconStyle } from '../tint'
 import { CategoryIcon } from './category-icon'
 import { Badge, Money } from './panels'
-import { entryNames, voidedAs, voidedNames } from '../labels'
+import { entryNames, voidedNames } from '../labels'
 
 export function EntryList({
   items,
   accounts,
   categories,
   inspect,
-  voided,
   dates = true,
 }: {
   items: Entry[]
-  voided: ReadonlyMap<string, 'corrected' | 'reversed'>
   accounts: Account[]
   categories: { id: string; name: string; icon: string; tint: string }[]
   inspect: (e: Entry) => void
@@ -39,7 +37,7 @@ export function EntryList({
               : e.kind === 'emi-payment'
                 ? -e.amount
                 : 0
-        const gone = voidedAs(e, voided)
+        const gone = e.voided?.how
         const displayedDay = e.issuerDay ?? e.day
         return (
           <li key={e.id}>

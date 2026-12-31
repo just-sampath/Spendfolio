@@ -48,7 +48,6 @@ export function CreditFields({ data, req, state }: EntrySectionProps) {
         selection={purchaseLink}
         selectPurchase={setEntryLink}
         recent={data.recent}
-        voided={data.voided}
         mandatory={mode === 'refund'}
       />
       {mode === 'cashback' && cards.some((c) => c.id === cashbackAccount) && (
@@ -153,7 +152,6 @@ export function CardPaymentFields({ data, req, state }: EntrySectionProps) {
           selection={purchaseLink}
           selectPurchase={setEntryLink}
           recent={data.recent}
-          voided={data.voided}
           mandatory={true}
         />
       </details>

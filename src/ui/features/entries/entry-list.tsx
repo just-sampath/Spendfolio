@@ -10,7 +10,7 @@ import type { Entry } from '../../../domain/model'
 import { dateName, fmt, sum } from '../../../domain/math'
 import { Empty, Money } from '../../shared/components/panels'
 import { EntryList } from '../../shared/components/entry-rows'
-import { entryNames, voidedAs, voidedNames } from '../../shared/labels'
+import { entryNames, voidedNames } from '../../shared/labels'
 import { ReadNotice } from '../../shared/components/reading'
 import type { ScreenProps } from '../../shared/types'
 import { useRollupRead } from '../../shared/rollup-read'
@@ -242,7 +242,7 @@ function QueryPage({
             >
               {rows.map((entry) => {
                 const delta = sum(entry.legs.filter((leg) => leg.account === movementAccount).map((leg) => leg.delta)),
-                  gone = voidedAs(entry, p.data.voided)
+                  gone = entry.voided?.how
                 return (
                   <li key={entry.id}>
                     <button className={'cycle-movement ' + (gone ? 'voided' : '')} onClick={() => p.inspect(entry)}>
@@ -272,7 +272,6 @@ function QueryPage({
               accounts={p.data.accounts}
               categories={p.data.catalog.categories}
               inspect={p.inspect}
-              voided={p.data.voided}
             />
           )}
         </div>

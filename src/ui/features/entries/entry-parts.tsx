@@ -15,7 +15,7 @@ import { Badge, Field, Money } from '../../shared/components/panels'
 import { errorText } from '../../shared/errors'
 import { Modal } from '../../shared/components/dialog'
 import { ReadNotice, useRead } from '../../shared/components/reading'
-import { voidedAs, voidedNames } from '../../shared/labels'
+import { voidedNames } from '../../shared/labels'
 import type { BeginEditorSave, ScreenProps } from '../../shared/types'
 import { restoreEntryOutcome } from './restore-entry'
 
@@ -421,7 +421,6 @@ export function ClosingDayPayments({ p, bill }: { p: ScreenProps; bill: Statemen
         (entry) =>
           entry.kind !== 'reversal' &&
           !entry.voided &&
-          !p.data.voided.has(entry.id) &&
           isPayment(entry) &&
           !entry.statementAllocations?.some((allocation) => allocation.id === bill.id),
       )
@@ -469,7 +468,7 @@ export function ReleasedFromBill({
       const entries = await Promise.all(ids.map((id) => entryNow(p.ledger, id)))
       return entries.flatMap((entry) =>
         entry &&
-        !voidedAs(entry, p.data.voided) &&
+        !entry.voided &&
         !entry.statementCredit &&
         !canPostNextCycle(entry.kind) &&
         !(isPayment(entry) && entry.day > bill.close)
@@ -517,13 +516,11 @@ export function ReleasedFromBill({
 export function ClosingDateEffect({
   ledger,
   rev,
-  voided,
   bill,
   closing,
 }: {
   ledger: ScreenProps['ledger']
   rev: ScreenProps['rev']
-  voided: ScreenProps['data']['voided']
   bill: Statement
   closing: string
 }) {
@@ -532,7 +529,7 @@ export function ClosingDateEffect({
     rev,
     async () => {
       const entries = await ledger.movements(bill.card, bill.close, closing)
-      return entries.filter((entry) => !voidedAs(entry, voided) && offBill(entry, bill, closing))
+      return entries.filter((entry) => !entry.voided && offBill(entry, bill, closing))
     },
   )
   if (read.loading || read.error)
@@ -577,7 +574,7 @@ export function CheckRecord({
 }) {
   const read = useRead(record.entry, p.rev, () => entryNow(p.ledger, record.entry!))
   const entry = read.value
-  const gone = entry && voidedAs(entry, p.data.voided)
+  const gone = entry?.voided?.how
   return (
     <li className={gone ? 'voided' : undefined}>
       <div>

@@ -9,7 +9,7 @@ import { expectedCashback } from '../../../domain/rewards'
 import { entryReceipts } from '../../../domain/journal-operations'
 import { Badge, Money } from '../../shared/components/panels'
 import { download } from '../../shared/download'
-import { entryNames, voidedAs } from '../../shared/labels'
+import { entryNames } from '../../shared/labels'
 import { errorText } from '../../shared/errors'
 import { Modal } from '../../shared/components/dialog'
 import { ReadNotice, useRead } from '../../shared/components/reading'
@@ -136,8 +136,7 @@ export function Detail({
   const simple = (['purchase', 'transfer', 'income', 'adjustment', 'valuation'] as const).find(
     (kind) => kind === current.kind,
   )
-  const how = voidedAs(current, p.data.voided),
-    active = !how && current.kind !== 'reversal',
+  const active = !current.voided && current.kind !== 'reversal',
     [deleting, setDeleting] = useState(false)
   return (
     <Modal title={current.label} close={close} className="detail-modal" saving={saving}>
@@ -151,7 +150,9 @@ export function Detail({
           </div>
           <Money value={current.amount} />
         </div>
-        {how && <VoidedNote p={p} entry={current} how={how} openEntry={openEntry} beginSave={beginSave} />}
+        {current.voided && (
+          <VoidedNote p={p} entry={current} how={current.voided.how} openEntry={openEntry} beginSave={beginSave} />
+        )}
         {current.note && <p>{current.note}</p>}
         {current.rewardUse && (
           <div className="notice">
@@ -393,7 +394,7 @@ export function Detail({
           )}
         </section>
         <div className="toolbar detail-actions">
-          {how !== 'deleted' && (
+          {current.voided?.how !== 'deleted' && (
             <button
               className="button secondary"
               onClick={() => p.open({ kind: 'entry', entryKind: 'amend', purchase: current.id, source: current })}

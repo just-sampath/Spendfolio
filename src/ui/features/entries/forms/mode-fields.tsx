@@ -66,7 +66,6 @@ function PersonFields({ data, req, state }: EntrySectionProps) {
           selection={purchaseLink}
           selectPurchase={setEntryLink}
           recent={data.recent}
-          voided={data.voided}
         />
       )}
     </>

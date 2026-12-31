@@ -230,7 +230,6 @@ export function Overview(p: ScreenProps) {
             accounts={data.accounts}
             categories={data.catalog.categories}
             inspect={inspect}
-            voided={data.voided}
           />
         ) : (
           <Empty title="Nothing recorded this month" description="Add an entry whenever money moves." />

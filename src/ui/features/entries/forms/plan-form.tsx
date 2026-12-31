@@ -68,7 +68,6 @@ export function PlanForm({ form, label }: { form: FormProps<Extract<FormRequest,
             selection={purchaseLink}
             selectPurchase={setEntryLink}
             recent={data.recent}
-            voided={data.voided}
             mandatory={cardMode}
           />
           {cardMode ? (

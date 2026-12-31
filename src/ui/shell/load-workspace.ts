@@ -5,7 +5,6 @@ import type {
   Plan,
   Project,
   Reserve,
-  Reversed,
   Rewards,
   RewardProgram,
   Statement,
@@ -34,7 +33,6 @@ export async function loadWorkspace(ledger: Ledger, month: string): Promise<Work
       reserves,
       budgets,
       templates,
-      reversed,
       deletions,
     ] = await Promise.all([
       ledger.accounts(),
@@ -50,7 +48,6 @@ export async function loadWorkspace(ledger: Ledger, month: string): Promise<Work
       ledger.list<Reserve>('reserve'),
       ledger.list<Budget>('budget'),
       ledger.list<Template>('template'),
-      ledger.list<Reversed>('reversed'),
       ledger.list<Deletion>('deletion'),
     ])
     const months = await monthRolls(ledger, trailingSixMonths(month))
@@ -69,9 +66,6 @@ export async function loadWorkspace(ledger: Ledger, month: string): Promise<Work
       budgets,
       templates,
       months,
-      voided: new Map(
-        reversed.map((r) => [r.id.slice('reversed:'.length), r.by.endsWith(':reversal') ? 'corrected' : 'reversed']),
-      ),
       deletions: deletions
         .filter((d) => !d.restored)
         .sort((a, b) => b.day.localeCompare(a.day) || a.entry.localeCompare(b.entry)),
