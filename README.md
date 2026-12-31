@@ -1,71 +1,123 @@
 # Spendfolio
 
-A private, India-first money book. Record what you spend, move, owe, share and put aside without sending your finances to a service. Built from the README-only starting point, with a separate accounting core and presentation layer.
+A private money book for India. Record what you spend, earn, move, lend and owe, and see where you stand, exact to the paisa.
 
-## Run it
+It runs entirely in your browser. There is no account to create and no tracking, and your book is encrypted and kept on your own device.
 
-Requires Node 22.13+ (CI uses Node 24).
+**[Open Spendfolio](https://www.spendfolio.online)** and choose **Explore with sample data** to look around. Nothing in the sample book is saved.
+
+> [!WARNING]
+> Spendfolio is still being built. Don't make it the only record of your money yet.
+
+![The Today screen: money available, what is coming up, recent entries and six months of cash flow](docs/screenshots/excellence/final-desktop-today.jpg)
+
+| Add an entry | Credit card, dark | Today on a phone |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/excellence/final-phone-entry.jpg" alt="New entry form with the amount keypad" width="240"> | <img src="docs/screenshots/excellence/final-phone-card-dark.jpg" alt="Card bill with the amount left to pay and its due date" width="240"> | <img src="docs/screenshots/excellence/final-phone-today.jpg" alt="Today screen on a phone" width="240"> |
+
+All amounts and people in the pictures are made up.
+
+## What it does
+
+- **Everyday money:** bank accounts, wallets and cash, with expenses, income and transfers. Pay for one purchase from several accounts, attach receipts, and save templates for things you buy often.
+- **Credit cards:** bills with their minimum and total due, part payments, refunds, cashback and reward points.
+- **EMIs and loans:** card EMIs the way Indian banks bill them, including No Cost EMI, interest, fees and GST, as well as ordinary loans.
+- **Shared money:** split a purchase with friends, lend and borrow, and record who has paid you back.
+- **Card statements:** read a PDF statement on your device, compare it with your book and add what is missing. Importing a PDF never records money by itself.
+- **Planning:** budgets, money set aside, subscriptions, trips and projects, and holdings such as FDs and insurance.
+- **Insights:** spending, cash flow and net worth, reports you can filter, and card analytics by month or by bill.
+
+Correcting or deleting an entry never erases it. The book adds an entry that cancels it, and you can bring a deleted one back for 30 days.
+
+### What it doesn't do
+
+- It doesn't connect to your bank or record anything on its own.
+- It doesn't sync between devices. To move your book, restore a backup on the other device.
+- It doesn't import from other finance apps, and it only handles rupees.
+- It reads statements from HDFC Bank, Scapia / Federal Bank and Slice. SBI Card is supported from published samples, but hasn't been tried on a real statement. Other layouts may be read only in part.
+
+## Your data
+
+- **Your passphrase can't be recovered.** If you lose it, neither the book nor its backups can be opened.
+- **Clearing your browser's data deletes the book.** Keep an encrypted backup somewhere else, and try restoring it once before you rely on it.
+- **Restoring replaces the book.** It doesn't merge two books. Every backup is checked in full before it is offered to you, and again when you restore it.
+- **The book locks** after 10 minutes without use. On supported devices you can also unlock it with your fingerprint, face or device PIN.
+- **CSV exports are not encrypted,** and they are not backups.
+- **It can't protect you** from malware on your device or a harmful browser extension.
+
+It also works offline once **Vault** shows **Offline ready**. For how the encryption, backups and restore work, see [Vault and backups](docs/vault-and-backups.md).
+
+## Run it yourself
+
+You need Node 22.13 or newer and Bun 1.5.0.
 
 ```sh
 npm install --global bun@1.5.0
 bun install --frozen-lockfile
-bun run lint
-bun run check
-bun run test
+bun run dev
+```
+
+Open http://localhost:5173 and choose **Explore with sample data**. To try the offline version, use the production build instead:
+
+```sh
 bun run build
 bun run preview --host 127.0.0.1
 ```
 
-Open the local preview URL. **Explore with sample data** starts a temporary workspace filled with synthetic amounts. **Create private vault** starts a separate, empty encrypted book in this browser. It needs HTTPS or localhost. To test the offline build, open it online once and wait until **Vault** shows **Offline ready**; then reload the same URL offline.
+A private vault needs HTTPS or localhost.
 
-```sh
-npx playwright install chromium
-bun run screenshots
-bun run bench
+## The code
+
+React 19, TypeScript and Vite. There is no backend.
+
+```text
+src/
+  domain/         Money rules, without React, storage or styles
+    core/           Arithmetic, and the types nearly every file uses
+    ledger/         Recording, correcting and deleting entries
+    statements/     Card bills, and matching a statement to the book
+    cards/          EMI, reward and card figures
+    planning/       Budgets, loans, subscriptions and what is coming up
+  data/           Storage and reading
+    core/           The encrypted vault, saving and queries
+    integrity/      The checks a restored book must pass
+    statements/     The PDF and scan reader
+    cards/          Card activity and analytics
+    reports/        Reports, worked out in the background
+    demo/           The sample book
+  ui/             The screens
+    features/       One folder for each area of the app
+    shared/         What two or more areas use
+    shell/          The frame, navigation and unlocking
+    styles/         The common styles
+tests/            Fast tests
+scripts/          Build, checks, benchmark and screenshots
+docs/             The rules and how each part works
 ```
 
-A local Chromium executable can be supplied with the `SPENDFOLIO_CHROMIUM` environment variable. Screenshots are rebuilt from the actual production app, not mockups.
+Amounts are whole paise, every entry balances to zero, and an entry's amounts are never edited. Each change is saved completely or not at all.
 
-## Screens
+### Checks
 
-| Desktop and laptop | Phone and tablet |
-|---|---|
-| [Today · 1920 × 1080](docs/screenshots/final-desktop-today.jpg) | [Today · 360 × 800](docs/screenshots/final-phone-today.jpg) |
-| [Entry workbench, dark · 1920 × 1080](docs/screenshots/final-desktop-entry-dark.jpg) | [Quick entry · 390 × 844](docs/screenshots/final-phone-entry.jpg) |
-| [Cash flow · 1366 × 768](docs/screenshots/final-laptop-insights.jpg) | [Card statement, dark · 430 × 930](docs/screenshots/final-phone-card-dark.jpg) |
-| [EMI · 1280 × 800](docs/screenshots/final-tablet-landscape-emi.jpg) | [Accounts · 800 × 1280](docs/screenshots/final-tablet-portrait-accounts.jpg) |
-| [Card analytics · 1440 × 960](docs/screenshots/card-analytics-desktop.jpg) | [Card analytics · 390 × 844](docs/screenshots/card-analytics-phone.jpg) |
+```sh
+bun run format        # format the source
+bun run check         # types
+bun run lint
+bun run test          # all fast tests
+bun run verify:quick  # format, types, lint and the main money tests
+```
 
-All figures and people in the screenshots are synthetic. See [design and verification notes](docs/design.md).
+GitHub runs the format check, types, lint, all the tests and the build on every pull request. No test opens a real browser, so look at a changed screen yourself.
 
-## What V1 covers
+The screenshots and the benchmark need Chromium. Install it with `npx playwright install chromium`, then use `bun run screenshots` (after a build) or `bun run bench`.
 
-- Bank, wallet and cash balances; transfers and ATM withdrawals; income, expenses, audited reconciliation and balance adjustments, account archiving, atomic manual batches, duplicate entry and reusable templates. A deleted entry can be restored for 30 days.
-- Multiple funding sources, multiple people per purchase, linked reimbursements, borrowing and lending. Opposite-direction obligations remain individually payable even when their net is zero. A transfer or repayment is not an expense.
-- Cards with utilisation, separate statement snapshots, statement reconciliation, minimum and total due, partial payments, rewards points and linked refunds/cashback. A statement can be corrected or withdrawn, a closing-day payment, credit or EMI charge can be linked to its bill later, and a charge that the bank printed on the next bill can move there while it keeps its own date. For a payment made on the day a bill closed, the form asks whether that bill already included it. A closing date changed by mistake can be put back without losing the payments and credits counted towards the bill. A unique non-overlapping statement per card cycle keeps older snapshots in history only. An explicitly confirmed difference of up to ₹1 is a balanced issuer-rounding posting, not an ignored discrepancy.
-- Trips/projects with gross cost, personal share, outstanding shares and linked EMIs. Overall and per-category budgets with budget history and earmarked cash reserves are separate from ledger movements.
-- Manual scheduled loans, actual and estimated EMI schedules, and the separate Indian credit-card EMI workflow below.
-- Subscriptions, manually confirmed renewals, optional on-device reminders while the app is open (the app says so when a device cannot show them), holdings, FD maturities, absolute valuation checkpoints/history and insurance premium payment history with schedules. A due date at the end of a month keeps its day after a shorter one.
-- Activity search/filtering, full-range report drilldown, cash-flow trends and net worth, multiple independently viewable/removable encrypted receipts per entry, encrypted vault backup and staged restore.
+## Read more
 
-Reports can export unencrypted monthly totals as a CSV; do not treat a CSV as a backup. No automatic posting, third-party finance migration, live bank connections, vouchers, accounts on a server, telemetry or cross-device sync.
-
-## Issuer PDFs and card analytics
-
-- **V2:** Read supported credit-card PDF layouts on this device, including supported scans and password-protected files, and stage the extracted evidence without posting anything. [Statement import](docs/statement-import.md)
-- **V3:** Validate a statement alongside your ledger, confirm editable missing entries atomically, link transactions and EMIs, reconcile the printed bill, and undo import effects without hiding discrepancies. [Statement reconciliation](docs/statement-reconciliation.md)
-- **V4:** Explore calendar or issuer periods for one card or all cards, with previous-period comparison, actual vs scheduled EMIs, distinct payment and reward types, and explicit source coverage. The analytics view is read-only and works offline. [Card analytics](docs/card-analytics.md)
-
-## Exact money and privacy
-
-Ledger rules in `src/domain` have no dependency on React, browser storage or styles. The UI invokes commands through `src/data/core/repository.ts`. Signed INR paise are checked safe integers; BigInt is used where multiplying/rate precision would otherwise exceed exact JS integer arithmetic. The sum of all posting legs must be zero. Cash, debt, receivables and expenses have different ledger roles. Net worth includes manual holding values and today’s asset/liability balances. Forecasts, budgets and reserved-money labels do not post money. Future-dated actual postings are rejected; use dated schedules for future commitments.
-
-Entries, account balances, monthly reporting, claim links, attachments and the stable retry marker commit together. IndexedDB serializes per-vault compare-and-write transactions, and a competing precomputed patch retries at the new revision. Entry amount/posting legs cannot be overwritten. A supported correction preserves the original, appends its audited compensating movement and optionally the corrected amount/category/date atomically; attached evidence stays with the original. Expenses, income, transfers, card payments, refunds, cashback, lending, settlements, loan draws and renewals can also be deleted: a same-dated cancelling movement releases the bills, claims, obligations and renewal dates they touched, and neither movement counts in any total. Safe independent manual postings can be duplicated or batched. A purchase with settled shares, refunds, cashback or a linked plan cannot be taken back until those are, and the app names what is in the way. Postings that belong to an issuer or a repayment plan (EMI conversions, instalments and closures, loan repayments and contributions, reward credits) cannot be deleted. Operation identity, reconciliation, valuation and amendment history are kept with the vault.
-
-Spendfolio uses Web Crypto AES-GCM, locally derived keys, a random salt, PBKDF2-SHA-256 (600,000 iterations), and versioned encrypted record/backup formats. Data values and receipt bytes are sealed; keyed HMAC equality references and opaque document order keys support selective reads. The locked database still exposes collection sizes, equality/frequency patterns, day-within-month ordering and random posting identifiers; it does not store plaintext money, category keys, account names, or merchants. Unwrapped key material remains in an unlocked tab or short-lived report worker (or transiently during verified device enrollment). The vault locks across enabled same-origin tabs and after inactivity. Optional [device quick unlock](docs/device-unlock.md) uses a user-verified WebAuthn PRF credential to wrap the existing vault root key on this browser only; it does not store a passphrase, change record encryption or include the wrapper in exports. The app does not protect data from a compromised device, browser extension, or an untrusted copy of the app.
-
-For a card’s on-device issuer PDF review and its separate ledger and bill reconciliation, see [statement import](docs/statement-import.md) and [statement reconciliation](docs/statement-reconciliation.md).
-
-Backups are sealed in parts limited by size, with an authenticated ordered whole-archive manifest using the vault passphrase. Restore verifies both outer and inner authentication, canonical source identities and ledger relationships; independently rebuilds and compares balances, monthly rollups, obligations and reference indexes; then activates a fresh staged generation using an atomic revision check. Recovery can be cancelled before activation. Abandoned staging and retired generations can be reclaimed without deleting the active book. Every export is read back and put through the same restore checks before it is offered; a file that would not restore says so and does not count as the last backup. The Vault screen reports the last prepared backup date and estimated browser storage. Restore requires the current authenticated Spendfolio archive format. Obsolete archives and installed vault formats are not migrated, and archives with an invalid journal are rejected rather than silently repaired. Use a matching build for an older vault. A different implementation’s backup and third-party finance imports are outside this restore path. It is a restore, not a merge. Keep enough free storage for both vault generations. There is no passphrase recovery. Browser resets, storage eviction, private browsing, or a different origin/browser can make an on-device vault unavailable. Keep encrypted backups separate from the browser and test your restore before relying on it.
-
-See [Indian card EMI accounting](docs/card-emi.md), [device quick unlock](docs/device-unlock.md) and [verification and limits](docs/verification.md).
+| Topic | Page |
+| --- | --- |
+| Before changing code | [Working rules](AGENTS.md) · [Financial invariants](docs/financial-invariants.md) · [Which tests cover what](docs/contributor-verification.md) |
+| Cards | [EMI accounting](docs/card-emi.md) · [Rewards](docs/rewards-accounting.md) · [Card analytics](docs/card-analytics.md) |
+| Statements | [Importing a PDF](docs/statement-import.md) · [Comparing it with your book](docs/statement-reconciliation.md) |
+| Security | [Vault and backups](docs/vault-and-backups.md) · [Device unlock](docs/device-unlock.md) |
+| Quality | [What is tested, and the limits](docs/verification.md) · [Past faults and their tests](docs/regression-ledger.md) |
+| Design | [Interface](docs/design.md) · [Category icons](docs/category-icons.md) |
