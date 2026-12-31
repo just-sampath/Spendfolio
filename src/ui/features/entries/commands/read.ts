@@ -1,4 +1,4 @@
-import { choice, fieldText, hasFormRowCount, sentValues, textColumn } from '../../../shared/form-data'
+import { asks, choice, fieldText, hasFormRowCount, sentValues, textColumn } from '../../../shared/form-data'
 import type { SubmittedForm } from '../../../shared/form-data'
 import type { EntryField } from '../field-contract'
 import { emiOffers, entryField, firstPeriodNames, listed } from '../field-contract'
@@ -116,11 +116,12 @@ export const nextBillCards = (
       sources.includes(a.id) &&
       (nextBill.includes(a.id) || Boolean(day && nearClose(a, data.statements, day))),
   )
-export function readStatementCredit(f: SubmittedForm) {
-  const id = value(f, entryField.creditStatement)
+/** `offered` is whether the card has an open bill, so that the form asks for one. */
+export function readStatementCredit(f: SubmittedForm, offered: boolean) {
+  const id = asks(f, entryField.creditStatement, offered) ? value(f, entryField.creditStatement) : ''
   // The amounts are drawn once a bill is chosen. Refuse any that arrive without one.
   must(
-    id || [entryField.creditApplied, entryField.creditMinimum].every((k) => values(f, k).every((text) => !text.trim())),
+    id || ![entryField.creditApplied, entryField.creditMinimum].some((k) => f.drawn.has(k)),
     'Choose the bill for this credit.',
   )
   return id

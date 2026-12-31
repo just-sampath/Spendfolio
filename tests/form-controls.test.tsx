@@ -999,3 +999,42 @@ test('another bill starts with blank amounts, so none typed for the first bill i
         )
     }
 })
+
+test('the amounts of a credit are never dropped when its bill is gone', async () => {
+  /** The bill is paid in another tab after it was chosen here. */
+  const afterPayment = async (...steps: Step[]) => {
+    let { statements } = p.data
+    const paid = () => {
+      statements = []
+    }
+    const draw = () => CreditApplication({ statements, card: 'card' })
+    return (await settled(draw, [pick('dec-hdfc'), paid, ...steps])).html
+  }
+  const left = await afterPayment()
+  assert.match(left, /The bill you chose is no longer open/)
+  assert.deepEqual(boxNames(left), ['credit-statement', 'credit-applied', 'credit-minimum'])
+  // Choosing no bill is still possible then, and leaves nothing to fill in.
+  assert.deepEqual(boxNames(await afterPayment(pick(''))), [])
+
+  const amounts: DrawnControl[] = [
+    ['credit-applied', '2.10'],
+    ['credit-minimum', '1.05'],
+  ]
+  for (const save of [
+    await opened({ kind: 'reward-credit', account: 'card' }, '', { fill: { points: '20', 'actual-credit': '24.00' } }),
+    await editor('cashback', '', { req: { account: 'card', purchase: bought.id }, fill: { amount: '10.10' } }),
+    // Neither form asks about a bill here, because the account has none.
+    await opened({ kind: 'reward-credit', account: 'card' }, '', {
+      data: { ...p.data, statements: [] },
+      fill: { points: '20', 'actual-credit': '24.00' },
+    }),
+    await editor('cashback', '', {
+      req: { purchase: bought.id },
+      fill: { amount: '10.10', account: 'main' },
+    }),
+  ]) {
+    const fields = filledIn(save)
+    assert.ok(await save.save(submittedControls(fields)))
+    assert.equal(await save.save(submittedControls([...fields, ...amounts])), undefined)
+  }
+})

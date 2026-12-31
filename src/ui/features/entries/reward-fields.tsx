@@ -22,7 +22,7 @@ export function CreditApplication({
 }) {
   const [id, setId] = useState('')
   const bills = openBills(statements, card)
-  if (!bills.length)
+  if (!bills.length && !id)
     return (
       <p className="caption wide">
         No outstanding statement selected. The actual issuer credit updates the posted card balance only.
@@ -38,6 +38,11 @@ export function CreditApplication({
       <Field label="Apply to statement (optional)" wide>
         <Select name={entryField.creditStatement} data-live="" value={id} onChange={(e) => setId(e.target.value)}>
           <option value="">Do not assume application</option>
+          {id && !bills.some((b) => b.id === id) && (
+            <option value={id} disabled>
+              The bill you chose is no longer open
+            </option>
+          )}
           {bills.map((b) => (
             <option key={b.id} value={b.id}>
               {b.name} · {dateName(b.close, true)} · {fmt(remainingBill(b))} left

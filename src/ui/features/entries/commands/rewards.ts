@@ -1,5 +1,4 @@
 import { entryField } from '../field-contract'
-import { asks } from '../../../shared/form-data'
 import type { SubmittedForm } from '../../../shared/form-data'
 import type { Command, RewardProgram, Statement } from '../../../../domain/model'
 import { must, parseMoney, validTime } from '../../../../domain/math'
@@ -54,9 +53,7 @@ export function rewardCreditCommand(f: SubmittedForm, base: FormBase, statements
     card,
     points: Number(points),
     amount: amount(f, entryField.actualCredit),
-    statementCredit: asks(f, entryField.creditStatement, openBills(statements, card).length > 0)
-      ? readStatementCredit(f)
-      : undefined,
+    statementCredit: readStatementCredit(f, openBills(statements, card).length > 0),
   }
 }
 export function expectedCashbackCommand(f: SubmittedForm, base: FormBase, purchase: string): Command {

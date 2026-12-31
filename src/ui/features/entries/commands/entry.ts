@@ -142,7 +142,7 @@ function creditCommand(
     account,
     amount: amount(f, entryField.amount),
     purchase,
-    statementCredit: asks(f, entryField.creditStatement, billed) ? readStatementCredit(f) : undefined,
+    statementCredit: readStatementCredit(f, billed),
     category: asks(f, entryField.refundCategory, mode === 'refund')
       ? optional(f, entryField.refundCategory)
       : undefined,
