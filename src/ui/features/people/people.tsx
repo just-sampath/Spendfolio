@@ -105,13 +105,20 @@ export function People(p: ScreenProps) {
   const [id, setId] = useScreenState('person', '')
   const person = people.find((x) => x.id === id) ?? people[0]
   const b = balances(people)
+  const canReceive = Boolean(person && (person.receivable || person.balance > 0))
+  const canRepay = Boolean(person && (person.payable || person.balance < 0))
   return (
     <>
       <Section
-        eyebrow="MONEY BETWEEN PEOPLE"
         title="Shared money."
         description="Reimbursements, lending and borrowing, separate from your real cash."
-        action={<Add label="Add a person" click={() => p.open({ kind: 'account', entryKind: 'person' })} />}
+        action={
+          <Add
+            tone={person ? 'secondary' : 'primary'}
+            label="Add a person"
+            click={() => p.open({ kind: 'account', entryKind: 'person' })}
+          />
+        }
       />
       <div className="number-band halved">
         <div>
@@ -154,7 +161,6 @@ export function People(p: ScreenProps) {
           <div>
             <Panel
               title={person.name}
-              eyebrow="PERSON LEDGER"
               action={
                 <Button tone="text" onClick={() => p.open({ kind: 'account', id: person.id })}>
                   Edit person
@@ -163,14 +169,15 @@ export function People(p: ScreenProps) {
             >
               <div className="toolbar inline">
                 <Button
-                  tone="primary"
-                  disabled={!person.receivable && !Math.max(0, person.balance)}
+                  tone={canReceive ? 'primary' : 'secondary'}
+                  disabled={!canReceive}
                   onClick={() => p.open({ kind: 'entry', entryKind: 'settle-in', person: person.id })}
                 >
                   Receive payment
                 </Button>
                 <Button
-                  disabled={!person.payable && !Math.max(0, -person.balance)}
+                  tone={!canReceive && canRepay ? 'primary' : 'secondary'}
+                  disabled={!canRepay}
                   onClick={() => p.open({ kind: 'entry', entryKind: 'settle-out', person: person.id })}
                 >
                   Repay person

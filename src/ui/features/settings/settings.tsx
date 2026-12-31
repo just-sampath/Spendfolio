@@ -63,11 +63,7 @@ export function Settings({
   const { deviceRead, deviceBusy, enableDevice, disableDevice, cancelDevice } = useDeviceUnlock(adapter, vaultOperation)
   return (
     <>
-      <Section
-        eyebrow="ON THIS DEVICE"
-        title="Vault"
-        description="Protect your book, control its appearance, and keep a recoverable copy."
-      />
+      <Section title="Vault" description="Protect your book, control its appearance, and keep a recoverable copy." />
       {error && !restore && (
         <div className="notice error" role="alert">
           <p>{error}</p>
@@ -96,7 +92,7 @@ export function Settings({
         </p>
       )}
       <div className="overview-grid settings-grid">
-        <Panel title="Privacy & backup" eyebrow="LOCAL VAULT">
+        <Panel title="Privacy & backup">
           <p className="muted">
             No account, server sync or analytics. Financial records and receipts are encrypted in this browser. Clearing
             site data can remove your vault.

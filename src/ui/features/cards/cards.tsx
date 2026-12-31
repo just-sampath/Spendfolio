@@ -62,7 +62,6 @@ export function Cards(p: ScreenProps) {
   return (
     <div className="cards-view">
       <Section
-        eyebrow="BILLING & CREDIT"
         title="Cards."
         description="Know the difference between what you’ve charged and what your issuer expects next."
         action={
@@ -70,7 +69,11 @@ export function Cards(p: ScreenProps) {
             <Button onClick={() => p.navigate('card-analytics')}>
               <BarChart3 size={17} /> Card analytics
             </Button>
-            <Add label="New card" click={() => p.open({ kind: 'account', entryKind: 'card' })} />
+            <Add
+              tone={card ? 'secondary' : 'primary'}
+              label="New card"
+              click={() => p.open({ kind: 'account', entryKind: 'card' })}
+            />
           </div>
         }
       />

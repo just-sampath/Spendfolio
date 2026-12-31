@@ -7,7 +7,6 @@
 }
 .today-view:not(:has(>.first-step)) {grid-template-areas:"title title" "balance due" "quick ledger" "metrics ledger" "trend trend"}
 .today-view>.section-head {grid-area:title;margin:0 0 1px}
-.today-view .section-head .eyebrow {margin-bottom:5px}
 
 .today-view>.first-step {grid-area:first;margin:0}
 .today-balance {
@@ -17,11 +16,6 @@
 }
 .balance-highlight {display:flex;align-items:start;justify-content:space-between;flex-wrap:wrap;gap:8px 10px}
 .balance-highlight>div {max-inline-size:100%}
-.balance-stamp {
-  display:flex;align-items:center;gap:5px;font-size:var(--type-caption);white-space:nowrap;
-  font-weight:var(--weight-semibold);line-height:1.25;padding:7px 9px;border-radius:var(--corner-small);
-  border:1px solid var(--line);background:var(--well);color:var(--soft-ink);flex:none;
-}
 .today-balance .hero-label {color:var(--soft-ink);font-size:var(--type-body);margin:0}
 .today-balance .net {font:var(--weight-display) var(--type-display)/1.05 var(--figures);letter-spacing:-.03em;color:var(--ink);margin-top:7px;overflow-x:auto}
 .balance-qualification {font-size:var(--type-secondary);color:var(--muted);margin-top:5px}
@@ -82,13 +76,16 @@
 .today-metrics .summary-rail>div {flex-basis:calc((100% - 16px) / 3);padding:8px 0}
 .today-metrics .summary-rail strong {font-size:var(--type-value);letter-spacing:-.02em}
 .today-trends .chart-panel {grid-area:trend;padding-bottom:12px}
+.cash-flow-empty {
+  display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:var(--space-sm);
+  padding:var(--space-sm) 0;color:var(--muted);
+}
 .today-trends .chart-panel .bar-view {min-height:150px}
 @media(max-width:699px) {
   .today-view,.today-view:not(:has(>.first-step)) {display:flex;flex-direction:column;gap:10px}
   .today-view>* {width:100%}
 
   .today-balance {padding:12px 13px 0}
-  .balance-stamp {padding:5px 7px;font-size:var(--type-caption)}
   .balance-details .hero-foot>div {flex-basis:calc((100% - 12px) / 2)}
   .today-quick .today-section-head {margin-bottom:3px}
   .today-quick .today-section-head h2 {font-size:var(--type-panel-heading)}

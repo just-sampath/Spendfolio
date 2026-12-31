@@ -59,7 +59,7 @@ export function StatementImportPreferences({
     )
   }
   return (
-    <Panel className="separate statement-preferences" title="Statement import" eyebrow="LOCAL VAULT">
+    <Panel className="separate statement-preferences" title="Statement import">
       <p className="caption">
         Saved in your encrypted vault and included in backups. The time applies to future imports with no printed time;
         saved entries keep their time.
@@ -142,7 +142,7 @@ export function CardClosingPreference({
     )
   }
   return (
-    <Panel className="separate statement-preferences" title="Bill timing for this card" eyebrow="BILLING RULE">
+    <Panel className="separate statement-preferences" title="Bill timing for this card">
       <ReadNotice read={issuerRead} loading="Checking this card’s statement issuer…" />
       <p className="caption">
         {issuerChecked && (

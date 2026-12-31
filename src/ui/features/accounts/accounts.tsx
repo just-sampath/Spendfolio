@@ -90,7 +90,6 @@ export function Accounts(p: ScreenProps) {
   return (
     <>
       <Section
-        eyebrow="YOUR BALANCE SHEET"
         title="Accounts."
         description="Bank accounts, wallets, cash and everything else you keep a balance in."
         action={<Add label="New account" click={() => p.open({ kind: 'account' })} />}

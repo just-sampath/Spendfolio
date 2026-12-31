@@ -21,9 +21,7 @@ export function Sidebar({
     <aside className="sidebar">
       <Button tone="bare" className="app-brand" onClick={() => navigate('overview')} aria-label="Spendfolio, Today">
         <Mark />
-        <span>
-          Spendfolio<small>MONEY BOOK</small>
-        </span>
+        <span>Spendfolio</span>
       </Button>
       <nav aria-label="Main navigation" className="desk-nav">
         {primaryNav.map(({ id, name, Icon }) => (

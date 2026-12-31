@@ -54,7 +54,6 @@ export function Reports(p: ScreenProps) {
   return (
     <>
       <Section
-        eyebrow="THE BIG PICTURE"
         title="Insights"
         description="Look back over your cash flow, category spending and account composition."
         action={

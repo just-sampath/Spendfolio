@@ -30,7 +30,7 @@ export function BalanceBreakdown({ accounts }: { accounts: ScreenProps['data']['
     <Panel
       className="separate"
       title="Balance breakdown"
-      eyebrow="CURRENT, NOT PERIOD-END"
+      caption="Balances today, not at the end of the range"
       action={<Globe2 className="subtle-icon" size={22} />}
     >
       <ul className="simple-list">

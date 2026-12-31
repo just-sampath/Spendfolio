@@ -13,9 +13,7 @@
 .editor-disclosure[open]>summary {border-radius:var(--corner-small) var(--corner-small) 0 0;background:var(--well)}
 .editor-options {padding:8px;border-top:1px solid var(--line);background:var(--panel);border-radius:0 0 var(--corner-small) var(--corner-small)}
 .editor-options button {min-height:44px;padding:5px 7px;background:var(--key);color:var(--ink);border:1px solid var(--line-2);border-radius:var(--corner-small);font-size:var(--type-caption)}
-.editor-options button:hover {background:var(--well);border-color:var(--muted)}
-.editor-options button[aria-pressed=true] {background:color-mix(in srgb,var(--action) 15%,var(--panel));border-color:var(--action-edge);box-shadow:inset 0 0 0 1px var(--action-edge)}
-.editor-options button[aria-pressed=true]:hover {background:color-mix(in srgb,var(--action) 26%,var(--panel))}
+.editor-options button:not([aria-pressed=true]):hover {background:var(--well);border-color:var(--muted)}
 .tint-preview {inline-size:23px;block-size:23px;flex:none;border-radius:var(--corner-small);border:1px solid var(--muted)}
 .swatches {display:flex;flex-wrap:wrap;gap:4px}
 .swatches .swatch {display:grid;place-items:center;min-width:44px;min-height:44px;padding:4px}
@@ -40,11 +38,11 @@
 
 .settlement-preview {
   display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:center;
-  border:1px solid var(--line-2);border-inline-start:3px solid var(--action-edge);
+  border:1px solid var(--line-2);
   padding:12px;border-radius:var(--corner-control);background:var(--well);
 }
 .settlement-preview strong {display:block;overflow-wrap:anywhere}
-.settlement-preview strong,.settlement-preview .eyebrow {display:block;margin-bottom:3px}
+.settlement-preview strong,.settlement-preview .inline-caption {display:block;margin-bottom:3px}
 .settlement-preview p {grid-column:1/-1;color:var(--muted);font-size:var(--type-secondary)}
 .settlement-remaining {text-align:end}
 .settlement-remaining small,.settlement-remaining .money {display:block}
@@ -53,7 +51,6 @@
 .review-detail-grid :is(.side-panel,.plan-main,.schedule-table) {min-width:0}
 .review-detail-grid .switch-list button {padding:9px 7px;row-gap:4px}
 .review-detail-grid .switch-list small {font-size:var(--type-caption);line-height:1.35;overflow-wrap:anywhere}
-.review-detail-grid .switch-list button[aria-pressed=true] {border-inline-start:3px solid var(--action-edge)}
 .review-detail-grid .switch-list button:focus-visible {outline-offset:0}
 
 .budget-list .budget-row {padding:11px 0}
@@ -115,7 +112,7 @@
 .icon-library-meta .text-button {border:0;background:transparent;color:var(--link);font-weight:var(--weight-semibold)}
 .icon-library-results {max-block-size:min(45dvh,360px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:3px}
 .icon-library-group+.icon-library-group {margin-top:12px}
-.icon-library-group>.eyebrow {margin-bottom:5px}
+.icon-library-group>.inline-caption {margin-bottom:5px}
 .icon-library .category-icons {grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:5px}
 .icon-library .category-icons button {min-height:55px;line-height:1.2;font-size:var(--type-caption);padding:5px 3px}
 .icon-library .category-icons button:focus-visible {outline-offset:1px}

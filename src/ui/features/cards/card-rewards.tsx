@@ -16,7 +16,7 @@ export function CardRewards({
   }) {
   return (
     <>
-      <Panel title="Credit-card rewards" eyebrow="PROGRAM & POSTED BENEFITS" className="separate">
+      <Panel title="Credit-card rewards" className="separate">
         <p className="caption">
           <strong>{points.toLocaleString('en-IN')} points</strong> · Points are not money until redeemed; cashback is a
           separate posted credit.
@@ -28,7 +28,6 @@ export function CardRewards({
           <Button onClick={() => open({ kind: 'reward-program', account: card.id })}>Reward program</Button>
           <Button onClick={() => open({ kind: 'rewards', account: card.id })}>Record points</Button>
           <Button
-            tone="primary"
             disabled={!rewardPrograms.some((x) => x.card === card.id && x.statement)}
             onClick={() => open({ kind: 'reward-credit', account: card.id })}
           >

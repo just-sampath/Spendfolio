@@ -24,7 +24,6 @@ export function LoanPlan({
     <>
       <Panel
         title={plan.name}
-        eyebrow="REPAYMENT SCHEDULE"
         action={
           <Badge tone={plan.certainty === 'exact' ? 'green' : 'amber'}>
             {plan.certainty === 'exact' ? 'Exact · entered manually' : 'Estimated'}
@@ -101,7 +100,6 @@ function LoanSchedule({
     <Panel
       className="separate schedule-panel"
       title="Installments"
-      eyebrow="PLANNED AND ACTUAL"
       action={<Badge>{plan.installments.length} total</Badge>}
     >
       <div className="schedule-table" role="table" aria-label="Installment schedule">

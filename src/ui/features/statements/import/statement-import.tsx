@@ -109,7 +109,7 @@ export function CardStatementImports({
     )
   }
   return (
-    <Panel title="Statement imports" eyebrow="LOCAL PDF REVIEW" className="separate statement-imports">
+    <Panel title="Statement imports" className="separate statement-imports">
       <div className="statement-import-intro">
         <div>
           <p className="caption">

@@ -17,7 +17,6 @@ export function Budgets(p: ScreenProps) {
   return (
     <>
       <Section
-        eyebrow="GUARDRAILS"
         title="Budgets & reserves."
         description="A budget guides spending. A reserve marks cash set aside without moving it."
         action={<Add label="New budget" click={() => p.open({ kind: 'budget' })} />}

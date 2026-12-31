@@ -168,7 +168,6 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
           <div className="review-data-nav" aria-label="EMI choice">
             {pending.length > 0 ? (
               <Button
-                tone={mode === 'choose' ? 'primary' : 'secondary'}
                 size="compact"
                 aria-pressed={mode === 'choose'}
                 disabled={disabled || busy}
@@ -178,7 +177,6 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
               </Button>
             ) : (
               <Button
-                tone={mode === 'new' ? 'primary' : 'secondary'}
                 size="compact"
                 aria-pressed={mode === 'new'}
                 disabled={disabled || busy}
@@ -189,7 +187,6 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
             )}
             {canBringIn && (
               <Button
-                tone={mode === 'running' ? 'primary' : 'secondary'}
                 size="compact"
                 aria-pressed={mode === 'running'}
                 disabled={disabled || busy}

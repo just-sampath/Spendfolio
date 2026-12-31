@@ -64,7 +64,6 @@ export function Modal({
       <div className="modal-inner">
         <header className="modal-head">
           <div>
-            <span className="eyebrow">Spendfolio</span>
             <h2>{title}</h2>
             {headerFeedback}
             {saving !== undefined && (

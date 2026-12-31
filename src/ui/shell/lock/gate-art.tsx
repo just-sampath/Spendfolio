@@ -6,20 +6,11 @@ export function GateArt() {
     <section className="gate-art" aria-label="Local money book">
       <div className="gate-brand">
         <Mark />
-        <span>
-          Spendfolio<small>THE PRIVATE MONEY BOOK</small>
-        </span>
+        <span>Spendfolio</span>
       </div>
       <div className="gate-statement">
-        <p className="eyebrow">
-          <span className="paper-index">01</span> YOUR LEDGER, IN YOUR HANDS
-        </p>
-        <h2>
-          A place for
-          <br />
-          every rupee.
-        </h2>
-        <p>Spending, card bills and money shared with friends. Your books stay with you.</p>
+        <p className="gate-slogan">A place for every rupee.</p>
+        <p>Record spending, card bills and shared costs on this device.</p>
       </div>
       <ul className="gate-promises">
         <li>

@@ -66,7 +66,7 @@ export function Planning({ navigate }: Pick<ScreenProps, 'navigate'>) {
   ] as const
   return (
     <>
-      <Section eyebrow="PLAN AHEAD" title="Plans" description="Everything that needs your attention after today." />
+      <Section title="Plans" description="Everything that needs your attention after today." />
       <div className="planning-grid">
         {sections.map((section) => (
           <Panel title={section.title} key={section.title}>

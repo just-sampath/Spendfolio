@@ -32,7 +32,6 @@ export function CardPlan({
     <>
       <Panel
         title={plan.name}
-        eyebrow="INDIAN CREDIT CARD EMI"
         action={
           <Badge tone={plan.staleQuote || plan.certainty !== 'exact' ? 'amber' : 'green'}>
             {plan.staleQuote
@@ -139,12 +138,7 @@ function CardSchedule({
   )
   const history = historyRead.value
   return (
-    <Panel
-      className="separate"
-      title="Installments"
-      eyebrow="ISSUER · SCHEDULED VS ACTUAL"
-      action={<Badge>{plan.installments.length} rows</Badge>}
-    >
+    <Panel className="separate" title="Installments" action={<Badge>{plan.installments.length} rows</Badge>}>
       <div className="schedule-table card-schedule" role="table" aria-label="Installment schedule">
         <div className="schedule-cols schedule-heading" role="row">
           {['Due / posted', 'Principal', 'Interest + GST', 'Fees + GST', 'Card charge', 'Issuer status'].map((x) => (

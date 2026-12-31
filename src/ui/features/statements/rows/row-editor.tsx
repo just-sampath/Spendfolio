@@ -192,30 +192,15 @@ export function RowEditor({
           )}
           {!unsupported && (
             <div aria-label="Row decision" className="review-data-nav">
-              <Button
-                tone={mode === 'link' ? 'primary' : 'secondary'}
-                size="compact"
-                aria-pressed={mode === 'link'}
-                onClick={() => reset('link')}
-              >
+              <Button size="compact" aria-pressed={mode === 'link'} onClick={() => reset('link')}>
                 Link existing
               </Button>
               {!issuerInstallment && !issuerTax && (
-                <Button
-                  tone={mode === 'post' ? 'primary' : 'secondary'}
-                  size="compact"
-                  aria-pressed={mode === 'post'}
-                  onClick={() => reset('post')}
-                >
+                <Button size="compact" aria-pressed={mode === 'post'} onClick={() => reset('post')}>
                   Record new
                 </Button>
               )}
-              <Button
-                tone={mode === 'dismiss' ? 'primary' : 'secondary'}
-                size="compact"
-                aria-pressed={mode === 'dismiss'}
-                onClick={() => reset('dismiss')}
-              >
+              <Button size="compact" aria-pressed={mode === 'dismiss'} onClick={() => reset('dismiss')}>
                 Set aside
               </Button>
             </div>

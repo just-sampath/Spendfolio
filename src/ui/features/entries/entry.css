@@ -137,7 +137,6 @@
   }
   .fast-entry-modal .modal-inner {height:100%}
   .fast-entry-modal .modal-head {min-height:54px;padding:max(6px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 6px max(12px,env(safe-area-inset-left))}
-  .fast-entry-modal .modal-head .eyebrow {font-size:var(--type-caption)}
   .fast-entry {flex:1}
   .fast-entry>.entry-tape {padding:10px max(12px,env(safe-area-inset-right)) 12px max(12px,env(safe-area-inset-left))}
   .fast-entry .entry-tape :is(input,select,textarea) {font-size:max(var(--type-value),var(--type-value))}

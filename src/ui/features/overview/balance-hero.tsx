@@ -20,9 +20,6 @@ export function BalanceHero({
           <p className="hero-label">Available after reserves</p>
           <Money value={b.cash - held} className="net" />
         </div>
-        <span className="balance-stamp">
-          <Wallet size={15} /> Liquid
-        </span>
       </div>
       <p className="balance-qualification">Before upcoming bills and payments.</p>
       <details className="balance-details">

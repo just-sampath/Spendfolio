@@ -1,4 +1,3 @@
-import { MapPin } from 'lucide-react'
 import { projectSlice } from '../../../data/core/queries'
 import { dateName, principalLeft, sum } from '../../../domain/core/math'
 import { Add, Empty, Money, Panel, Section } from '../../shared/components/panels'
@@ -20,10 +19,15 @@ export function Projects(p: ScreenProps) {
   return (
     <>
       <Section
-        eyebrow="MONEY WITH A PURPOSE"
         title="Trips & projects."
         description="See the complete cost of something, not just the individual transactions."
-        action={<Add label="New trip or project" click={() => p.open({ kind: 'project' })} />}
+        action={
+          <Add
+            tone={project ? 'secondary' : 'primary'}
+            label="New trip or project"
+            click={() => p.open({ kind: 'project' })}
+          />
+        }
       />
       {!project ? (
         <Panel>
@@ -43,11 +47,12 @@ export function Projects(p: ScreenProps) {
           </div>
           <div className="project-banner" style={{ '--project': project.color } as React.CSSProperties}>
             <div>
-              <span className="eyebrow">
-                <MapPin size={15} /> {project.kind === 'trip' ? 'TRIP' : 'PROJECT'} · {dateName(project.start)}
-                {project.end ? ' – ' + dateName(project.end) : ''}
-              </span>
               <h2>{project.name}</h2>
+              <p className="project-caption">
+                {project.kind === 'trip' ? 'Trip' : 'Project'}, {project.end ? '' : 'started '}
+                {dateName(project.start)}
+                {project.end ? ' – ' + dateName(project.end) : ''}
+              </p>
               <p>
                 {project.notes ??
                   (project.people.length ? project.people.length + ' people linked' : 'Personal project')}
@@ -97,7 +102,7 @@ export function Projects(p: ScreenProps) {
               <Button onClick={() => p.navigate('plans')}>View repayment plans</Button>
             )}
           </div>
-          <Panel title="Project activity" eyebrow="LINKED POSTINGS">
+          <Panel title="Project activity">
             <QueryRows
               ledger={p.ledger}
               rev={p.rev}

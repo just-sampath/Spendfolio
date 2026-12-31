@@ -29,12 +29,12 @@ export function Mark({ className = '' }: { className?: string }) {
   )
 }
 export function Section({
-  eyebrow,
+  caption,
   title,
   description,
   action,
 }: {
-  eyebrow?: string
+  caption?: string
   title: string
   description?: string
   action?: ReactNode
@@ -42,8 +42,8 @@ export function Section({
   return (
     <header className="section-head">
       <div>
-        {eyebrow && <p className="eyebrow">{eyebrow}</p>}
         <h1>{title.replace(/[.]$/, '')}</h1>
+        {caption && <p className="heading-caption">{caption}</p>}
         {description && <p className="desc">{description}</p>}
       </div>
       {action && <div className="head-action">{action}</div>}
@@ -54,13 +54,13 @@ export function Panel({
   className = '',
   children,
   title,
-  eyebrow,
+  caption,
   action,
 }: {
   className?: string
   children: ReactNode
   title?: string
-  eyebrow?: string
+  caption?: string
   action?: ReactNode
 }) {
   return (
@@ -68,8 +68,8 @@ export function Panel({
       {(title || action) && (
         <header className="panel-head">
           <div>
-            {eyebrow && <p className="eyebrow">{eyebrow}</p>}
             {title && <h2>{title}</h2>}
+            {caption && <p className="heading-caption">{caption}</p>}
           </div>
           {action}
         </header>
@@ -166,9 +166,17 @@ export function AccountIcon({ account, size = 19 }: { account: Account['kind']; 
   const Icon = Icons[account]
   return <Icon size={size} />
 }
-export function Add({ label, click }: { label: string; click: () => void }) {
+export function Add({
+  label,
+  click,
+  tone = 'primary',
+}: {
+  label: string
+  click: () => void
+  tone?: 'primary' | 'secondary'
+}) {
   return (
-    <Button tone="primary" onClick={click}>
+    <Button tone={tone} onClick={click}>
       <Plus size={18} />
       {label}
     </Button>

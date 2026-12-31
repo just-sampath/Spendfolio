@@ -36,7 +36,7 @@ export function RecentEntries({
       ) : recent.length ? (
         <EntryList items={recent.slice(0, 3)} accounts={accounts} categories={categories} inspect={inspect} />
       ) : (
-        <Empty title="Nothing recorded this month" description="Add an entry whenever money moves." />
+        <Empty title="Nothing recorded this month" description="Your entries will appear here." />
       )}
     </Panel>
   )

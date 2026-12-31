@@ -24,7 +24,7 @@ export function StatementHistory({
 }) {
   const liveCount = liveStatementBills(bills).length
   return (
-    <Panel title="Statement history" className="separate" eyebrow="ISSUER SNAPSHOTS">
+    <Panel title="Statement history" className="separate">
       <ReadNotice
         read={closingRead}
         loading="Checking current closing balances…"

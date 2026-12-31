@@ -23,6 +23,9 @@
   --field-text-min:0rem;
   --touch-size:44px; --corner-small:7px; --corner-control:10px; --corner-panel:15px; --corner-pill:999px;
   --space-xs:4px; --space-sm:8px; --space-md:12px; --space-lg:16px; --space-xl:24px;
+  /* Selection is distinct from the yellow action in both themes. */
+  --selection-fill:var(--feature-surface); --selection-ink:var(--feature-ink);
+  --selection-muted:var(--feature-muted); --selection-edge:var(--feature-line);
   --feature-surface:#23443b; --feature-ink:#f5fbf7; --feature-muted:#c5dfd1; --feature-line:#628276; --feature-well:#31584d; --feature-link:#f7d77c;
 }
 @media(max-width:767px) {

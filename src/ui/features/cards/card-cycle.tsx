@@ -52,7 +52,7 @@ export function CardCycle({
   }
   const { filters, movementCycle } = cardMovementSelection(card, bills, choice, calendar, day)
   return (
-    <Panel title="Card activity by cycle" eyebrow="ACTUAL POSTED MOVEMENTS" className="card-activity-panel">
+    <Panel title="Card activity by cycle" className="card-activity-panel">
       <div className="cycle-control">
         <Field label="Statement or cycle">
           <Select value={choice} onChange={(e) => setChoice(e.target.value)}>

@@ -1,4 +1,3 @@
-import { ListChecks } from 'lucide-react'
 import { dateName, fmt } from '../../../../domain/core/math'
 import { issuerNames } from '../../../../domain/statements/statement-import'
 import type { StatementImport } from '../../../../domain/statements/statement-import'
@@ -26,14 +25,11 @@ export function ReviewSummary({
   return (
     <header className="review-deck">
       <div className="review-deck-context">
-        <span className="eyebrow">
-          <ListChecks size={15} /> STATEMENT REVIEW
-        </span>
+        <h3>{issuerNames[statement.data.issuer]}</h3>
         <Badge tone={report?.status === 'reconciled' ? 'green' : 'amber'}>
           {undone ? 'Undone' : provisional ? 'Validate' : report ? statusNames[report.status] : 'Staged only'}
         </Badge>
       </div>
-      <h3>{issuerNames[statement.data.issuer]}</h3>
       <p>
         {cardName} <span aria-hidden="true">·</span>{' '}
         {cycle

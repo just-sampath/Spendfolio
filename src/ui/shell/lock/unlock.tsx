@@ -1,4 +1,4 @@
-import { ArrowRight, LockKeyhole, Shield } from 'lucide-react'
+import { LockKeyhole, Shield } from 'lucide-react'
 import { unlockField } from './field-contract'
 import { Field, Mark } from '../../shared/components/panels'
 import { Button } from '../../shared/components/button'
@@ -29,13 +29,13 @@ export function Gate({ exists, initialProblem, activate, sample }: GateProps) {
       <GateArt />
       <div className="gate-controls">
         <div className="gate-mini">
-          <Mark /> Spendfolio
+          <Mark />
+          <div>
+            Spendfolio
+            <p>A place for every rupee.</p>
+          </div>
         </div>
         <div className="gate-form">
-          <span className="squared gate-symbol">
-            <LockKeyhole size={23} />
-          </span>
-          <p className="eyebrow">ON THIS DEVICE</p>
           <h1>
             {mode === 'restore' ? 'Restore a money book' : exists ? 'Spendfolio is locked' : 'Create your private book'}
           </h1>
@@ -95,7 +95,6 @@ export function Gate({ exists, initialProblem, activate, sample }: GateProps) {
                   : exists
                     ? 'Unlock vault'
                     : 'Create private vault'}
-              <ArrowRight size={17} />
             </Button>
             {busy && mode === 'restore' && phase !== 'activating' && (
               <Button className="wide" onClick={cancelRestore}>
@@ -137,7 +136,7 @@ export function Gate({ exists, initialProblem, activate, sample }: GateProps) {
               {mode === 'vault' ? 'Restore a backup' : 'Back to vault'}
             </Button>
             <Button disabled={busy} onClick={tryDemo}>
-              Explore with sample data <ArrowRight size={16} />
+              Explore with sample data
             </Button>
           </div>
         </div>

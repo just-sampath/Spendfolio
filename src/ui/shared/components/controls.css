@@ -29,7 +29,7 @@ input[type=radio] {width:20px;height:20px;min-height:0;accent-color:var(--link);
 .button {padding:9px 15px;white-space:normal}
 .icon-button {min-width:var(--touch-size);padding:0;gap:0}
 .button.small {padding:6px 11px;font-size:var(--type-caption)}
-.button:not(.plain):enabled:hover,.icon-button:not(.plain):enabled:hover {background:var(--well);border-color:var(--muted)}
+.button:not(.plain,[aria-pressed=true]):enabled:hover,.icon-button:not(.plain,[aria-pressed=true]):enabled:hover {background:var(--well);border-color:var(--muted)}
 .button:not(.plain):enabled:active,.icon-button:not(.plain):enabled:active {transform:translateY(1px)}
 .button.primary,.button.card-pay,.button.mobile-add {
   background:var(--action);border-color:var(--action-edge);color:var(--action-ink);font-weight:var(--weight-semibold)
@@ -40,6 +40,9 @@ input[type=radio] {width:20px;height:20px;min-height:0;accent-color:var(--link);
 .button.plain,.icon-button.plain {background:transparent;border-color:transparent}
 .button.plain:enabled:hover,.icon-button.plain:enabled:hover {background:var(--well)}
 .button:disabled,.icon-button:disabled {opacity:.65}
+.button:is(.primary,.card-pay,.mobile-add):disabled {
+  background:var(--key);border-color:var(--line-2);color:var(--muted);
+}
 .text-button {
   display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:var(--touch-size);
   padding:6px 3px;background:transparent;color:var(--link);font-size:var(--type-secondary);font-weight:var(--weight-semibold);text-align:left;
@@ -54,7 +57,10 @@ input[type=radio] {width:20px;height:20px;min-height:0;accent-color:var(--link);
   background:transparent;border:1px solid transparent;border-radius:var(--corner-small);
   padding:7px 12px;white-space:nowrap;font-size:var(--type-secondary);font-weight:var(--weight-semibold);color:var(--soft-ink);
 }
-.segmented button[aria-pressed=true] {background:var(--ink);color:var(--panel);border-color:var(--ink)}
+/* Pressed choices keep their geometry and typography when selected. */
+:is(.segmented,.ca-tabs,.editor-options,.review-data-nav,.validate-filters,.switch-list) button[aria-pressed=true] {
+  border-color:var(--selection-edge);background:var(--selection-fill);color:var(--selection-ink)
+}
 .segmented button[aria-pressed=false]:enabled:hover {background:var(--panel)}
 .field {display:flex;flex-direction:column;gap:5px;min-width:0;font-size:var(--type-secondary)}
 .field>span {font-weight:var(--weight-semibold);color:var(--soft-ink)}
