@@ -170,7 +170,7 @@ function CardPlan({ p, plan }: { p: ScreenProps; plan: ScreenProps['data']['plan
           </div>
           <div>
             <small>Latest card statement due</small>
-            <Money value={last ? remainingBill(last) : 0} />
+            {last ? <Money value={remainingBill(last)} /> : <span className="money">No bill yet</span>}
           </div>
         </div>
         <PlanParticipants p={p} plan={plan} />

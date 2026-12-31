@@ -135,7 +135,11 @@ export function Holdings(p: ScreenProps) {
                 </div>
                 <Badge>{h.next ? dateName(h.next, true) : 'No date'}</Badge>
                 <div className="right">
-                  <Money value={h.expected ?? 0} />
+                  {h.expected === undefined ? (
+                    <span className="money">Not recorded</span>
+                  ) : (
+                    <Money value={h.expected} />
+                  )}
                   <small>{h.cadence ?? 'Manual'}</small>
                 </div>
                 <div className="inline-actions">

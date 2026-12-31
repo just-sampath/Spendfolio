@@ -133,3 +133,36 @@ test('a month journal keeps its own end when Through is blank', async () => {
   assert.equal(unstarted.through, monthEnd(unstarted.from!.slice(0, 7)))
   assert.equal((await journal([through('2026-12-10')])).through, '2026-12-10')
 })
+
+const scheduled = (await ledger.list<Holding>('holding'))[0]
+const unrecorded: Holding = { ...scheduled, id: 'unrecorded', name: 'Unrecorded deposit', next: '2027-01-02', expected: undefined }
+const nothing: Holding = { ...scheduled, id: 'nothing', name: 'Nil deposit', next: '2027-01-03', expected: 0 }
+const holdingsOnly = withData({ holdings: [unrecorded, nothing], statements: [], subscriptions: [], plans: [] })
+const rows = (html: string, list: string) => html.split('<ul class="' + list + '">')[1].split('</ul>')[0].split('</li>')
+
+test('an expected amount that was never entered is not shown as zero', () => {
+  assert.deepEqual(
+    upcoming(holdingsOnly.data, DEMO_DATE).map((item) => item.amount),
+    [undefined, 0],
+  )
+  for (const [view, list] of [
+    [Holdings, 'statement-list'],
+    [Overview, 'due-list'],
+  ] as const) {
+    const [first, second] = rows(renderToStaticMarkup(createElement(view, holdingsOnly)), list)
+    assert.match(first, /Unrecorded deposit/)
+    assert.match(first, />Not recorded</)
+    assert.doesNotMatch(first, /₹/)
+    assert.match(second, /Nil deposit/)
+    assert.match(second, /₹0\.00/)
+  }
+})
+
+test('a card with no bill says so, and a paid bill still shows zero', () => {
+  const due = (statements: ScreenProps['data']['statements']) =>
+    /Latest card statement due<\/small><[^>]+>([^<]*)</.exec(
+      renderToStaticMarkup(createElement(Plans, withData({ plans: [display], statements }))),
+    )![1]
+  assert.equal(due([]), 'No bill yet')
+  assert.equal(due(p.data.statements.map((bill) => ({ ...bill, paid: bill.total }))), '₹0.00')
+})

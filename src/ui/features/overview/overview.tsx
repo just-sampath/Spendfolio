@@ -51,7 +51,7 @@ export function Overview(p: ScreenProps) {
               <strong>{a.label}</strong>
               <small>{a.type}</small>
             </span>
-            <Money value={a.amount} />
+            {a.amount === undefined ? <span className="money">Not recorded</span> : <Money value={a.amount} />}
             <ChevronRight size={14} />
           </button>
         </li>
