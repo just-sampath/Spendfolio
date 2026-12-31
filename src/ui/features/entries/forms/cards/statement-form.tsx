@@ -30,14 +30,7 @@ export function StatementForm({
   const formDate = base.day
 
   return (
-    <FormShell
-      form={form}
-      title={req.id ? 'Edit ' + label.toLowerCase() : label}
-      ready={true}
-      action="Save"
-      saved="Saved to your money book"
-      command={(f) => statementCommand(f, base, selectedCard)}
-    >
+    <FormShell form={form} ready={true} command={(f) => statementCommand(f, base, selectedCard)}>
       {
         <>
           <NameField initial={statement?.name ?? 'Monthly statement'} />

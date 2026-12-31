@@ -41,7 +41,7 @@ export function Holdings(p: ScreenProps) {
         title="Holdings accounts"
         action={
           <Button tone="text" onClick={() => p.open({ kind: 'holding' })}>
-            <Plus size={17} /> Add schedule
+            <Plus size={17} /> New schedule
           </Button>
         }
       >

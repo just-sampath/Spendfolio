@@ -88,7 +88,6 @@
 .fast-entry .modal-foot .button.primary {min-width:0;max-width:100%;font-size:var(--text-14);overflow-wrap:anywhere}
 .fast-entry .modal-foot .save-actions {display:flex;align-items:stretch;gap:var(--space-sm);width:100%}
 .fast-entry .modal-foot .save-actions>.primary {flex:1}
-.fast-entry .modal-foot .save-actions>p {display:none}
 .fast-entry .calculator-deck {display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-sm)}
 .entry-keypad-actions {display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
 .entry-keypad-actions button {min-height:44px;font-size:var(--text-12);background:transparent}

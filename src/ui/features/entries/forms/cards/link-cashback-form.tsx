@@ -18,22 +18,17 @@ export function LinkCashbackForm({
   label: string
 }) {
   const { p, req } = form
-  const title = 'Link existing cashback'
-  const base = { ...useFormBase(p, title), day: p.day }
+  const base = { ...useFormBase(p, 'Link existing cashback'), day: p.day }
   const [selection, setSelection] = useState<EntryLink>({ kind: 'none' })
 
   return (
     <FormShell
       form={form}
-      title={title}
       ready={true}
-      action="Link credit"
-      saved="Saved to your money book"
       command={(f) => {
         requireCashbackSelection(f, selection)
         return linkCashbackCommand(f, base, req.purchase)
       }}
-      footer="On-device records only"
     >
       {' '}
       <>

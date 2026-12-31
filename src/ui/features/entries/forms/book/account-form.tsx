@@ -31,14 +31,7 @@ export function AccountForm({
   const formDate = base.day
 
   return (
-    <FormShell
-      form={form}
-      title={req.id ? 'Edit ' + label.toLowerCase() : label}
-      ready={true}
-      action="Save"
-      saved="Saved to your money book"
-      command={(f) => accountCommand(f, base, accountKind, a)}
-    >
+    <FormShell form={form} ready={true} command={(f) => accountCommand(f, base, accountKind, a)}>
       {
         <>
           <NameField initial={a?.name} />

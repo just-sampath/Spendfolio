@@ -18,14 +18,7 @@ export function CategoriesForm({
   const base = useFormBase(p, label)
 
   return (
-    <FormShell
-      form={form}
-      title={label}
-      ready={true}
-      action="Save"
-      saved="Saved to your money book"
-      command={(f) => categoriesCommand(f, base)}
-    >
+    <FormShell form={form} ready={true} command={(f) => categoriesCommand(f, base)}>
       {
         <>
           <Categories catalog={p.data.catalog} />

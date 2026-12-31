@@ -13,8 +13,7 @@ import { DateInput, NumberInput, Select, TextInput, Tick, TimeInput } from '../.
 
 export function RewardCreditForm({ form }: { form: FormProps<Extract<FormRequest, { kind: 'reward-credit' }>> }) {
   const { p, req } = form
-  const title = 'Record reward statement credit'
-  const base = { ...useFormBase(p, title), day: p.day }
+  const base = { ...useFormBase(p, 'Record reward statement credit'), day: p.day }
   const [card, setCard] = useState(req.account ?? '')
   const program = p.data.rewardPrograms.find((x) => x.card === card)
   const cards = p.data.accounts.filter((a) => a.kind === 'card' && !a.archived)
@@ -26,12 +25,8 @@ export function RewardCreditForm({ form }: { form: FormProps<Extract<FormRequest
   return (
     <FormShell
       form={form}
-      title={title}
       ready={!!program?.statement}
-      action="Record credit"
-      saved="Saved to your money book"
       command={(f) => rewardCreditCommand(f, base, p.data.statements)}
-      footer="On-device records only"
     >
       {' '}
       <Field label="Credit card" wide>

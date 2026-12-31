@@ -15,8 +15,7 @@ export function RewardProgramForm({
   label: string
 }) {
   const { p, req } = form
-  const title = 'Reward program'
-  const base = { ...useFormBase(p, title), day: p.day }
+  const base = { ...useFormBase(p, 'Reward program'), day: p.day }
   const [card, setCard] = useState(req.account ?? '')
   const program = p.data.rewardPrograms.find((x) => x.card === card)
   const cards = p.data.accounts.filter((a) => a.kind === 'card' && !a.archived)
@@ -24,15 +23,7 @@ export function RewardProgramForm({
     [statement, setStatement] = useState(!!program?.statement)
 
   return (
-    <FormShell
-      form={form}
-      title={title}
-      ready={true}
-      action="Save"
-      saved="Saved to your money book"
-      command={(f) => rewardProgramCommand(f, base, card, checkout, statement)}
-      footer="On-device records only"
-    >
+    <FormShell form={form} ready={true} command={(f) => rewardProgramCommand(f, base, card, checkout, statement)}>
       {' '}
       <Field label="Credit card" wide>
         <Select

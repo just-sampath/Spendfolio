@@ -19,7 +19,7 @@ export function Subscriptions(p: ScreenProps) {
       <Section
         title="Subscriptions."
         description="Keep an intentional list of the software and services you pay for."
-        action={<Add label="Add subscription" click={() => p.open({ kind: 'subscription' })} />}
+        action={<Add label="New subscription" click={() => p.open({ kind: 'subscription' })} />}
       />
       <div className="number-band halved">
         <div>

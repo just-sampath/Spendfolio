@@ -15,8 +15,7 @@ import { DateInput, Select, TextInput, TimeInput } from '../../../../shared/comp
 export function BatchForm({ form }: { form: FormProps<Extract<FormRequest, { kind: 'batch' }>>; label: string }) {
   const { p } = form
   const day = p.day
-  const title = 'Batch manual entry'
-  const base = { ...useFormBase(p, title), day }
+  const base = { ...useFormBase(p, 'Batch manual entry'), day }
   const next = useRef(2),
     [rows, setRows] = useState([0, 1])
   const categories = p.data.catalog.categories.filter((c) => !c.archived)
@@ -30,15 +29,7 @@ export function BatchForm({ form }: { form: FormProps<Extract<FormRequest, { kin
   ))
 
   return (
-    <FormShell
-      form={form}
-      title={title}
-      ready={true}
-      action="Save batch"
-      saved="All batch entries saved together"
-      command={(f) => batchCommand(f, base, rows)}
-      footer="Only confirmed, on-device records"
-    >
+    <FormShell form={form} ready={true} command={(f) => batchCommand(f, base, rows)}>
       {' '}
       <>
         <p className="notice wide">

@@ -29,10 +29,7 @@ export function InstallmentForm({
   return (
     <FormShell
       form={form}
-      title={label}
       ready={true}
-      action="Save"
-      saved="Saved to your money book"
       command={(f) => installmentCommand(f, base, data.statements, plan, installment)}
     >
       {

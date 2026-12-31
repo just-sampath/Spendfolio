@@ -32,10 +32,7 @@ export function PlanForm({ form, label }: { form: FormProps<Extract<FormRequest,
   return (
     <FormShell
       form={form}
-      title={label}
       ready={true}
-      action="Save"
-      saved="Saved to your money book"
       command={(f) => {
         requirePurchaseSelection(f, purchaseLink, req.purchase)
         return planCommand(f, base, cardMode, certainty, req.purchase)

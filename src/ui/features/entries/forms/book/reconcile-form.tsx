@@ -18,21 +18,12 @@ export function ReconcileForm({
 }) {
   const { p, req } = form
   const day = p.day
-  const title = 'Reconcile account'
-  const base = { ...useFormBase(p, title), day }
+  const base = { ...useFormBase(p, 'Reconcile account'), day }
   const account = p.data.accounts.find((a) => a.id === req.account)
   const [reported, setReported] = useState(account ? rupees(account.balance) : '')
 
   return (
-    <FormShell
-      form={form}
-      title={title}
-      ready={true}
-      action="Confirm reconciliation"
-      saved="Saved to your audit history"
-      command={(f) => reconcileCommand(f, base, account)}
-      footer="Only confirmed, on-device records"
-    >
+    <FormShell form={form} ready={true} command={(f) => reconcileCommand(f, base, account)}>
       {' '}
       <>
         <p className="notice wide">
