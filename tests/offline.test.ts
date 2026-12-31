@@ -355,6 +355,11 @@ test('a stored file that can no longer be read is downloaded again and checked b
   assert.equal(await worker.message('repair-offline-files'),true)
   assert.equal(await body(files.get(js)!),'script');assert.equal(await body(files.get(data)!),'reader binary')
 
+  // Nor does it matter that the damaged copy can't be deleted.
+  const remove=files.delete;files.delete=()=>{throw new Error('The stored file cannot be deleted')}
+  files.set(js,stored('damaged'));assert.equal(await body((await worker.fetch(js))!),'script')
+  files.delete=remove;assert.equal(await body(files.get(js)!),'script')
+
   // The browser can also fail to look a file up at all.
   const lost=start({...buildResult,files:site},origin,undefined,{unreadable:js})
   assert.equal(await body((await lost.fetch(js))!),'script')

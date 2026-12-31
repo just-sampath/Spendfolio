@@ -99,7 +99,7 @@ export function workerSource(name,assets,sums,decodedSums){
     "    const cache=await caches.open(CACHE),hit=await cache.match(url,{ignoreVary:true}).catch(()=>undefined);",
     "    // Check the bytes at every use. A stored file can be damaged after it was installed.",
     "    if(await matches(path,hit))return hit;",
-    "    if(hit)await cache.delete(url);",
+    "    if(hit)await cache.delete(url).catch(()=>{});",
     "    const response=await download(path,url);",
     "    // Online use can continue with the verified file even when storage is full. Offline readiness still reports the missing file.",
     "    try{await cache.put(url,decoded(response.clone()));}catch{}",
