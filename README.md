@@ -90,7 +90,7 @@ src/
     shared/         What two or more areas use: types, forms, device and components
     shell/          The frame: navigation, locking and the open book
     styles/         The common styles
-tests/            Fast tests
+tests/            Fast tests, in folders by subject like the code
 scripts/          Build, checks, benchmark and screenshots
 docs/             The rules and how each part works
 ```

@@ -17,7 +17,7 @@ Bun 1.5.0 and Node 22.13 or newer. The pinned Bun version in `package.json` is c
 ```sh
 bun install --frozen-lockfile
 bun run dev                    # http://localhost:5173, then "Explore with sample data"
-bun test tests/undo.test.ts    # one test file
+bun test tests/ledger/undo.test.ts    # one test file
 bun run format                 # formats src, except CSS
 bun run check                  # types
 bun run lint
@@ -26,7 +26,7 @@ bun run test                   # all fast tests
 bun run build
 ```
 
-- Don't run a bare `bun test` across the whole repo: tests that use the browser database shim need separate processes. `bun run verify:quick tests/undo.test.ts` checks a named test file instead of the default money selection. It does not replace the final full run.
+- Don't run a bare `bun test` across the whole repo: tests that use the browser database shim need separate processes. `bun run verify:quick tests/ledger/undo.test.ts` checks a named test file instead of the default money selection. It does not replace the final full run.
 - Vite builds the app, because Bun's own bundler leaves out the background workers.
 
 ## How much to check
@@ -49,6 +49,7 @@ A new or changed money rule needs a test. Layout and wording don't. If the task 
 - `src/ui/features/<area>`: the screens, each area with its own styles. Forms go in `entries/forms`, under their subject. The function that turns a form into a command goes in the area's `commands` folder.
 - `src/ui/shared`: only what two or more areas use. `core` has the types, labels and errors, `forms` reads and saves a form, `device` deals with the browser and the phone, and `components` has what is drawn.
 - `src/ui/shell`: the frame. `navigation`, `lock` (unlocking and locking) and `workspace` (what the open book needs), put together by `app.tsx`.
+- `tests`: one folder for each subject, like the code, with `forms` for what a form saves and `app` for everything around it. `support` and `fixtures` are shared.
 
 A feature may use `shared`, `entries` and `statements`, and no other feature. Lint checks this for relative imports only, so don't add an alias such as `@/`.
 
