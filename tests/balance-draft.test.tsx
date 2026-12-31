@@ -13,10 +13,11 @@ import { holdingKinds } from '../src/domain/model'
 import type { Account } from '../src/domain/model'
 import { balanceAccountSelection, requireBalanceAccount } from '../src/ui/features/entries/forms/balance-account'
 import Forms from '../src/ui/features/entries/forms'
-import type { EntryRequest, ScreenProps } from '../src/ui/shared/types'
+import type { EntryMode, EntryRequest, ScreenProps } from '../src/ui/shared/types'
 import { renderedForm } from './support/rendered-form'
 import { rupees } from '../src/domain/math'
 import { entryAfter, screen } from './support/entry-steps'
+import type { EntryState } from './support/entry-steps'
 
 class SelectControl {
   type = 'select-one'
@@ -197,6 +198,47 @@ test('choosing another holding keeps a typed valuation and replaces only the val
     after(copy, (state) => state.changeAmount(rupees(first.balance)), pick(second.id)),
     shown(second.id, first.balance),
   )
+})
+
+test('an amount cleared on purpose stays blank after changing the entry type, and Save shows no figure', async () => {
+  const ledger = await demoBook()
+  const p = screen(ledger, await loadWorkspace(ledger, DEMO_MONTH), await ledger.adapter.revision())
+  const [first, second] = p.data.accounts.filter((account) => !account.archived && holdingKinds.includes(account.kind))
+  const saved = p.data.templates[0]
+  assert.ok(saved.amount)
+  // The amount box, as it stands when the type changes, is what the form keeps.
+  const leave = (box: string, next: EntryMode) => (state: EntryState) => {
+    state.formRef.current = form(new InputControl(entryField.amount, box))
+    state.selectMode(next)
+  }
+  const clear = (state: EntryState) => state.changeAmount('')
+  const after = (req: Omit<EntryRequest, 'kind'>, ...steps: ((state: EntryState) => void)[]) =>
+    withControls(() => {
+      const { state } = entryAfter(p, { kind: 'entry', ...req }, steps)
+      return [state.visibleAmount, state.saveAmount]
+    })
+  const blank = [undefined, undefined]
+
+  const template = { entryKind: 'income', template: saved.id } as const
+  const filled = [saved.amount, saved.amount]
+  assert.deepEqual(after(template), filled)
+  assert.deepEqual(after(template, clear), blank)
+  assert.deepEqual(after(template, clear, leave('', 'transfer')), blank)
+  assert.deepEqual(after(template, clear, leave('', 'transfer'), leave('', 'income')), blank)
+  const shown = rupees(saved.amount)
+  assert.deepEqual(after(template, leave(shown, 'transfer'), leave(shown, 'income')), filled)
+
+  const valuation = { entryKind: 'valuation', account: first.id } as const
+  const back = [leave('', 'income'), leave('', 'valuation')]
+  assert.deepEqual(after(valuation, clear, ...back), blank)
+  assert.deepEqual(after(valuation, clear, ...back, (state) => state.setBalanceAccount(second.id)), blank)
+  assert.deepEqual(after(valuation, leave(rupees(first.balance), 'income'), leave('', 'valuation')), [
+    first.balance,
+    first.balance,
+  ])
+  // A box that nobody touched is not a cleared one, so the first holding still fills its value.
+  const unset = after({ entryKind: 'valuation' }, ...back, (state) => state.setBalanceAccount(first.id))
+  assert.deepEqual(unset, [first.balance, first.balance])
 })
 
 test('balance selector, eligible account and guarded submission agree on adjustment and valuation', async () => {

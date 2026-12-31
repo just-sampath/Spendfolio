@@ -479,6 +479,13 @@ for (const [mode, entryCase] of Object.entries(entryCases) as [EntryMode, EntryC
     const p = await workspace(ledger)
     const data = readControls(p, req, { title: 'Test ' + mode, time, ...entryCase.fill })
     const claim = mode === 'refund' ? await ledger.document<Claim>(req.purchase!) : undefined
+    const amountField = [entryField.amount, entryField.fundValue].find((field) => data.get(field))
+    if (amountField) {
+      const typed = data.get(amountField)!
+      data.set(amountField, '')
+      await assert.rejects(entryCommand(data, base, ledger, entryOptions(p, req, claim)), /rupees/)
+      data.set(amountField, typed)
+    } else assert.ok(mode === 'reversal' || mode === 'amend', mode + ' needs an amount')
     const entry = await save(p, await entryCommand(data, base, ledger, entryOptions(p, req, claim)), {
       type: mode,
       time,

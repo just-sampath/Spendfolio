@@ -146,7 +146,11 @@ function useEntryDraft(kind: EntryRequest['kind'], mode: EntryMode, setMode: (mo
         rows.current.payment = rowDraft(form, entryField.fundAccount, entryField.fundValue)
         if (paymentTotal !== undefined) draft.current.set(entryField.amount, [rupees(paymentTotal)])
       }
-      setTypedAmount(String(draft.current.get(amountSlot(k))?.[0] ?? '') || undefined)
+      // A blank box that nobody touched is not an amount cleared on purpose.
+      if (typedAmount === undefined && draft.current.get(amountSlot(mode))?.[0] === '')
+        draft.current.delete(amountSlot(mode))
+      const kept = draft.current.get(amountSlot(k))?.[0]
+      setTypedAmount(kept === undefined ? undefined : String(kept))
     }
     setMode(k)
     setPaymentTotal(undefined)
