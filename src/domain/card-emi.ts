@@ -21,7 +21,7 @@ export const expectedRow = (x: Installment): CardComponents => ({
 /** An account for one plan's unbilled EMI principal. An undone conversion leaves it empty, with no plan that names it. */
 export const holdsUnbilled = (account: Id) => account.startsWith('emi:')
 /** Whether an unconverted quote offers Cancel. The ledger checks more before it cancels. */
-export const offersQuoteCancel = (p: Plan) => !p.emiAccount && !p.closed
+export const offersQuoteCancel = (p: Plan) => !p.emiAccount && !p.closed && !p.offsetNet && !p.offsetPosted
 export const billTotal = (x: CardComponents) =>
   sum([x.principal, x.interest, x.interestGst, x.fee, x.feeGst, x.adjustment])
 export const financeCost = (x: CardComponents) => billTotal(x) - x.principal

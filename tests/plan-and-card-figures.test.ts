@@ -49,6 +49,8 @@ test('Cancel is offered for a plan with nothing paid, and for a quote that was n
   assert.equal(offersQuoteCancel(unpaid), true)
   assert.equal(offersQuoteCancel({ ...unpaid, emiAccount: 'emi' }), false)
   assert.equal(offersQuoteCancel({ ...unpaid, closed: '2026-12-01' }), false)
+  assert.equal(offersQuoteCancel({ ...unpaid, offsetNet: 500 }), false)
+  assert.equal(offersQuoteCancel({ ...unpaid, offsetPosted: '2026-12-01' }), false)
 })
 
 test('the closing check tells a match, one rupee of rounding and a difference apart', () => {
