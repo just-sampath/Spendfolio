@@ -5,7 +5,6 @@ import {
   ArrowUpRight,
   CalendarDays,
   ChevronDown,
-  ChevronRight,
   CirclePlus,
   CreditCard,
   PiggyBank,
@@ -21,11 +20,15 @@ import { CategoryIcon } from '../../shared/components/category-icon'
 import { Button } from '../../shared/components/button'
 import { EntryList } from '../../shared/components/entry-rows'
 import { Bars } from '../../shared/components/cash-chart'
+import { DueList } from './due-list'
+
+/** A month that is still being read, or failed, has no figure to show. */
+const MonthAmount = ({ missing, value }: { missing: boolean; value: number }) =>
+  missing ? '—' : <Money value={value} />
 
 export function Overview(p: ScreenProps) {
   const { data, month, navigate, open, inspect, workspaceRead } = p
   const missingMonth = workspaceRead?.loading || !!workspaceRead?.error
-  const showAmount = (value: number) => (missingMonth ? '—' : <Money value={value} />)
   const b = balances(data.accounts)
   const held = sum(data.reserves.map((r) => r.amount))
   const previousMonth = month > FIRST_MONTH ? addMonths(month + '-01', -1).slice(0, 7) : undefined
@@ -38,26 +41,6 @@ export function Overview(p: ScreenProps) {
   const featured = next ? [...first, next] : first
   const other = queue.filter((item) => !featured.includes(item)).slice(0, 2)
   const compare = changeInPercent(roll?.spend, old?.spend)
-  const dueRows = (rows: typeof queue) => (
-    <ul className="due-list">
-      {rows.map((a) => (
-        <li key={a.route + ':' + a.id}>
-          <Button onClick={() => navigate(a.route)} tone="bare" className={a.route === 'cards' ? 'due-card' : ''}>
-            <time className="date-chip" dateTime={a.day}>
-              <strong>{Number(a.day.slice(-2))}</strong>
-              <small>{dateName(a.day).replace(/^[0-9]+\s/, '')}</small>
-            </time>
-            <span>
-              <strong>{a.label}</strong>
-              <small>{a.type}</small>
-            </span>
-            {a.amount === undefined ? <span className="money">Not recorded</span> : <Money value={a.amount} />}
-            <ChevronRight size={14} />
-          </Button>
-        </li>
-      ))}
-    </ul>
-  )
   return (
     <div className="today-view">
       <Section
@@ -203,13 +186,13 @@ export function Overview(p: ScreenProps) {
       >
         {featured.length ? (
           <>
-            {dueRows(featured)}
+            <DueList items={featured} navigate={navigate} />
             {other.length > 0 && (
               <details className="today-more">
                 <summary>
                   More upcoming <ChevronDown size={14} />
                 </summary>
-                {dueRows(other)}
+                <DueList items={other} navigate={navigate} />
               </details>
             )}
           </>
@@ -253,7 +236,9 @@ export function Overview(p: ScreenProps) {
           <div className="summary-rail">
             <div>
               <span>Personal spending</span>
-              <strong>{showAmount(roll?.spend ?? 0)}</strong>
+              <strong>
+                <MonthAmount missing={missingMonth} value={roll?.spend ?? 0} />
+              </strong>
               {compare !== null && (
                 <small>
                   {compare === 0 ? 'Flat vs prior month' : (compare > 0 ? '+' : '') + compare + '% vs prior month'}
@@ -262,12 +247,16 @@ export function Overview(p: ScreenProps) {
             </div>
             <div>
               <span>Income</span>
-              <strong>{showAmount(roll?.income ?? 0)}</strong>
+              <strong>
+                <MonthAmount missing={missingMonth} value={roll?.income ?? 0} />
+              </strong>
               <small>Excludes reimbursements</small>
             </div>
             <div>
               <span>Refunds &amp; cashback</span>
-              <strong>{showAmount(sum([roll?.refund ?? 0, roll?.cashback ?? 0]))}</strong>
+              <strong>
+                <MonthAmount missing={missingMonth} value={sum([roll?.refund ?? 0, roll?.cashback ?? 0])} />
+              </strong>
               <small>Tracked separately</small>
             </div>
           </div>
@@ -287,13 +276,17 @@ export function Overview(p: ScreenProps) {
               <small>
                 <ArrowDownLeft size={14} /> In
               </small>
-              <strong>{showAmount(roll?.cashIn ?? 0)}</strong>
+              <strong>
+                <MonthAmount missing={missingMonth} value={roll?.cashIn ?? 0} />
+              </strong>
             </div>
             <div>
               <small>
                 <ArrowUpRight size={14} /> Out
               </small>
-              <strong>{showAmount(roll?.cashOut ?? 0)}</strong>
+              <strong>
+                <MonthAmount missing={missingMonth} value={roll?.cashOut ?? 0} />
+              </strong>
             </div>
           </div>
           <Bars rolls={missingMonth ? undefined : data.months} month={month} />

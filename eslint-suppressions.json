@@ -42,9 +42,6 @@
   "src/ui/features/overview/overview.tsx": {
     "max-lines-per-function": {
       "count": 1
-    },
-    "spendfolio/no-inner-drawing": {
-      "count": 2
     }
   },
   "src/ui/features/planning/budgets.tsx": {
@@ -104,11 +101,6 @@
   },
   "src/ui/features/statements/statement-evidence.tsx": {
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/ui/features/statements/statement-issuer.tsx": {
-    "spendfolio/no-inner-drawing": {
       "count": 1
     }
   },

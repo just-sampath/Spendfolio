@@ -54,6 +54,41 @@ export type Props = {
   disabled: boolean
   act: (a: StatementSessionAction, notice: string) => Promise<boolean>
 }
+function TermField({
+  term,
+  label,
+  type = 'decimal',
+  locked = false,
+  draft,
+  update,
+  disabled,
+}: {
+  term: keyof DraftTerms
+  label: string
+  type?: 'decimal' | 'numeric' | 'text'
+  locked?: boolean
+  draft: DraftTerms
+  update: (d: Partial<DraftTerms>) => void
+  disabled: boolean
+}) {
+  const box = {
+    required: true,
+    value: draft[term],
+    maxLength: term === 'name' ? 100 : 16,
+    readOnly: locked,
+    disabled,
+    onChange: (e: ChangeEvent<HTMLInputElement>) => update({ [term]: e.target.value }),
+  }
+  return (
+    <Field label={label}>
+      {type === 'numeric' ? (
+        <NumberInput inputMode="numeric" min={1} max={360} step={1} {...box} />
+      ) : (
+        <TextInput inputMode={type} {...box} />
+      )}
+    </Field>
+  )
+}
 export function TermsFields({
   draft,
   update,
@@ -69,30 +104,7 @@ export function TermsFields({
   conversion?: boolean
   issuerLoan?: IssuerLoan
 }) {
-  const input = (
-    k: keyof DraftTerms,
-    label: string,
-    type: 'decimal' | 'numeric' | 'text' = 'decimal',
-    locked = false,
-  ) => {
-    const box = {
-      required: true,
-      value: draft[k],
-      maxLength: k === 'name' ? 100 : 16,
-      readOnly: locked,
-      disabled,
-      onChange: (e: ChangeEvent<HTMLInputElement>) => update({ [k]: e.target.value }),
-    }
-    return (
-      <Field label={label}>
-        {type === 'numeric' ? (
-          <NumberInput inputMode="numeric" min={1} max={360} step={1} {...box} />
-        ) : (
-          <TextInput inputMode={type} {...box} />
-        )}
-      </Field>
-    )
-  }
+  const shared = { draft, update, disabled }
   return (
     <div className="review-issuer-terms">
       {issuerLoan && (
@@ -102,19 +114,33 @@ export function TermsFields({
           this installment.
         </p>
       )}
-      {input('name', 'EMI name', 'text')}
+      <TermField {...shared} term="name" label="EMI name" type="text" />
       <div className="review-date-grid two">
-        {input(
-          'booked',
-          conversion ? 'Original principal converted (₹)' : 'Unbilled principal before installment (₹)',
-          'decimal',
-          conversion,
+        <TermField
+          {...shared}
+          term="booked"
+          label={conversion ? 'Original principal converted (₹)' : 'Unbilled principal before installment (₹)'}
+          locked={conversion}
+        />
+        {!conversion && (
+          <TermField
+            {...shared}
+            term="first"
+            label="This installment number"
+            type="numeric"
+            locked={Boolean(proof?.index)}
+          />
         )}
-        {!conversion && input('first', 'This installment number', 'numeric', Boolean(proof?.index))}
-        {input('months', 'Total installments', 'numeric', Boolean(proof?.count || issuerLoan))}
-        {input('rate', 'Annual interest (%)')}
-        {input('fee', 'Fee in this schedule (₹)')}
-        {input('tax', 'GST rate (%)')}
+        <TermField
+          {...shared}
+          term="months"
+          label="Total installments"
+          type="numeric"
+          locked={Boolean(proof?.count || issuerLoan)}
+        />
+        <TermField {...shared} term="rate" label="Annual interest (%)" />
+        <TermField {...shared} term="fee" label="Fee in this schedule (₹)" />
+        <TermField {...shared} term="tax" label="GST rate (%)" />
       </div>
     </div>
   )
