@@ -202,7 +202,7 @@ export function IconPicker({ name, initial, label }: { name: EntryField; initial
             {results.length ? (
               results.map((g) => (
                 <div key={g.label} className="icon-library-group" role="group" aria-label={g.label}>
-                  <p className="eyebrow">{g.label}</p>
+                  <p className="caption">{g.label}</p>
                   <div className="category-icons">
                     {g.icons.map(({ id, name }) => (
                       <Button

@@ -23,7 +23,6 @@ export function Holdings(p: ScreenProps) {
   return (
     <>
       <Section
-        eyebrow="LONG-TERM MONEY"
         title="Holdings."
         description="Manual valuations and schedules for investments, fixed deposits and insurance."
         action={<Add label="New holding account" click={() => p.open({ kind: 'account', entryKind: 'investment' })} />}
@@ -150,7 +149,6 @@ export function Holdings(p: ScreenProps) {
                       </Button>
                       {h.next && (
                         <Button
-                          tone="primary"
                           size="compact"
                           onClick={() => p.open({ kind: 'entry', entryKind: 'purchase', holding: h.id })}
                         >

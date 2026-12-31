@@ -2,7 +2,7 @@ import { ChevronDown, ListFilter, Search, SlidersHorizontal, Wallet } from 'luci
 import type { Filters } from '../../../data/core/queries'
 import type { Entry } from '../../../domain/core/model'
 import { monthEnd } from '../../../domain/core/math'
-import { Add, Field, Money, Panel, Section } from '../../shared/components/panels'
+import { Field, Money, Panel, Section } from '../../shared/components/panels'
 import { entryNames } from '../../shared/core/labels'
 import { RecentlyDeleted } from '../entries/list/deleted-entries'
 import type { ScreenProps } from '../../shared/core/types'
@@ -44,15 +44,9 @@ export function Activity(p: ScreenProps) {
   return (
     <>
       <Section
-        eyebrow="JOURNAL"
         title="Activity."
         description="Every movement, in one dependable ledger."
-        action={
-          <div className="toolbar inline">
-            <Button onClick={() => p.open({ kind: 'batch' })}>Batch entry</Button>
-            <Add label="New entry" click={() => p.open({ kind: 'entry' })} />
-          </div>
-        }
+        action={<Button onClick={() => p.open({ kind: 'batch' })}>Batch entry</Button>}
       />
       <Panel className="flush filter-panel">
         <div className="activity-filters">

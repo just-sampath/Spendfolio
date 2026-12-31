@@ -136,7 +136,7 @@ function Chart({
   if (now.trend.has(-1) || then?.trend.has(-1))
     groups.unshift({ title: 'Carried', current: now.trend.get(-1) ?? 0, previous: then?.trend.get(-1) ?? 0 })
   return (
-    <Panel className="ca-panel ca-chart" title="Spending over the period" eyebrow="AFTER REFUNDS">
+    <Panel className="ca-panel ca-chart" title="Spending over the period" caption="After refunds">
       {!groups.length || (!now.trend.size && !then?.trend.size) ? (
         <p className="ca-inline-empty">No recorded spending to plot for this view.</p>
       ) : (
@@ -217,7 +217,7 @@ function Distribution({ summary, name }: { summary: AnalyticsSummary; name: (kin
   const rows = summary.groups[kind],
     scale = Math.max(1, Math.abs(rows[0]?.amount ?? 0))
   return (
-    <Panel className="ca-panel ca-breakdown" title="Where it went" eyebrow="AFTER REFUNDS">
+    <Panel className="ca-panel ca-breakdown" title="Where it went" caption="After refunds">
       <div className="ca-tabs compact" role="group" aria-label="Spending breakdown">
         {(Object.keys(labels) as Breakdown[]).map((x) => (
           <Button
@@ -493,7 +493,7 @@ function SourceShelf({
   )
   const list = all ? data.sources : relevant
   return (
-    <Panel className="ca-panel ca-evidence" title="Statement evidence" eyebrow="IMPORTED STATEMENTS">
+    <Panel className="ca-panel ca-evidence" title="Statement evidence">
       <p className="ca-detail-text">
         Staged figures and unresolved lines never add to actuals. A linked line is evidence for one card movement; only
         a fully reconciled review establishes the source and bill together.
@@ -520,7 +520,7 @@ function SourceShelf({
 
 function Benefits({ t, mode, available }: { t: CardTotals; mode: CardPeriodMode; available: boolean }) {
   return (
-    <Panel className="ca-panel" title="Rewards & cashback" eyebrow="CASHBACK AND POINTS">
+    <Panel className="ca-panel" title="Rewards & cashback">
       <AmountRows
         rows={[
           {
@@ -575,7 +575,7 @@ function SharedMoney({
   available: boolean
 }) {
   return (
-    <Panel className="ca-panel" title="The shared part" eyebrow="FRIENDS">
+    <Panel className="ca-panel" title="The shared part">
       <AmountRows
         rows={[
           {
@@ -627,7 +627,7 @@ function Installments({ summary, available }: { summary: AnalyticsSummary; avail
   const t = summary.totals,
     s = summary.planned
   return (
-    <Panel className="ca-panel ca-installments" title="EMIs & finance costs" eyebrow="INSTALLMENTS">
+    <Panel className="ca-panel ca-installments" title="EMIs & finance costs">
       <div className="ca-two">
         <section>
           <h3>Actually posted</h3>
@@ -886,7 +886,7 @@ function AnalyticsResult({
         </details>
       )}
       <div className="ca-headline-grid">
-        <article className="ca-anchor" role="group" aria-label="Your net card spending">
+        <article className="ca-anchor feature-balance" role="group" aria-label="Your net card spending">
           <p className="ca-anchor-kicker">
             <CreditCard size={17} /> Your net card spending
           </p>
@@ -1008,7 +1008,7 @@ function AnalyticsResult({
         <Chart now={now} then={prior} n={n} step={step} mode={request.mode} />
         <Distribution summary={now} name={name} />
       </div>
-      <Panel className="ca-panel ca-positions" title="Bills and card position" eyebrow="TODAY">
+      <Panel className="ca-panel ca-positions" title="Bills and card position" caption="As of today">
         <p className="ca-detail-text">
           Current ledger position as of {readDay(request.today)}. The latest bill’s paid and remaining amounts reflect
           later payments and credits. Unbilled activity isn’t a second amount due.
@@ -1070,7 +1070,6 @@ export default function CardAnalytics(p: ScreenProps) {
   return (
     <div className="card-analytics">
       <Section
-        eyebrow="CREDIT CARD ANALYTICS"
         title="Card analytics"
         description="Separate what you spent, what the issuer billed, and what you still owe."
         action={

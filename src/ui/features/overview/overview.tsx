@@ -1,6 +1,6 @@
 import { upcoming } from '../../../domain/planning/upcoming'
 import { CirclePlus, Plus } from 'lucide-react'
-import { dateName } from '../../../domain/core/math'
+import { longDate } from '../../../domain/core/math'
 import type { ScreenProps } from '../../shared/core/types'
 import { Badge, Empty, Money, Panel, Section } from '../../shared/components/panels'
 import { CategoryIcon } from '../../shared/components/category-icon'
@@ -18,7 +18,7 @@ export function Overview(p: ScreenProps) {
     <div className="today-view">
       <Section
         title="Today"
-        eyebrow={dateName(p.day, true)}
+        description={longDate(p.day, true)}
         action={<Badge tone={p.demo ? 'amber' : 'green'}>{p.demo ? 'Sample book' : 'Private vault'}</Badge>}
       />
       {!data.accounts.length && (
@@ -80,8 +80,9 @@ export function Overview(p: ScreenProps) {
         error={workspaceRead?.error}
         navigate={navigate}
         inspect={inspect}
+        open={open}
       />
-      <MonthReview months={data.months} month={month} missingMonth={missingMonth} navigate={navigate} />
+      <MonthReview months={data.months} month={month} missingMonth={missingMonth} navigate={navigate} open={open} />
     </div>
   )
 }

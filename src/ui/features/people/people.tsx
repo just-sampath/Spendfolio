@@ -108,10 +108,11 @@ export function People(p: ScreenProps) {
   return (
     <>
       <Section
-        eyebrow="MONEY BETWEEN PEOPLE"
         title="Shared money."
         description="Reimbursements, lending and borrowing, separate from your real cash."
-        action={<Add label="Add a person" click={() => p.open({ kind: 'account', entryKind: 'person' })} />}
+        action={
+          <Add tone="secondary" label="Add a person" click={() => p.open({ kind: 'account', entryKind: 'person' })} />
+        }
       />
       <div className="number-band halved">
         <div>
@@ -154,7 +155,6 @@ export function People(p: ScreenProps) {
           <div>
             <Panel
               title={person.name}
-              eyebrow="PERSON LEDGER"
               action={
                 <Button tone="text" onClick={() => p.open({ kind: 'account', id: person.id })}>
                   Edit person

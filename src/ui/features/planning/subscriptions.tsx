@@ -17,7 +17,6 @@ export function Subscriptions(p: ScreenProps) {
   return (
     <>
       <Section
-        eyebrow="THINGS THAT RENEW"
         title="Subscriptions."
         description="Keep an intentional list of the software and services you pay for."
         action={<Add label="Add subscription" click={() => p.open({ kind: 'subscription' })} />}
@@ -45,7 +44,7 @@ export function Subscriptions(p: ScreenProps) {
           </Button>
         </div>
       )}
-      <Panel title="Renewal calendar" eyebrow="NO AUTOMATIC POSTINGS">
+      <Panel title="Renewal calendar" caption="Nothing is recorded until you do it">
         {records.length ? (
           <ul className="statement-list roomy">
             {records.map((s) => (
@@ -62,9 +61,11 @@ export function Subscriptions(p: ScreenProps) {
                   </small>
                 </div>
                 <div>
-                  <Badge tone={s.status === 'active' ? (s.next < p.day ? 'amber' : 'green') : 'soft'}>
-                    {s.status === 'active' ? (s.next < p.day ? 'Pending · overdue' : 'Pending') : s.status}
-                  </Badge>
+                  {s.status !== 'active' ? (
+                    <Badge tone="soft">{s.status === 'paused' ? 'Paused' : 'Cancelled'}</Badge>
+                  ) : (
+                    s.next < p.day && <Badge tone="amber">Overdue</Badge>
+                  )}
                   <small>Next: {dateName(s.next, true)}</small>
                 </div>
                 <Money value={s.amount} />

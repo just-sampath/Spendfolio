@@ -100,7 +100,7 @@ export function DeviceSettings({
     }
   }
   return (
-    <Panel title="Appearance & device" eyebrow="BROWSER CONTROLS">
+    <Panel title="Appearance & device">
       <fieldset className="appearance-setting">
         <legend>Appearance</legend>
         <div className="segmented" role="group" aria-label="Appearance mode">

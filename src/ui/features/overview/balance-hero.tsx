@@ -16,13 +16,8 @@ export function BalanceHero({
   return (
     <section className="today-balance feature-balance" aria-label="Live balance summary">
       <div className="balance-highlight">
-        <div>
-          <p className="hero-label">Available after reserves</p>
-          <Money value={b.cash - held} className="net" large />
-        </div>
-        <span className="balance-stamp">
-          <Wallet size={15} /> Liquid
-        </span>
+        <p className="hero-label">Available after reserves</p>
+        <Money value={b.cash - held} className="net" large />
       </div>
       <p className="balance-qualification">Before upcoming bills and payments.</p>
       <details className="balance-details">

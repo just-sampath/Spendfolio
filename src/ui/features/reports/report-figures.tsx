@@ -93,7 +93,7 @@ export function CashFlow({
   totals: ReportTotals | undefined
 }) {
   return (
-    <Panel title="Cash flow" eyebrow="LAST SIX MONTHS IN RANGE" className="chart-panel">
+    <Panel title="Cash flow" caption="Last six months of the range" className="chart-panel">
       <Bars rolls={rolls} month={month} fromMonth={fromMonth} large />
       <p className="caption">
         <ArrowDownLeft size={15} /> Green: cash in <ArrowUpRight size={15} /> Slate: cash out
@@ -129,7 +129,7 @@ export function CategorySpending({
     .sort((a, b) => b.amount - a.amount)
   const maximum = Math.max(1, ...totals.map((c) => Math.abs(c.amount)))
   return (
-    <Panel title="Where you spent" eyebrow="PERSONAL SHARE, NET OF REFUNDS">
+    <Panel title="Where you spent" caption="Your share, after refunds">
       {totals.length ? (
         <ul className="budget-list report-cats">
           {totals.map((c) => (

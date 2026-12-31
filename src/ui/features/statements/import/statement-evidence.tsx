@@ -49,7 +49,6 @@ export function StatementEvidence({ data }: { data: ParsedStatement }) {
     <div className="import-evidence">
       <header className="import-evidence-heading">
         <div>
-          <p className="eyebrow">SOURCE STATEMENT</p>
           <h3>{issuerNames[data.issuer]}</h3>
           <p className="caption">
             {data.pages.length} {data.pages.length === 1 ? 'page' : 'pages'} · {data.rows.length} rows

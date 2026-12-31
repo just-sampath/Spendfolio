@@ -42,6 +42,7 @@ input[type=radio] {width:20px;height:20px;min-height:0;accent-color:var(--link);
 .button.danger:enabled:hover {background:var(--error);border-color:var(--error);color:var(--panel)}
 .button.plain,.icon-button.plain {background:transparent;border-color:transparent}
 .button.plain:enabled:hover,.icon-button.plain:enabled:hover {background:var(--well)}
+.button[aria-pressed=true],.button[aria-pressed=true]:not(.plain):enabled:hover {background:var(--ink);border-color:var(--ink);color:var(--panel)}
 .button:disabled,.icon-button:disabled {opacity:.65}
 .text-button {
   display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:var(--touch-size);

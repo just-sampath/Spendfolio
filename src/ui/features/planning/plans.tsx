@@ -13,7 +13,6 @@ export function Plans(p: ScreenProps) {
   return (
     <>
       <Section
-        eyebrow="REPAYMENTS"
         title="Plans & EMIs."
         description="Separate the amount you bought from the amount you’re still repaying."
         action={<Add label="New repayment plan" click={() => p.open({ kind: 'plan' })} />}

@@ -116,6 +116,13 @@ const dateWithYearFormatter = new Intl.DateTimeFormat('en-IN', {
   timeZone: 'UTC',
 })
 const dateWithoutYearFormatter = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+const longDateFormatter = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'long', timeZone: 'UTC' })
+const longDateWithYearFormatter = new Intl.DateTimeFormat('en-IN', {
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+})
 
 export function monthName(month: string, year = true) {
   const formatter = year ? monthWithYearFormatter : monthWithoutYearFormatter
@@ -123,6 +130,11 @@ export function monthName(month: string, year = true) {
 }
 export function dateName(day: Day, withYear = false) {
   const formatter = withYear ? dateWithYearFormatter : dateWithoutYearFormatter
+  return formatter.format(new Date(day + 'T12:00:00Z'))
+}
+/** A date that stands on its own, with its month written out: 22 December 2026. */
+export function longDate(day: Day, withYear = false) {
+  const formatter = withYear ? longDateWithYearFormatter : longDateFormatter
   return formatter.format(new Date(day + 'T12:00:00Z'))
 }
 export const monthEnd = (month: string): Day =>

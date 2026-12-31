@@ -2,7 +2,7 @@ import { closingBalances, latestBillLeft, liveStatementBills } from '../../../do
 import { CardStatementImports } from '../statements/import/statement-import'
 import { CardClosingPreference } from '../statements/import/statement-settings'
 import { useMemo } from 'react'
-import { BarChart3 } from 'lucide-react'
+import { ChartPie } from 'lucide-react'
 import { sum } from '../../../domain/core/math'
 import { Add, Empty, Panel, Section } from '../../shared/components/panels'
 import { useRead } from '../../shared/components/reading'
@@ -62,15 +62,14 @@ export function Cards(p: ScreenProps) {
   return (
     <div className="cards-view">
       <Section
-        eyebrow="BILLING & CREDIT"
         title="Cards."
         description="Know the difference between what you’ve charged and what your issuer expects next."
         action={
           <div className="toolbar inline">
             <Button onClick={() => p.navigate('card-analytics')}>
-              <BarChart3 size={17} /> Card analytics
+              <ChartPie size={17} /> Card analytics
             </Button>
-            <Add label="New card" click={() => p.open({ kind: 'account', entryKind: 'card' })} />
+            <Add tone="secondary" label="New card" click={() => p.open({ kind: 'account', entryKind: 'card' })} />
           </div>
         }
       />

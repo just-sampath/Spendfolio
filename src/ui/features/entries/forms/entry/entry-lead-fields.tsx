@@ -37,7 +37,7 @@ export function SettlementPreview({
   return (
     <div className="settlement-preview wide" role="group" aria-label="Linked settlement">
       <div>
-        <span className="eyebrow">{settlement.remaining > 0 ? 'REIMBURSEMENT' : 'REPAYMENT'}</span>
+        <small>{settlement.remaining > 0 ? 'Reimbursement' : 'Repayment'}</small>
         <strong>{settlement.label}</strong>
         <small>
           {accounts.find((a) => a.id === settlement.person)?.name} · {dateName(settlement.day, true)}

@@ -3,6 +3,7 @@ import { addMonths, FIRST_MONTH, monthName, sum } from '../../../domain/core/mat
 import { changeInPercent } from '../../../domain/planning/upcoming'
 import { Button } from '../../shared/components/button'
 import { Bars } from '../../shared/components/cash-chart'
+import { cashMonths, cashMoved } from '../../shared/components/chart'
 import { Money, Panel } from '../../shared/components/panels'
 import type { ScreenProps } from '../../shared/core/types'
 
@@ -15,16 +16,19 @@ export function MonthReview({
   month,
   missingMonth,
   navigate,
+  open,
 }: {
   months: ScreenProps['data']['months']
   month: string
   missingMonth: boolean
   navigate: ScreenProps['navigate']
+  open: ScreenProps['open']
 }) {
   const previousMonth = month > FIRST_MONTH ? addMonths(month + '-01', -1).slice(0, 7) : undefined
   const roll = months.find((r) => r.month === month),
     old = months.find((r) => r.month === previousMonth)
   const compare = changeInPercent(roll?.spend, old?.spend)
+  const quiet = !missingMonth && !cashMoved(cashMonths(months, month))
   return (
     <div className="today-trends">
       <div className="today-metrics">
@@ -66,41 +70,49 @@ export function MonthReview({
       <Panel
         className="chart-panel today-list"
         title="Cash flow"
-        eyebrow="MONEY IN MOTION"
         action={
           <Button tone="icon" className="plain" aria-label="Open reports" onClick={() => navigate('reports')}>
             <ArrowUpRight size={20} />
           </Button>
         }
       >
-        <div className="flow-totals">
-          <div>
-            <small>
-              <ArrowDownLeft size={14} /> In
-            </small>
-            <strong>
-              <MonthAmount missing={missingMonth} value={roll?.cashIn ?? 0} />
-            </strong>
+        {quiet ? (
+          <div className="chart-quiet">
+            <p className="muted">No cash moved in these months.</p>
+            <Button onClick={() => open({ kind: 'entry' })}>Add entry</Button>
           </div>
-          <div>
-            <small>
-              <ArrowUpRight size={14} /> Out
-            </small>
-            <strong>
-              <MonthAmount missing={missingMonth} value={roll?.cashOut ?? 0} />
-            </strong>
-          </div>
-        </div>
-        <Bars rolls={missingMonth ? undefined : months} month={month} />
-        <div className="chart-foot">
-          <span>
-            <span className="dot green-dot" /> Cash in
-          </span>
-          <span>
-            <span className="dot violet-dot" /> Cash out
-          </span>
-          <small>{monthName(month)}</small>
-        </div>
+        ) : (
+          <>
+            <div className="flow-totals">
+              <div>
+                <small>
+                  <ArrowDownLeft size={14} /> In
+                </small>
+                <strong>
+                  <MonthAmount missing={missingMonth} value={roll?.cashIn ?? 0} />
+                </strong>
+              </div>
+              <div>
+                <small>
+                  <ArrowUpRight size={14} /> Out
+                </small>
+                <strong>
+                  <MonthAmount missing={missingMonth} value={roll?.cashOut ?? 0} />
+                </strong>
+              </div>
+            </div>
+            <Bars rolls={missingMonth ? undefined : months} month={month} />
+            <div className="chart-foot">
+              <span>
+                <span className="dot green-dot" /> Cash in
+              </span>
+              <span>
+                <span className="dot violet-dot" /> Cash out
+              </span>
+              <small>{monthName(month)}</small>
+            </div>
+          </>
+        )}
       </Panel>
     </div>
   )

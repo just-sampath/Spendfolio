@@ -147,17 +147,11 @@ export function StatementValidate({
       )}
       <div className="validate-filters" aria-label="Filter transaction comparisons">
         <ListFilter size={16} aria-hidden="true" />
-        <Button
-          tone={filter === 'all' ? 'primary' : 'secondary'}
-          size="compact"
-          aria-pressed={filter === 'all'}
-          onClick={() => setPosition({ filter: 'all', page: 0 })}
-        >
+        <Button size="compact" aria-pressed={filter === 'all'} onClick={() => setPosition({ filter: 'all', page: 0 })}>
           All rows <span>{items.length}</span>
         </Button>
         {statuses.map((s) => (
           <Button
-            tone={filter === s.id ? 'primary' : 'secondary'}
             size="compact"
             key={s.id}
             aria-pressed={filter === s.id}

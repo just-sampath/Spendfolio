@@ -28,21 +28,10 @@ export function Mark({ className = '' }: { className?: string }) {
     </svg>
   )
 }
-export function Section({
-  eyebrow,
-  title,
-  description,
-  action,
-}: {
-  eyebrow?: string
-  title: string
-  description?: string
-  action?: ReactNode
-}) {
+export function Section({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
   return (
     <header className="section-head">
       <div>
-        {eyebrow && <p className="eyebrow">{eyebrow}</p>}
         <h1>{title.replace(/[.]$/, '')}</h1>
         {description && <p className="desc">{description}</p>}
       </div>
@@ -54,26 +43,24 @@ export function Panel({
   className = '',
   children,
   title,
-  eyebrow,
+  caption,
   action,
 }: {
   className?: string
   children: ReactNode
   title?: string
-  eyebrow?: string
+  caption?: string
   action?: ReactNode
 }) {
   return (
     <section className={'panel ' + className}>
       {(title || action) && (
         <header className="panel-head">
-          <div>
-            {eyebrow && <p className="eyebrow">{eyebrow}</p>}
-            {title && <h2>{title}</h2>}
-          </div>
+          <div>{title && <h2>{title}</h2>}</div>
           {action}
         </header>
       )}
+      {caption && <p className="caption panel-caption">{caption}</p>}
       {children}
     </section>
   )
@@ -175,9 +162,18 @@ export function AccountIcon({ account, size = 19 }: { account: Account['kind']; 
   const Icon = Icons[account]
   return <Icon size={size} />
 }
-export function Add({ label, click }: { label: string; click: () => void }) {
+/** Yellow marks the one main action of a page. A second one beside it is `tone="secondary"`. */
+export function Add({
+  label,
+  click,
+  tone = 'primary',
+}: {
+  label: string
+  click: () => void
+  tone?: 'primary' | 'secondary'
+}) {
   return (
-    <Button tone="primary" onClick={click}>
+    <Button tone={tone} onClick={click}>
       <Plus size={18} />
       {label}
     </Button>

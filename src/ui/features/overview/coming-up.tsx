@@ -1,4 +1,4 @@
-import { CalendarDays, ChevronDown } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import type { upcoming } from '../../../domain/planning/upcoming'
 import { Empty, Panel } from '../../shared/components/panels'
 import type { ScreenProps } from '../../shared/core/types'
@@ -17,11 +17,7 @@ export function ComingUp({
   const featured = next ? [...first, next] : first
   const other = queue.filter((item) => !featured.includes(item)).slice(0, 2)
   return (
-    <Panel
-      className="today-list due-panel"
-      title="Coming up"
-      action={<CalendarDays className="subtle-icon" size={18} />}
-    >
+    <Panel className="today-list due-panel" title="Coming up">
       {featured.length ? (
         <>
           <DueList items={featured} navigate={navigate} />

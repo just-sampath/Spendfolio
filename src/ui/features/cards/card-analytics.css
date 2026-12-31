@@ -2,14 +2,13 @@
    source details keep the same surfaces, focus rings and keys as Cards. */
 .card-analytics {display:grid;gap:16px;min-width:0}
 .card-analytics>.section-head {margin-bottom:0}
-.card-analytics .section-head .eyebrow {color:var(--muted)}
 .ca-toolbar,.ca-tabs,.ca-filters,.ca-window-list,.ca-panel,.ca-coverage,.ca-source,.ca-bill-card {min-width:0}
 .ca-toolbar {display:flex;flex-wrap:wrap;align-items:end;gap:10px 14px;padding:12px 14px;background:var(--deck);border:1px solid var(--line);border-radius:var(--corner-control)}
 .ca-toolbar .field {flex:0 1 230px;min-width:min(124px,100%);max-width:min(260px,100%)}
 .ca-toolbar .field select,.ca-filter-fields select {min-height:44px;width:100%;text-overflow:ellipsis}
 .ca-tabs {display:inline-flex;align-items:stretch;padding:3px;gap:3px;align-self:end;min-height:44px;border:1px solid var(--line-2);background:var(--well);border-radius:var(--corner-control)}
 .ca-tabs button {min-width:0;min-height:42px;padding:6px 13px;font-weight:600;font-size:var(--text-13);line-height:1.16;background:transparent;border:1px solid transparent;border-radius:var(--corner-small);color:var(--muted);overflow-wrap:anywhere}
-.ca-tabs button[aria-pressed=true] {border-color:var(--action-edge);background:var(--action);color:var(--action-ink)}
+.ca-tabs button[aria-pressed=true] {border-color:var(--ink);background:var(--ink);color:var(--panel)}
 .ca-tabs button:hover:not([aria-pressed=true]) {color:var(--ink);background:var(--key)}
 .ca-tabs.compact {display:flex;flex-wrap:wrap;width:fit-content;margin-bottom:12px}
 .ca-tabs.compact button {min-height:38px;padding:5px 10px;font-size:var(--text-12)}
@@ -35,16 +34,13 @@
 
 .ca-headline-grid,.ca-grid-pair,.ca-two {display:grid;grid-template-columns:minmax(0,1.21fr) minmax(0,1fr);gap:14px;align-items:start}
 .ca-headline-grid {align-items:stretch}
-.ca-anchor {min-width:0;min-height:205px;display:grid;align-content:center;gap:8px;padding:19px clamp(16px,2.7vw,31px);overflow:hidden;isolation:isolate;position:relative;
-  color:#f4f6f2;background:radial-gradient(ellipse at 100% 0%,#344849 0%,transparent 60%),#1a292c;border:1px solid #435450;border-radius:var(--corner-control)}
-.ca-anchor:before {position:absolute;content:"";inset:0 0 auto auto;width:36%;height:46%;z-index:-1;opacity:.2;
-  background:repeating-linear-gradient(130deg,transparent 0 10px,#a9b8a5 11px 12px,transparent 13px 20px);mask-image:linear-gradient(120deg,transparent,#000 90%)}
-.ca-anchor-kicker {color:#e9e1bc;display:flex;align-items:center;gap:8px;font-size:var(--text-13);font-weight:600}
-.ca-anchor-kicker svg {color:#ffce63}
-.ca-anchor-num {container-type:inline-size;color:#ffcf68}
-.ca-anchor-caption {color:#cdd9d3;font-size:var(--text-13)}
-.ca-delta {margin-top:4px;display:flex;align-items:center;gap:6px 9px;flex-wrap:wrap;border-top:1px dashed #617369;padding-top:10px;color:#d0dcd8;font-size:var(--text-13);line-height:1.36}
-.ca-delta-tag {display:inline-flex;align-items:center;gap:4px;padding:4px 7px;border-radius:var(--corner-small);background:#34494a;color:#f4f8f6;font-weight:600;font-variant-numeric:tabular-nums}
+.ca-anchor {min-width:0;min-height:205px;display:grid;align-content:center;gap:8px;padding:19px clamp(16px,2.7vw,31px);
+  color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:var(--corner-panel)}
+.ca-anchor-kicker {color:var(--soft-ink);display:flex;align-items:center;gap:8px;font-size:var(--text-14);font-weight:500}
+.ca-anchor-num {container-type:inline-size}
+.ca-anchor-caption {color:var(--muted);font-size:var(--text-13)}
+.ca-delta {margin-top:4px;display:flex;align-items:center;gap:6px 9px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:10px;color:var(--muted);font-size:var(--text-13);line-height:1.36}
+.ca-delta-tag {display:inline-flex;align-items:center;gap:4px;padding:4px 7px;border-radius:var(--corner-small);background:var(--well);color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
 .ca-coverage {background:var(--panel);border:1px solid var(--line-2);border-radius:var(--corner-control);padding:16px clamp(12px,2vw,22px)}
 .ca-coverage header,.ca-bill-card header,.ca-bill-card header>div {display:flex;align-items:center;gap:10px;min-width:0}
 .ca-coverage h2 {font-size:var(--text-16);font-weight:600;letter-spacing:-.02em;line-height:1.2}
