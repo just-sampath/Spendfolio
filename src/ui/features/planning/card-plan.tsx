@@ -84,7 +84,7 @@ export function CardPlan({
             : t.offer === 'cashback'
               ? ' Cashback: ' + fmt(t.offset) + ' promised, ' + fmt(quote.credited) + ' credited.'
               : ''}
-          .{t.offerDate ? ' Offer date ' + dateName(t.offerDate, true) + '.' : ''}
+          {t.offerDate ? ' Offer date ' + dateName(t.offerDate, true) + '.' : ''}
           {t.offer === 'cashback'
             ? ' Projected cost without unposted cashback: ' + fmt(quote.realizedEstimate) + '.'
             : ''}

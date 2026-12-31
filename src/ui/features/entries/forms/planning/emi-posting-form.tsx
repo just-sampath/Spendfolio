@@ -20,7 +20,7 @@ export function EmiPostingForm({
   const copy = {
     convert: ['Record conversion', 'EMI conversion recorded'],
     bill: ['Record instalment', 'Issuer instalment recorded'],
-    offset: ['Record cashback', 'EMI cashback recorded'],
+    offset: ['Record adjustment', 'EMI cashback adjustment recorded'],
     close: ['Record closure', 'EMI closure recorded'],
   }[req.entryKind]
 
