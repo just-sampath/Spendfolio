@@ -423,13 +423,11 @@ dl,dd,dt {margin:0}
   .form-grid {gap:8px}
   .form-set {padding:6px 8px}
   .repeat-row {gap:5px}
-  .repeat-row>.icon-button {min-width:34px}
   .modal-foot {gap:5px}
   .modal-foot .button {padding:7px 9px;font-size:var(--type-caption)}
   .modal-foot p {font-size:var(--type-caption);gap:3px}
   .manual-row {grid-template-columns:minmax(90px,1.3fr) repeat(3,minmax(45px,.7fr)) auto;gap:3px}
   .manual-row label {font-size:var(--type-caption)}
-  .manual-row .icon-button {min-width:31px}
 }
 @media(max-width:359px) {
   :root{--content-pad:10px}
