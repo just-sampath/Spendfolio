@@ -58,7 +58,7 @@ export function CardCycle({
           <Select value={choice} onChange={(e) => setChoice(e.target.value)}>
             {bills.map((b) => (
               <option key={b.id} value={b.id}>
-                {b.name} · {dateName(b.close, true)}
+                {b.name} (closed {dateName(b.close, true)})
               </option>
             ))}
             {latest && <option value="unbilled">Since latest close</option>}
