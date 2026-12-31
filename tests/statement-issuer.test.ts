@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { parseStatementPages } from '../src/data/statement-pdf/layout'
-import type { StatementPage } from '../src/data/statement-pdf/layout'
-import { billTotal, expectedRow } from '../src/domain/card-emi'
-import type { CardComponents, Entry, Plan } from '../src/domain/model'
+import { parseStatementPages } from '../src/data/statements/statement-pdf/layout'
+import type { StatementPage } from '../src/data/statements/statement-pdf/layout'
+import { billTotal, expectedRow } from '../src/domain/cards/card-emi'
+import type { CardComponents, Entry, Plan } from '../src/domain/core/model'
 import {
   assertIssuerInstallment, assessLaterTax, confirmedIssuerPlan, conversionCandidates, conversionFirstOptions, definitelyDistinctStatementRoles, emptyComponents, hdfcLaterTax,
   installmentChoices, installmentEvidence, installmentParts, issuerLoanOpening, loanReference, possibleStatementRoleOverlap, taxChoices,
-} from '../src/domain/statement-emi'
-import { assessStatementImport, reactivateStatementImport, statementImportId, validateParsedStatement, validateStatementImport } from '../src/domain/statement-import'
-import type { StatementImport, StatementImportRow, StatementIssuer, StatementRowKind } from '../src/domain/statement-import'
+} from '../src/domain/statements/statement-emi'
+import { assessStatementImport, reactivateStatementImport, statementImportId, validateParsedStatement, validateStatementImport } from '../src/domain/statements/statement-import'
+import type { StatementImport, StatementImportRow, StatementIssuer, StatementRowKind } from '../src/domain/statements/statement-import'
 
 const day='2026-11-30'
 const hash='a'.repeat(64)

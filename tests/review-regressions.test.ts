@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { Account, Command, Plan, Statement, Claim } from '../src/domain/model'
-import { Ledger, MemoryAdapter } from '../src/data/repository'
-import { estimateCardEmi, expectedRow } from '../src/domain/card-emi'
-import { addMonths, principalLeft, sum, today } from '../src/domain/math'
+import type { Account, Command, Plan, Statement, Claim } from '../src/domain/core/model'
+import { Ledger, MemoryAdapter } from '../src/data/core/repository'
+import { estimateCardEmi, expectedRow } from '../src/domain/cards/card-emi'
+import { addMonths, principalLeft, sum, today } from '../src/domain/core/math'
 let seq=0
 const m=(label='Review fixture',day='2026-03-10')=>({id:'review-'+ ++seq,day,label})
 async function fixture(){
@@ -123,7 +123,7 @@ test('absolute valuation, zero reconciliation and actual insurance premiums rema
   const premium={...m('Premium','2026-04-08'),type:'purchase' as const,funding:[{account:'bank',amount:45000}],shares:[],category:'other',holding:'policy-renew',holdingDue:'2026-04-08'}
   await l.command(premium)
   await assert.rejects(l.command({...premium,id:'duplicate-premium'}),/occurrence/)
-  assert.equal((await l.document<import('../src/domain/model').Holding>('policy-renew'))!.next,'2027-04-08')
+  assert.equal((await l.document<import('../src/domain/core/model').Holding>('policy-renew'))!.next,'2027-04-08')
   assert.equal(await balance(l,'bank'),9955000)
 })
 

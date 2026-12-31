@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { Ledger } from '../src/data/repository'
-import { VaultAdapter } from '../src/data/vault'
-import { work } from '../src/data/work'
+import type { Ledger } from '../src/data/core/repository'
+import { VaultAdapter } from '../src/data/core/vault'
+import { work } from '../src/data/reports/work'
 
 type Failure='access'|'send'|'unreadable reply'|'worker error'|'reported error'|'other revision'|'lock'|'cancel'
 class TestWorker {
@@ -53,7 +53,7 @@ test('a report that cannot open the book says so',async t=>{
   const worker={postMessage:(answer:{error?:string})=>answers.push(answer)} as {postMessage:unknown;onmessage?:(event:unknown)=>Promise<void>}
   Object.defineProperty(globalThis,'self',{value:worker,configurable:true,writable:true})
   t.after(()=>Object.defineProperty(globalThis,'self',{value:real,configurable:true,writable:true}))
-  await import('../src/data/reports.worker')
+  await import('../src/data/reports/reports.worker')
   await worker.onmessage!({data:{access:{},kind:'rollups',filters:{}}})
   assert.equal(answers.length,1);assert.ok(answers[0].error)
 })

@@ -1,8 +1,8 @@
-import { validateIntegrity } from '../../src/data/integrity'
-import type { RecordSource } from '../../src/data/integrity'
-import { Ledger, MemoryAdapter, stores } from '../../src/data/repository'
-import type { Store, Write } from '../../src/data/repository'
-import type { Account, Command, Entry, Kind, Plan, Rollup, Statement } from '../../src/domain/model'
+import { validateIntegrity } from '../../src/data/integrity/integrity'
+import type { RecordSource } from '../../src/data/integrity/integrity'
+import { Ledger, MemoryAdapter, stores } from '../../src/data/core/repository'
+import type { Store, Write } from '../../src/data/core/repository'
+import type { Account, Command, Entry, Kind, Plan, Rollup, Statement } from '../../src/domain/core/model'
 
 const hash=async(id:string)=>Buffer.from(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(id))).toString('hex')
 /** An in-memory book that keeps every stored record, so a test can put it through

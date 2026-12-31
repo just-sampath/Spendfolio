@@ -1,7 +1,7 @@
-import { liquidKinds } from '../model'
-import type { Plan, Reserve } from '../model'
-import { money, must, sum, principalLeft } from '../math'
-import { loanDueDay, loanReserveId, reviseLoan } from '../loans'
+import { liquidKinds } from '../core/model'
+import type { Plan, Reserve } from '../core/model'
+import { money, must, sum, principalLeft } from '../core/math'
+import { loanDueDay, loanReserveId, reviseLoan } from '../planning/loans'
 import type { CommandOf, Write, Planned } from './write'
 import { EQUITY, clone, add } from './write'
 

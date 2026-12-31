@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { bill, Book, cardBook, emi, pay, spend } from './support/book'
 import { figures } from './support/figures'
-import { remainingBill } from '../src/domain/math'
-import type { Claim, Deletion, Plan, Statement, Subscription } from '../src/domain/model'
+import { remainingBill } from '../src/domain/core/math'
+import type { Claim, Deletion, Plan, Statement, Subscription } from '../src/domain/core/model'
 
 const DAY='2026-12-20'
 const remove=(b:Book,entry:string,id='delete-'+entry)=>b.run({id,type:'delete',day:DAY,entry})
@@ -114,7 +114,7 @@ test('points and categories come back as they were spent, after a new rate or an
   const b=await cardBook(),program=(value:number)=>({type:'reward-program',program:{type:'reward-program',id:'reward-program:card',card:'card',name:'Points',checkout:{points:4,value}}})
   await b.run(program(100));await b.run({type:'reward',card:'card',points:1000,kind:'earn'})
   await b.run({id:'phone',...spend(500_00),category:'travel',checkout:600_00,redemption:{card:'card',points:400}})
-  const categories=(await b.ledger.document<Extract<import('../src/domain/model').Document,{type:'catalog'}>>('catalog'))!.categories
+  const categories=(await b.ledger.document<Extract<import('../src/domain/core/model').Document,{type:'catalog'}>>('catalog'))!.categories
   await b.run(program(200));await b.run({type:'catalog',categories:categories.map(c=>c.id==='travel'?{...c,archived:true}:c)})
   await unchanged(b,'phone');await assert.rejects(b.run({...spend(1_00),category:'travel'}),/active category/)
 })

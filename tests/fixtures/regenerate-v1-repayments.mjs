@@ -12,8 +12,8 @@ const root=resolve(process.argv[2]??'.')
 assert.equal(execFileSync('git',['-C',root,'rev-parse','HEAD'],{encoding:'utf8'}).trim(),release)
 assert.equal(execFileSync('git',['-C',root,'status','--porcelain','--untracked-files=no'],{encoding:'utf8'}).trim(),'')
 const load=file=>import(pathToFileURL(join(root,file)).href)
-const {createVault,database,request,transaction}=await load('src/data/vault.ts')
-const {Ledger,stores}=await load('src/data/repository.ts')
+const {createVault,database,request,transaction}=await load('src/data/core/vault.ts')
+const {Ledger,stores}=await load('src/data/core/repository.ts')
 const phrase='fictional installed V1 repayment fixture'
 const adapter=await createVault(phrase),book=new Ledger(adapter)
 try{

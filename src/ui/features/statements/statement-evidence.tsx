@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { fmt } from '../../../domain/math'
+import { fmt } from '../../../domain/core/math'
 import {
   assessStatementImport,
   displayedStatementKind,
   issuerNames,
   statementFieldLabels,
-} from '../../../domain/statement-import'
-import type { ImportIssueCode, ParsedStatement, StatementRowKind } from '../../../domain/statement-import'
+} from '../../../domain/statements/statement-import'
+import type { ImportIssueCode, ParsedStatement, StatementRowKind } from '../../../domain/statements/statement-import'
 import { Badge } from '../../shared/components/panels'
 import { Button } from '../../shared/components/button'
 import { day as reviewDate, signed } from './review-labels'

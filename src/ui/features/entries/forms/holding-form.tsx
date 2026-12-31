@@ -1,5 +1,5 @@
 import { entryField, holdingCadenceNames } from '../field-contract'
-import { holdingKinds } from '../../../../domain/model'
+import { holdingKinds } from '../../../../domain/core/model'
 import { Field } from '../../../shared/components/panels'
 import type { FormRequest } from '../../../shared/types'
 import { Picker, accOpts, Amount } from '../form-fields'

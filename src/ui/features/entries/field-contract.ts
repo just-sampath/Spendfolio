@@ -1,8 +1,8 @@
 import type { EntryMode, FormMode } from '../../shared/types'
 import { checkFormFields } from '../../shared/form-data'
 import type { SubmittedForm } from '../../shared/form-data'
-import type { CardTerms, Holding, LoanTerms, Project, Subscription } from '../../../domain/model'
-import { offerNames } from '../../../domain/card-emi'
+import type { CardTerms, Holding, LoanTerms, Project, Subscription } from '../../../domain/core/model'
+import { offerNames } from '../../../domain/cards/card-emi'
 
 /** Native names used by the editor, draft, and command readers. The DOM name is
  * stable even when copy, layout, or the control used to edit it changes. */

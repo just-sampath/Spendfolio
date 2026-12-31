@@ -43,19 +43,20 @@ A new or changed money rule needs a test. Layout and wording don't. If the task 
 
 ## Where code goes
 
-- `src/domain`: money rules, without React, browser storage or styles. `src/domain/ledger` has one file for each family of commands.
-- `src/data`: the vault, queries, workers and the PDF reader.
+- `src/domain`: money rules, without React, browser storage or styles. `core` has the arithmetic and the types that nearly every file uses. The rest go by subject: `ledger` (one file for each family of commands), `statements`, `cards` and `planning`.
+- `src/data`: `core` has the vault and what reads and saves it. The rest go by subject: `integrity` (the checks on a restored book), `statements` (with the PDF reader), `cards`, `reports` and `demo`.
+- Put a new file in the folder of its subject. It goes in `core` only when nearly everything uses it.
 - `src/ui/features/<area>`: the screens, each area with its own styles. Forms go in `entries/forms`. The function that turns a form into a command goes in the area's `commands` folder.
 - `src/ui/shared`: only what two or more areas use. `src/ui/shell`: the frame, navigation and unlocking.
 
 A feature may use `shared`, `entries` and `statements`, and no other feature. Lint checks this for relative imports only, so don't add an alias such as `@/`.
 
-To add a screen, form, command or kind of record, start with its type: `Route` or `FormRequest` in `src/ui/shared/types.ts`, `Command` or `Document` in `src/domain/model.ts`. `bun run check` then names the files that must handle it. Keep every list of kinds typed like this, and name the ids that a form needs.
+To add a screen, form, command or kind of record, start with its type: `Route` or `FormRequest` in `src/ui/shared/types.ts`, `Command` or `Document` in `src/domain/core/model.ts`. `bun run check` then names the files that must handle it. Keep every list of kinds typed like this, and name the ids that a form needs.
 
 ## Money
 
-- Amounts are whole paise. Use `parseMoney`, `sum` and `fmt` from `src/domain/math.ts`, and always show the paise.
-- Every write from a screen goes through `Ledger.command` in `src/data/repository.ts`.
+- Amounts are whole paise. Use `parseMoney`, `sum` and `fmt` from `src/domain/core/math.ts`, and always show the paise.
+- Every write from a screen goes through `Ledger.command` in `src/data/core/repository.ts`.
 - An entry's amounts are never edited. Correcting or deleting it adds an entry that cancels it.
 - A money rule is a named function in `src/domain`, and the screen only shows its result. Fix a wrong figure there, then follow it through saving, totals, delete and restore.
 

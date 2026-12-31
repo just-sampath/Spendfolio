@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import type { Entry } from '../../../domain/model'
-import { fmt, newId } from '../../../domain/math'
+import type { Entry } from '../../../domain/core/model'
+import { fmt, newId } from '../../../domain/core/math'
 import { Confirm } from '../../shared/components/confirm'
 import type { BeginEditorSave, ScreenProps } from '../../shared/types'
 import { deleteCommand } from './commands/journal'

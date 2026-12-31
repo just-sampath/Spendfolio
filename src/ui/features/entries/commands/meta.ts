@@ -1,7 +1,7 @@
 import type { SubmittedForm } from '../../../shared/form-data'
 import { entryField } from '../field-contract'
 import { value, tags } from './read'
-import { must, validDay, validTime } from '../../../../domain/math'
+import { must, validDay, validTime } from '../../../../domain/core/math'
 import type { EntryMode } from '../../../shared/types'
 /** What every form knows before it is filled in. The ids stay the same when a save is tried again. */
 export interface FormBase {

@@ -1,5 +1,5 @@
-import type { Entry } from '../../src/domain/model'
-import type { Filters } from '../../src/data/queries'
+import type { Entry } from '../../src/domain/core/model'
+import type { Filters } from '../../src/data/core/queries'
 
 /** The entries that count, read straight from the journal: neither a deleted entry
  * nor one that was corrected or taken back on its own date, with its cancelling half. */

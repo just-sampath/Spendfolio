@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Account } from '../../../../domain/model'
+import type { Account } from '../../../../domain/core/model'
 import type { EntryMode, Workspace } from '../../../shared/types'
 import { balanceAccountSelection, isBalanceMode } from './balance-account'
 import type { BalanceMode } from './balance-account'

@@ -1,5 +1,5 @@
-import { isTime } from '../../../../domain/math'
-import type { BulkStatementRow } from '../../../../domain/statement-session'
+import { isTime } from '../../../../domain/core/math'
+import type { BulkStatementRow } from '../../../../domain/statements/statement-session'
 
 export type BulkDraft = { checked: boolean; time: string; name: string; category: string; timeFilled: boolean }
 

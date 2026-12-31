@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import type { Entry, CashbackExpectation, ReceiptLink, Correction, Amendment } from '../../../domain/model'
-import { must } from '../../../domain/math'
-import { queryEvents } from '../../../data/queries'
-import { entryReceipts } from '../../../domain/journal-operations'
+import type { Entry, CashbackExpectation, ReceiptLink, Correction, Amendment } from '../../../domain/core/model'
+import { must } from '../../../domain/core/math'
+import { queryEvents } from '../../../data/core/queries'
+import { entryReceipts } from '../../../domain/ledger/journal-operations'
 import { useRead } from '../../shared/components/reading'
 import type { ScreenProps } from '../../shared/types'
 

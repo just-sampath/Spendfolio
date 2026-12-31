@@ -1,8 +1,8 @@
 import { readFile } from 'node:fs/promises'
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb'
-import type { Installment } from '../../src/domain/model'
-import { Ledger, stores, type Store } from '../../src/data/repository'
-import { createVault, database, request, transaction } from '../../src/data/vault'
+import type { Installment } from '../../src/domain/core/model'
+import { Ledger, stores, type Store } from '../../src/data/core/repository'
+import { createVault, database, request, transaction } from '../../src/data/core/vault'
 
 interface StoredRow { pk: string; data: string }
 interface InstalledVault {

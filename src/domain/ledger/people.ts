@@ -1,5 +1,5 @@
-import { liquidKinds } from '../model'
-import { money } from '../math'
+import { liquidKinds } from '../core/model'
+import { money } from '../core/math'
 import type { CommandOf, Write, Planned } from './write'
 import { add } from './write'
 import { addObligation, settle } from './debts'

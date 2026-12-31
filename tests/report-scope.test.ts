@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Ledger,MemoryAdapter } from '../src/data/repository'
-import { monthReports,queryEvents } from '../src/data/queries'
-import type { Command } from '../src/domain/model'
+import { Ledger,MemoryAdapter } from '../src/data/core/repository'
+import { monthReports,queryEvents } from '../src/data/core/queries'
+import type { Command } from '../src/domain/core/model'
 
 const day='2026-06-01'
 const meta=(id:string)=>({id,label:id,day})

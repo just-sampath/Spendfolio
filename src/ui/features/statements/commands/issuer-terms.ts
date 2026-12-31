@@ -1,10 +1,10 @@
-import { parseMoney, rupees } from '../../../../domain/math'
-import type { CardComponents } from '../../../../domain/model'
-import type { InstallmentEvidence, IssuerPlanInput } from '../../../../domain/statement-emi'
-import { emiParts } from '../../../../domain/statement-reconciliation'
-import type { EmiPart } from '../../../../domain/statement-reconciliation'
-import { confirmedIssuerPlan, validIssuerTerms } from '../../../../domain/statement-emi'
-import { expectedRow } from '../../../../domain/card-emi'
+import { parseMoney, rupees } from '../../../../domain/core/math'
+import type { CardComponents } from '../../../../domain/core/model'
+import type { InstallmentEvidence, IssuerPlanInput } from '../../../../domain/statements/statement-emi'
+import { emiParts } from '../../../../domain/statements/statement-reconciliation'
+import type { EmiPart } from '../../../../domain/statements/statement-reconciliation'
+import { confirmedIssuerPlan, validIssuerTerms } from '../../../../domain/statements/statement-emi'
+import { expectedRow } from '../../../../domain/cards/card-emi'
 
 export type CashText = Record<EmiPart, string>
 export type DraftTerms = {

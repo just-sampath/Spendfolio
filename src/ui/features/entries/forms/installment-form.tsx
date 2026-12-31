@@ -1,6 +1,6 @@
 import { entryField } from '../field-contract'
-import { liquidKinds } from '../../../../domain/model'
-import { dateName, fmt, localTime, installmentDue } from '../../../../domain/math'
+import { liquidKinds } from '../../../../domain/core/model'
+import { dateName, fmt, localTime, installmentDue } from '../../../../domain/core/math'
 import { Field } from '../../../shared/components/panels'
 import type { FormRequest } from '../../../shared/types'
 import { FundingRows } from '../form-fields'

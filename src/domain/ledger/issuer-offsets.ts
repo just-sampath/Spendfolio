@@ -1,5 +1,5 @@
-import type { Entry, Day } from '../model'
-import { sum } from '../math'
+import type { Entry, Day } from '../core/model'
+import { sum } from '../core/math'
 
 export type DatedIssuerCashback = Pick<Entry, 'day' | 'cashback'>
 

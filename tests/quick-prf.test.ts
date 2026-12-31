@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { b64, un64 } from '../src/data/crypto'
-import { enrollQuickUnlock, unwrapQuickUnlock, quickEnvelopeMatches, quickUnlockSupported, type QuickBinding } from '../src/data/quick-unlock'
+import { b64, un64 } from '../src/data/core/crypto'
+import { enrollQuickUnlock, unwrapQuickUnlock, quickEnvelopeMatches, quickUnlockSupported, type QuickBinding } from '../src/data/core/quick-unlock'
 const enc=new TextEncoder()
 const url64=(x:Uint8Array<ArrayBuffer>)=>b64(x).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
 const binding:QuickBinding={generation:'generation-1',header:{version:1,salt:b64(new Uint8Array(16)),check:b64(new Uint8Array(42))}}

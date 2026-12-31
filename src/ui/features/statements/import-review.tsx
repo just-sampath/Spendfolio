@@ -1,5 +1,5 @@
 import { FileCheck2 } from 'lucide-react'
-import type { ParsedStatement, StatementImport } from '../../../domain/statement-import'
+import type { ParsedStatement, StatementImport } from '../../../domain/statements/statement-import'
 import { Button } from '../../shared/components/button'
 import { Tick } from '../../shared/components/inputs'
 import type { ScreenProps } from '../../shared/types'

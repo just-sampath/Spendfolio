@@ -1,6 +1,6 @@
 import { ArrowUpRight, CreditCard, FileText } from 'lucide-react'
-import { settlementPercent } from '../../../domain/card-balance'
-import { dateName, fmt, remainingBill } from '../../../domain/math'
+import { settlementPercent } from '../../../domain/cards/card-balance'
+import { dateName, fmt, remainingBill } from '../../../domain/core/math'
 import { LedgerSum, Money } from '../../shared/components/panels'
 import { ClosingDayPayments, ReleasedFromBill } from '../entries/bill-date-effects'
 import type { ScreenProps } from '../../shared/types'

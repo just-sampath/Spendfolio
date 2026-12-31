@@ -3,12 +3,12 @@ import { test } from 'node:test'
 import { bill, Book, cardBook, emi, pay, posting, spend } from './support/book'
 import { figures } from './support/figures'
 import { nextAction, openBook, random } from './support/random'
-import { cardMovementSelection, inMovementCycle, offBill } from '../src/data/card-activity'
+import { cardMovementSelection, inMovementCycle, offBill } from '../src/data/cards/card-activity'
 import { balanceAt } from '../src/domain/ledger/rollup'
-import { remainingBill } from '../src/domain/math'
-import { cardDelta } from '../src/domain/statements'
-import type { Entry, Statement } from '../src/domain/model'
-import type {Operation} from '../src/data/repository'
+import { remainingBill } from '../src/domain/core/math'
+import { cardDelta } from '../src/domain/statements/statements'
+import type { Entry, Statement } from '../src/domain/core/model'
+import type {Operation} from '../src/data/core/repository'
 
 test('correcting a bill total keeps closing-day and later payments, and the book stays restorable',async()=>{
   const b=await cardBook()

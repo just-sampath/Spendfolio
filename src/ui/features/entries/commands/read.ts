@@ -2,10 +2,10 @@ import { asks, choice, fieldText, hasFormRowCount, sentValue, textColumn } from 
 import type { SubmittedForm } from '../../../shared/form-data'
 import type { EntryField } from '../field-contract'
 import { emiOffers, entryField, firstPeriodNames, listed } from '../field-contract'
-import type { Account, Attachment, ActualBill, CardTerms, Funding, Statement } from '../../../../domain/model'
-import { must, parseMoney, remainingBill } from '../../../../domain/math'
-import { MAX_RECEIPT, receiptTypes } from '../../../../data/repository'
-import { nearClose } from '../../../../data/card-activity'
+import type { Account, Attachment, ActualBill, CardTerms, Funding, Statement } from '../../../../domain/core/model'
+import { must, parseMoney, remainingBill } from '../../../../domain/core/math'
+import { MAX_RECEIPT, receiptTypes } from '../../../../data/core/repository'
+import { nearClose } from '../../../../data/cards/card-activity'
 
 export const value = (f: SubmittedForm, field: EntryField) => fieldText(f, field).trim()
 export const values = (f: SubmittedForm, field: EntryField) => textColumn(f, field)

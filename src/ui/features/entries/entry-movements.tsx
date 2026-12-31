@@ -1,4 +1,4 @@
-import type { Entry } from '../../../domain/model'
+import type { Entry } from '../../../domain/core/model'
 import { Badge, Money } from '../../shared/components/panels'
 import type { ScreenProps } from '../../shared/types'
 

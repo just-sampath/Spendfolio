@@ -1,11 +1,11 @@
 import 'fake-indexeddb/auto'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Ledger, MemoryAdapter, type Adapter } from '../src/data/repository'
-import { queryEvents } from '../src/data/queries'
-import type { Account, Claim, Rewards, Statement, CashbackExpectation, RewardProgram } from '../src/domain/model'
-import { remainingBill, remainingMinimum } from '../src/domain/math'
-import { expectedCashback, rewardValue } from '../src/domain/rewards'
+import { Ledger, MemoryAdapter, type Adapter } from '../src/data/core/repository'
+import { queryEvents } from '../src/data/core/queries'
+import type { Account, Claim, Rewards, Statement, CashbackExpectation, RewardProgram } from '../src/domain/core/model'
+import { remainingBill, remainingMinimum } from '../src/domain/core/math'
+import { expectedCashback, rewardValue } from '../src/domain/cards/rewards'
 
 const day=(n:number)=>`2026-01-${String(n).padStart(2,'0')}`
 const m=(id:string,date=1)=>({id,label:id,day:day(date)})
@@ -55,7 +55,7 @@ test('reward checkout correction returns old points and spends replacement point
   const l=await book()
   await l.command({...m('incorrect',3),time:'09:12',manual:true,type:'purchase',category:'food',funding:[{account:'bank',amount:500}],shares:[],checkout:3500,redemption:{card:'card',points:30}})
   await l.command({...m('adjust-purchase',4),type:'correct',entry:'incorrect',replacement:{...m('adjust-purchase:corrected',3),manual:true,time:'09:13',type:'purchase',category:'food',funding:[{account:'bank',amount:700}],shares:[],checkout:2700,redemption:{card:'card',points:20}}})
-  assert.equal(await points(l),80);assert.equal(await balance(l,'bank'),99300);assert.equal((await l.document<import('../src/domain/model').Correction>('adjust-purchase'))!.reason,'User corrected posting');assert.equal((await l.month('2026-01'))!.rewardSavings,2000);assert.equal((await l.entry('adjust-purchase:reversal'))!.time,'09:12');assert.equal((await l.entry('adjust-purchase:corrected'))!.time,'09:13')
+  assert.equal(await points(l),80);assert.equal(await balance(l,'bank'),99300);assert.equal((await l.document<import('../src/domain/core/model').Correction>('adjust-purchase'))!.reason,'User corrected posting');assert.equal((await l.month('2026-01'))!.rewardSavings,2000);assert.equal((await l.entry('adjust-purchase:reversal'))!.time,'09:12');assert.equal((await l.entry('adjust-purchase:corrected'))!.time,'09:13')
   const before=await l.adapter.revision();await assert.rejects(l.command({...m('bad-correction',5),type:'correct',entry:'adjust-purchase:corrected',reason:'Invalid redemptions must be atomic',replacement:{...m('bad-correction:corrected',3),type:'purchase',category:'food',checkout:20000,redemption:{card:'card',points:200},funding:[],shares:[]}}),/Not enough/);assert.equal(await l.adapter.revision(),before);assert.equal(await points(l),80)
 })
 
@@ -110,7 +110,7 @@ test('points history guards backdated and concurrent overdraws and configuration
 test('encrypted backup restores both reward mechanisms, actual credit links and local time without duplicating point debits',async()=>{
   const {IDBFactory}=await import('fake-indexeddb')
   Object.defineProperty(globalThis,'indexedDB',{value:new IDBFactory(),configurable:true,writable:true})
-  const {createVault,restoreVault}=await import('../src/data/vault')
+  const {createVault,restoreVault}=await import('../src/data/core/vault')
   const phrase='synthetic rewards round trip only';const a=await createVault(phrase);let restored:Awaited<ReturnType<typeof restoreVault>>|undefined
   try{
     const l=await book(-10000,a)

@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react'
-import type { StatementImportRow } from '../../../domain/statement-import'
+import type { StatementImportRow } from '../../../domain/statements/statement-import'
 import { Button } from '../../shared/components/button'
 import { Select, TextInput } from '../../shared/components/inputs'
 import { Field } from '../../shared/components/panels'

@@ -1,4 +1,4 @@
-import { defaultCatalog, liquidKinds } from '../model'
+import { defaultCatalog, liquidKinds } from '../core/model'
 import type {
   Account,
   Catalog,
@@ -13,9 +13,9 @@ import type {
   Reader,
   Plan,
   Reserve,
-} from '../model'
-import { holdsUnbilled } from '../card-emi'
-import { addRollup, integer, key, money, must, sum } from '../math'
+} from '../core/model'
+import { holdsUnbilled } from '../cards/card-emi'
+import { addRollup, integer, key, money, must, sum } from '../core/math'
 import { applyRollup } from './rollup'
 
 /** `Extract` answers never for a command that shares its shape with others, so take the union apart. */

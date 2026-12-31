@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {bill,cardBook,emi,pay,posting,spend} from './support/book'
 import {atClock} from './support/clock'
-import {statementImportId} from '../src/domain/statement-import'
-import type {StatementImport} from '../src/domain/statement-import'
-import type {ReviewAction} from '../src/domain/statement-reconciliation'
+import {statementImportId} from '../src/domain/statements/statement-import'
+import type {StatementImport} from '../src/domain/statements/statement-import'
+import type {ReviewAction} from '../src/domain/statements/statement-reconciliation'
 
 const day='2026-12-20'
 async function placed(){

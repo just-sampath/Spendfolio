@@ -1,4 +1,4 @@
-import { holdingKinds, liquidKinds } from '../../../../domain/model'
+import { holdingKinds, liquidKinds } from '../../../../domain/core/model'
 import { ownAccounts } from '../../../shared/arrange'
 import { Field } from '../../../shared/components/panels'
 import { entryField } from '../field-contract'

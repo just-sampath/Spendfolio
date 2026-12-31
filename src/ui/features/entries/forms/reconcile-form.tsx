@@ -1,7 +1,7 @@
 import { typedMoney } from '../entry-amount'
 import { entryField } from '../field-contract'
 import { useState } from 'react'
-import { fmt, localTime, rupees } from '../../../../domain/math'
+import { fmt, localTime, rupees } from '../../../../domain/core/math'
 import { OwedCheck, owes, signHint } from '../owed-check'
 import { Field } from '../../../shared/components/panels'
 import type { FormRequest } from '../../../shared/types'

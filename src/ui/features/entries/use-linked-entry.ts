@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { must } from '../../../domain/math'
+import { must } from '../../../domain/core/math'
 import type { ScreenProps } from '../../shared/types'
 
 /** Finds an entry that this one points to and opens it. A newer choice, or closing, drops the older read. */

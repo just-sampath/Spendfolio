@@ -1,6 +1,6 @@
 import { MapPin } from 'lucide-react'
-import { projectSlice } from '../../../data/queries'
-import { dateName, principalLeft, sum } from '../../../domain/math'
+import { projectSlice } from '../../../data/core/queries'
+import { dateName, principalLeft, sum } from '../../../domain/core/math'
 import { Add, Empty, Money, Panel, Section } from '../../shared/components/panels'
 import { ReadNotice } from '../../shared/components/reading'
 import type { ScreenProps } from '../../shared/types'

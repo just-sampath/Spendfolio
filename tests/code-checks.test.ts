@@ -18,12 +18,12 @@ function count(rules: (string | null)[], rule: string) {
 
 test('code checks reject wrong-layer dependencies, empty catches and unhandled promises', async () => {
   const rules = await lint(
-    'src/domain/math.ts',
+    'src/domain/core/math.ts',
     `
-    import '../data/repository'
-    export * from '../ui/common'
-    type WrongLayer = import('../data/vault').VaultAdapter
-    void import('../ui/overview').catch(() => {})
+    import '../../data/core/repository'
+    export * from '../../ui/common'
+    type WrongLayer = import('../../data/core/vault').VaultAdapter
+    void import('../../ui/overview').catch(() => {})
     try { throw new Error('synthetic') } catch {}
     async function read() {}
     read()
@@ -35,15 +35,15 @@ test('code checks reject wrong-layer dependencies, empty catches and unhandled p
   assert.equal(count(rules, 'spendfolio/no-empty-catch'), 2)
   assert.equal(count(rules, '@typescript-eslint/no-floating-promises'), 2)
   assert.equal(count(rules, '@typescript-eslint/no-misused-promises'), 1)
-  const dataRules = await lint('src/data/repository.ts', `export * from '../ui/common'`)
+  const dataRules = await lint('src/data/core/repository.ts', `export * from '../../ui/common'`)
   assert.equal(count(dataRules, 'spendfolio/layer-imports'), 1)
 })
 
 test('code checks accept documented fallbacks and allowed dependency directions', async () => {
   const rules = await lint(
-    'src/data/repository.ts',
+    'src/data/core/repository.ts',
     `
-    import '../domain/math'
+    import '../../domain/core/math'
     function useShort() {}
     if (true) useShort()
     try { throw new Error('synthetic') } catch {

@@ -7,7 +7,7 @@ import {
   unlockVaultQuick,
   quickUnlockStatus,
   VaultAdapter,
-} from '../../data/vault'
+} from '../../data/core/vault'
 import { errorText } from '../shared/errors'
 import { asks, fieldText, sentValue, submittedForm, ticked } from '../shared/form-data'
 import { unlockField } from './field-contract'

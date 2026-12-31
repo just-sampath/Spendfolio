@@ -15,9 +15,9 @@ import type {
   Statement,
   Subscription,
   Template,
-} from '../../domain/model'
-import type { Filters } from '../../data/queries'
-import type { Ledger } from '../../data/repository'
+} from '../../domain/core/model'
+import type { Filters } from '../../data/core/queries'
+import type { Ledger } from '../../data/core/repository'
 
 export type Route =
   | 'overview'

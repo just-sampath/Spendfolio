@@ -1,8 +1,8 @@
 import type { ScreenProps } from '../../shared/types'
-import { isTime, fmt, must, parseMoney, rupees } from '../../../domain/math'
+import { isTime, fmt, must, parseMoney, rupees } from '../../../domain/core/math'
 import { useMemo, useState } from 'react'
 import { ReceiptText } from 'lucide-react'
-import { billTotal } from '../../../domain/card-emi'
+import { billTotal } from '../../../domain/cards/card-emi'
 import {
   emptyComponents,
   installmentChoices,
@@ -10,8 +10,8 @@ import {
   installmentParts,
   issuerLoanOpening,
   splitsPrintedAmount,
-} from '../../../domain/statement-emi'
-import { statementTime } from '../../../domain/statement-validation'
+} from '../../../domain/statements/statement-emi'
+import { statementTime } from '../../../domain/statements/statement-validation'
 import { Field } from '../../shared/components/panels'
 import { errorText } from '../../shared/errors'
 import { useStatementDraft } from './statement-drafts'

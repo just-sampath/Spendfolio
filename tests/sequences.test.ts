@@ -4,7 +4,7 @@ import { Book } from './support/book'
 import { figures } from './support/figures'
 import { day, nextAction, openBook, random } from './support/random'
 import { undoable } from '../src/domain/ledger/kinds'
-import type { Entry, Obligation } from '../src/domain/model'
+import type { Entry, Obligation } from '../src/domain/core/model'
 
 const refused=(e:unknown,where:string)=>assert.equal((e as Error).name,'RuleError',where+': '+(e as Error).stack)
 const live=(b:Book)=>([...b.adapter.records.get('entries')!.values()] as Entry[]).filter(e=>!e.voided&&undoable.has(e.kind))

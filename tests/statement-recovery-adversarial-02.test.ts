@@ -1,12 +1,12 @@
 /** Exact 1f3e972 review, synthetic records only. */
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { Plan } from '../src/domain/model'
-import type { ParsedStatement, StatementImport, StatementImportRow } from '../src/domain/statement-import'
-import type { ReviewCycle } from '../src/domain/statement-reconciliation'
-import type { StatementSessionAction } from '../src/domain/statement-session'
-import { statementImportId } from '../src/domain/statement-import'
-import { statementBillProof } from '../src/domain/statement-reconciliation-work'
+import type { Plan } from '../src/domain/core/model'
+import type { ParsedStatement, StatementImport, StatementImportRow } from '../src/domain/statements/statement-import'
+import type { ReviewCycle } from '../src/domain/statements/statement-reconciliation'
+import type { StatementSessionAction } from '../src/domain/statements/statement-session'
+import { statementImportId } from '../src/domain/statements/statement-import'
+import { statementBillProof } from '../src/domain/statements/statement-reconciliation-work'
 import { cardBook, spend } from './support/book'
 import type { Book } from './support/book'
 

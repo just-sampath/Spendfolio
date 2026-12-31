@@ -1,6 +1,6 @@
 import { useLeaveWarning } from '../shared/leave-warning'
 import { useLayoutEffect, useRef, useState } from 'react'
-import type { Entry } from '../../domain/model'
+import type { Entry } from '../../domain/core/model'
 import { activeDialog, requestDialogClose } from '../shared/screen-history'
 import type { EditorStep } from '../shared/screen-history'
 import type { FormRequest } from '../shared/types'

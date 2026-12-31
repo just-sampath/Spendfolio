@@ -1,4 +1,4 @@
-import { dateName } from '../../../../domain/math'
+import { dateName } from '../../../../domain/core/math'
 import { Money } from '../../../shared/components/panels'
 import { Button } from '../../../shared/components/button'
 import type { EntryMode, ScreenProps } from '../../../shared/types'

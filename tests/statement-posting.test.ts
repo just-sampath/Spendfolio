@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { reviewPosting } from '../src/ui/features/statements/commands/posting'
 import { readStatementCycle } from '../src/ui/features/statements/field-contract'
-import { validIssuerTerms } from '../src/domain/statement-emi'
-import type { ReviewPosting } from '../src/domain/statement-reconciliation'
+import { validIssuerTerms } from '../src/domain/statements/statement-emi'
+import type { ReviewPosting } from '../src/domain/statements/statement-reconciliation'
 import { submittedControls } from './support/rendered-form'
 
 const postingMeta = { day: '2026-12-01', time: '09:10', label: 'Shop', timeFilled: true }

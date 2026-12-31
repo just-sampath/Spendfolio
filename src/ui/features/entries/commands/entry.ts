@@ -10,8 +10,8 @@ import type {
   Statement,
   Subscription,
   Holding,
-} from '../../../../domain/model'
-import { must, parseMoney, sum } from '../../../../domain/math'
+} from '../../../../domain/core/model'
+import { must, parseMoney, sum } from '../../../../domain/core/math'
 import { renewalDue } from '../../../../domain/ledger/renewals'
 import type { FormBase } from './meta'
 import { entryMeta } from './meta'

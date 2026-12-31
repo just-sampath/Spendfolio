@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Ledger, MemoryAdapter, type Operation, type Store, type Write } from '../src/data/repository'
-import { demoBook } from '../src/data/demo'
-import { validateIntegrity, type RecordSource } from '../src/data/integrity'
-import type { Entry, Statement, Rewards, Command } from '../src/domain/model'
+import { Ledger, MemoryAdapter, type Operation, type Store, type Write } from '../src/data/core/repository'
+import { demoBook } from '../src/data/demo/demo'
+import { validateIntegrity, type RecordSource } from '../src/data/integrity/integrity'
+import type { Entry, Statement, Rewards, Command } from '../src/domain/core/model'
 
 /** Capture the same committed source facts the archive validator independently projects. */
 class CapturedBook extends MemoryAdapter {

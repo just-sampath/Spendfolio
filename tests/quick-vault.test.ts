@@ -2,10 +2,10 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { IDBFactory } from 'fake-indexeddb'
 import 'fake-indexeddb/auto'
-import { b64, un64 } from '../src/data/crypto'
-import { createVault,database,quickUnlockStatus,request,restoreVault,transaction,unlockVault,unlockVaultQuick,type VaultAdapter } from '../src/data/vault'
-import type { QuickEnvelope } from '../src/data/quick-unlock'
-import { Ledger } from '../src/data/repository'
+import { b64, un64 } from '../src/data/core/crypto'
+import { createVault,database,quickUnlockStatus,request,restoreVault,transaction,unlockVault,unlockVaultQuick,type VaultAdapter } from '../src/data/core/vault'
+import type { QuickEnvelope } from '../src/data/core/quick-unlock'
+import { Ledger } from '../src/data/core/repository'
 
 type Metadata={generation:string;revision:number;header:{version:1;salt:string;check:string};quick?:QuickEnvelope;quickEpoch?:string;repaymentProjection?:number}
 const enc=new TextEncoder()

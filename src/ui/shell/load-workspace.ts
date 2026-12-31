@@ -10,10 +10,10 @@ import type {
   Statement,
   Subscription,
   Template,
-} from '../../domain/model'
-import { monthEnd, trailingSixMonths } from '../../domain/math'
-import { monthRolls, queryEvents } from '../../data/queries'
-import { Ledger } from '../../data/repository'
+} from '../../domain/core/model'
+import { monthEnd, trailingSixMonths } from '../../domain/core/math'
+import { monthRolls, queryEvents } from '../../data/core/queries'
+import { Ledger } from '../../data/core/repository'
 import { arrange } from '../shared/arrange'
 import type { Workspace } from '../shared/types'
 

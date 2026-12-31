@@ -1,5 +1,5 @@
 import { Check, ShieldCheck } from 'lucide-react'
-import { fmt } from '../../../../domain/math'
+import { fmt } from '../../../../domain/core/math'
 import { Button } from '../../../shared/components/button'
 import type { EntryRequest } from '../../../shared/types'
 import { AmountKeypad } from './amount-keypad'

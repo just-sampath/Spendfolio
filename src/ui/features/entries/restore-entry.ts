@@ -1,4 +1,4 @@
-import type { Ledger } from '../../../data/repository'
+import type { Ledger } from '../../../data/core/repository'
 import type { RestoreCommand } from './commands/journal'
 
 /** A committed restore and its optional credit verification are separate results. */

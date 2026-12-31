@@ -3,17 +3,17 @@ import {
   sameImportPeriod,
   validateStatementImportCommand,
   validateStatementImportDiscardCommand,
-} from '../statement-import'
-import type { StatementImport } from '../statement-import'
+} from '../statements/statement-import'
+import type { StatementImport } from '../statements/statement-import'
 import {
   activeStatementReviews,
   canDiscardStatementReview,
   reviewCreatedBill,
   reviewId,
-} from '../statement-reconciliation'
-import type { StatementReconciliation } from '../statement-reconciliation'
-import type { Statement } from '../model'
-import { must } from '../math'
+} from '../statements/statement-reconciliation'
+import type { StatementReconciliation } from '../statements/statement-reconciliation'
+import type { Statement } from '../core/model'
+import { must } from '../core/math'
 import type { CommandOf, Write, Planned } from './write'
 import { clone } from './write'
 

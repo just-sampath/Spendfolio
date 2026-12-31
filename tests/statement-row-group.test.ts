@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { StatementImport, StatementImportRow } from '../src/domain/statement-import'
-import type { EmiPart, ReviewDecision } from '../src/domain/statement-reconciliation'
-import { reviewGroup } from '../src/domain/statement-choices'
+import type { StatementImport, StatementImportRow } from '../src/domain/statements/statement-import'
+import type { EmiPart, ReviewDecision } from '../src/domain/statements/statement-reconciliation'
+import { reviewGroup } from '../src/domain/statements/statement-choices'
 
 type Made = [day: string, description: string, amount: number, kind?: StatementImportRow['kind']]
 /** A made-up HDFC statement, numbered as an import numbers its lines. */

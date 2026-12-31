@@ -1,6 +1,6 @@
 import { Paperclip, Plus, Trash2 } from 'lucide-react'
-import type { Entry } from '../../../domain/model'
-import { dateName } from '../../../domain/math'
+import type { Entry } from '../../../domain/core/model'
+import { dateName } from '../../../domain/core/math'
 import { ReadNotice } from '../../shared/components/reading'
 import { Button } from '../../shared/components/button'
 import type { useSave } from '../../shared/save'

@@ -1,5 +1,5 @@
-import type { Entry } from '../../../domain/model'
-import { fmt } from '../../../domain/math'
+import type { Entry } from '../../../domain/core/model'
+import { fmt } from '../../../domain/core/math'
 import type { ScreenProps } from '../../shared/types'
 
 function LoanRepaymentNote({ plans, current }: { plans: ScreenProps['data']['plans']; current: Entry }) {

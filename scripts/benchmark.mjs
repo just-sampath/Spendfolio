@@ -14,7 +14,7 @@ try{
   const small=await browser.newContext(),p=await small.newPage()
   await p.goto(origin+'/')
   const normal=await p.evaluate(async(pass)=>{
-    const {Ledger}=await import('/src/data/repository.ts'),{createVault}=await import('/src/data/vault.ts')
+    const {Ledger}=await import('/src/data/core/repository.ts'),{createVault}=await import('/src/data/core/vault.ts')
     const db=await createVault(pass),l=new Ledger(db)
     await l.command({id:'setup',label:'Everyday',day:'2023-12-01',type:'account',account:{id:'bench-bank',type:'account',name:'Everyday',kind:'bank',balance:0},opening:300_000_00})
     await l.command({id:'setup-card',label:'Rewards credit card',day:'2023-12-01',type:'account',account:{id:'bench-card',type:'account',name:'Rewards credit card',kind:'card',balance:0,limit:100_000_00},opening:0})
@@ -52,9 +52,9 @@ try{
     await source.setInputFiles(file)
     console.log('DISK-BACKED FIXTURE SELECTED IN CHROMIUM')
     const measures=await source.evaluate(async(input,{pass,years,bytes})=>{
-      const {Ledger}=await import('/src/data/repository.ts')
-      const {restoreVault}=await import('/src/data/vault.ts')
-      const {queryEvents,monthReports}=await import('/src/data/queries.ts')
+      const {Ledger}=await import('/src/data/core/repository.ts')
+      const {restoreVault}=await import('/src/data/core/vault.ts')
+      const {queryEvents,monthReports}=await import('/src/data/core/queries.ts')
       const file=input.files?.item(0)
       if(!file||file.size!==bytes)throw new Error('Chromium did not select the complete synthetic archive.')
       let last=0,t=performance.now()

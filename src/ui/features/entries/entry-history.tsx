@@ -1,4 +1,4 @@
-import { dateName } from '../../../domain/math'
+import { dateName } from '../../../domain/core/math'
 import { Button } from '../../shared/components/button'
 import type { EntryRecord } from './use-entry-record'
 

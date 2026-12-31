@@ -11,8 +11,8 @@ import {
   subscriptionCadenceNames,
   subscriptionStatusNames,
 } from '../field-contract'
-import type { Account, Command, Kind, Project, Budget } from '../../../../domain/model'
-import { must } from '../../../../domain/math'
+import type { Account, Command, Kind, Project, Budget } from '../../../../domain/core/model'
+import { must } from '../../../../domain/core/math'
 import type { FormBase } from './meta'
 import { formMeta, datedFormMeta } from './meta'
 import { value, values, optional, amount, number } from './read'

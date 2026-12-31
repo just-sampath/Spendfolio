@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import type { ReactNode, Ref } from 'react'
-import { rupees } from '../../../domain/math'
+import { rupees } from '../../../domain/core/math'
 import { Field } from './panels'
 import { DecimalInput, Select } from './inputs'
 

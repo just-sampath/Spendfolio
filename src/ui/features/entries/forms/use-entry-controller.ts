@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { safeValue } from '../../../../domain/rewards'
+import { safeValue } from '../../../../domain/cards/rewards'
 import { useSave } from '../../../shared/save'
 import { submittedForm } from '../../../shared/form-data'
 import type { EntryMode, EntryRequest } from '../../../shared/types'

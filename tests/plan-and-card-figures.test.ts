@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { compareCardActivity, emptyCardTotals, periodsComparable } from '../src/domain/card-analytics'
-import { offersQuoteCancel } from '../src/domain/card-emi'
-import { earmarkedFor, financeLeft, installmentPaid, offersPlanCancel } from '../src/domain/loans'
-import type { Installment, Plan, Reserve, Statement } from '../src/domain/model'
-import { closingCheck } from '../src/domain/statements'
+import { compareCardActivity, emptyCardTotals, periodsComparable } from '../src/domain/cards/card-analytics'
+import { offersQuoteCancel } from '../src/domain/cards/card-emi'
+import { earmarkedFor, financeLeft, installmentPaid, offersPlanCancel } from '../src/domain/planning/loans'
+import type { Installment, Plan, Reserve, Statement } from '../src/domain/core/model'
+import { closingCheck } from '../src/domain/statements/statements'
 
 const row: Installment = {
   id: 'one',

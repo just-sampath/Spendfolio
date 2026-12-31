@@ -1,5 +1,5 @@
 import { CalendarDays } from 'lucide-react'
-import { principalLeft } from '../../../domain/math'
+import { principalLeft } from '../../../domain/core/math'
 import { Add, Empty, Money, Panel, Section } from '../../shared/components/panels'
 import type { ScreenProps } from '../../shared/types'
 import { useScreenState } from '../../shared/screen-history'

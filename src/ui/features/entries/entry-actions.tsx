@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
-import type { Entry } from '../../../domain/model'
+import type { Entry } from '../../../domain/core/model'
 import { isStandalone, undoable } from '../../../domain/ledger/kinds'
 import { Button } from '../../shared/components/button'
 import type { ScreenProps } from '../../shared/types'

@@ -1,7 +1,7 @@
 import { emi, posting } from './book'
 import type { Book } from './book'
-import type { Claim, Document, Entry, Holding, Obligation, Plan, RewardProgram, Statement, Subscription } from '../../src/domain/model'
-import { openShare } from '../../src/domain/obligations'
+import type { Claim, Document, Entry, Holding, Obligation, Plan, RewardProgram, Statement, Subscription } from '../../src/domain/core/model'
+import { openShare } from '../../src/domain/ledger/obligations'
 
 /** A small repeatable generator, so a failure names the run that caused it. */
 export const random=(seed:number)=>()=>{seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}

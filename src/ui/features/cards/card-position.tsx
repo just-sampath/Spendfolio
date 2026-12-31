@@ -1,5 +1,5 @@
-import { cardUse } from '../../../domain/card-balance'
-import { fmt, remainingMinimum } from '../../../domain/math'
+import { cardUse } from '../../../domain/cards/card-balance'
+import { fmt, remainingMinimum } from '../../../domain/core/math'
 import { Money } from '../../shared/components/panels'
 import type { ScreenProps } from '../../shared/types'
 import { Button } from '../../shared/components/button'

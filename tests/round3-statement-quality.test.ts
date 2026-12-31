@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { readCardAnalytics } from '../src/data/card-analytics'
-import type { Operation } from '../src/data/repository'
-import { parseStatementPages } from '../src/data/statement-pdf/layout'
-import type { StatementPage } from '../src/data/statement-pdf/layout'
-import { summarizeCardActivity } from '../src/domain/card-analytics'
-import type { CardPeriodMode } from '../src/domain/card-analytics'
+import { readCardAnalytics } from '../src/data/cards/card-analytics'
+import type { Operation } from '../src/data/core/repository'
+import { parseStatementPages } from '../src/data/statements/statement-pdf/layout'
+import type { StatementPage } from '../src/data/statements/statement-pdf/layout'
+import { summarizeCardActivity } from '../src/domain/cards/card-analytics'
+import type { CardPeriodMode } from '../src/domain/cards/card-analytics'
 import { balanceAt } from '../src/domain/ledger/rollup'
-import type { Statement } from '../src/domain/model'
-import { movedIssuerCharges, placedClosingLedger } from '../src/domain/statement-attribution'
-import { assessStatementImport, statementImportId, unsupportedStatementType } from '../src/domain/statement-import'
-import type { ParsedStatement, StatementImport, StatementImportRow } from '../src/domain/statement-import'
-import { inlineKinds, possibleEmiRow, reviewId } from '../src/domain/statement-reconciliation'
-import type { ReviewAction, ReviewCycle } from '../src/domain/statement-reconciliation'
+import type { Statement } from '../src/domain/core/model'
+import { movedIssuerCharges, placedClosingLedger } from '../src/domain/statements/statement-attribution'
+import { assessStatementImport, statementImportId, unsupportedStatementType } from '../src/domain/statements/statement-import'
+import type { ParsedStatement, StatementImport, StatementImportRow } from '../src/domain/statements/statement-import'
+import { inlineKinds, possibleEmiRow, reviewId } from '../src/domain/statements/statement-reconciliation'
+import type { ReviewAction, ReviewCycle } from '../src/domain/statements/statement-reconciliation'
 import { cardBook, emi, pay, posting, spend } from './support/book'
 import type { Book } from './support/book'
 
@@ -335,7 +335,7 @@ test('clearing all deferred and skipped decisions permits a no-impact same-byte 
   assert.deepEqual(next.data,x.data)
   assert.equal((await b.ledger.statementReview(next.id)).report.status,'staged')
   assert.equal((await b.ledger.list<StatementImport>('statement-import')).filter(i=>i.sourceHash===x.sourceHash&&!i.discarded).length,1)
-  const oldReview=await b.ledger.document<import('../src/domain/statement-reconciliation').StatementReconciliation>(reviewId(x.id))
+  const oldReview=await b.ledger.document<import('../src/domain/statements/statement-reconciliation').StatementReconciliation>(reviewId(x.id))
   assert.deepEqual(oldReview?.decisions,[])
   assert.deepEqual(oldReview?.origins,[])
   assert.deepEqual(oldReview?.cycle,nov)

@@ -1,5 +1,5 @@
-import type { Account } from '../../../../domain/model'
-import type { Ledger } from '../../../../data/repository'
+import type { Account } from '../../../../domain/core/model'
+import type { Ledger } from '../../../../data/core/repository'
 import type { SubmittedForm } from '../../../shared/form-data'
 import type { EntryRequest } from '../../../shared/types'
 import { entryCommand } from '../commands/entry'
