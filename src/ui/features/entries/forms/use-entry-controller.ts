@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { Account, Claim } from '../../../../domain/model'
 import { must, rupees } from '../../../../domain/math'
@@ -163,6 +163,15 @@ function useEntryDraft(kind: EntryRequest['kind'], mode: EntryMode, setMode: (mo
     const input = amountInput.current
     if (kind === 'entry' && input) input.setCustomValidity(entryAmountError(input.value, mode))
   }, [mode, kind])
+  // The open keypad leaves little room on a phone held sideways, so keep the amount in what is left.
+  useEffect(() => {
+    const input = amountInput.current
+    const page = formRef.current?.querySelector('.entry-tape')
+    if (!keypadOpen || !input || !page) return
+    const observer = new ResizeObserver(() => input.scrollIntoView({ block: 'nearest' }))
+    observer.observe(page)
+    return () => observer.disconnect()
+  }, [mode, keypadOpen])
   return {
     amountInput,
     amountProblem,
