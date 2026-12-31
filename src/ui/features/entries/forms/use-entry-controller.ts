@@ -99,10 +99,15 @@ function useEntryDraft(kind: EntryRequest['kind'], mode: EntryMode, setMode: (mo
     amountInput.current?.setCustomValidity(message)
     if (amountProblem) setAmountProblem(message)
   }
+  /** Shows the form's own value again, as if nothing had been typed. */
   function resetAmount(value?: number) {
     const raw = value === undefined ? '' : rupees(value)
-    if (amountInput.current) amountInput.current.value = raw
-    changeAmount(raw)
+    const input = amountInput.current
+    if (input) {
+      input.value = raw
+      input.setCustomValidity(entryAmountError(raw, mode))
+    }
+    setTypedAmount(undefined)
     setAmountProblem('')
   }
   function showKeypad() {
@@ -210,9 +215,11 @@ export function useEntryController({
   const automaticLabel = oneNoteEntry(req, mode)
   const { sub, template, dup, samePoints, settlement, amountDefault } = defaults
   const adjusted = dup?.legs.find((leg) => !leg.account.startsWith('@'))
-  const balance = useBalanceTargets(data, mode, req.account ?? adjusted?.account ?? '', (account) =>
-    editor.resetAmount(dup ? undefined : account?.balance),
-  )
+  const balance = useBalanceTargets(data, mode, req.account ?? adjusted?.account ?? '', (account) => {
+    // A valuation typed by the user stays. Only the earlier holding's own value gives way.
+    if (typedAmount === undefined || (entryDefault !== undefined && typedMoney(typedAmount) === entryDefault))
+      editor.resetAmount(dup ? undefined : account?.balance)
+  })
   const sourceBlocked = sources.sourceBlocked || (isBalanceMode(mode) && !balance.balanceAccount)
   const [selectedCard, setCard] = useState(req.account ?? '')
   const [receiptName, setReceiptName] = useState('')

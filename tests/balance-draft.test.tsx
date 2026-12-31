@@ -16,6 +16,7 @@ import Forms from '../src/ui/features/entries/forms'
 import type { EntryRequest, ScreenProps } from '../src/ui/shared/types'
 import { renderedForm } from './support/rendered-form'
 import { rupees } from '../src/domain/math'
+import { entryAfter, screen } from './support/entry-steps'
 
 class SelectControl {
   type = 'select-one'
@@ -144,6 +145,59 @@ test('mode-specific account drafts preserve selections and shared metadata witho
     fillDraft(form(controlled), draft, 'adjustment')
     assert.equal(controlled.value, 'cash', 'The controlled selector is owned by the controller, not the DOM draft.')
   }))
+
+test('choosing another holding keeps a typed valuation and replaces only the value of the holding before it', async () => {
+  const ledger = await demoBook()
+  const p = screen(ledger, await loadWorkspace(ledger, DEMO_MONTH), await ledger.adapter.revision())
+  const [first, second] = p.data.accounts.filter((account) => !account.archived && holdingKinds.includes(account.kind))
+  assert.notEqual(first.balance, second.balance)
+  const start: EntryRequest = { kind: 'entry', entryKind: 'valuation', account: first.id }
+  const after = (req: EntryRequest, ...steps: Parameters<typeof entryAfter>[2]) => {
+    const { state } = entryAfter(p, req, steps)
+    return [state.balanceAccount?.id, state.visibleAmount, state.saveAmount]
+  }
+  const shown = (id: string | undefined, amount: number | undefined) => [id, amount, amount]
+  const pick = (id: string) => (state: Parameters<Parameters<typeof entryAfter>[2][number]>[0]) =>
+    state.setBalanceAccount(id)
+
+  assert.deepEqual(after(start), shown(first.id, first.balance))
+  assert.deepEqual(after(start, pick(second.id)), shown(second.id, second.balance))
+  assert.deepEqual(after(start, pick(second.id), pick(first.id)), shown(first.id, first.balance))
+  // Nothing was chosen or typed yet, so the first holding fills its own value.
+  assert.deepEqual(after({ ...start, account: undefined }, pick(second.id)), shown(second.id, second.balance))
+  assert.deepEqual(after(start, pick(''), pick(second.id)), shown(second.id, second.balance))
+  // Typed amounts stay, with zero and a cleared box among them. So does one that is not finished.
+  for (const [raw, amount] of [
+    ['12,34,567.89', 1234567_89],
+    ['0', 0],
+    ['', undefined],
+    ['12.345', undefined],
+  ] as const)
+    assert.deepEqual(after(start, (state) => state.changeAmount(raw), pick(second.id)), shown(second.id, amount), raw)
+  // A box that still shows the earlier holding's value follows the new holding, also when it was typed.
+  assert.deepEqual(
+    after(start, (state) => state.changeAmount(rupees(first.balance)), pick(second.id)),
+    shown(second.id, second.balance),
+  )
+
+  // A copied valuation starts blank for every holding, and keeps what is typed.
+  await ledger.command({
+    id: 'copied-value',
+    day: DEMO_DATE,
+    label: 'Copied value',
+    type: 'valuation',
+    account: first.id,
+    amount: first.balance + 1,
+    absolute: true,
+  })
+  const source = (await ledger.entry('copied-value'))!
+  const copy: EntryRequest = { kind: 'entry', entryKind: 'valuation', action: 'duplicate', source }
+  assert.deepEqual(after(copy, pick(second.id)), shown(second.id, undefined))
+  assert.deepEqual(
+    after(copy, (state) => state.changeAmount(rupees(first.balance)), pick(second.id)),
+    shown(second.id, first.balance),
+  )
+})
 
 test('balance selector, eligible account and guarded submission agree on adjustment and valuation', async () => {
   const ledger = await demoBook()
