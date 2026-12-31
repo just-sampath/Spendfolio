@@ -1,7 +1,7 @@
 import { earlierChargeDates } from '../statement-attribution'
 import { liquidKinds } from '../model'
 import type { Claim, Entry, Statement, Plan, Reversed, Deletion, ReleasedLink, BillState, BillLink } from '../model'
-import { canonical, key, label, money, must, sum, today, validDay, remainingBill } from '../math'
+import { canonical, key, label, LAST_DAY, money, must, sum, today, validDay, remainingBill } from '../math'
 import {
   baseKind,
   billTotals,
@@ -281,7 +281,7 @@ export async function planStatementWithdraw(write: Write, command: CommandOf<'st
   const earlier = new Set(
     (await write.related<Plan>('plan', 'debt', s.card)).flatMap((p) => [...earlierChargeDates(p, s.id, s.start)]),
   )
-  const movements = await write.reader.movements(s.card, s.start, today())
+  const movements = await write.reader.movements(s.card, s.start, LAST_DAY)
   for (const day of earlier) movements.push(...(await write.reader.movements(s.card, day, day)))
   for (const entry of movements) {
     if (entry.statementCredit?.id === s.id) {

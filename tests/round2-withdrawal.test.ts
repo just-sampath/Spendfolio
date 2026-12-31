@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {bill,cardBook,emi,pay,posting,spend} from './support/book'
+import {atClock} from './support/clock'
 import {statementImportId} from '../src/domain/statement-import'
 import type {StatementImport} from '../src/domain/statement-import'
 import type {ReviewAction} from '../src/domain/statement-reconciliation'
@@ -46,6 +47,21 @@ test('withdraw clears explicitly moved earlier issuer installment and closure, r
   assert.deepEqual(await b.ledger.entry('other-pay'),other)
   assert.deepEqual(await b.ledger.entry('unrelated'),gap)
   assert.deepEqual(await Promise.all(['card','bank','other',plan.emiAccount!].map(id=>b.balance(id))),balances)
+  await b.restorable()
+})
+
+test('withdrawing a bill on a device whose clock is behind still frees a payment dated after that clock',async()=>{
+  const b=await cardBook()
+  await b.run(spend(500_00))
+  await b.run(bill(500_00))
+  await b.run({id:'paid',...pay(200_00,'2026-12-15',{statement:'bill'})})
+  await atClock('2026-12-14T12:00:00',()=>b.run({type:'statement-withdraw',day:'2026-12-14',statement:'bill'}))
+  const paid=await b.ledger.entry('paid')
+  assert.deepEqual([paid?.statement,paid?.statementAllocations],[undefined,undefined])
+  assert.deepEqual([await b.balance('card'),await b.balance('bank')],[-300_00,99_800_00])
+  await b.restorable()
+  // The same bill recorded again counts the payment once.
+  await b.run(bill(500_00,{id:'again'}));assert.equal((await b.bill('again')).paid,200_00)
   await b.restorable()
 })
 
