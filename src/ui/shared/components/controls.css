@@ -1,6 +1,9 @@
 /* Shared native controls. Layout/feature sheets can choose alignment, but
    these are the only definitions of the core control treatment. */
 button,input,select,textarea {font:inherit;color:inherit}
+/* iPhone zooms the page into a field with text smaller than 16px. */
+input,select,textarea {font-size:16px}
+@media(min-width:768px) {input,select,textarea {font-size:.875rem}}
 button {border:0;cursor:pointer}
 button:disabled {opacity:.55;cursor:not-allowed}
 button,summary,input,select,textarea {touch-action:manipulation}
@@ -58,7 +61,7 @@ input[type=radio] {width:20px;height:20px;min-height:0;accent-color:var(--link);
 .segmented button[aria-pressed=false]:enabled:hover {background:var(--panel)}
 .field {display:flex;flex-direction:column;gap:5px;min-width:0;font-size:.81rem}
 .field>span {font-weight:720;color:var(--soft-ink)}
-.field small {line-height:1.38;font-size:.74rem}
+.field small {line-height:1.38;font-size:.75rem}
 .form-set {min-width:0;display:grid;gap:5px;border:1px solid var(--line);border-radius:var(--corner-control);padding:8px 10px;background:var(--well)}
 .form-set-head {display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--soft-ink);font-weight:720;font-size:.81rem}
 .form-set-head>span {display:flex;align-items:center;gap:5px}
@@ -108,7 +111,7 @@ input[type=checkbox]:disabled {opacity:.55;cursor:not-allowed}
     background:var(--panel);color:var(--ink);border:1px solid var(--line-2);border-radius:9px;
     box-shadow:0 8px 28px var(--shadow);padding:5px;margin-block-start:3px;
   }
-  :is(.account-kind-select,.native-picker) optgroup {color:var(--muted);font-weight:730;font-size:.74rem}
+  :is(.account-kind-select,.native-picker) optgroup {color:var(--muted);font-weight:730;font-size:.75rem}
   :is(.account-kind-select,.native-picker) option {color:var(--ink);min-block-size:44px;font-size:.88rem;padding-inline:9px;border-radius:6px}
   :is(.account-kind-select,.native-picker) option:checked {background:var(--well);font-weight:750}
   :is(.account-kind-select,.native-picker) option:is(:hover,:focus-visible) {background:var(--accent-bg)}

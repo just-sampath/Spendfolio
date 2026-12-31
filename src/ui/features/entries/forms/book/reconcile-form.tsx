@@ -1,9 +1,9 @@
 import { typedMoney } from '../../fields/entry-amount'
 import { entryField } from '../../field-contract'
 import { useState } from 'react'
-import { fmt, localTime, rupees } from '../../../../../domain/core/math'
+import { localTime, rupees } from '../../../../../domain/core/math'
 import { OwedCheck, owes, signHint } from '../../fields/owed-check'
-import { Field } from '../../../../shared/components/panels'
+import { Field, Money } from '../../../../shared/components/panels'
 import type { FormRequest } from '../../../../shared/core/types'
 import type { FormProps } from '../form-shell'
 import { useFormBase, FormShell } from '../form-shell'
@@ -36,8 +36,8 @@ export function ReconcileForm({
       {' '}
       <>
         <p className="notice wide">
-          {account?.name} · Current recorded balance {fmt(account?.balance ?? 0)}. Enter the actual confirmed balance;
-          Spendfolio records only the difference as a separate audited adjustment.
+          {account?.name} · Current recorded balance <Money value={account?.balance ?? 0} />. Enter the actual confirmed
+          balance; Spendfolio records only the difference as a separate audited adjustment.
         </p>
         <Field label="Confirmed balance (₹)" hint={owes(account?.kind) ? signHint : undefined}>
           <DecimalInput

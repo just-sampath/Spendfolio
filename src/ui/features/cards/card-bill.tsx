@@ -30,7 +30,11 @@ export function CardBill({
       <div className="card-due-main">
         <div>
           <p className="hero-label">{main ? 'Statement left to pay' : 'Statement not recorded'}</p>
-          {main ? <Money value={remainingBill(main)} className="net" /> : <p className="card-no-bill">No bill yet</p>}
+          {main ? (
+            <Money value={remainingBill(main)} className="net" large />
+          ) : (
+            <p className="card-no-bill">No bill yet</p>
+          )}
         </div>
         {main && (
           <div className="card-due-date">

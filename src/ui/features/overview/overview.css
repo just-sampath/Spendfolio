@@ -16,14 +16,13 @@
   background:var(--feature-surface);color:var(--feature-ink);
 }
 .balance-highlight {display:flex;align-items:start;justify-content:space-between;gap:10px}
-.balance-highlight>div {min-width:0}
+.balance-highlight>div {flex:1;container-type:inline-size}
 .balance-stamp {
-  display:flex;align-items:center;gap:5px;font-size:.74rem;white-space:nowrap;
+  display:flex;align-items:center;gap:5px;font-size:.75rem;white-space:nowrap;
   font-weight:710;line-height:1.25;padding:7px 9px;border-radius:var(--corner-small);
   border:1px solid var(--line);background:var(--well);color:var(--soft-ink);flex:none;
 }
 .today-balance .hero-label {color:var(--soft-ink);font-size:.89rem;margin:0}
-.today-balance .net {font:760 clamp(2.25rem,4.2vw,4.05rem)/1.05 var(--figures);letter-spacing:-.03em;color:var(--ink);margin-top:7px;overflow-wrap:anywhere}
 .balance-qualification {font-size:.79rem;color:var(--muted);margin-top:5px}
 .balance-details {margin-top:var(--space-sm);border-top:1px solid var(--line)}
 .balance-details>summary,.today-more>summary {
@@ -34,7 +33,7 @@
 .balance-details[open] .balance-chevron,.today-more[open]>summary svg {transform:rotate(180deg)}
 .balance-details .ledger-sum {margin-top:0}
 .balance-details .hero-foot {padding:var(--space-md) 0;gap:var(--space-md);grid-template-columns:repeat(3,minmax(0,1fr))}
-.balance-details .hero-foot dt,.balance-details .hero-foot dt svg {color:var(--muted);font-size:.73rem;overflow-wrap:anywhere}
+.balance-details .hero-foot dt,.balance-details .hero-foot dt svg {color:var(--muted);font-size:.75rem;overflow-wrap:anywhere}
 .balance-details .hero-foot dd {color:var(--ink);font-size:1.02rem}
 .today-quick {grid-area:quick;margin:0}
 .today-quick .today-section-head {margin-bottom:var(--space-sm)}
@@ -65,12 +64,12 @@
 .due-list button span:nth-child(2) {min-width:0}
 .due-list button span:nth-child(2) strong,.due-list button span:nth-child(2) small {display:block;overflow-wrap:anywhere}
 .due-list button span:nth-child(2) strong {font-size:.88rem;font-weight:720}
-.due-list button span:nth-child(2) small {font-size:.74rem}
+.due-list button span:nth-child(2) small {font-size:.75rem}
 .due-list .money {font-size:.95rem;font-weight:760;white-space:nowrap}
 .date-chip {padding:4px 5px;border-radius:var(--corner-small);background:var(--well);text-align:center;color:var(--ink)}
 .date-chip strong,.date-chip small {display:block;line-height:1.15}
 .date-chip strong {font-size:1.06rem;font-weight:760}
-.date-chip small {font-size:.65rem;color:var(--muted)}
+.date-chip small {font-size:.75rem;color:var(--muted)}
 .due-card .date-chip {background:var(--warn-bg);color:var(--warn)}
 .due-card .date-chip small {color:var(--warn)}
 .today-more {border-top:1px solid var(--line)}
@@ -78,10 +77,9 @@
 .today-trends {display:contents}
 .today-metrics {grid-area:metrics;padding:var(--space-lg);border:1px solid var(--line);border-radius:var(--corner-panel);background:var(--panel)}
 .today-metrics>.muted {font-size:.79rem;margin:2px 0 12px}
-.today-metrics .summary-rail {margin:0;background:transparent;border:0;border-radius:0;grid-template-columns:repeat(3,minmax(0,1fr))}
-.today-metrics .summary-rail>div {padding:8px min(9px,1.2vw);min-width:0;overflow-wrap:anywhere;border-top:0}
+.today-metrics .summary-rail {margin:0;border:0;border-radius:0}
+.today-metrics .summary-rail>div {flex-basis:6.25rem;padding:8px min(9px,1.2vw);background:var(--panel)}
 .today-metrics .summary-rail>div:first-child {padding-left:0}
-.today-metrics .summary-rail>div+div {border-left:1px solid var(--line)}
 .today-metrics .summary-rail strong {font-size:1.12rem;letter-spacing:-.02em}
 .today-trends .chart-panel {grid-area:trend;padding-bottom:12px}
 .today-trends .chart-panel .bar-view {min-height:150px}
@@ -90,8 +88,7 @@
   .today-view>* {width:100%}
   .today-view .section-head h1 {font-size:clamp(1.85rem,7vw,2.5rem)}
   .today-balance {padding:12px 13px 0}
-  .today-balance .net {font-size:clamp(2.05rem,8.7vw,3.1rem)}
-  .balance-stamp {padding:5px 7px;font-size:.7rem}
+  .balance-stamp {padding:5px 7px;font-size:.75rem}
   .balance-details .hero-foot {grid-template-columns:repeat(2,minmax(0,1fr))}
   .today-quick .today-section-head {margin-bottom:3px}
   .today-quick .today-section-head h2 {font-size:.9rem}
@@ -102,11 +99,11 @@
   .today-list .panel-head h2 {font-size:1.08rem}
   .today-list .due-list button {min-height:46px;gap:5px;padding-block:4px}
   .today-list .due-list button span:nth-child(2) strong {font-size:.84rem}
-  .due-list button span:nth-child(2) small {font-size:.71rem}
+  .due-list button span:nth-child(2) small {font-size:.75rem}
   .due-list .money {font-size:.9rem}
   .today-list .entry-row {min-height:46px;gap:5px;padding-block:4px}
   .today-list .row-title strong {font-size:.84rem}
-  .today-list .row-title small,.today-list .row-amount small,.today-list .row-date {font-size:.71rem}
+  .today-list .row-title small,.today-list .row-amount small,.today-list .row-date {font-size:.75rem}
   .today-list .row-amount {font-size:.9rem}
   .today-list .entry-row .entry-icon {width:30px;height:30px}
   .today-trends {display:grid;grid-template-columns:minmax(0,1fr);gap:10px;grid-template-areas:"metrics" "trend"}
@@ -114,6 +111,5 @@
   .today-metrics .summary-rail strong {font-size:1rem}
 }
 @media(max-width:365px) {
-  .today-balance .net {font-size:2rem}
   .today-list .due-list button {grid-template-columns:33px minmax(0,1fr) auto 11px}
 }

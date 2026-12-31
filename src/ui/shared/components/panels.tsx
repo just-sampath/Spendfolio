@@ -1,5 +1,5 @@
 import { cloneElement, isValidElement, useId } from 'react'
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import {
   Banknote,
   BriefcaseBusiness,
@@ -122,8 +122,17 @@ export function Field({
 export function Badge({ children, tone = 'soft' }: { children: ReactNode; tone?: 'soft' | 'green' | 'amber' | 'ink' }) {
   return <span className={'badge ' + tone}>{children}</span>
 }
-export function Money({ value, className = '' }: { value: number; className?: string }) {
-  return <span className={'money ' + className}>{fmt(value)}</span>
+/** A `large` amount takes its size from its card, so that it stays on one line whatever its length. */
+export function Money({ value, className = '', large }: { value: number; className?: string; large?: boolean }) {
+  const text = fmt(value)
+  return (
+    <span
+      className={'money ' + (large ? 'large ' : '') + className}
+      style={large ? ({ '--length': text.length } as CSSProperties) : undefined}
+    >
+      {text}
+    </span>
+  )
 }
 export function LedgerSum({
   label,

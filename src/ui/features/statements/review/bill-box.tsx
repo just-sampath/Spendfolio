@@ -98,7 +98,7 @@ export function BillBox({ view, disabled, save }: { view: ReviewView; disabled: 
           <ul>
             {r.ledger.unmatched.slice(0, 30).map((e) => (
               <li key={e.entry}>
-                {day(e.day)} · {entryNames[e.kind]} · {signed(e.delta)}
+                {day(e.day)} · {entryNames[e.kind]} · <span className="money">{signed(e.delta)}</span>
               </li>
             ))}
           </ul>
@@ -141,7 +141,7 @@ export function BillBox({ view, disabled, save }: { view: ReviewView; disabled: 
                 setChecked(false)
               }}
             >
-              I verified that {signed(adjust)} is issuer rounding{' '}
+              I verified that <span className="money">{signed(adjust)}</span> is issuer rounding{' '}
               {attach ? 'already posted on this bill.' : 'and want one separate adjustment on the closing date.'}
             </Tick>
           )}

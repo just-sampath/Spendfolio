@@ -163,13 +163,17 @@ function CardSchedule({
               <strong role="cell">
                 {dateName(i.due, true)}
                 <small>
-                  {actual
-                    ? 'Posted ' + dateName(actual.issuerDay ?? actual.day, true)
-                    : plan.closed
-                      ? 'Closed before posting'
-                      : i.roundingDelta
-                        ? 'Final rounding ' + fmt(i.roundingDelta)
-                        : 'Scheduled'}
+                  {actual ? (
+                    'Posted ' + dateName(actual.issuerDay ?? actual.day, true)
+                  ) : plan.closed ? (
+                    'Closed before posting'
+                  ) : i.roundingDelta ? (
+                    <>
+                      Final rounding <Money value={i.roundingDelta} />
+                    </>
+                  ) : (
+                    'Scheduled'
+                  )}
                 </small>
                 {actual?.issuerDay && actual.issuerDay !== actual.day && (
                   <small>Counts on {dateName(actual.day, true)}</small>
@@ -192,7 +196,11 @@ function CardSchedule({
               </span>
               <span role="cell" data-label="Card charge">
                 <Money value={sum([billTotal(row), delayedTax])} />
-                {row.adjustment !== 0 && <small>{fmt(row.adjustment)} rounding</small>}
+                {row.adjustment !== 0 && (
+                  <small>
+                    <Money value={row.adjustment} /> rounding
+                  </small>
+                )}
               </span>
               <span role="cell">
                 {actual ? (

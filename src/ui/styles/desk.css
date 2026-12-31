@@ -3,8 +3,8 @@
 body {min-width:0}
 h1,h2,h3 {font-family:var(--text);font-weight:735;letter-spacing:-.025em}
 .money {font-family:var(--figures);font-variant-numeric:tabular-nums}
-.eyebrow {color:var(--muted);font-size:.68rem;letter-spacing:.13em}
-.badge {font-size:.73rem;min-height:24px}
+.eyebrow {color:var(--muted);font-size:.75rem;letter-spacing:.13em}
+.badge {font-size:.75rem;min-height:24px}
 .badge.soft,.squared,.entry-icon {background:var(--quiet);color:var(--soft-ink)}
 .badge.green {background:var(--success-bg);color:var(--sage-deep)}
 .badge.amber {background:var(--warn-bg);color:var(--warn)}
@@ -31,7 +31,7 @@ h1,h2,h3 {font-family:var(--text);font-weight:735;letter-spacing:-.025em}
 .entry-row .row-title strong {font-size:.88rem}
 .entry-row .row-amount {font-size:.94rem}
 .entry-row .row-amount .money {white-space:nowrap}
-.entry-row .row-title .badge {padding:1px 6px;font-size:.68rem;vertical-align:baseline}
+.entry-row .row-title .badge {padding:1px 6px;font-size:.75rem;vertical-align:baseline}
 .voided strong,.voided .money {text-decoration:line-through;text-decoration-thickness:1px;color:var(--muted)}
 .confirm-body {display:grid;gap:8px;font-size:.93rem;line-height:1.5}
 .deleted-entries {margin-top:14px;border-top:1px solid var(--line)}
@@ -50,8 +50,7 @@ h1,h2,h3 {font-family:var(--text);font-weight:735;letter-spacing:-.025em}
 .device-status {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:12px 0}
 .withdraw-statement {border-top:1px solid var(--line);padding-top:6px}
 .notice>p+p,.notice>p+.button,.notice>p+.text-button {margin-top:6px}
-.entry-row .row-title small,.entry-row .row-amount small,.row-date,.row-account {font-size:.73rem}
-.summary-rail,.number-band {background:var(--well);border:1px solid var(--line);border-radius:9px}
+.entry-row .row-title small,.entry-row .row-amount small,.row-date,.row-account {font-size:.75rem}
 .summary-rail strong,.number-band .money,.plan-totals .money {font-family:var(--figures);letter-spacing:-.02em}
 .chart-foot,.caption,.muted {line-height:1.45}
 .book-footer {border-color:var(--line-2)}
@@ -76,7 +75,7 @@ h1,h2,h3 {font-family:var(--text);font-weight:735;letter-spacing:-.025em}
 .app-content {margin-left:var(--rail-width)}
 .app-brand {display:flex;gap:9px;color:var(--ink);font:760 1.18rem/1.05 var(--text);letter-spacing:-.035em;margin:0;padding:0 6px}
 .app-brand>svg {width:35px;height:35px}
-.app-brand small,.gate-brand small {display:block;margin-top:4px;font:730 .57rem/1.26 var(--text);letter-spacing:.12em;color:var(--muted)}
+.app-brand small,.gate-brand small {display:block;margin-top:4px;font:730 .75rem/1.26 var(--text);letter-spacing:.12em;color:var(--muted)}
 .desk-nav {display:flex;flex-direction:column;gap:4px}
 .desk-nav button {width:100%;display:flex;align-items:center;gap:11px;min-height:46px;padding:8px 11px;border-radius:8px;color:var(--soft-ink);background:transparent;text-align:left;font-weight:660;font-size:.9rem}
 .desk-nav button:hover {background:var(--well)}
@@ -109,7 +108,6 @@ h1,h2,h3 {font-family:var(--text);font-weight:735;letter-spacing:-.025em}
 .appearance-setting .caption {margin-top:0}
 
 /* First screen: amount and reservations, a real due bill, then recent activity. */
-.card-due-main .net {font:735 clamp(2.25rem,4vw,4.15rem)/1 var(--figures);letter-spacing:-.02em;color:var(--ink);margin-top:4px}
 .today-section-head h2 {font-size:1.15rem;line-height:1.2}
 
 /* Issuer details and report scopes sit on the same ledger tape. */
@@ -120,7 +118,6 @@ h1,h2,h3 {font-family:var(--text);font-weight:735;letter-spacing:-.025em}
 .card-due-identity svg {color:var(--link)}
 .card-due-main {margin:11px 0 8px}
 .card-due-main .hero-label,.card-due-date span,.card-bill-note {color:var(--muted)}
-.card-due-main .net {font-size:clamp(2rem,3.9vw,3.3rem)}
 .card-due-main .card-due-date span.bill-cleared {color:var(--sage-deep)}
 .bill-progress {background:var(--well);height:7px}
 .bill-progress span {background:var(--sage)}
@@ -190,7 +187,7 @@ h1,h2,h3 {font-family:var(--text);font-weight:735;letter-spacing:-.025em}
   .app-brand>span,.side-end>div,.side-end>.secure-pip {display:none}
   .side-end {justify-content:center;padding-left:0}
   .desk-nav button {min-height:54px;flex-direction:column;justify-content:center;gap:4px;padding:5px}
-  .desk-nav button>span {font-size:.7rem}
+  .desk-nav button>span {font-size:.75rem}
 }
 @media(max-width:1099px){.planning-grid {grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:999px){
@@ -204,7 +201,7 @@ h1,h2,h3 {font-family:var(--text);font-weight:735;letter-spacing:-.025em}
   .content {padding-top:18px;padding-inline:max(var(--content-pad),env(safe-area-inset-left)) max(var(--content-pad),env(safe-area-inset-right));padding-bottom:calc(78px + env(safe-area-inset-bottom))}
   .mobile-nav {display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) minmax(72px,1.25fr);background:var(--deck);border-color:var(--line-2);box-shadow:none;backdrop-filter:none;
     padding:5px max(8px,env(safe-area-inset-right),calc((100vw - 660px)/2)) max(6px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left),calc((100vw - 660px)/2))}
-  .mobile-nav button {font:700 .7rem/1.15 var(--text);color:var(--muted);min-height:48px;gap:3px}
+  .mobile-nav button {font:700 .75rem/1.15 var(--text);color:var(--muted);min-height:48px;gap:3px}
   .mobile-nav button[aria-current=page] {color:var(--ink);background:var(--panel);box-shadow:inset 0 -2px 0 var(--action-edge)}
   .mobile-nav .button.mobile-add {margin:0;display:flex;flex-direction:row;font-size:.92rem;color:var(--action-ink)}
   .mobile-add>svg {background:none;color:inherit;width:19px;height:19px;padding:0;border-radius:0}
@@ -223,7 +220,6 @@ h1,h2,h3 {font-family:var(--text);font-weight:735;letter-spacing:-.025em}
   .section-head .desc {font-size:.82rem}
   .planning-grid,.insights-results {grid-template-columns:1fr;gap:9px}
   .card-command {grid-template-columns:1fr}
-  .card-position-values .money {font-size:1.36rem}
   .gate {display:block}
   .gate-art {display:none}
   .gate-controls {min-height:100dvh;flex-direction:column;justify-content:center;gap:17px;padding-top:max(20px,env(safe-area-inset-top))}
@@ -233,11 +229,10 @@ h1,h2,h3 {font-family:var(--text);font-weight:735;letter-spacing:-.025em}
   .more-list {grid-template-columns:repeat(2,minmax(0,1fr));padding:12px}
   .modal {width:calc(100% - 12px);max-height:calc(var(--visual-height,100dvh) - 12px);margin:auto auto 6px;border-bottom:1px solid var(--line-2)}
   .modal-head {padding-inline:12px}
-  .gate :is(input,select) {font-size:16px}
 }
 @media(max-width:375px){
   .month-control .icon-button {min-width:27px}
-  .month-control label {font-size:.7rem;gap:2px}
+  .month-control label {font-size:.75rem;gap:2px}
   .top-actions,.mobile-tools {gap:4px}
   .mobile-nav {gap:2px}
   .section-head .head-action {max-width:47%}

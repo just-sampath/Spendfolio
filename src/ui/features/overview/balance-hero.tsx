@@ -18,7 +18,7 @@ export function BalanceHero({
       <div className="balance-highlight">
         <div>
           <p className="hero-label">Available after reserves</p>
-          <Money value={b.cash - held} className="net" />
+          <Money value={b.cash - held} className="net" large />
         </div>
         <span className="balance-stamp">
           <Wallet size={15} /> Liquid
