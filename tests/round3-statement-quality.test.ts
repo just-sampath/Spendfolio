@@ -8,7 +8,7 @@ import { summarizeCardActivity } from '../src/domain/card-analytics'
 import type { CardPeriodMode } from '../src/domain/card-analytics'
 import { balanceAt } from '../src/domain/ledger/rollup'
 import type { Statement } from '../src/domain/model'
-import { issuerClosingLedger, movedIssuerCharges } from '../src/domain/statement-attribution'
+import { movedIssuerCharges, placedClosingLedger } from '../src/domain/statement-attribution'
 import { assessStatementImport, statementImportId, unsupportedStatementType } from '../src/domain/statement-import'
 import type { ParsedStatement, StatementImport, StatementImportRow } from '../src/domain/statement-import'
 import { inlineKinds, possibleEmiRow, reviewId } from '../src/domain/statement-reconciliation'
@@ -185,7 +185,8 @@ test('November bill backfill excludes an October EMI already pinned to December;
     assert.equal((await b.ledger.entry(e))?.statement,'dec')
     const raw=await balanceAt(b.ledger,(await b.ledger.book()).months,bill.card,bill.close)
     const bills=new Map((await b.ledger.related<Statement>('statement','card',bill.card)).map(s=>[s.id,s]))
-    const atClose=issuerClosingLedger(raw,bill,bill,await movedIssuerCharges(b.ledger,bill.card,bills,bill.close,bill.close),bills)
+    const moved=await movedIssuerCharges(b.ledger,bill.card,bills,bill.close,bill.close)
+    const atClose=placedClosingLedger(raw,bill,bill,moved,bills,new Map())
     assert.equal(atClose,-total)
     assert.equal((await current(b,'2026-11','billing')).totals.emiActual,0)
     await b.restorable()
