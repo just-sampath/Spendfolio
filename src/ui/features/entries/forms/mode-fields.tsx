@@ -61,6 +61,7 @@ function PersonFields({ data, req, state }: EntrySectionProps) {
       <MoneyAccountField liquid={liquid} initial={req.account} />
       {mode.startsWith('settle') && !settlement && (
         <LinkedPurchase
+          key={mode}
           purchase={req.purchase}
           selection={purchaseLink}
           selectPurchase={setEntryLink}

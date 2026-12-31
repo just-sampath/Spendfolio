@@ -21,6 +21,9 @@ import { entryCommand } from '../src/ui/features/entries/commands/entry'
 import { entryDefaults, oneNoteEntry } from '../src/ui/features/entries/commands/entry-defaults'
 import type { Claim } from '../src/domain/model'
 import { renderedForm } from './support/rendered-form'
+import { entryAfter, screen } from './support/entry-steps'
+import { EntryModeFields } from '../src/ui/features/entries/forms/mode-fields'
+import type { EntryRequest } from '../src/ui/shared/types'
 
 function control(
   tree: ReactNode,
@@ -143,6 +146,68 @@ test('choosing recent purchase B after entering older purchase A applies the ₹
   control(field(), entryField.purchase)!.props.onPick!('')
   assert.equal(readLinkedPurchase(draw()), undefined)
   requirePurchaseSelection(draw(), selection)
+})
+
+test('each entry type keeps its own linked purchase and credit account, and shows a reference it will use', async () => {
+  const ledger = await demoBook()
+  const p = screen(ledger, await loadWorkspace(ledger, DEMO_MONTH), await ledger.adapter.revision())
+  const b = p.data.recent.find((entry) => entry.kind === 'purchase')!
+  const drawn = (req: EntryRequest, ...steps: Parameters<typeof entryAfter>[2]) => {
+    const { state, html } = entryAfter(p, req, steps, (state) => <EntryModeFields data={p.data} req={req} state={state} />)
+    const form = renderedForm(html)
+    requirePurchaseSelection(form, state.purchaseLink, req.purchase)
+    return { form, linked: readLinkedPurchase(form, req.purchase), open: html.match(/<details[^>]* open=""/g)?.length ?? 0 }
+  }
+  const start = { kind: 'entry', entryKind: 'refund', account: 'main' } as const
+  const chosen = [
+    (state) => state.setEntryLink({ kind: 'reference', text: 'older-a' }),
+    (state) => state.setCashbackAccount('card'),
+    (state) => state.selectMode('cashback'),
+  ] satisfies Parameters<typeof entryAfter>[2]
+
+  const cashback = drawn(start, ...chosen)
+  assert.equal(cashback.linked, undefined, 'A refund’s purchase must not reach a cashback.')
+  assert.equal(cashback.form.get(entryField.account), 'main', 'A refund’s account must not reach a cashback.')
+  assert.equal(cashback.open, 0)
+  for (const mode of ['card-payment', 'settle-in', 'settle-out'] as const)
+    assert.equal(drawn(start, ...chosen, (state) => state.selectMode(mode)).linked, undefined, mode)
+
+  const back = drawn(
+    start,
+    ...chosen,
+    (state) => state.setEntryLink({ kind: 'recent', entry: b }),
+    (state) => state.setCashbackAccount('cash'),
+    (state) => state.selectMode('refund'),
+  )
+  assert.equal(back.linked, 'older-a')
+  assert.equal(back.form.get(entryField.account), 'card')
+  assert.equal(back.open, 1, 'A reference that will be used is never folded away.')
+  const again = drawn(
+    start,
+    ...chosen,
+    (state) => state.setEntryLink({ kind: 'recent', entry: b }),
+    (state) => state.setCashbackAccount('cash'),
+    (state) => state.selectMode('refund'),
+    (state) => state.selectMode('cashback'),
+  )
+  assert.deepEqual([again.linked, again.form.get(entryField.account)], [b.id, 'cash'])
+
+  // A card payment folds its link away, so it opens for either kind of link.
+  const payment = { kind: 'entry', entryKind: 'card-payment', account: 'card' } as const
+  const roundTrip = (link: EntryLink) =>
+    drawn(
+      payment,
+      (state) => state.setEntryLink(link),
+      (state) => state.selectMode('income'),
+      (state) => state.selectMode('card-payment'),
+    )
+  assert.deepEqual(roundTrip({ kind: 'none' }).open, 0)
+  const recent = roundTrip({ kind: 'recent', entry: b })
+  assert.deepEqual([recent.linked, recent.open], [b.id, 1])
+  const older = roundTrip({ kind: 'reference', text: 'older-a' })
+  assert.deepEqual([older.linked, older.open], ['older-a', 2])
+  const fixed = drawn({ ...payment, purchase: b.id })
+  assert.deepEqual([fixed.linked, fixed.open], [b.id, 1])
 })
 
 test('conflicting original-purchase references reject in every linked entry mapper and the EMI plan reader', async () => {

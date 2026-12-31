@@ -37,6 +37,13 @@ export const entryModeLabels: Record<EntryMode, string> = {
   reversal: 'Reverse posting',
   amend: 'Edit entry details',
 }
+/** Each entry type keeps its own choice, so changing the type never carries one over. */
+function useChoiceByMode<T>(mode: EntryMode, initial: T) {
+  const [choices, setChoices] = useState<Partial<Record<EntryMode, T>>>({})
+  const choose = (choice: T) => setChoices((current) => ({ ...current, [mode]: choice }))
+  return [choices[mode] ?? initial, choose] as const
+}
+
 function useEntrySources(req: EntryRequest, p: Pick<FormProps['p'], 'data' | 'rev' | 'ledger'>, mode: EntryMode) {
   const { data } = p
   const needsOriginal = req.kind === 'entry' && (mode === 'amend' || mode === 'reversal')
@@ -47,7 +54,7 @@ function useEntrySources(req: EntryRequest, p: Pick<FormProps['p'], 'data' | 're
     return entry
   })
   const originalEntry = original ?? originalRead.value
-  const [purchaseLink, setEntryLink] = useState<EntryLink>({ kind: 'none' })
+  const [purchaseLink, setEntryLink] = useChoiceByMode<EntryLink>(mode, { kind: 'none' })
   const refundPurchase = req.kind === 'entry' && mode === 'refund' ? entryLinkId(purchaseLink, req.purchase) : undefined
   const refundRead = useRead(refundPurchase, p.rev, async () => {
     const claim = await p.ledger.document<Claim>(refundPurchase!)
@@ -219,7 +226,7 @@ export function useEntryController({
         : amountDefault
   const [rewardCard, setRewardCard] = useState(samePoints?.card ?? ''),
     [rewardPoints, setRewardPoints] = useState(samePoints ? String(samePoints.points) : ''),
-    [cashbackAccount, setCashbackAccount] = useState(req.account ?? '')
+    [cashbackAccount, setCashbackAccount] = useChoiceByMode(mode, req.account ?? '')
   const checkoutProgram = data.rewardPrograms.find((x) => x.card === rewardCard),
     discount = safeValue(checkoutProgram?.checkout, rewardPoints)
   const useReward = mode === 'purchase' && !!rewardCard

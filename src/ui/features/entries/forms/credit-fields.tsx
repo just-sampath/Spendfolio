@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { liquidKinds } from '../../../../domain/model'
 import { fmt } from '../../../../domain/math'
@@ -8,6 +9,7 @@ import { entryField, refundShareField } from '../field-contract'
 import { Amount, Picker, accOpts, optionBlank, FundingRows } from '../form-fields'
 import { typedMoney } from '../entry-amount'
 import { LinkedPurchase, BillField, categoryOptions } from './fields'
+import { entryLinkId } from './entry-link'
 import type { EntrySectionProps } from './entry-section-props'
 
 export function CreditFields({ data, req, state }: EntrySectionProps) {
@@ -41,6 +43,7 @@ export function CreditFields({ data, req, state }: EntrySectionProps) {
         </select>
       </Field>
       <LinkedPurchase
+        key={mode}
         purchase={req.purchase}
         selection={purchaseLink}
         selectPurchase={setEntryLink}
@@ -115,6 +118,8 @@ export function CreditFields({ data, req, state }: EntrySectionProps) {
 
 export function CardPaymentFields({ data, req, state }: EntrySectionProps) {
   const { selectedCard, setCard, typedAmount, rows, setPaymentTotal, purchaseLink, setEntryLink } = state
+  // A link that is already set must be seen. After that, only the person opens or closes it.
+  const [linked] = useState(Boolean(entryLinkId(purchaseLink, req.purchase)))
   const cards = data.accounts.filter((a) => a.kind === 'card')
   return (
     <>
@@ -139,7 +144,7 @@ export function CardPaymentFields({ data, req, state }: EntrySectionProps) {
         prefill={rows.current.payment}
         onTotal={setPaymentTotal}
       />
-      <details className="wide form-details">
+      <details className="wide form-details" open={linked || undefined}>
         <summary>
           Paid directly by a friend? <ChevronDown size={15} />
         </summary>

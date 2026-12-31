@@ -87,7 +87,7 @@ export function LinkedPurchase({
               onPick={(id) => selectPurchase(recentEntryLink(linkable.find((e) => e.id === id)))}
             />
           </Field>
-          <details className="wide form-details">
+          <details className="wide form-details" open={selection.kind === 'reference' || undefined}>
             <summary>
               Use an older entry’s reference <ChevronDown size={15} />
             </summary>
