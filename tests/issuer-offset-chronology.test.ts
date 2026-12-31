@@ -8,6 +8,7 @@ import { estimateCardEmi } from '../src/domain/card-emi'
 import type { Account, Claim, Command, Plan } from '../src/domain/model'
 import { defaultStatementPreferences } from '../src/domain/statement-validation'
 import { Book } from './support/book'
+import { atClock } from './support/clock'
 
 const purchaseDay = '2026-11-05'
 const planId = 'sample-cashback-plan'
@@ -177,15 +178,7 @@ test('a device clock behind the book neither refuses valid issuer cashback nor l
   const book = new Book()
   await offer(book.ledger)
   await book.ledger.command(offset('later-credit', '2026-12-02', 50_09))
-  const RealDate = Date
-  const behind = new RealDate('2026-11-20T12:00:00').getTime()
-  globalThis.Date = class extends RealDate {
-    constructor(...args: [] | [string | number | Date]) {
-      super(args.length ? args[0] : behind)
-    }
-    static override now = () => behind
-  } as DateConstructor
-  try {
+  await atClock('2026-11-20T12:00:00', async () => {
     await book.ledger.command(offset('earlier-credit', '2026-11-12', 20_43, false, 'bank'))
     await rejectsAtomically(
       book.ledger,
@@ -193,9 +186,7 @@ test('a device clock behind the book neither refuses valid issuer cashback nor l
       /clawback.*cashback/i,
     )
     await book.ledger.command(offset('funded-clawback', '2026-11-13', 20_43, true, 'bank'))
-  } finally {
-    globalThis.Date = RealDate
-  }
+  })
   assert.equal((await book.plan(planId)).offsetNet, 50_09)
   assert.equal((await book.ledger.document<Claim>(purchaseId))?.cashback, 50_09)
   assert.deepEqual([await book.balance('card'), await book.balance('bank')], [-949_91, 1_000_00])
