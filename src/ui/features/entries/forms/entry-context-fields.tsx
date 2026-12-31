@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react'
 import { ChevronDown, Paperclip } from 'lucide-react'
 import { localTime } from '../../../../domain/math'
 import { receiptTypes } from '../../../../data/repository'
@@ -72,11 +73,16 @@ export function EntryMetadata({
   const summary = metadataLabel.slice(0, -1).join(', ') + ' & ' + metadataLabel.at(-1)
   // Text carried over from another entry type is saved with this one, so it must be seen.
   const carried = (!noteVisible && drafted(entryField.note)) || drafted(entryField.merchant) || drafted(entryField.tags)
+  // Closed by hand in one type, it opens again in the next. A new element would lose the attached receipt.
+  const section = useRef<HTMLDetailsElement>(null)
+  useLayoutEffect(() => {
+    if (carried && section.current) section.current.open = true
+  }, [mode, carried])
   return (
     <>
       {singleNote && <CustomDescription key={titleSlot(mode, false)} mode={mode} initial={state.draftCustomTitle} />}
       {mode !== 'reversal' && (
-        <details className="wide form-details" open={mode === 'amend' || carried || undefined}>
+        <details ref={section} className="wide form-details" open={mode === 'amend' || carried || undefined}>
           <summary>
             {summary} <ChevronDown size={15} />
           </summary>
