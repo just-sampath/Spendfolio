@@ -424,7 +424,7 @@ export function Cards(p: ScreenProps) {
                       <div>
                         <strong>{r.note}</strong>
                         <small>
-                          {dateName(r.date)} · {r.kind ?? 'Legacy points change'}
+                          {dateName(r.date)} · {r.kind}
                           {r.value !== undefined ? ' · ' + fmt(r.value) : ''}
                         </small>
                       </div>

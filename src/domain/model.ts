@@ -146,7 +146,7 @@ export interface Rewards {
   date: Day
   points: number
   note: string
-  kind?: 'earn' | 'adjust' | 'expire' | 'checkout' | 'statement-credit' | 'return'
+  kind: 'earn' | 'adjust' | 'expire' | 'checkout' | 'statement-credit' | 'return'
   entry?: Id
   rate?: RewardRate
   value?: Paise
@@ -628,7 +628,7 @@ export type Command =
   | (Meta & { type: 'card-closing-preference'; card: Id; nextBill?: boolean })
   | (Meta & { type: 'statement-payment-allocation'; entry: Id; bill: Id; restore?: true; prior?: Id })
   | (Meta & { type: 'bill-link'; entry: Id; statement?: Id; amount?: Paise; minimum?: Paise; nextCycle?: Id[] })
-  | (Meta & { type: 'reward'; card: Id; points: number; kind?: 'earn' | 'adjust' | 'expire' })
+  | (Meta & { type: 'reward'; card: Id; points: number; kind: 'earn' | 'adjust' | 'expire' })
   | (Meta & { type: 'reward-program'; program: RewardProgram })
   | (Meta & { type: 'reward-credit'; card: Id; points: number; amount: Paise; statementCredit?: StatementCredit })
   | (Meta & { type: 'cashback-expectation'; purchase: Id; rateBps?: number; amount?: Paise })

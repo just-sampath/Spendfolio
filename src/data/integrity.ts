@@ -675,37 +675,30 @@ export async function validateIntegrity(
         integer(d.points)
         need(sortedDay(d.date) && d.points !== 0, 'Invalid rewards posting.')
         label(d.note)
-        if (d.kind !== undefined) {
+        need(
+          ['earn', 'adjust', 'expire', 'checkout', 'statement-credit', 'return'].includes(d.kind),
+          'Unknown rewards posting type.',
+        )
+        if (d.kind === 'earn' || d.kind === 'return') need(d.points > 0, 'Earned or returned rewards must be positive.')
+        if (['expire', 'checkout', 'statement-credit'].includes(d.kind))
+          need(d.points < 0, 'Spent or expired points must be negative.')
+        if (['checkout', 'statement-credit', 'return'].includes(d.kind)) {
+          need(d.entry && d.rate && d.value && d.id === 'reward:' + d.entry, 'Missing redemption audit link.')
+          rewardValueCheck({
+            card: d.card,
+            points: Math.abs(d.points),
+            rate: d.rate!,
+            value: d.value!,
+            minimumPoints: d.minimumPoints,
+          })
           need(
-            ['earn', 'adjust', 'expire', 'checkout', 'statement-credit', 'return'].includes(d.kind),
-            'Unknown rewards posting type.',
+            d.kind === 'statement-credit' ? d.minimumPoints !== undefined : d.minimumPoints === undefined,
+            'Invalid historic redemption threshold.',
           )
-          if (d.kind === 'earn' || d.kind === 'return')
-            need(d.points > 0, 'Earned or returned rewards must be positive.')
-          if (['expire', 'checkout', 'statement-credit'].includes(d.kind))
-            need(d.points < 0, 'Spent or expired points must be negative.')
-          if (['checkout', 'statement-credit', 'return'].includes(d.kind)) {
-            need(d.entry && d.rate && d.value && d.id === 'reward:' + d.entry, 'Missing redemption audit link.')
-            rewardValueCheck({
-              card: d.card,
-              points: Math.abs(d.points),
-              rate: d.rate!,
-              value: d.value!,
-              minimumPoints: d.minimumPoints,
-            })
-            need(
-              d.kind === 'statement-credit' ? d.minimumPoints !== undefined : d.minimumPoints === undefined,
-              'Invalid historic redemption threshold.',
-            )
-          } else
-            need(
-              d.entry === undefined && d.rate === undefined && d.value === undefined && d.minimumPoints === undefined,
-              'Manual points cannot contain an issuer redemption.',
-            )
         } else
           need(
             d.entry === undefined && d.rate === undefined && d.value === undefined && d.minimumPoints === undefined,
-            'Legacy points cannot contain a redemption link.',
+            'Manual points cannot contain an issuer redemption.',
           )
         break
       case 'reward-program':
@@ -2234,7 +2227,7 @@ export async function validateIntegrity(
     const byDay = rewardHistory.get(d.card) ?? new Map<string, { points: number; debit: boolean }>(),
       row = byDay.get(d.date) ?? { points: 0, debit: false }
     row.points = sum([row.points, d.points])
-    row.debit ||= d.kind !== undefined && d.points < 0
+    row.debit ||= d.points < 0
     byDay.set(d.date, row)
     rewardHistory.set(d.card, byDay)
   }

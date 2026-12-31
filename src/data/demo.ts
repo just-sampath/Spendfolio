@@ -258,8 +258,20 @@ export async function demoBook(adapter: Adapter = new MemoryAdapter()) {
     statement: 'dec-hdfc',
     funding: [{ account: 'main', amount: INR(10000) }],
   })
-  await command({ ...meta('2026-12-14', 'December earned points'), type: 'reward', card: 'card', points: 4270 })
-  await command({ ...meta('2026-12-16', 'Points redeemed'), type: 'reward', card: 'card', points: -625 })
+  await command({
+    ...meta('2026-12-14', 'December earned points'),
+    type: 'reward',
+    card: 'card',
+    points: 4270,
+    kind: 'earn',
+  })
+  await command({
+    ...meta('2026-12-16', 'Points redeemed'),
+    type: 'reward',
+    card: 'card',
+    points: -625,
+    kind: 'adjust',
+  })
   const plan = (p: Plan) => command({ ...meta('2026-12-12', p.name), type: 'plan', plan: p })
   const displayQuote = estimateCardEmi(
     {

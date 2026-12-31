@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Ledger, MemoryAdapter, type Store, type Write } from '../src/data/repository'
+import { Ledger, MemoryAdapter, type Operation, type Store, type Write } from '../src/data/repository'
+import { demoBook } from '../src/data/demo'
 import { validateIntegrity, type RecordSource } from '../src/data/integrity'
 import type { Entry, Statement, Rewards, Command } from '../src/domain/model'
 
@@ -55,6 +56,20 @@ test('restore integrity rejects corrupted point movements, statement credit, cas
   await assert.rejects(validateIntegrity(adapter.source((store,id,value)=>store==='entries'&&id==='coffee'?{...value as Entry,time:'10:45'}:undefined)),/Transaction time/i)
 })
 
+
+test('every points movement says what it is, in the book, on restore and in the sample book',async()=>{
+  const {adapter,l}=await rewardBook()
+  const untyped=(points:number,id='untyped')=>({...m(id),type:'reward',card:'card',points}) as unknown as Command
+  for(const points of [40,-40])await assert.rejects(l.command(untyped(points)),/manual reward action/)
+  const withoutKind=adapter.source((store,id,value)=>{
+    if(store==='documents'&&id==='earn'){const {kind,...row}=value as Rewards;assert.equal(kind,'earn');return row}
+    if(store==='operations'&&id==='earn')return {...value as Operation,command:untyped(100,'earn')}
+  })
+  await assert.rejects(validateIntegrity(withoutKind),/Unknown rewards posting type/)
+
+  const sample=await (await demoBook()).related<Rewards>('reward','card','card')
+  assert.deepEqual(sample.map(row=>[row.kind,row.points]).sort(),[['adjust',-625],['earn',4270]])
+})
 
 test('restore integrity accepts a zero-funded purchase reversal and preserves the original converted value',async()=>{
   const {adapter,l}=await rewardBook()
