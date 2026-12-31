@@ -36,7 +36,7 @@ export function BulkRow({
   return (
     <fieldset className="validate-draft">
       <legend>
-        {row.description} · Row {rowNumber(row.id)}
+        {row.description} (row {rowNumber(row.id)})
       </legend>
       <div className="validate-draft-top">
         <Tick

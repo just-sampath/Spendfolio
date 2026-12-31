@@ -61,7 +61,7 @@ export function ReportFigures({ totals }: { totals: ReportTotals }) {
 
 export function RewardBenefits({ savings, credits }: { savings: number; credits: number }) {
   return (
-    <Panel title="Realised reward benefits" className="separate">
+    <Panel title="Rewards received" className="separate">
       <div className="number-band halved">
         <div>
           <small>Checkout reward savings</small>

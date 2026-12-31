@@ -29,9 +29,8 @@ export function RewardCreditForm({ form }: { form: FormProps<Extract<FormRequest
       title={title}
       ready={!!program?.statement}
       action="Record credit"
-      saved="Saved to your money book"
+      saved="Statement reward credit recorded"
       command={(f) => rewardCreditCommand(f, base, p.data.statements)}
-      footer="On-device records only"
     >
       {' '}
       <Field label="Credit card" wide>
@@ -58,7 +57,7 @@ export function RewardCreditForm({ form }: { form: FormProps<Extract<FormRequest
           {program?.statement
             ? 'Minimum ' +
               program.statement.minimumPoints.toLocaleString('en-IN') +
-              ' points · ' +
+              ' points. ' +
               program.statement.points +
               ' points = ' +
               fmt(program.statement.value)

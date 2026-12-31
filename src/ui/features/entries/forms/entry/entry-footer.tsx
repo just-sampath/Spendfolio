@@ -1,4 +1,4 @@
-import { Check, ShieldCheck } from 'lucide-react'
+import { Check } from 'lucide-react'
 import { fmt } from '../../../../../domain/core/math'
 import { Button } from '../../../../shared/components/button'
 import type { EntryRequest } from '../../../../shared/core/types'
@@ -68,9 +68,6 @@ export function EntryFooter({
         />
       )}
       <div className="save-actions">
-        <p>
-          <ShieldCheck size={15} /> Stays on this device
-        </p>
         <Button tone="secondary" disabled={saving || busy} onClick={close}>
           Cancel
         </Button>
@@ -97,7 +94,9 @@ export function EntryFooter({
                     : 'Record entry'
                   : mode === 'reversal'
                     ? 'Record reversal'
-                    : 'Save'}
+                    : mode === 'amend'
+                      ? 'Save details'
+                      : 'Record entry'}
             </>
           )}
         </Button>

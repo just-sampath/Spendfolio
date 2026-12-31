@@ -37,7 +37,7 @@ export function CardPlan({
             {plan.staleQuote
               ? 'Needs updated lender rows'
               : plan.certainty === 'exact'
-                ? 'Exact · entered manually'
+                ? 'Exact (entered manually)'
                 : 'Estimated offer'}
           </Badge>
         }
@@ -45,7 +45,7 @@ export function CardPlan({
         <div className="plan-kind">
           <Badge>{offerNames[t.offer]}</Badge>
           <span>
-            {(t.aprBps / 100).toFixed(2)}% APR · {(t.gstBps / 100).toFixed(2)}% GST setting
+            {(t.aprBps / 100).toFixed(2)}% APR, {(t.gstBps / 100).toFixed(2)}% GST setting
           </span>
         </div>
         <div className="plan-totals">
@@ -76,11 +76,11 @@ export function CardPlan({
           />
         </section>
         <p className="caption">
-          {fmt(t.checkout)} eligible checkout · {fmt(t.down)} down · {fmt(t.booked)} booked
+          Eligible checkout: {fmt(t.checkout)}. Down payment: {fmt(t.down)}. Amount financed: {fmt(t.booked)}.
           {t.offer === 'upfront'
-            ? ' · ' + fmt(t.offset) + ' offset built into checkout'
+            ? ' Checkout includes an offset of ' + fmt(t.offset) + '.'
             : t.offer === 'cashback'
-              ? ' · ' + fmt(t.offset) + ' promised cashback, ' + fmt(quote.credited) + ' posted'
+              ? ' Cashback: ' + fmt(t.offset) + ' promised, ' + fmt(quote.credited) + ' credited.'
               : ''}
           .{t.offerDate ? ' Offer date ' + dateName(t.offerDate, true) + '.' : ''}
           {t.offer === 'cashback'
@@ -138,8 +138,8 @@ function CardSchedule({
   )
   const history = historyRead.value
   return (
-    <Panel className="separate" title="Installments" action={<Badge>{plan.installments.length} rows</Badge>}>
-      <div className="schedule-table card-schedule" role="table" aria-label="Installment schedule">
+    <Panel className="separate" title="Instalments" action={<Badge>{plan.installments.length} rows</Badge>}>
+      <div className="schedule-table card-schedule" role="table" aria-label="Instalment schedule">
         <div className="schedule-cols schedule-heading" role="row">
           {['Due / posted', 'Principal', 'Interest + GST', 'Fees + GST', 'Card charge', 'Issuer status'].map((x) => (
             <span key={x} role="columnheader">
@@ -177,7 +177,7 @@ function CardSchedule({
                 <Money value={row.interest} />
                 <small>
                   +{fmt(sum([row.interestGst, delayedTax]))}
-                  {actual?.laterTax ? ' · includes ' + fmt(delayedTax) + ' billed separately on a later statement' : ''}
+                  {actual?.laterTax ? ', including ' + fmt(delayedTax) + ' billed separately on a later statement' : ''}
                 </small>
               </span>
               <span role="cell" data-label="Fees + GST">
@@ -199,7 +199,7 @@ function CardSchedule({
                     <Button
                       size="compact"
                       onClick={() => post(i.id)}
-                      aria-label={'Post installment due ' + dateName(i.due, true)}
+                      aria-label={'Post instalment due ' + dateName(i.due, true)}
                     >
                       Record posting
                     </Button>
@@ -225,16 +225,16 @@ function CardSchedule({
             .map((h) => (
               <details key={h.id} className="schedule-history-item">
                 <summary>
-                  {dateName(h.day, true)} · {h.previous.length} prior rows
+                  {dateName(h.day, true)}: {h.previous.length} prior instalments
                 </summary>
                 <ul className="simple-list">
                   {h.previous.map((i) => (
                     <li key={i.id}>
                       <span>
-                        {dateName(i.due, true)} · {i.actual ? 'Posted' : 'Forecast at revision'}
+                        {dateName(i.due, true)} ({i.actual ? 'Recorded' : 'Forecast at revision'})
                       </span>
                       <span>
-                        Principal {fmt((i.actual ?? expectedRow(i)).principal)} · Total{' '}
+                        Principal {fmt((i.actual ?? expectedRow(i)).principal)}, total{' '}
                         {fmt(billTotal(i.actual ?? expectedRow(i)))}
                       </span>
                     </li>

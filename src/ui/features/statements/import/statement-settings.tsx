@@ -54,15 +54,15 @@ export function StatementImportPreferences({
       () => ledger.command(importPreferencesCommand(operation(preferences), preferences)),
       () => {
         setStored(preferences)
-        saved('Statement import defaults saved to this book.')
+        saved('Statement import settings saved.')
       },
     )
   }
   return (
     <Panel className="separate statement-preferences" title="Statement import">
       <p className="caption">
-        Saved in your encrypted vault and included in backups. The time applies to future imports with no printed time;
-        saved entries keep their time.
+        These settings stay in your encrypted book and are included in backups. The time applies only to future imports
+        with no printed time.
       </p>
       <ReadNotice read={read} />
       <form className="form-grid" onSubmit={save}>

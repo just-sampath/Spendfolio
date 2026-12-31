@@ -26,12 +26,11 @@ export function RewardProgramForm({
   return (
     <FormShell
       form={form}
-      title={title}
+      title="Reward programme"
       ready={true}
-      action="Save"
-      saved="Saved to your money book"
+      action="Save reward programme"
+      saved="Reward programme saved"
       command={(f) => rewardProgramCommand(f, base, card, checkout, statement)}
-      footer="On-device records only"
     >
       {' '}
       <Field label="Credit card" wide>

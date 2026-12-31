@@ -45,7 +45,7 @@ export function CreditApplication({
           )}
           {bills.map((b) => (
             <option key={b.id} value={b.id}>
-              {b.name} · {dateName(b.close, true)} · {fmt(remainingBill(b))} left
+              {b.name} (closed {dateName(b.close, true)}, {fmt(remainingBill(b))} left)
             </option>
           ))}
         </Select>

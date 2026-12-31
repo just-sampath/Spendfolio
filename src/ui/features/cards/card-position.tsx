@@ -27,12 +27,12 @@ export function CardPosition({
       </header>
       <div className="card-position-values">
         <div>
-          <small>Posted card payable</small>
+          <small>Owed on this card</small>
           <Money value={now} />
-          <span>All posted balance, not just this bill</span>
+          <span>Includes all recorded card activity, not just this bill</span>
         </div>
         <div>
-          <small>Unbilled linked EMI principal</small>
+          <small>EMI principal not yet billed</small>
           <Money value={unbilled} />
           <span>Not part of statement due</span>
         </div>
@@ -42,7 +42,7 @@ export function CardPosition({
           <strong>{use}% utilised</strong>
           <span>
             {fmt(available)} available of {fmt(limit)}
-            {(card.balance ?? 0) > 0 ? ' · ' + fmt(card.balance) + ' credit balance' : ''}
+            {(card.balance ?? 0) > 0 ? ', with a credit balance of ' + fmt(card.balance) : ''}
           </span>
         </div>
         <div

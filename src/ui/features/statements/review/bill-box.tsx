@@ -98,7 +98,7 @@ export function BillBox({ view, disabled, save }: { view: ReviewView; disabled: 
           <ul>
             {r.ledger.unmatched.slice(0, 30).map((e) => (
               <li key={e.entry}>
-                {day(e.day)} · {entryNames[e.kind]} · {signed(e.delta)}
+                {entryNames[e.kind]} of {signed(e.delta)} on {day(e.day)}
               </li>
             ))}
           </ul>
@@ -160,8 +160,8 @@ export function BillBox({ view, disabled, save }: { view: ReviewView; disabled: 
         </div>
       ) : (
         <p className="caption">
-          Nothing will be recorded while there are unexplained differences. Check the rows and the original PDF, or use
-          the existing manual bill flow to record a snapshot without claiming reconciliation.
+          This review can’t record the bill while differences remain. Check the rows and the original PDF, or add the
+          bill yourself from Cards without marking it as reconciled.
         </p>
       )}
     </section>

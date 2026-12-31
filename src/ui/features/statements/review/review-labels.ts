@@ -9,7 +9,7 @@ import { staleReview } from '../../../../data/core/repository'
 import { errorText } from '../../../shared/core/errors'
 
 export const statusNames = {
-  staged: 'Staged only',
+  staged: 'Ready to review',
   'in-review': 'In review',
   'needs-attention': 'Needs attention',
   reconciled: 'Reconciled',
@@ -23,14 +23,14 @@ export const rowNames = {
   'movement-changed': 'Link needs review',
 }
 export const flags: Record<ReviewFlag, string> = {
-  'source-gaps': 'The PDF still has extraction gaps or source warnings.',
+  'source-gaps': 'Some statement details could not be read reliably.',
   'source-unverified': 'The printed figures cannot be independently checked for this layout.',
   'source-difference': 'The extracted statement totals disagree with the printed figures.',
   'source-summary-only': 'The summary has extra charges without independently mapped transaction lines.',
   'cycle-overlap': 'The confirmed dates overlap another bill.',
   'row-date-outside-cycle': 'One or more source rows are dated outside the confirmed cycle.',
-  'unresolved-rows': 'Some source rows are not linked to active movements.',
-  'unmatched-ledger': 'Some card movements in this cycle are not in the reviewed source.',
+  'unresolved-rows': 'Some statement rows have not been matched to entries.',
+  'unmatched-ledger': 'Some card entries in this cycle are not in the PDF.',
   'later-opening': 'This card’s opening balance is dated after this cycle began, so it may already include these rows.',
   'prior-balance-difference': 'The opening ledger balance differs from the previous balance printed by the issuer.',
   'closing-difference': 'The live closing balance differs from the printed total due.',

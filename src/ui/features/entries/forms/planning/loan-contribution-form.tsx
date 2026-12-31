@@ -27,10 +27,10 @@ export function LoanContributionForm({
   return (
     <FormShell
       form={form}
-      title={req.id ? 'Edit ' + label.toLowerCase() : label}
+      title={label}
       ready={true}
-      action="Save"
-      saved="Saved to your money book"
+      action="Record contribution"
+      saved="Loan contribution recorded"
       command={(f) => loanContributionCommand(f, base, plan)}
     >
       {

@@ -204,7 +204,7 @@ export function CardPosting({
                 .filter((s) => s.card === plan.debt)
                 .map((s) => (
                   <option value={s.id} key={s.id}>
-                    {s.name} · {dateName(s.close)}
+                    {s.name} (closed {dateName(s.close)})
                   </option>
                 ))}
             </Select>

@@ -135,7 +135,7 @@ export function EntryMetadata({
                 <Paperclip size={17} />
                 <span>
                   {receiptName || 'Attach a local receipt'}
-                  <small>JPEG, PNG, WebP, PDF · up to 5 MiB</small>
+                  <small>JPEG, PNG, WebP or PDF (up to 5 MiB)</small>
                 </span>
                 <FileInput
                   name={entryField.receipt}

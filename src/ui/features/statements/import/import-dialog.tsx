@@ -209,7 +209,7 @@ export function ImportDialog({
       } else {
         const { command, item } = stageStatement(preview, { id: newId(), ...staging })
         await ledger.command(command)
-        stored(item, 'Statement saved for review. No transactions posted.')
+        stored(item, 'Statement saved for review. Your entries and balances have not changed.')
       }
     } catch (err) {
       setProblem(errorText(err))
@@ -229,7 +229,7 @@ export function ImportDialog({
           <p className="notice">
             <LockKeyhole size={14} />{' '}
             <span>
-              <strong>{cardName}</strong> · Read and save locally. The PDF and its password are not saved.
+              <strong>{cardName}</strong>. The statement is read on this device. The PDF and its password are not saved.
             </span>
           </p>
           {!preview ? (

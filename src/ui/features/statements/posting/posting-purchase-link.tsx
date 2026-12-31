@@ -62,7 +62,7 @@ export function PurchaseLink({
           )}
           {purchases.map(({ e }) => (
             <option value={e.id} key={e.id}>
-              {day(e.day)} · {e.label} · {fmt(e.amount)}
+              {e.label} ({fmt(e.amount)} on {day(e.day)})
             </option>
           ))}
         </Select>

@@ -22,8 +22,8 @@ export function CategoriesForm({
       form={form}
       title={label}
       ready={true}
-      action="Save"
-      saved="Saved to your money book"
+      action="Save categories & suggestions"
+      saved="Categories and suggestions saved"
       command={(f) => categoriesCommand(f, base)}
     >
       {

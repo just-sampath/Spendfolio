@@ -20,7 +20,6 @@ export function Projects(p: ScreenProps) {
     <>
       <Section
         title="Trips & projects."
-        description="See the complete cost of something, not just the individual transactions."
         action={
           <Add
             tone={project ? 'secondary' : 'primary'}

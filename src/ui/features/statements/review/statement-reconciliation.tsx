@@ -169,8 +169,8 @@ function StatementReview({
               <StatementEvidence data={item.data} />
               <p className="caption">
                 {item.reviewed.issuerRounding === undefined
-                  ? 'No issuer rounding was noted when staging.'
-                  : 'Rounding noted when staging: ' +
+                  ? 'No issuer rounding was noted when the statement was saved.'
+                  : 'Rounding noted when the statement was saved: ' +
                     signed(item.reviewed.issuerRounding) +
                     '. A source note does not post an adjustment.'}
               </p>

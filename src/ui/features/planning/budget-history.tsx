@@ -42,7 +42,7 @@ export function BudgetHistory({
                 <li key={month}>
                   <strong>{monthName(month)}</strong>
                   <span>
-                    Spent {spent} · Target {fmt(target)}
+                    Spent {spent}, target {fmt(target)}
                   </span>
                   <Button
                     tone="text"

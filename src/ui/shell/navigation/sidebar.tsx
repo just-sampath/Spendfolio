@@ -39,7 +39,7 @@ export function Sidebar({
         <span className="secure-pip" />
         <div>
           <strong>{demo ? 'Sample book' : 'Private vault'}</strong>
-          <small>{demo ? 'Synthetic data · not saved' : 'Encrypted on this device'}</small>
+          <small>{demo ? 'Sample data, not saved' : 'Encrypted on this device'}</small>
         </div>
         <Button tone="icon" aria-label={demo ? 'Exit sample workspace' : 'Lock vault'} onClick={lock}>
           {demo ? <ArrowLeft size={16} /> : <LockKeyhole size={16} />}

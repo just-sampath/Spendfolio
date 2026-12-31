@@ -1,4 +1,5 @@
 import { dateName, fmt } from '../../../domain/core/math'
+import { rewardLabels } from '../../shared/core/labels'
 import { Panel } from '../../shared/components/panels'
 import type { ScreenProps } from '../../shared/core/types'
 import { Button } from '../../shared/components/button'
@@ -18,14 +19,14 @@ export function CardRewards({
     <>
       <Panel title="Credit-card rewards" className="separate">
         <p className="caption">
-          <strong>{points.toLocaleString('en-IN')} points</strong> · Points are not money until redeemed; cashback is a
-          separate posted credit.
+          <strong>{points.toLocaleString('en-IN')} points</strong>. Points are not money until redeemed. Direct cashback
+          is a separate card credit.
         </p>
         <div className="toolbar inline">
           <Button onClick={() => open({ kind: 'entry', entryKind: 'cashback', account: card.id })}>
             Record direct cashback
           </Button>
-          <Button onClick={() => open({ kind: 'reward-program', account: card.id })}>Reward program</Button>
+          <Button onClick={() => open({ kind: 'reward-program', account: card.id })}>Reward programme</Button>
           <Button onClick={() => open({ kind: 'rewards', account: card.id })}>Record points</Button>
           <Button
             disabled={!rewardPrograms.some((x) => x.card === card.id && x.statement)}
@@ -37,21 +38,25 @@ export function CardRewards({
         {rewardPrograms
           .filter((x) => x.card === card.id)
           .map((x) => (
-            <p key={x.id} className="caption">
-              {x.name} ·{' '}
-              {x.checkout
-                ? x.checkout.points + ' checkout points = ' + fmt(x.checkout.value)
-                : 'Checkout redemption off'}{' '}
-              ·{' '}
-              {x.statement
-                ? x.statement.points +
-                  ' points = ' +
-                  fmt(x.statement.value) +
-                  ' statement credit, minimum ' +
-                  x.statement.minimumPoints +
-                  ' points'
-                : 'Statement redemption off'}
-            </p>
+            <div key={x.id} className="caption">
+              <strong>{x.name}</strong>
+              <p>
+                {x.checkout
+                  ? 'At checkout: ' + x.checkout.points + ' points = ' + fmt(x.checkout.value)
+                  : 'Checkout redemption off'}
+              </p>
+              <p>
+                {x.statement
+                  ? 'On the statement: ' +
+                    x.statement.points +
+                    ' points = ' +
+                    fmt(x.statement.value) +
+                    ' credit (minimum ' +
+                    x.statement.minimumPoints +
+                    ' points)'
+                  : 'Statement redemption off'}
+              </p>
+            </div>
           ))}
       </Panel>
       {rewards.some((r) => r.card === card.id) && (
@@ -65,9 +70,9 @@ export function CardRewards({
                   <div>
                     <strong>{r.note}</strong>
                     <small>
-                      {dateName(r.date)} · {r.kind}
-                      {r.value !== undefined ? ' · ' + fmt(r.value) : ''}
+                      {rewardLabels[r.kind]} on {dateName(r.date)}
                     </small>
+                    {r.value !== undefined && <small>Value: {fmt(r.value)}</small>}
                   </div>
                   <strong>
                     {r.points > 0 ? '+' : ''}

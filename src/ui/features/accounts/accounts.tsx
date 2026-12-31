@@ -37,7 +37,7 @@ function AccountRows({
             <strong>{a.name}</strong>
             <small>
               {a.institution ?? accountLabels[a.kind]}
-              {a.lastFour ? ' · •• ' + a.lastFour : ''}
+              {a.lastFour ? ' (ending in ' + a.lastFour + ')' : ''}
             </small>
           </div>
           <Money value={a.balance} className={a.balance < 0 ? 'negative' : ''} />
@@ -91,12 +91,11 @@ export function Accounts(p: ScreenProps) {
     <>
       <Section
         title="Accounts."
-        description="Bank accounts, wallets, cash and everything else you keep a balance in."
         action={<Add label="New account" click={() => p.open({ kind: 'account' })} />}
       />
       <div className="number-band">
         <div>
-          <small>Liquid</small>
+          <small>Money you can use</small>
           <Money value={b.cash} />
         </div>
         <div>
@@ -104,7 +103,7 @@ export function Accounts(p: ScreenProps) {
           <Money value={b.holdings} />
         </div>
         <div>
-          <small>Debt balances</small>
+          <small>Cards and loans</small>
           <Money value={b.cards + b.loans} />
         </div>
         <div>
@@ -172,7 +171,7 @@ export function Accounts(p: ScreenProps) {
                   rev={p.rev}
                   inspect={p.inspect}
                   record={record}
-                  title={dateName(record.day, true) + ' · Confirmed ' + fmt(record.reported)}
+                  title={'Confirmed ' + fmt(record.reported) + ' on ' + dateName(record.day, true)}
                   detail={record.note}
                   open="Adjustment"
                 />

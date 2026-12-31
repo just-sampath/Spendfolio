@@ -24,10 +24,10 @@ export function ReserveForm({
   return (
     <FormShell
       form={form}
-      title={req.id ? 'Edit ' + label.toLowerCase() : label}
+      title={req.id ? 'Edit reserve' : 'New reserve'}
       ready={true}
-      action="Save"
-      saved="Saved to your money book"
+      action="Save reserve"
+      saved="Reserve saved"
       command={(f) => reserveCommand(f, base)}
     >
       {

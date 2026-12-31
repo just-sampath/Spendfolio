@@ -20,13 +20,14 @@ export function LoanPlan({
   plan,
 }: Pick<ScreenProps, 'ledger' | 'rev' | 'todayForAction' | 'open' | 'navigate' | 'saved'> &
   Pick<ScreenProps['data'], 'accounts' | 'reserves'> & { plan: ScreenProps['data']['plans'][number] }) {
+  const debt = accounts.find((a) => a.id === plan.debt)
   return (
     <>
       <Panel
         title={plan.name}
         action={
           <Badge tone={plan.certainty === 'exact' ? 'green' : 'amber'}>
-            {plan.certainty === 'exact' ? 'Exact · entered manually' : 'Estimated'}
+            {plan.certainty === 'exact' ? 'Exact (entered manually)' : 'Estimated'}
           </Badge>
         }
       >
@@ -41,11 +42,11 @@ export function LoanPlan({
           </div>
         </div>
         <p className="muted">
-          {accounts.find((a) => a.id === plan.debt)?.name} ·{' '}
-          {plan.installments.filter((i) => !installmentDue(i)).length} of {plan.installments.length} paid
-          {plan.noCost ? ' · No-cost EMI · ' + fmt(plan.subsidy) + ' interest offset recorded' : ''}
+          {plan.installments.filter((i) => !installmentDue(i)).length} of {plan.installments.length} instalments paid
+          {debt ? ' on ' + debt.name : ''}.
         </p>
-        {accounts.find((a) => a.id === plan.debt)?.kind === 'loan' && !plan.noCost && (
+        {plan.noCost && <p className="muted">No-cost EMI: {fmt(plan.subsidy)} interest offset recorded.</p>}
+        {debt?.kind === 'loan' && !plan.noCost && (
           <>
             <div className="inline-actions">
               <Button size="compact" onClick={() => open({ kind: 'loan-revise', id: plan.id })}>
@@ -62,10 +63,10 @@ export function LoanPlan({
             </div>
             {plan.loanTerms && (
               <p className="muted">
-                Monthly estimate · {(plan.loanTerms.aprBps / 100).toFixed(2)}% APR · EMI {fmt(plan.loanTerms.emi)} ·
-                rate effective {dateName(plan.loanTerms.effective, true)}
+                Estimated EMI: {fmt(plan.loanTerms.emi)} a month. APR: {(plan.loanTerms.aprBps / 100).toFixed(2)}%,
+                effective {dateName(plan.loanTerms.effective, true)}.
                 {plan.loanTerms.asOf && plan.loanTerms.asOf !== plan.loanTerms.effective
-                  ? ' · Forecast as of ' + dateName(plan.loanTerms.asOf, true)
+                  ? ' Forecast as of ' + dateName(plan.loanTerms.asOf, true) + '.'
                   : ''}
               </p>
             )}
@@ -99,10 +100,10 @@ function LoanSchedule({
   return (
     <Panel
       className="separate schedule-panel"
-      title="Installments"
+      title="Instalments"
       action={<Badge>{plan.installments.length} total</Badge>}
     >
-      <div className="schedule-table" role="table" aria-label="Installment schedule">
+      <div className="schedule-table" role="table" aria-label="Instalment schedule">
         <div className="schedule-cols schedule-heading" role="row">
           {['Due date', 'Principal', 'Interest', 'Fees', 'Outstanding', 'Status'].map((x) => (
             <span key={x} role="columnheader">
@@ -132,7 +133,7 @@ function LoanSchedule({
               {installmentDue(i) ? (
                 <Button
                   size="compact"
-                  aria-label={'Pay installment due ' + dateName(i.due, true)}
+                  aria-label={'Pay instalment due ' + dateName(i.due, true)}
                   onClick={() =>
                     open({
                       kind: plan.loanTerms ? 'loan-payment' : 'installment',
@@ -163,20 +164,19 @@ function LoanSchedule({
             .map((h) => (
               <details key={h.id} className="schedule-history-item">
                 <summary>
-                  {dateName(h.day, true)} ·{' '}
+                  {dateName(h.day, true)}: {h.previous.length} instalments
                   {h.previousLoanTerms
-                    ? (h.previousLoanTerms.aprBps / 100).toFixed(2) + '% prior APR'
-                    : 'Prior manual schedule'}{' '}
-                  · {h.previous.length} rows
+                    ? ' at ' + (h.previousLoanTerms.aprBps / 100).toFixed(2) + '% prior APR'
+                    : ' from the prior manual schedule'}
                 </summary>
                 <ul className="simple-list">
                   {h.previous.map((i) => (
                     <li key={i.id}>
                       <span>
-                        {dateName(i.due, true)} · {installmentDue(i) ? 'Forecast at revision' : 'Paid at revision'}
+                        {dateName(i.due, true)} ({installmentDue(i) ? 'Forecast at revision' : 'Paid at revision'})
                       </span>
                       <span>
-                        Principal {fmt(i.principal)} · Interest {fmt(i.interest)} · Fees {fmt(i.fee)} · Paid{' '}
+                        Principal {fmt(i.principal)}, interest {fmt(i.interest)}, fees {fmt(i.fee)}. Paid{' '}
                         {fmt(sum([i.paidPrincipal, i.paidInterest, i.paidFee]))}
                       </span>
                     </li>

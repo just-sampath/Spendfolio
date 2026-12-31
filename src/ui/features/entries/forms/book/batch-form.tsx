@@ -35,9 +35,8 @@ export function BatchForm({ form }: { form: FormProps<Extract<FormRequest, { kin
       title={title}
       ready={true}
       action="Save batch"
-      saved="All batch entries saved together"
+      saved="Batch entries saved"
       command={(f) => batchCommand(f, base, rows)}
-      footer="Only confirmed, on-device records"
     >
       {' '}
       <>

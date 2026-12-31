@@ -115,7 +115,7 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
         {req.action === 'correct' && (
           <>
             <p className="notice wide">
-              The original remains in history. A compensating entry and the corrected posting save atomically.
+              The original stays in your history. The entry cancelling it and the corrected entry are saved together.
               {samePoints
                 ? ' The points it used are filled in again. Clear them if none were used.'
                 : spent

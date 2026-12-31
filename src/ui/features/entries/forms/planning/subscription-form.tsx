@@ -34,10 +34,10 @@ export function SubscriptionForm({
   return (
     <FormShell
       form={form}
-      title={req.id ? 'Edit ' + label.toLowerCase() : label}
+      title={req.id ? 'Edit subscription' : 'New subscription'}
       ready={true}
-      action="Save"
-      saved="Saved to your money book"
+      action="Save subscription"
+      saved="Subscription saved"
       command={(f) => subscriptionCommand(f, base)}
     >
       {

@@ -26,10 +26,10 @@ export function ProjectForm({
   return (
     <FormShell
       form={form}
-      title={req.id ? 'Edit ' + label.toLowerCase() : label}
+      title={req.id ? 'Edit trip or project' : 'New trip or project'}
       ready={true}
-      action="Save"
-      saved="Saved to your money book"
+      action="Save trip or project"
+      saved="Trip or project saved"
       command={(f) => projectCommand(f, base, people)}
     >
       {
@@ -60,7 +60,7 @@ export function ProjectForm({
             <DateInput name={entryField.end} defaultValue={proj?.end} />
           </Field>
           <Amount label="Planned budget (₹)" name={entryField.goal} initial={proj?.goal} required={false} />
-          <TintPicker label="Accent color" name={entryField.color} initial={proj?.color ?? '#766589'} />
+          <TintPicker label="Accent colour" name={entryField.color} initial={proj?.color ?? '#766589'} />
           <fieldset className="wide check-grid">
             <legend>People involved</legend>
             {people.length ? (

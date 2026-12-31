@@ -15,7 +15,7 @@ export function MonthReport({ rolls, openMonth }: { rolls: ReportRollup[]; openM
             <strong>{monthName(r.month)}</strong>
             <Money value={r.spend} />
             <Button tone="text" onClick={() => openMonth(r.month)}>
-              Journal (all entry types)
+              View entries
             </Button>
           </li>
         ))}

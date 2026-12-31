@@ -45,7 +45,6 @@ export function Activity(p: ScreenProps) {
     <>
       <Section
         title="Activity."
-        description="Every movement, in one dependable ledger."
         action={<Button onClick={() => p.open({ kind: 'batch' })}>Batch entry</Button>}
       />
       <Panel className="flush filter-panel">

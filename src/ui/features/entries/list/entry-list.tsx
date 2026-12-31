@@ -87,9 +87,12 @@ function QueryTotals({
         <div className="matched-summary" role="status">
           <strong>{sum(aggregate.map((row) => row.entries))} matched entries</strong>
           <span>
-            Own spending {fmt(sum(aggregate.map((row) => row.spend)))} · Income{' '}
-            {fmt(sum(aggregate.map((row) => row.income)))} · Cash in {fmt(sum(aggregate.map((row) => row.cashIn)))} ·
-            Cash out {fmt(sum(aggregate.map((row) => row.cashOut)))}
+            Personal spending: {fmt(sum(aggregate.map((row) => row.spend)))}. Income:{' '}
+            {fmt(sum(aggregate.map((row) => row.income)))}.
+            <small>
+              Cash in: {fmt(sum(aggregate.map((row) => row.cashIn)))}. Cash out:{' '}
+              {fmt(sum(aggregate.map((row) => row.cashOut)))}.
+            </small>
             <small>
               All matches, not just the displayed page. Refunds reduce personal spending. Entries you corrected or took
               back on their own date stay listed, but are not counted.
@@ -255,14 +258,14 @@ function QueryPage({
                       <span>
                         <strong>{entry.label}</strong>
                         <small>
-                          {dateName(entry.day, true)}
-                          {entry.time ? ' · ' + entry.time : ''} · {entryNames[entry.kind]}
+                          {entryNames[entry.kind]} on {dateName(entry.day, true)}
+                          {entry.time ? ' at ' + entry.time : ''}
                           {afterClose(entry, movementCycle?.after)
-                            ? ' · After statement close'
+                            ? ' (after statement close)'
                             : onNextBill(entry, movementAccount)
-                              ? ' · On the next bill'
+                              ? ' (on the next bill)'
                               : ''}
-                          {gone ? ' · ' + voidedNames[gone] : ''}
+                          {gone ? ', ' + voidedNames[gone].toLowerCase() : ''}
                         </small>
                       </span>
                       <Money value={delta} className={delta > 0 ? 'positive' : ''} />
@@ -278,7 +281,7 @@ function QueryPage({
         </div>
       )}
       {!rows.length && !loading && !error && (
-        <Empty title={empty} description="Entries that match this view will appear here." />
+        <Empty title={empty} description="Try adjusting the filters or date range." />
       )}
       <div className="query-foot" aria-live="polite">
         {updating

@@ -1,5 +1,6 @@
 import { monthlyCost } from '../../../domain/planning/subscriptions'
 import { ChevronRight } from 'lucide-react'
+import { cadenceLabels, subscriptionStatusLabels } from '../../shared/core/labels'
 import { dateName } from '../../../domain/core/math'
 import { Add, Badge, Empty, Money, Panel, Section } from '../../shared/components/panels'
 import { reminderState } from '../../shared/device/reminders'
@@ -18,7 +19,6 @@ export function Subscriptions(p: ScreenProps) {
     <>
       <Section
         title="Subscriptions."
-        description="Keep an intentional list of the software and services you pay for."
         action={<Add label="Add subscription" click={() => p.open({ kind: 'subscription' })} />}
       />
       <div className="number-band halved">
@@ -27,7 +27,7 @@ export function Subscriptions(p: ScreenProps) {
           <strong>{active.length}</strong>
         </div>
         <div>
-          <small>Monthly equivalent · estimate</small>
+          <small>Estimated monthly cost</small>
           <Money value={monthly} />
         </div>
       </div>
@@ -52,19 +52,23 @@ export function Subscriptions(p: ScreenProps) {
                 <div>
                   <strong>{s.name}</strong>
                   <small>
-                    {p.data.catalog.categories.find((c) => c.id === s.category)?.name} ·{' '}
-                    {p.data.accounts.find((a) => a.id === s.account)?.name}
+                    {[
+                      p.data.catalog.categories.find((c) => c.id === s.category)?.name,
+                      p.data.accounts.find((a) => a.id === s.account)?.name,
+                    ]
+                      .filter(Boolean)
+                      .join(', ')}
                   </small>
                   <small>
-                    {s.lastPaid ? 'Last recorded ' + dateName(s.lastPaid, true) + ' · ' : ''}
-                    {s.cadence.charAt(0).toUpperCase() + s.cadence.slice(1)}
+                    {cadenceLabels[s.cadence]}
+                    {s.lastPaid ? ', last paid ' + dateName(s.lastPaid, true) : ''}
                   </small>
                 </div>
                 <div>
                   {s.status === 'active' ? (
                     s.next < p.day && <Badge tone="amber">Overdue</Badge>
                   ) : (
-                    <Badge>{s.status === 'paused' ? 'Paused' : 'Cancelled'}</Badge>
+                    <Badge>{subscriptionStatusLabels[s.status]}</Badge>
                   )}
                   <small>Next: {dateName(s.next, true)}</small>
                 </div>

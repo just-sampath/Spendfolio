@@ -28,16 +28,15 @@ export function ReconcileForm({
       form={form}
       title={title}
       ready={true}
-      action="Confirm reconciliation"
-      saved="Saved to your audit history"
+      action="Confirm balance"
+      saved="Account balance confirmed"
       command={(f) => reconcileCommand(f, base, account)}
-      footer="Only confirmed, on-device records"
     >
       {' '}
       <>
         <p className="notice wide">
-          {account?.name} · Current recorded balance {fmt(account?.balance ?? 0)}. Enter the actual confirmed balance;
-          Spendfolio records only the difference as a separate audited adjustment.
+          Current recorded balance for {account?.name}: {fmt(account?.balance ?? 0)}. Enter the actual confirmed
+          balance; Spendfolio records only the difference as a separate audited adjustment.
         </p>
         <Field label="Confirmed balance (₹)" hint={owes(account?.kind) ? signHint : undefined}>
           <DecimalInput

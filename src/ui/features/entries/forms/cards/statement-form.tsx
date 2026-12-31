@@ -32,10 +32,10 @@ export function StatementForm({
   return (
     <FormShell
       form={form}
-      title={req.id ? 'Edit ' + label.toLowerCase() : label}
+      title={req.id ? 'Edit statement' : 'Add statement'}
       ready={true}
-      action="Save"
-      saved="Saved to your money book"
+      action="Save statement"
+      saved="Statement saved"
       command={(f) => statementCommand(f, base, selectedCard)}
     >
       {

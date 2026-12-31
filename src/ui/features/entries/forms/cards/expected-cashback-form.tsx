@@ -29,10 +29,9 @@ export function ExpectedCashbackForm({
       form={form}
       title={title}
       ready={ready}
-      action="Save"
-      saved="Saved to your money book"
+      action="Save expectation"
+      saved="Expected cashback updated"
       command={(f) => expectedCashbackCommand(f, base, req.purchase)}
-      footer="On-device records only"
     >
       {!ready && (
         <div className="wide">

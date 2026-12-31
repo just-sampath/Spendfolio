@@ -315,7 +315,6 @@ function MoneyBook({
                     {route === 'settings' && (
                       <Settings
                         ledger={ledger}
-                        day={day}
                         demo={demo}
                         data={props.data}
                         remindersFailed={remindersFailed}

@@ -39,7 +39,7 @@ export function MonthReview({
             See insights <ArrowRight size={15} />
           </Button>
         </div>
-        <p className="muted">{monthName(month)} · personal spending and income</p>
+        <p className="muted">Personal spending and income for {monthName(month)}</p>
         <div className="summary-rail">
           <div>
             <span>Personal spending</span>

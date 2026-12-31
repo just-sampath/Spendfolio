@@ -54,10 +54,9 @@ export function RequoteForm({ form }: { form: FormProps<Extract<FormRequest, { k
       form={form}
       title={title}
       ready={true}
-      action="Save"
-      saved="Saved to your audit history"
+      action="Save instalments"
+      saved="Instalment schedule updated"
       command={(f) => requoteCommand(f, base, pendingRows, plan)}
-      footer="Only confirmed, on-device records"
     >
       {' '}
       <>
@@ -74,7 +73,7 @@ export function RequoteForm({ form }: { form: FormProps<Extract<FormRequest, { k
         {pendingRows.map((row, i) => (
           <fieldset className="wide schedule-editor" key={row.id}>
             <legend>
-              Instalment {i + 1} · {dateName(row.due, true)}
+              Instalment {i + 1} due {dateName(row.due, true)}
             </legend>
             <Field label="Due date">
               <DateInput required name={scheduleField('due', row.id)} defaultValue={row.due} />

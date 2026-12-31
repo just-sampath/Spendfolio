@@ -212,7 +212,7 @@ export function BulkMissing({
         <div className="form-actions validate-bulk-actions">
           {!!selected.length && (
             <p className="caption">
-              {selected.length} selected · {fmt(Math.abs(currentSum))} net {currentSum < 0 ? 'credit' : 'charge'}
+              {selected.length} selected for {fmt(Math.abs(currentSum))} net {currentSum < 0 ? 'credit' : 'charge'}
             </p>
           )}
           <Button disabled={busy} onClick={close}>

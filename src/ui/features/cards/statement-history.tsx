@@ -46,12 +46,14 @@ export function StatementHistory({
                 <div>
                   <strong>{statement.name}</strong>
                   <small>
-                    {dateName(statement.start)} to {dateName(statement.close)} · Due {dateName(statement.due)}
+                    {dateName(statement.start)} to {dateName(statement.close)}, due {dateName(statement.due)}
                   </small>
                   <small>
                     {saved ? 'Saved on close: ' : 'Recorded on close: '}
-                    {fmt(Math.max(0, -checked.ledger))} · Paid {fmt(statement.paid)} · Issuer credit{' '}
-                    {fmt(statement.creditApplied ?? 0)}
+                    {fmt(Math.max(0, -checked.ledger))}
+                  </small>
+                  <small>
+                    Paid {fmt(statement.paid)}, issuer credit {fmt(statement.creditApplied ?? 0)}
                   </small>
                 </div>
                 <Badge tone={status === 'matches' || status === 'rounded' ? 'green' : 'amber'}>

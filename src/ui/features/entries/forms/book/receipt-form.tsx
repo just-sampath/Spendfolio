@@ -23,10 +23,9 @@ export function ReceiptForm({
       form={form}
       title={title}
       ready={true}
-      action="Save"
-      saved="Encrypted attachment saved"
+      action="Attach receipt"
+      saved="Receipt attached"
       command={(f) => receiptCommand(f, base, req.source)}
-      footer="Only confirmed, on-device records"
     >
       {' '}
       <>

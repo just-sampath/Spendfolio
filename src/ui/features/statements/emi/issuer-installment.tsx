@@ -128,9 +128,9 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
     setBusy(true)
     try {
       if (mode === 'choose' && match)
-        await act(installmentAction(match, row.day, posting), 'Actual installment recorded and verified.')
+        await act(installmentAction(match, row.day, posting), 'Actual instalment recorded and verified.')
       else if (mode === 'running' && terms)
-        await act(adoptAction(terms, posting), 'Existing EMI debt and actual installment recorded.')
+        await act(adoptAction(terms, posting), 'Existing EMI debt and actual instalment recorded.')
     } finally {
       setBusy(false)
     }
@@ -142,26 +142,26 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
       <header>
         <ReceiptText size={18} />
         <div>
-          <strong>Issuer installment{evidence.index ? ' ' + evidence.index + ' of ' + evidence.count : ''}</strong>
+          <strong>Issuer instalment{evidence.index ? ' ' + evidence.index + ' of ' + evidence.count : ''}</strong>
           <p className="caption">
-            {fmt(amount)} on this statement · {date(row.day)}
-            {evidence.reference ? ' · Ref ' + evidence.reference : ''}
+            {fmt(amount)} on this statement, dated {date(row.day)}
+            {evidence.reference ? ', reference ' + evidence.reference : ''}
           </p>
         </div>
       </header>
       {!combined && <Components parts={parts} />}
       {!usable ? (
         <p className="notice">
-          This component is not enough to establish an installment. Find the corresponding printed principal before
+          This component is not enough to establish an instalment. Find the corresponding printed principal before
           recording it.
         </p>
       ) : used(view, refs) ? (
         <p className="notice">
-          Part of this installment is already linked. Check the existing decision before recording anything else.
+          Part of this instalment is already linked. Check the existing decision before recording anything else.
         </p>
       ) : already.length > 0 ? (
         <p className="notice">
-          A matching actual installment is already in your book. Use Link existing below so it is not posted twice.
+          A matching actual instalment is already in your book. Use Link existing below so it is not posted twice.
         </p>
       ) : (
         <>
@@ -199,14 +199,14 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
           {mode === 'new' && (
             <p className="caption">
               {sameKnown
-                ? 'A plan with this issuer reference already exists. An earlier installment may already be included in its opening balance. Check that plan before posting.'
-                : 'For a new EMI, start with its original purchase and conversion credit. This installment alone does not create a purchase or new debt.'}
+                ? 'A plan with this issuer reference already exists. An earlier instalment may already be included in its opening balance. Check that plan before posting.'
+                : 'For a new EMI, start with its original purchase and conversion credit. This instalment alone does not create a purchase or new debt.'}
             </p>
           )}
           {(mode === 'choose' || mode === 'running') && (
             <form autoComplete="off" className="review-issuer-form" onSubmit={submit} onChange={() => setError('')}>
               {mode === 'choose' && (
-                <Field label="Installment on an existing plan">
+                <Field label="Instalment on an existing plan">
                   <Select
                     value={pick}
                     required
@@ -217,10 +217,11 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
                       setConfirmed(false)
                     }}
                   >
-                    <option value="">Choose the plan and installment</option>
+                    <option value="">Choose the plan and instalment</option>
                     {pending.map((x) => (
                       <option key={choiceId(x.plan, x.installment.id)} value={choiceId(x.plan, x.installment.id)}>
-                        {x.plan.name} · #{x.index} · {date(x.installment.due)} · expected {fmt(billTotal(x.expected))}
+                        {x.plan.name} (instalment {x.index} due {date(x.installment.due)}, expected{' '}
+                        {fmt(billTotal(x.expected))})
                       </option>
                     ))}
                   </Select>
@@ -229,8 +230,8 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
               {mode === 'running' && (
                 <>
                   <p className="caption">
-                    Bring in only the principal still owed before this installment. The original purchase and
-                    already-paid installments stay outside this book.
+                    Bring in only the principal still owed before this instalment. The original purchase and
+                    already-paid instalments stay outside this book.
                   </p>
                   <TermsFields
                     draft={draft}
@@ -265,7 +266,7 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
                   ) : (
                     estimate && (
                       <p className="caption">
-                        Plan estimate {fmt(billTotal(estimate))} · actual issuer components {fmt(amount)}.
+                        Plan estimate: {fmt(billTotal(estimate))}. Amount on the statement: {fmt(amount)}.
                       </p>
                     )
                   )}
@@ -281,7 +282,7 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
                     }}
                     disabled={disabled || busy}
                   />
-                  <Field label="Issuer's remaining principal after this installment (₹), if known">
+                  <Field label="Issuer's remaining principal after this instalment (₹), if known">
                     <DecimalInput
                       value={remaining}
                       disabled={disabled || busy}
@@ -296,7 +297,7 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
                     disabled={disabled || busy}
                     onChange={(e) => setConfirmed(e.target.checked)}
                   >
-                    I checked the issuer terms and actual amount for this installment.
+                    I checked the issuer terms and actual amount for this instalment.
                   </Tick>
                   {error && (
                     <p className="notice error" role="alert">
@@ -304,7 +305,7 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
                     </p>
                   )}
                   <Button type="submit" tone="primary" disabled={!enable}>
-                    {busy ? 'Saving…' : mode === 'running' ? 'Bring in EMI debt' : 'Record actual installment'}
+                    {busy ? 'Saving…' : mode === 'running' ? 'Bring in EMI debt' : 'Record actual instalment'}
                   </Button>
                 </>
               )}

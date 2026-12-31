@@ -30,10 +30,10 @@ export function BudgetForm({
   return (
     <FormShell
       form={form}
-      title={req.id ? 'Edit ' + label.toLowerCase() : label}
+      title={req.id ? 'Edit monthly budget' : 'New monthly budget'}
       ready={true}
-      action="Save"
-      saved="Saved to your money book"
+      action="Save budget"
+      saved="Budget saved"
       command={(f) => budgetCommand(f, base, budget)}
     >
       {

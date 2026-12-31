@@ -3,7 +3,7 @@ import type { Reconciliation } from '../../../domain/core/model'
 import { holdingKinds } from '../../../domain/core/model'
 import { dateName, fmt, sum } from '../../../domain/core/math'
 import { Add, AccountIcon, Badge, Empty, Money, Panel, Section } from '../../shared/components/panels'
-import { accountLabels } from '../../shared/core/labels'
+import { accountLabels, cadenceLabels } from '../../shared/core/labels'
 import { ReadNotice, useRead } from '../../shared/components/reading'
 import { CheckRecord } from '../entries/list/check-record'
 import type { ScreenProps } from '../../shared/core/types'
@@ -24,7 +24,7 @@ export function Holdings(p: ScreenProps) {
     <>
       <Section
         title="Holdings."
-        description="Manual valuations and schedules for investments, fixed deposits and insurance."
+        description="You enter these values yourself."
         action={<Add label="New holding account" click={() => p.open({ kind: 'account', entryKind: 'investment' })} />}
       />
       <div className="number-band halved">
@@ -64,16 +64,16 @@ export function Holdings(p: ScreenProps) {
                 <Money value={a.balance} />
                 <div className="account-actions">
                   <Button tone="text" onClick={() => setValuationAccount(a.id)}>
-                    Valuation records
+                    Past values
                   </Button>
                   <Button tone="text" onClick={() => p.navigate('activity', { account: a.id, kind: 'valuation' })}>
-                    History
+                    Valuation entries
                   </Button>
                   <Button
                     size="compact"
                     onClick={() => p.open({ kind: 'entry', entryKind: 'valuation', account: a.id })}
                   >
-                    Valuation
+                    Update value
                   </Button>
                 </div>
               </li>
@@ -84,18 +84,14 @@ export function Holdings(p: ScreenProps) {
       {selectedHolding && (
         <Panel
           className="separate"
-          title={'Valuation records · ' + selectedHolding.name}
+          title={'Past values for ' + selectedHolding.name}
           action={
             <Button tone="text" onClick={() => setValuationAccount('')}>
-              Hide records
+              Hide past values
             </Button>
           }
         >
-          <ReadNotice
-            read={valuationRead}
-            loading="Reading valuation records…"
-            updating="Updating valuation records…"
-          />
+          <ReadNotice read={valuationRead} loading="Reading past values…" updating="Updating past values…" />
           {valuationRead.value &&
             (valuationRead.value.length ? (
               <ul className="simple-list" aria-busy={valuationRead.updating || undefined}>
@@ -106,14 +102,14 @@ export function Holdings(p: ScreenProps) {
                     rev={p.rev}
                     inspect={p.inspect}
                     record={record}
-                    title={dateName(record.day, true) + ' · ' + fmt(record.reported)}
-                    detail={'Previous recorded value ' + fmt(record.before) + ' · ' + record.note}
-                    open="Open posting"
+                    title={fmt(record.reported) + ' on ' + dateName(record.day, true)}
+                    detail={'Previous value: ' + fmt(record.before) + (record.note ? '. ' + record.note : '')}
+                    open="Open valuation entry"
                   />
                 ))}
               </ul>
             ) : (
-              !valuationRead.updating && <p className="muted">No absolute valuations recorded for this account.</p>
+              !valuationRead.updating && <p className="muted">No past values recorded for this account.</p>
             ))}
         </Panel>
       )}
@@ -139,7 +135,7 @@ export function Holdings(p: ScreenProps) {
                   ) : (
                     <Money value={h.expected} />
                   )}
-                  <small>{h.cadence ?? 'Manual'}</small>
+                  <small>{h.cadence ? cadenceLabels[h.cadence] : 'Manual'}</small>
                 </div>
                 <div className="inline-actions">
                   {p.data.accounts.find((a) => a.id === h.account)?.kind === 'insurance' && (

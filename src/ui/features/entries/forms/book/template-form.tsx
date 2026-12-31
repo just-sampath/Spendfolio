@@ -33,10 +33,10 @@ export function TemplateForm({
   return (
     <FormShell
       form={form}
-      title={req.id ? 'Edit ' + label.toLowerCase() : label}
+      title={req.id ? 'Edit template' : 'New template'}
       ready={true}
-      action="Save"
-      saved="Saved to your money book"
+      action="Save template"
+      saved="Template saved"
       command={(f) => templateCommand(f, base)}
     >
       {

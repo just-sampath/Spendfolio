@@ -21,7 +21,7 @@ export const accOpts = (a: Account[]) =>
     .filter((a) => !a.archived)
     .map((a) => (
       <option value={a.id} key={a.id}>
-        {a.name} · {accountLabels[a.kind]}
+        {a.name} ({accountLabels[a.kind]})
       </option>
     ))
 export const peopleOpts = (a: Account[]) =>
@@ -154,7 +154,7 @@ export function FundingRows({
             {remainder === undefined
               ? 'Enter the exact amount from each account; all sources must add up to the expense.'
               : remainder === 0
-                ? 'Fully allocated · ' + fmt(total!)
+                ? fmt(total!) + ' fully allocated'
                 : remainder > 0
                   ? fmt(remainder) + ' remaining to allocate'
                   : fmt(-remainder) + ' over the expense amount'}
@@ -162,7 +162,7 @@ export function FundingRows({
         ))}
       {mode === 'payment' && total !== undefined && (
         <p className="allocation-hint" role="status">
-          Total payment · {fmt(total)}
+          Total payment: {fmt(total)}
         </p>
       )}
       {cards.map((a) => (
@@ -252,7 +252,7 @@ export function ShareRows({
             fmt(-own) + ' over the expense amount'
           ) : (
             <>
-              Your share <strong>{fmt(own)}</strong> · Requested repayment {fmt(total!)}
+              Your share: <strong>{fmt(own)}</strong>. Requested repayment: {fmt(total!)}.
             </>
           )}
         </p>
@@ -274,7 +274,7 @@ export function Rows({ day, card = false }: { day: string; card?: boolean }) {
       <div className="form-set-head">
         <span>Exact lender rows</span>
         <Button tone="text" onClick={() => rows.length < 360 && setRows([...rows, next.current++])}>
-          <Plus size={16} /> Add installment
+          <Plus size={16} /> Add instalment
         </Button>
       </div>
       {rows.map((id, i) => (
@@ -294,7 +294,7 @@ export function Rows({ day, card = false }: { day: string; card?: boolean }) {
           {rows.length > 1 && (
             <Button
               tone="icon"
-              aria-label={'Remove installment ' + (i + 1)}
+              aria-label={'Remove instalment ' + (i + 1)}
               onClick={() => setRows(rows.filter((k) => k !== id))}
             >
               <Trash2 size={16} />
@@ -328,7 +328,7 @@ export function Categories({ catalog }: { catalog: ScreenProps['data']['catalog'
           </Tick>
           <TintPicker
             name={entryField.catColor}
-            label={(row.name || 'New category ' + (i + 1)) + ' color'}
+            label={(row.name || 'New category ' + (i + 1)) + ' colour'}
             initial={row.tint}
             compact
           />

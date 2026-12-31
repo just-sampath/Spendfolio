@@ -24,10 +24,10 @@ export function PointsForm({
   return (
     <FormShell
       form={form}
-      title={label}
+      title="Record reward points"
       ready={true}
-      action="Save"
-      saved="Saved to your money book"
+      action="Save points"
+      saved="Reward points recorded"
       command={(f) => pointsCommand(f, base)}
     >
       {

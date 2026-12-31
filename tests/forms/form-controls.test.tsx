@@ -548,7 +548,7 @@ const forms: Record<Exclude<FormMode, 'entry'>, Cases> = {
     return [
       opened({ kind: 'plan' }, linked + 'inst-count inst-due×2 inst-principal×2 inst-interest×2 inst-fee×2', {
         steps: [link('selectPurchase', recentEntryLink(bought))],
-        redraw: inside(Rows, press('Add installment')),
+        redraw: inside(Rows, press('Add instalment')),
         fill: {
           ...offer,
           'inst-due': ['2027-01-05', '2027-02-05'],

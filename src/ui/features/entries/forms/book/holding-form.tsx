@@ -25,10 +25,10 @@ export function HoldingForm({
   return (
     <FormShell
       form={form}
-      title={req.id ? 'Edit ' + label.toLowerCase() : label}
+      title={req.id ? 'Edit holding schedule' : 'New holding schedule'}
       ready={true}
-      action="Save"
-      saved="Saved to your money book"
+      action="Save schedule"
+      saved="Holding schedule saved"
       command={(f) => holdingCommand(f, base)}
     >
       {

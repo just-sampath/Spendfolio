@@ -41,7 +41,7 @@ export function ClosingDayPayments({
       </p>
       {found.map((e) => (
         <Button key={e.id} tone="text" onClick={() => inspect(e)}>
-          {e.label} · {fmt(e.amount)} <ChevronRight size={14} />
+          {e.label} ({fmt(e.amount)}) <ChevronRight size={14} />
         </Button>
       ))}
     </div>
@@ -50,7 +50,7 @@ export function ClosingDayPayments({
 const EntryLinks = ({ inspect, entries }: { inspect: ScreenProps['inspect']; entries: Entry[] }) =>
   entries.map((e) => (
     <Button key={e.id} tone="text" onClick={() => inspect(e)}>
-      {e.label} · {fmt(e.amount)} · {dateName(e.day)} <ChevronRight size={14} />
+      {e.label} ({fmt(e.amount)} on {dateName(e.day)}) <ChevronRight size={14} />
     </Button>
   ))
 /** Payments and credits that a changed closing date took off this bill. */
@@ -146,7 +146,7 @@ export function ClosingDateEffect({
       <ul>
         {found.map((e) => (
           <li key={e.id}>
-            {e.label} · {fmt(e.amount)} · {dateName(e.day)}
+            {e.label} ({fmt(e.amount)} on {dateName(e.day)})
           </li>
         ))}
       </ul>

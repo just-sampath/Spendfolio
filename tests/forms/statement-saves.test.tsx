@@ -37,7 +37,7 @@ const friend = (book: Book) => book.account('ann', 'person')
 async function postForm(review: Review, kind: ReviewPosting['kind'], steps: Step[] = [], editor: Step[] = []) {
   const { tree } = await ui.rowEditor(review, 'row:1', [ui.click('Record new'), ...editor])
   const props = ui.childProps(tree, PostForm)
-  const choose = ui.set('Posting type', kind)
+  const choose = ui.set('Entry type', kind)
   return settled(() => PostForm(props), [choose, ...steps, ui.tick('Post and link this movement.')])
 }
 type Form = Awaited<ReturnType<typeof postForm>>
@@ -58,7 +58,7 @@ async function assertPosted(review: Review, stored: Entry, as: string, delta: nu
     [stored.id, stored.day, delta],
   )
 }
-const common = ['Posting type', 'Ledger description', 'Effective date', 'Local transaction time']
+const common = ['Entry type', 'Ledger description', 'Effective date', 'Local transaction time']
 const confirmation = 'I checked the type, date, time and amount. This is not already in the ledger. Post and link this movement.'
 
 test('a purchase keeps its printed date and time, category, trip and exact paise', async () => {
@@ -325,10 +325,10 @@ async function emiForm(review: Review, refs: Parameters<typeof PostForm>[0]['ref
     ...{ types: ['emi'], grouped: refs.length > 1, disabled: false, save: review.confirm, distinct: false },
     manual: () => assert.fail('No manual entry is opened.'),
   }
-  const start = [ui.set('Posting type', 'emi'), ui.set('Converted card EMI', 'phone')]
+  const start = [ui.set('Entry type', 'emi'), ui.set('Converted card EMI', 'phone')]
   return settled(() => PostForm(props), [...start, ...steps, ui.tick('Post and link this movement.')])
 }
-const emiCaptions = [...common, 'Converted card EMI', 'Installment to post']
+const emiCaptions = [...common, 'Converted card EMI', 'Instalment to post']
 const remaining = "Issuer's remaining principal (₹), if known"
 
 test('a billed EMI keeps each typed component and the issuer’s remaining principal', async () => {

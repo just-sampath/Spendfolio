@@ -18,7 +18,7 @@ export function BookPreferences({
     <>
       <Panel
         className="separate"
-        title="Ledger preferences"
+        title="Entry preferences"
         action={
           <Button onClick={() => open({ kind: 'catalog' })}>
             <Tags size={17} /> Edit categories &amp; suggestions
@@ -33,7 +33,7 @@ export function BookPreferences({
             ))}
         </div>
         <p className="caption">
-          Personalize categories, merchant and tag suggestions. Entry details can be edited without changing any money
+          Personalise categories, merchant and tag suggestions. Entry details can be edited without changing any money
           movement.
         </p>
       </Panel>

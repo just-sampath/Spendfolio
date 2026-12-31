@@ -43,7 +43,7 @@ export function CashbackTracking({
               {actualCredits.map((credit) => (
                 <li key={credit.id}>
                   <Button tone="text" onClick={() => openEntry(credit.id)}>
-                    {credit.label} · {dateName(credit.day, true)} · {fmt(credit.amount)}
+                    {credit.label} ({fmt(credit.amount)} on {dateName(credit.day, true)})
                   </Button>
                 </li>
               ))}

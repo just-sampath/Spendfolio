@@ -32,10 +32,10 @@ export function PlanForm({ form, label }: { form: FormProps<Extract<FormRequest,
   return (
     <FormShell
       form={form}
-      title={label}
+      title="New repayment plan"
       ready={true}
-      action="Save"
-      saved="Saved to your money book"
+      action="Save plan"
+      saved="Repayment plan saved"
       command={(f) => {
         requirePurchaseSelection(f, purchaseLink, req.purchase)
         return planCommand(f, base, cardMode, certainty, req.purchase)
@@ -85,7 +85,7 @@ export function PlanForm({ form, label }: { form: FormProps<Extract<FormRequest,
             <Rows day={formDate} card={cardMode} />
           ) : (
             <>
-              <Field label="Installments">
+              <Field label="Instalments">
                 <NumberInput name={entryField.count} min={1} max={360} defaultValue={6} required />
               </Field>
               <Field label="First due">

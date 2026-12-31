@@ -106,7 +106,7 @@
 .validate-bulk-actions{flex-wrap:wrap}
 .validate-bulk-actions p{margin:0;margin-inline-end:auto}
 .validate-undo-summary{margin:0;padding-inline-start:1.4rem;display:grid;gap:.3rem}
-.statement-preferences .form-grid{align-items:end}
+.statement-preferences .form-grid{align-items:end;margin-block-start:var(--space-md)}
 @media(max-width:600px){
   .statement-review-dialog.modal{width:calc(100% - 12px);max-width:100%}
   .review-meters{row-gap:.55rem}

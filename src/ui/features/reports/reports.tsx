@@ -55,7 +55,6 @@ export function Reports(p: ScreenProps) {
     <>
       <Section
         title="Insights"
-        description="Look back over your cash flow, category spending and account composition."
         action={
           <Button disabled={!rolls?.length || read.updating} onClick={exportTotals}>
             <ArrowDownToLine size={17} /> Export totals CSV

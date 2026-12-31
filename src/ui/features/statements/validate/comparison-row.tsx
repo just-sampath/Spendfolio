@@ -25,14 +25,15 @@ const statusNames = Object.fromEntries(statuses.map((s) => [s.id, s])) as Record
 function When({ day, time, filled }: { day: string; time?: string; filled?: boolean }) {
   return (
     <span className="validate-when">
-      {dateName(day, true)} <span aria-hidden="true">·</span>{' '}
+      {dateName(day, true)}
       {time ? (
         <>
+          {' at '}
           {time === '00:00' && !filled ? time : displayTime(time)}
           {filled && <span className="validate-filled">, filled in</span>}
         </>
       ) : (
-        'Time not printed'
+        ' (time not available)'
       )}
     </span>
   )
@@ -50,8 +51,8 @@ function SourceLine({ row, statement }: { row?: StatementImportRow; statement: S
       </div>
       <When day={row.day} time={printedTime(row, statement)} />
       <small className="validate-note">
-        Row {rowNumber(row.id)} · PDF page {row.page}
-        {row.postedDay && ' · Posted ' + dateName(row.postedDay)}
+        Row {rowNumber(row.id)} on PDF page {row.page}
+        {row.postedDay && ', posted ' + dateName(row.postedDay)}
       </small>
     </>
   )
@@ -91,12 +92,12 @@ function BookLine({
         <small className="validate-note">Counts in your book on {dateName(entry.day, true)}</small>
       )}
       <small className="validate-note">
-        {suggested ? 'Suggested · ' : ''}
+        {suggested ? 'Suggested: ' : ''}
         {entryNames[entry.kind]}
         {component !== undefined
-          ? ' · linked component; ' + fmt(Math.abs(total)) + ' total card movement'
+          ? ', linked component of ' + fmt(Math.abs(total)) + ' total card movement'
           : amount !== entry.amount
-            ? ' · ' + fmt(entry.amount) + ' full transaction'
+            ? ' (' + fmt(entry.amount) + ' full transaction)'
             : ''}
       </small>
     </>
@@ -153,7 +154,7 @@ export function ComparisonRow({
       <div className="validate-row-foot">
         <Badge tone={config.tone}>
           <Icon size={14} aria-hidden="true" /> {config.name}
-          {item.committed && item.status === 'matched' ? ' · verified' : ''}
+          {item.committed && item.status === 'matched' ? ' (verified)' : ''}
         </Badge>
         {item.reason && <span className="validate-note">{item.reason}</span>}
         {item.settlement && (

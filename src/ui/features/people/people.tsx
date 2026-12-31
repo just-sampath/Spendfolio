@@ -3,6 +3,7 @@ import { balances } from '../../../data/core/queries'
 import type { Page } from '../../../data/core/repository'
 import type { Obligation } from '../../../domain/core/model'
 import { dateName, fmt } from '../../../domain/core/math'
+import { obligationLabels } from '../../shared/core/labels'
 import { Add, Empty, Money, Panel, Section } from '../../shared/components/panels'
 import { ReadNotice, useRead } from '../../shared/components/reading'
 import type { ScreenProps } from '../../shared/core/types'
@@ -62,9 +63,9 @@ function OpenObligations({
             <li key={obligation.id}>
               <div>
                 <strong>{obligation.label}</strong>
+                <small>{obligation.remaining > 0 ? 'Owed to you' : 'You owe'}</small>
                 <small>
-                  {obligation.remaining > 0 ? 'Owed to you' : 'You owe'} · {obligation.kind} ·{' '}
-                  {dateName(obligation.day, true)}
+                  {obligationLabels[obligation.kind]} on {dateName(obligation.day, true)}
                 </small>
               </div>
               <Money value={Math.abs(obligation.remaining)} />
@@ -111,7 +112,6 @@ export function People(p: ScreenProps) {
     <>
       <Section
         title="Shared money."
-        description="Reimbursements, lending and borrowing, separate from your real cash."
         action={
           <Add
             tone={person ? 'secondary' : 'primary'}
@@ -148,7 +148,7 @@ export function People(p: ScreenProps) {
                     <span>
                       <strong>{a.name}</strong>
                       <small>
-                        {fmt(a.receivable ?? Math.max(0, a.balance))} to receive ·{' '}
+                        {fmt(a.receivable ?? Math.max(0, a.balance))} to receive,{' '}
                         {fmt(a.payable ?? Math.max(0, -a.balance))} to repay
                       </small>
                     </span>
@@ -190,7 +190,7 @@ export function People(p: ScreenProps) {
                 </Button>
               </div>
               <p className="caption">
-                Incoming and outgoing obligations stay separate; the net balance does not prevent a valid repayment.
+                What they owe you and what you owe them are listed separately. You can settle either one.
               </p>
               <OpenObligations
                 key={person.id + ':' + p.rev}

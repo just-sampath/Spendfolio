@@ -43,11 +43,13 @@ function StagedImport({
             ? 'Closed ' + reviewDate(item.data.period.close)
             : item.data.period.statementDate
               ? 'Statement dated ' + reviewDate(item.data.period.statementDate)
-              : 'Cycle not read'}{' '}
-          · {item.data.rows.length} rows · Saved {reviewDate(item.stagedOn)}
-          {item.discarded?.reusedBy ? ' · Reused in a new review' : ''}
-          {status?.phase ? ' · ' + status?.phase : ''}
+              : 'Closing date not read'}
         </small>
+        <small>
+          {item.data.rows.length} rows, saved {reviewDate(item.stagedOn)}
+        </small>
+        {item.discarded?.reusedBy && <small>Reused in a new review</small>}
+        {status?.phase && <small>{status.phase}</small>}
       </div>
 
       <Badge tone={status?.tone ?? 'soft'}>
@@ -60,7 +62,7 @@ function StagedImport({
           </Button>
           {status?.canDiscard && (
             <Button tone="text" onClick={discard}>
-              Discard unposted import
+              Discard this import
             </Button>
           )}
         </div>
@@ -113,8 +115,8 @@ export function CardStatementImports({
       <div className="statement-import-intro">
         <div>
           <p className="caption">
-            Read issuer PDFs on this device, including supported scans. Staging the PDF does not change balances.
-            Nothing posts without your confirmation.
+            Read card statements on this device, including supported scans. Your entries and balances change only when
+            you confirm changes in the review.
           </p>
         </div>
         <Button onClick={() => setOpen(true)}>
@@ -151,7 +153,7 @@ export function CardStatementImports({
       )}
       {discard && (
         <Modal
-          title="Discard unposted import?"
+          title="Discard this import?"
           close={() => {
             if (!discarding) setDiscard(undefined)
           }}
@@ -160,7 +162,7 @@ export function CardStatementImports({
             <p>
               The saved evidence, confirmed dates and earlier review decisions stay in your local history. You can
               choose a different PDF for this cycle or select this same PDF on the right card to start a fresh review.
-              No ledger entries or balances will change.
+              Your entries and balances will not change.
             </p>
             {discardError && (
               <p role="alert" className="notice error">

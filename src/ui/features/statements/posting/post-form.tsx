@@ -170,7 +170,7 @@ export function PostForm({
           {!types.length
             ? 'This row’s issuer type is not clear enough to create a new movement here. A credit is not automatically a payment.'
             : 'These lines do not share the same printed transaction date.'}{' '}
-          Check the original, use the appropriate ledger flow, then link the actual posting.
+          Check the original statement, record the entry in Spendfolio, then link it here.
         </p>
         <Button size="compact" disabled={disabled} onClick={() => manual('')}>
           Open Activity
@@ -199,7 +199,7 @@ export function PostForm({
         <span>New {charge(row) ? 'charge' : 'credit'} on this card</span>
         <strong>{fmt(amount)}</strong>
       </div>
-      <Field label="Posting type">
+      <Field label="Entry type">
         <Select
           required
           value={kind}

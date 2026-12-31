@@ -19,7 +19,7 @@ interface PartProps {
   busy: boolean
   link: (change: BillChange, done: string) => Promise<void>
 }
-const billName = (s: Statement) => s.name + ' · closed ' + dateName(s.close, true)
+const billName = (s: Statement) => s.name + ' (closed ' + dateName(s.close, true) + ')'
 
 function PaymentPart({ position: { closing, counted }, busy, link }: PartProps & { position: Position<'payment'> }) {
   return (
@@ -81,7 +81,7 @@ function CreditPart({
           <option value="">Choose…</option>
           {open.map((s) => (
             <option key={s.id} value={s.id}>
-              {billName(s)} · {fmt(remainingBill(s))} left
+              {billName(s)}, {fmt(remainingBill(s))} left
             </option>
           ))}
         </Select>

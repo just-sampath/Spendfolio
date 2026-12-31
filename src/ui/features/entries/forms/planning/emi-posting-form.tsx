@@ -17,14 +17,20 @@ export function EmiPostingForm({
   const plan = data.plans.find((x) => x.id === req.id),
     installment = plan?.installments.find((i) => i.id === req.schedule)
   const formDate = base.day
+  const copy = {
+    convert: ['Record conversion', 'EMI conversion recorded'],
+    bill: ['Record instalment', 'Issuer instalment recorded'],
+    offset: ['Record cashback', 'EMI cashback recorded'],
+    close: ['Record closure', 'EMI closure recorded'],
+  }[req.entryKind]
 
   return (
     <FormShell
       form={form}
-      title={postingTitles[req.entryKind] ?? label}
+      title={req.entryKind === 'bill' ? 'Record issuer instalment' : (postingTitles[req.entryKind] ?? label)}
       ready={true}
-      action="Save"
-      saved="Saved to your money book"
+      action={copy[0]}
+      saved={copy[1]}
       command={(f) => emiPostingCommand(f, base, req.entryKind, plan, installment)}
     >
       {plan?.cardTerms ? (

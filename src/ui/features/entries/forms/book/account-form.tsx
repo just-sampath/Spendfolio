@@ -2,6 +2,7 @@ import { typedMoney } from '../../fields/entry-amount'
 import { entryField, listed } from '../../field-contract'
 import { useRef, useState } from 'react'
 import type { Kind } from '../../../../../domain/core/model'
+import { holdingKinds } from '../../../../../domain/core/model'
 import { fmt, localTime } from '../../../../../domain/core/math'
 import { OwedCheck, owes, signHint } from '../../fields/owed-check'
 import { accountLabels } from '../../../../shared/core/labels'
@@ -29,14 +30,22 @@ export function AccountForm({
   const [openingText, setOpeningText] = useState('')
   const amountInput = useRef<HTMLInputElement>(null)
   const formDate = base.day
+  const noun =
+    accountKind === 'card'
+      ? 'card'
+      : accountKind === 'person'
+        ? 'person'
+        : holdingKinds.includes(accountKind)
+          ? 'holding account'
+          : 'account'
 
   return (
     <FormShell
       form={form}
-      title={req.id ? 'Edit ' + label.toLowerCase() : label}
+      title={(req.id ? 'Edit ' : 'New ') + noun}
       ready={true}
-      action="Save"
-      saved="Saved to your money book"
+      action={'Save ' + noun}
+      saved={noun[0].toUpperCase() + noun.slice(1) + ' saved'}
       command={(f) => accountCommand(f, base, accountKind, a)}
     >
       {

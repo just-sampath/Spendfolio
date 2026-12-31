@@ -24,6 +24,7 @@ export function CheckRecord({
   const read = useRead(record.entry, rev, () => entryNow(ledger, record.entry!))
   const entry = read.value
   const gone = entry?.voided?.how
+  const recordName = record.mode === 'valuation' ? 'valuation entry' : 'balance check'
   return (
     <li className={gone ? 'voided' : undefined}>
       <div>
@@ -31,7 +32,11 @@ export function CheckRecord({
         <small>
           {gone && <Badge>{voidedNames[gone]}</Badge>} {detail}
         </small>
-        <ReadNotice read={read} loading="Reading the balance check…" updating="Updating the balance check…" />
+        <ReadNotice
+          read={read}
+          loading={'Reading the ' + recordName + '…'}
+          updating={'Updating the ' + recordName + '…'}
+        />
       </div>
       <Money value={record.change} />
       {entry && (

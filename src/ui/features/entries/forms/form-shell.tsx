@@ -1,7 +1,7 @@
 import { Button } from '../../../shared/components/button'
 import { checkEditorSubmission } from '../field-contract'
 import type { FormEvent, ReactNode } from 'react'
-import { Check, ShieldCheck } from 'lucide-react'
+import { Check } from 'lucide-react'
 import type { Attachment, Command } from '../../../../domain/core/model'
 import { Modal } from '../../../shared/components/dialog'
 import type { BeginEditorSave, FormRequest, ScreenProps } from '../../../shared/core/types'
@@ -27,7 +27,6 @@ export function FormShell({
   saved,
   command,
   children,
-  footer,
 }: {
   form: FormProps
   title: string
@@ -36,7 +35,6 @@ export function FormShell({
   saved: string
   command: (f: SubmittedForm) => Prepared | Promise<Prepared>
   children: ReactNode
-  footer?: string
 }) {
   const { p, req, close, after, beginSave, saving } = form
   const { save, busy, problem } = useSave(beginSave)
@@ -58,7 +56,7 @@ export function FormShell({
     <Modal title={title} close={close} saving={saving}>
       <form
         autoComplete="off"
-        className={footer ? 'entry-form' : 'entry-form '}
+        className="entry-form"
         onSubmit={submit}
         onInvalidCapture={(e) => {
           let parent = (e.target as HTMLElement).parentElement
@@ -68,17 +66,9 @@ export function FormShell({
           }
         }}
       >
-        {footer ? (
-          <fieldset className="form-grid editor-fields" disabled={saving}>
-            {children}
-          </fieldset>
-        ) : (
-          <div className="">
-            <fieldset className="form-grid editor-fields" disabled={saving}>
-              {children}
-            </fieldset>
-          </div>
-        )}
+        <fieldset className="form-grid editor-fields" disabled={saving}>
+          {children}
+        </fieldset>
         <div className="modal-foot form-feedback">
           {problem && (
             <div className="notice error" role="alert">
@@ -86,21 +76,12 @@ export function FormShell({
             </div>
           )}
           <div className="save-actions">
-            <p>
-              {footer ?? (
-                <>
-                  <ShieldCheck size={15} /> Stays on this device
-                </>
-              )}
-            </p>
             <Button tone="secondary" disabled={saving || busy} onClick={close}>
               Cancel
             </Button>
             <Button type="submit" tone="primary" disabled={saving || busy || !ready}>
               {busy ? (
                 'Saving…'
-              ) : footer ? (
-                action
               ) : (
                 <>
                   <Check size={17} /> {action}

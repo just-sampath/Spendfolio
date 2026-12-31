@@ -40,7 +40,7 @@ export function SettlementPreview({
         <span className="inline-caption">{settlement.remaining > 0 ? 'Reimbursement' : 'Repayment'}</span>
         <strong>{settlement.label}</strong>
         <small>
-          {accounts.find((a) => a.id === settlement.person)?.name} · {dateName(settlement.day, true)}
+          {accounts.find((a) => a.id === settlement.person)?.name}, {dateName(settlement.day, true)}
         </small>
       </div>
       <div className="settlement-remaining">

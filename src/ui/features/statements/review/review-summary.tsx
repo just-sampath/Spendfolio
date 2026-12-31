@@ -27,14 +27,14 @@ export function ReviewSummary({
       <div className="review-deck-context">
         <h3>{issuerNames[statement.data.issuer]}</h3>
         <Badge tone={report?.status === 'reconciled' ? 'green' : 'amber'}>
-          {undone ? 'Undone' : provisional ? 'Validate' : report ? statusNames[report.status] : 'Staged only'}
+          {undone ? 'Undone' : provisional ? 'Validate' : report ? statusNames[report.status] : 'Ready to review'}
         </Badge>
       </div>
       <p>
-        {cardName} <span aria-hidden="true">·</span>{' '}
+        {cardName}:{' '}
         {cycle
           ? dateName(cycle.start) + ' – ' + dateName(cycle.close, true)
-          : statement.data.rows.length + ' source rows'}
+          : statement.data.rows.length + ' statement rows'}
       </p>
       <dl className="review-meters">
         <div>
@@ -42,7 +42,7 @@ export function ReviewSummary({
           <dd>{format(statement.data.printed.totalDue)}</dd>
         </div>
         <div>
-          <dt>Ledger due at close</dt>
+          <dt>Owed in your book at close</dt>
           <dd>{report?.ledger ? fmt(Math.max(0, -report.ledger.closingSigned)) : 'Not checked'}</dd>
         </div>
         <div>

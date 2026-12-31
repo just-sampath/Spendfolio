@@ -287,16 +287,16 @@ function CurrentCard({ c, name }: { c: CardPosition; name: string }) {
           </span>
           <div>
             <h3>{name}</h3>
-            <p>{b ? `Latest bill · closed ${readDay(b.close)} · due ${readDay(b.due)}` : 'No issuer bill recorded'}</p>
+            <p>{b ? `Latest bill closed ${readDay(b.close)}, due ${readDay(b.due)}` : 'No issuer bill recorded'}</p>
           </div>
         </div>
         {b && (
           <Badge tone={b.proof === 'reconciled' ? 'green' : 'soft'}>
             {b.proof === 'reconciled'
-              ? 'Source-backed bill'
+              ? 'Matched to a statement'
               : b.proof === 'in-review'
-                ? 'Source review open'
-                : 'Ledger bill only'}
+                ? 'Statement review open'
+                : 'Bill recorded in your book'}
           </Badge>
         )}
       </header>
@@ -304,12 +304,12 @@ function CurrentCard({ c, name }: { c: CardPosition; name: string }) {
       <AmountRows
         rows={[
           {
-            label: c.signed > 0 ? 'Posted card credit balance' : 'Posted card payable now',
+            label: c.signed > 0 ? 'Credit on this card' : 'Owed on this card',
             value: Math.abs(c.signed),
-            note: 'All card-account postings, not just this bill',
+            note: 'All recorded card activity, not just this bill',
           },
           {
-            label: 'Unbilled posted activity',
+            label: 'Recorded activity not yet billed',
             value: c.unbilled?.net,
             note: c.unbilled
               ? 'After close plus deferred charges, excluding payments and credits applied to a bill'
@@ -317,7 +317,7 @@ function CurrentCard({ c, name }: { c: CardPosition; name: string }) {
           },
           ...(b ? [{ label: 'Minimum left to pay', value: b.minimumRemaining }] : []),
           {
-            label: 'Unbilled converted EMI principal',
+            label: 'EMI principal not yet billed',
             value: c.emiPrincipal,
             note: 'Still on the linked plan, not yet charged to the card',
           },
@@ -329,11 +329,11 @@ function CurrentCard({ c, name }: { c: CardPosition; name: string }) {
       {earlier && (
         <details className="ca-values-details">
           <summary>
-            Selected bill settlement · closed {readDay(earlier.close)} <ChevronDown size={15} />
+            Payment details for the bill closed {readDay(earlier.close)} <ChevronDown size={15} />
           </summary>
           <p className="ca-detail-text">
-            {dateRange(earlier.start, earlier.close)} · Due {readDay(earlier.due)}. Payments and credits reflect the
-            live bill, not its balance on closing day.
+            {dateRange(earlier.start, earlier.close)}. Due {readDay(earlier.due)}. Payments and credits reflect the live
+            bill, not its balance on closing day.
           </p>
           <BillAmounts bill={earlier} />
         </details>
@@ -346,7 +346,7 @@ function EvidenceCard({ item, name, open }: { item: SourceFacts; name: string; o
   const b = item.bill,
     applied = b?.status === 'attached' ? b : undefined
   const flags = item.flags.map((f) => issueLabels[f])
-  const resolution = `${number(item.matched.rows)} of ${number(item.rows)} rows linked or posted · ${number(item.matched.movements)} distinct card movements`
+  const resolution = `${number(item.matched.rows)} of ${number(item.rows)} statement rows matched or recorded. ${number(item.matched.movements)} separate card entries.`
   const close = item.cycle?.close ?? (!item.undated ? item.period.close : undefined),
     start = item.cycle?.start ?? (!item.undated ? item.period.start : undefined)
   return (
@@ -357,16 +357,16 @@ function EvidenceCard({ item, name, open }: { item: SourceFacts; name: string; o
         </span>
         <span>
           <strong>
-            {issuerNames[item.issuer]} · {name}
+            {issuerNames[item.issuer]} ({name})
           </strong>
           <small>
             {close ? (start ? dateRange(start, close) : 'Closed ' + readDay(close)) : 'No confirmed close to group by'}
             {item.cycle
-              ? ' · confirmed dates'
+              ? ' (confirmed dates)'
               : close
                 ? item.period.yearDerived?.length
-                  ? ' · source dates, year inferred'
-                  : ' · source dates'
+                  ? ' (statement dates, year inferred)'
+                  : ' (statement dates)'
                 : ''}
           </small>
         </span>
@@ -448,7 +448,8 @@ function EvidenceCard({ item, name, open }: { item: SourceFacts; name: string; o
         />
         {b && !applied && (
           <p className="ca-detail-text">
-            The linked bill is {b.status}. Review it before relying on its settlement details here.
+            {b.status === 'withdrawn' ? 'The linked bill was withdrawn.' : 'The linked bill has changed.'} Review it
+            before relying on these payment details.
           </p>
         )}
         <details className="ca-values-details">
@@ -818,7 +819,7 @@ function AnalyticsResult({
         : `Closes in ${monthName(request.month)}`
   const context = calendar
     ? dates?.through
-      ? range + (dates.through < dates.end ? ' · month to date' : '')
+      ? range + (dates.through < dates.end ? ' (month to date)' : '')
       : `No booked dates in ${monthName(request.month)} yet`
     : hasCurrent
       ? range
@@ -828,12 +829,13 @@ function AnalyticsResult({
       <div className="ca-dates">
         <CalendarDays size={16} />
         <span>
-          <strong>{context}</strong>{' '}
+          <strong>{context}</strong>
+          <br />
           {calendar
-            ? '· Local transaction dates'
+            ? 'Based on transaction dates'
             : request.card
-              ? '· Issuer billing placement'
-              : '· Latest known close per card in this month'}
+              ? 'Based on the card’s billing cycle'
+              : 'Based on the latest known closing date for each card this month'}
         </span>
       </div>
       <ActivityFilters
@@ -860,7 +862,7 @@ function AnalyticsResult({
                 <span>
                   {x.current
                     ? dateRange(x.current.start, x.current.end) +
-                      (x.current.cycle?.bill ? ' · recorded bill' : ' · confirmed dates only')
+                      (x.current.cycle?.bill ? ' (recorded bill)' : ' (confirmed dates only)')
                     : 'No known close in this month'}
                 </span>
                 <small>
@@ -899,7 +901,7 @@ function AnalyticsResult({
               <span>
                 vs {analyticsMoney(prior.totals.ownSpend)}{' '}
                 {calendar && priorDates?.through
-                  ? ` · ${dateRange(priorDates.start, priorDates.through)}`
+                  ? `for ${dateRange(priorDates.start, priorDates.through)}`
                   : ' in the previous adjacent cycles'}
               </span>
             ) : (
@@ -925,9 +927,9 @@ function AnalyticsResult({
           </header>
           <ul>
             {[
-              ['reconciled', 'Reconciled-source movements', now.counts.reconciled],
-              ['matched', 'Linked, review not complete', now.counts.matched],
-              ['ledger', 'Ledger only', now.counts.ledger],
+              ['reconciled', 'Matched to a reconciled statement', now.counts.reconciled],
+              ['matched', 'Linked to a statement, still to check', now.counts.matched],
+              ['ledger', 'Only in your book', now.counts.ledger],
             ].map(([kind, label, n]) => (
               <li key={kind}>
                 <span className={'ca-status-dot ' + kind} />
@@ -1065,7 +1067,6 @@ export default function CardAnalytics(p: ScreenProps) {
     <div className="card-analytics">
       <Section
         title="Card analytics"
-        description="Separate what you spent, what the issuer billed, and what you still owe."
         action={
           <Button onClick={() => p.navigate('cards', selection ? { account: selection } : undefined)}>
             <ArrowLeft size={17} /> Back to cards
@@ -1136,7 +1137,7 @@ export default function CardAnalytics(p: ScreenProps) {
               </Field>
             )}
             <p className="ca-private">
-              <LockKeyhole size={15} /> Read-only · on this device
+              <LockKeyhole size={15} /> Read-only, on this device
             </p>
           </div>
           <ReadNotice read={read} loading="Reading the selected period from your vault…" retry="Retry analytics" />

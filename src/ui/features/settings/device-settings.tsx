@@ -19,11 +19,12 @@ const offlineText: Record<OfflineState, string> = {
   unsupported: 'This browser cannot keep the app for offline use.',
   off: 'Offline use is only set up in the published app.',
 }
+const estimatedMB = (bytes: number) => (bytes / 1_000_000).toFixed(1)
 function OfflineStatus() {
   const state = useSyncExternalStore(watchOffline, offlineState)
   return (
     <div className="device-status">
-      <p role="status">
+      <p className="caption" role="status">
         <Badge tone={state === 'ready' ? 'green' : state === 'checking' || state === 'off' ? 'soft' : 'amber'}>
           {state === 'ready' ? 'Offline ready' : state === 'checking' ? 'Checking' : 'Online only'}
         </Badge>{' '}
@@ -68,7 +69,9 @@ export function DeviceSettings({
       capacityRead.again()
       const saved = await navigator.storage.persist()
       const size =
-        typeof info.usage === 'number' ? (info.usage / 1024 / 1024).toFixed(1) + ' MiB used by this origin. ' : ''
+        typeof info.usage === 'number'
+          ? 'About ' + estimatedMB(info.usage) + ' MB used by Spendfolio in this browser. '
+          : ''
       setStatus(
         size +
           (saved
@@ -122,7 +125,9 @@ export function DeviceSettings({
         <p className="caption">System follows this device. This preference does not change your vault or backup.</p>
       </fieldset>
       <OfflineStatus />
-      {!installed && <p className="muted">To install it, use your browser’s Install app or Add to Home Screen menu.</p>}
+      {!installed && (
+        <p className="muted">To install Spendfolio, use your browser’s Install app or Add to Home Screen menu.</p>
+      )}
       <div className="toolbar inline">
         <Button disabled={demo} onClick={storage}>
           <Database size={16} /> Keep storage
@@ -134,9 +139,9 @@ export function DeviceSettings({
       <ReadNotice read={capacityRead} />
       {capacity?.quota && capacity.usage !== undefined && (
         <p className="caption">
-          Browser estimate: {(capacity.usage / 1024 / 1024).toFixed(1)} MiB used ·{' '}
-          {((capacity.quota - capacity.usage) / 1024 / 1024).toFixed(0)} MiB available for this origin. Actual recovery
-          needs room for the existing and staged vault.
+          About {estimatedMB(capacity.usage)} MB used by Spendfolio in this browser. The browser estimates{' '}
+          {estimatedMB(Math.max(0, capacity.quota - capacity.usage))} MB available to Spendfolio. Restoring a backup
+          needs room for both the current and restored book.
         </p>
       )}
       <p className="caption">
@@ -152,7 +157,7 @@ export function DeviceSettings({
                   ? 'This browser cannot show reminders.'
                   : 'This browser cannot show reminders. On an iPhone or iPad, add Spendfolio to the Home Screen first.',
               }[reminderState()]}{' '}
-        It never records a payment automatically.
+        Reminders never record a payment.
       </p>
     </Panel>
   )

@@ -138,7 +138,7 @@ test('a month journal keeps its own end when Through is blank', async () => {
   const journal = async (steps: ((tree: unknown) => void)[]) => {
     const { tree } = await settled(() => Reports(props), steps)
     const buttons = [...elements(tree as Drawn)].filter(
-      (element) => element.props.children === 'Journal (all entry types)',
+      (element) => element.props.children === 'View entries',
     )
     opened.length = 0
     ;(buttons.at(-1)!.props.onClick as () => void)()

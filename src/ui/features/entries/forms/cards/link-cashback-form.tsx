@@ -27,13 +27,12 @@ export function LinkCashbackForm({
       form={form}
       title={title}
       ready={true}
-      action="Link credit"
-      saved="Saved to your money book"
+      action="Link cashback"
+      saved="Cashback linked"
       command={(f) => {
         requireCashbackSelection(f, selection)
         return linkCashbackCommand(f, base, req.purchase)
       }}
-      footer="On-device records only"
     >
       {' '}
       <>
@@ -75,7 +74,7 @@ export function CashbackCreditFields({
           )}
           {available.map((e) => (
             <option key={e.id} value={e.id}>
-              {dateName(e.day, true)} · {e.label} · {fmt(e.amount)}
+              {e.label} ({fmt(e.amount)} on {dateName(e.day, true)})
             </option>
           ))}
         </Select>
