@@ -255,6 +255,8 @@ export function PostForm({
                 required
                 disabled={disabled}
                 onChange={(e) => {
+                  // The blank choice must not reach the form, which would clear the confirmation.
+                  if (!e.target.value) return e.stopPropagation()
                   setDate(e.target.value)
                   const time = e.target.value === row.day ? sourceTime : undefined
                   setTime(time ?? defaultTime)

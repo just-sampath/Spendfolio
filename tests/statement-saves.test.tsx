@@ -94,6 +94,26 @@ test('a purchase keeps its printed date and time, category, trip and exact paise
   await book.restorable()
 })
 
+test('choosing the blank effective date keeps the printed date, time and confirmation', async () => {
+  const { book, review } = await ui.stagedBook(statement([shop]))
+  await review.confirm({ type: 'cycle', cycle: november })
+  await review.saved()
+  // The form clears the confirmation on any change that reaches it.
+  let stopped = 0
+  const form = await postForm(review, 'purchase', [
+    (tree) =>
+      (ui.control(tree, 'Effective date').onChange as (event: unknown) => void)({
+        target: { value: '' },
+        stopPropagation: () => stopped++,
+      }),
+  ])
+  const [stored] = await added(book, () => post(review, form, '₹1,234.56', { category: 'food' }))
+  assert.deepEqual([stored.day, stored.time, stored.timeFilled], ['2026-11-05', '10:52', undefined])
+  assert.match(form.html, /Read from the source\. Verify before saving\./)
+  assert.equal(stopped, 1)
+  await book.restorable()
+})
+
 test('a fee without a printed time is saved with the time that is marked as filled in', async () => {
   const fee = line('2026-11-07', 'LATE PAYMENT FEE', 590_01, { kind: 'fees', time: undefined })
   const { book, review } = await ui.stagedBook(statement([fee]))
