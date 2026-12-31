@@ -10,12 +10,7 @@ import type { FormProps } from './form-shell'
 import { useFormBase, FormShell } from './form-shell'
 import { rewardCreditCommand } from '../commands/rewards'
 
-export function RewardCreditForm({
-  form,
-}: {
-  form: FormProps<Extract<FormRequest, { kind: 'reward-credit' }>>
-  label: string
-}) {
+export function RewardCreditForm({ form }: { form: FormProps<Extract<FormRequest, { kind: 'reward-credit' }>> }) {
   const { p, req } = form
   const title = 'Record reward statement credit'
   const base = { ...useFormBase(p, title), day: p.day }

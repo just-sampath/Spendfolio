@@ -73,7 +73,7 @@ function PersonFields({ data, req, state }: EntrySectionProps) {
   )
 }
 
-function LoanFields({ data, req }: EntrySectionProps) {
+function LoanFields({ data, req }: Pick<EntrySectionProps, 'data' | 'req'>) {
   const own = ownAccounts(data)
   const liquid = data.accounts.filter((a) => liquidKinds.includes(a.kind))
   return (
@@ -134,7 +134,7 @@ export function EntryModeFields(props: EntrySectionProps) {
     case 'settle-out':
       return <PersonFields {...props} />
     case 'loan-draw':
-      return <LoanFields {...props} />
+      return <LoanFields data={props.data} req={props.req} />
     case 'valuation':
     case 'adjustment':
       return <BalanceFields {...props} />

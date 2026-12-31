@@ -73,7 +73,7 @@ function selectedForm(props: Props) {
     case 'cashback-expectation':
       return <ExpectedCashbackForm form={{ ...props, req }} label={forms[req.kind]} />
     case 'reward-credit':
-      return <RewardCreditForm form={{ ...props, req }} label={forms[req.kind]} />
+      return <RewardCreditForm form={{ ...props, req }} />
     case 'reward-program':
       return <RewardProgramForm form={{ ...props, req }} label={forms[req.kind]} />
     case 'requote':
