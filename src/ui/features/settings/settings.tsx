@@ -57,7 +57,7 @@ function OfflineStatus() {
         </p>
       )}
       {(state === 'missing' || state === 'failed') && (
-        <Button size="compact" onClick={() => void startOffline(true)}>
+        <Button size="compact" onClick={() => startOffline(true)}>
           Try again
         </Button>
       )}

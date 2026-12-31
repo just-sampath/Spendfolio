@@ -22,10 +22,10 @@ export function BillBox({ view, disabled, save }: { view: ReviewView; disabled: 
   ]
   const attach = option?.state === 'attach'
   const adjust = option?.rounding
-  const action = () => {
+  const action = async () => {
     if (disabled || !checked || !can) return
     const round = rounding && adjust !== undefined ? { rounding: adjust } : {}
-    void save(
+    await save(
       attach ? { type: 'attach-bill', bill: option.id!, ...round } : { type: 'record-bill', ...round },
       attach
         ? 'Existing bill attached. No journal changes.'
@@ -120,9 +120,7 @@ export function BillBox({ view, disabled, save }: { view: ReviewView; disabled: 
           <Button
             size="compact"
             disabled={!unlink || disabled}
-            onClick={() =>
-              void save({ type: 'detach-bill' }, 'Bill association removed. The saved bill was not changed.')
-            }
+            onClick={() => save({ type: 'detach-bill' }, 'Bill association removed. The saved bill was not changed.')}
           >
             Detach bill
           </Button>

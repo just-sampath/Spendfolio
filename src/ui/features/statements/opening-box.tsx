@@ -51,7 +51,7 @@ export function OpeningBox({
               ? 'I checked that this was the balance before the statement.'
               : 'I checked the previous balance on the statement.'}
           </Tick>
-          <Button tone="primary" size="compact" disabled={disabled || !checked} onClick={() => void move(opening)}>
+          <Button tone="primary" size="compact" disabled={disabled || !checked} onClick={() => move(opening)}>
             Move opening balance
           </Button>
         </>

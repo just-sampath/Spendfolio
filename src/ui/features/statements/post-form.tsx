@@ -157,7 +157,7 @@ export function PostForm({
   const paymentUnverified =
     kind === 'payment' && (!history || laterAccountsRead.value === undefined || laterAccountsRead.updating)
   const originalUnverified = (kind === 'refund' || Boolean(needsPurchase && purchase)) && !pickedPurchase
-  function submit(e: FormEvent<HTMLFormElement>) {
+  async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (
       disabled ||
@@ -170,9 +170,9 @@ export function PostForm({
       !types.includes(kind)
     )
       return
-    const f = submittedForm(e.currentTarget)
+    let posting
     try {
-      const posting = reviewPosting(f, {
+      posting = reviewPosting(submittedForm(e.currentTarget), {
         kind,
         availableDate,
         timeFilled,
@@ -182,15 +182,16 @@ export function PostForm({
         grouped,
         plan,
       })
-      if (!posting) return
-      setError('')
-      void save(
-        { type: 'post', rows: refs, posting, ...(distinct ? { distinct: true } : {}) },
-        'Movement posted once and linked to the source.',
-      )
     } catch (err) {
       setError(errorText(err))
+      return
     }
+    if (!posting) return
+    setError('')
+    await save(
+      { type: 'post', rows: refs, posting, ...(distinct ? { distinct: true } : {}) },
+      'Movement posted once and linked to the source.',
+    )
   }
   if (!types.length || !shownDates.length)
     return (

@@ -60,7 +60,7 @@ export function MoveNext({
           <Button size="compact" disabled={disabled} onClick={() => setOpen(false)}>
             Keep here
           </Button>
-          <Button tone="primary" size="compact" disabled={disabled} onClick={() => void move()}>
+          <Button tone="primary" size="compact" disabled={disabled} onClick={() => move()}>
             Confirm next bill
           </Button>
         </div>
@@ -233,7 +233,7 @@ export function RowEditor({
           <Button
             size="compact"
             disabled={disabled || !accept}
-            onClick={() => void save({ type: 'clear', row: row.id }, 'Link cleared. The ledger was not changed.')}
+            onClick={() => save({ type: 'clear', row: row.id }, 'Link cleared. The ledger was not changed.')}
           >
             Clear decision
           </Button>
@@ -252,7 +252,7 @@ export function RowEditor({
               <Button
                 size="compact"
                 disabled={disabled}
-                onClick={() => void save({ type: 'clear', row: row.id }, 'Review decision cleared. No money moved.')}
+                onClick={() => save({ type: 'clear', row: row.id }, 'Review decision cleared. No money moved.')}
               >
                 Clear decision
               </Button>
@@ -467,7 +467,7 @@ export function RowEditor({
                   disabled={disabled || !active || !accept}
                   onClick={() =>
                     active &&
-                    void save(
+                    save(
                       { type: 'link', rows: refs, entry: active.entry.id, as: active.as },
                       'Statement row linked. No money moved.',
                     )
@@ -507,10 +507,10 @@ export function RowEditor({
           {mode === 'dismiss' && (
             <form
               autoComplete="off"
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault()
                 if (!disabled && reason.trim())
-                  void save(
+                  await save(
                     { type: 'dismiss', row: row.id, mode: later, reason },
                     'Review decision saved. No money moved.',
                   )

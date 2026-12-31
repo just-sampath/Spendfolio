@@ -193,7 +193,7 @@ function StatementReview({ p, item, cardName, close, initialNotice }: StatementR
           {needsRefresh && (
             <div className="review-alert" role="status">
               <p>Another change affected this preview. No new confirmation can use it.</p>
-              <Button size="compact" disabled={pending} onClick={() => void load(true)}>
+              <Button size="compact" disabled={pending} onClick={() => load(true)}>
                 <RefreshCw size={15} /> Refresh review
               </Button>
             </div>
@@ -204,7 +204,7 @@ function StatementReview({ p, item, cardName, close, initialNotice }: StatementR
             </p>
           )}
           {!view && problem && (
-            <Button disabled={pending} onClick={() => void load(true)}>
+            <Button disabled={pending} onClick={() => load(true)}>
               Retry review
             </Button>
           )}

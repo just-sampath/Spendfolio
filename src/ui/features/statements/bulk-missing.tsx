@@ -128,9 +128,9 @@ export function BulkMissing({
       <form
         autoComplete="off"
         className="entry-form validate-bulk"
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault()
-          void submit()
+          await submit()
         }}
       >
         <p className="caption">

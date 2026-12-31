@@ -11,7 +11,9 @@ export function useReminders(demo: boolean, data: Workspace | undefined, day: st
       const k = s.id + ':' + s.next
       if (s.reminder && s.status === 'active' && s.next <= day && !notified.current.has(k)) {
         notified.current.add(k)
-        void remind('A subscription you marked for reminders is due.', k).then((shown) => setRemindersFailed(!shown))
+        remind('A subscription you marked for reminders is due.', k)
+          .then((shown) => setRemindersFailed(!shown))
+          .catch(() => setRemindersFailed(true))
       }
     }
   }, [data, day, demo])

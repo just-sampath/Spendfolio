@@ -44,7 +44,7 @@ export function PossibleCorrection({
           <Tick checked={checked} disabled={disabled} onChange={(e) => setChecked(e.target.checked)}>
             I checked that this is the same purchase.
           </Tick>
-          <Button tone="primary" size="compact" disabled={disabled || !checked} onClick={() => void correct()}>
+          <Button tone="primary" size="compact" disabled={disabled || !checked} onClick={() => correct()}>
             Change entry to {fmt(row.amount)}
           </Button>
         </>

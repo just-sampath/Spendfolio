@@ -170,7 +170,7 @@ export function CardStatementImports({ p, card }: { p: ScreenProps; card: string
               <Button disabled={discarding} onClick={() => setDiscard(undefined)}>
                 Cancel
               </Button>
-              <Button tone="primary" disabled={discarding} onClick={() => void discardImport()}>
+              <Button tone="primary" disabled={discarding} onClick={() => discardImport()}>
                 {discarding ? 'Discarding…' : 'Discard import'}
               </Button>
             </div>

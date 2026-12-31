@@ -1,9 +1,4 @@
 {
-  "src/main.tsx": {
-    "@typescript-eslint/no-floating-promises": {
-      "count": 1
-    }
-  },
   "src/ui/features/activity/activity.tsx": {
     "max-lines-per-function": {
       "count": 1
@@ -71,33 +66,21 @@
     }
   },
   "src/ui/features/settings/settings.tsx": {
-    "@typescript-eslint/no-floating-promises": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
   },
   "src/ui/features/statements/bill-box.tsx": {
-    "@typescript-eslint/no-floating-promises": {
-      "count": 2
-    },
     "max-lines-per-function": {
       "count": 1
     }
   },
   "src/ui/features/statements/bulk-missing.tsx": {
-    "@typescript-eslint/no-floating-promises": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
   },
   "src/ui/features/statements/import-dialog.tsx": {
-    "@typescript-eslint/no-floating-promises": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -118,28 +101,12 @@
       "count": 1
     }
   },
-  "src/ui/features/statements/opening-box.tsx": {
-    "@typescript-eslint/no-floating-promises": {
-      "count": 1
-    }
-  },
-  "src/ui/features/statements/possible-correction.tsx": {
-    "@typescript-eslint/no-floating-promises": {
-      "count": 1
-    }
-  },
   "src/ui/features/statements/post-form.tsx": {
-    "@typescript-eslint/no-floating-promises": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
   },
   "src/ui/features/statements/row-editor.tsx": {
-    "@typescript-eslint/no-floating-promises": {
-      "count": 4
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -149,20 +116,12 @@
       "count": 1
     }
   },
-  "src/ui/features/statements/statement-import.tsx": {
-    "@typescript-eslint/no-floating-promises": {
-      "count": 1
-    }
-  },
   "src/ui/features/statements/statement-issuer.tsx": {
     "spendfolio/no-inner-drawing": {
       "count": 1
     }
   },
   "src/ui/features/statements/statement-reconciliation.tsx": {
-    "@typescript-eslint/no-floating-promises": {
-      "count": 2
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -174,11 +133,6 @@
   },
   "src/ui/features/statements/statement-validate.tsx": {
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/ui/features/statements/undo-import.tsx": {
-    "@typescript-eslint/no-floating-promises": {
       "count": 1
     }
   },
@@ -205,11 +159,6 @@
   },
   "src/ui/shell/use-idle-lock.ts": {
     "react-hooks/exhaustive-deps": {
-      "count": 1
-    }
-  },
-  "src/ui/shell/use-reminders.ts": {
-    "@typescript-eslint/no-floating-promises": {
       "count": 1
     }
   }

@@ -112,7 +112,7 @@ export function UndoImport({
           <Button
             tone="danger"
             disabled={disabled || busy || !preview?.hasChanges || preview.blocked.length > 0}
-            onClick={() => void confirm()}
+            onClick={() => confirm()}
           >
             {busy ? 'Undoing…' : 'Undo import'}
           </Button>

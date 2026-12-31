@@ -375,7 +375,7 @@ export function ImportDialog({
                 </Button>
                 <Button
                   tone="primary"
-                  onClick={() => void save()}
+                  onClick={() => save()}
                   disabled={!reviewed || (mismatch && !otherNumber) || saving}
                 >
                   <FileCheck2 size={16} />
