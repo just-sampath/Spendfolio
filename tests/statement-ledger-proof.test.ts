@@ -12,8 +12,7 @@ import { statementBillProof } from '../src/domain/statement-reconciliation-work'
 import { cardMovementSelection } from '../src/data/card-activity'
 import { queryEvents } from '../src/data/queries'
 import { readCardAnalytics } from '../src/data/card-analytics'
-import type { Book } from './support/book'
-import { cardBook, emi, pay, posting, spend } from './support/book'
+import { Book, cardBook, emi, pay, posting, spend } from './support/book'
 import { atClock } from './support/clock'
 const day='2026-12-24',nov:ReviewCycle={start:'2026-11-01',close:'2026-11-30',due:'2026-12-19'},dec:ReviewCycle={start:'2026-12-01',close:'2026-12-20',due:'2026-12-30'}
 let serial=67400
@@ -67,6 +66,14 @@ test('Undo sees a later payment on its bill even when the device clock is behind
   const undo=()=>rejectedUnchanged(b,()=>action(b,s,{type:'undo'}),/used by Card repayment/)
   await undo();await atClock('2026-12-24T12:00:00',undo)
   assert.equal(remainingBill(await b.bill(statement)),30000);await b.restorable()
+})
+test('a row is not added below a later opening balance, even when the device clock is behind that balance',async()=>{
+  const b=new Book();await b.account('bank','bank',100_000_00)
+  await b.run({type:'account',day:'2026-12-25',account:{type:'account',id:'card',name:'card',kind:'card',balance:0,limit:500_000_00},opening:-50000})
+  const s=source([row(50000,'2026-11-08','Pine Cafe')]);await stage(b,s)
+  const post=()=>rejectedUnchanged(b,()=>add(b,s,'Pine Cafe'),/no longer safe/)
+  await post();await atClock('2026-12-24T12:00:00',post)
+  assert.equal(await b.balance('card'),-50000);await b.restorable()
 })
 test('relative adjustment and link-only operations do not count as absolute balance changes',async()=>{
   const b=await cardBook(),first=await b.run(spend(3000,{day:'2026-11-02',time:'10:00',label:'Existing shop'}))

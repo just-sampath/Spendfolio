@@ -18,7 +18,7 @@ import type {
 } from './model'
 import { activeAbsoluteCheckpoints } from './ledger/checkpoints'
 import { balanceAt } from './ledger/rollup'
-import { canonical, dateName, fmt, must, remainingBill, remainingMinimum, sum, today } from './math'
+import { canonical, dateName, fmt, LAST_DAY, must, remainingBill, remainingMinimum, sum, today } from './math'
 import { assessStatementImport, displayedStatementKind, sameImportPeriod } from './statement-import'
 import type { StatementImport, StatementImportRow, StatementRowKind } from './statement-import'
 import { billTotals, cardDelta, isPayment, live, paidCard } from './statements'
@@ -568,7 +568,7 @@ export const openingMove = 'opening-move:'
 /** A card added with what is owed today already includes every older statement
  * row. Once a matching correction on the same day cancels it, it counts no more. */
 export async function laterOpening(r: Reader, card: Id, from: Day) {
-  const found = await r.movements(card, from, today()),
+  const found = await r.movements(card, from, LAST_DAY),
     undone = new Set(found.flatMap((e) => (e.kind === 'reversal' && e.linked ? [e.linked] : [])))
   const live = found.filter(
       (e) => !e.voided && !e.hidden && !undone.has(e.id) && (e.kind === 'opening' || e.kind === 'adjustment'),
