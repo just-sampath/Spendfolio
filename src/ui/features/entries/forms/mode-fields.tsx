@@ -107,7 +107,7 @@ function LoanFields({
   data,
   account,
 }: {
-  data: Pick<ScreenProps['data'], 'accounts' | 'plans'>
+  data: Pick<ScreenProps['data'], 'accounts'>
   account: EntryRequest['account']
 }) {
   const own = ownAccounts(data)
@@ -172,7 +172,7 @@ export function EntryModeFields({
   req,
   state,
 }: {
-  data: ScreenProps['data']
+  data: Pick<ScreenProps['data'], 'accounts' | 'statements' | 'recent' | 'catalog'>
   req: Pick<EntryRequest, 'action' | 'account' | 'person' | 'purchase' | 'statement'>
   state: Pick<
     EntryState,

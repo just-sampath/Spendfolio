@@ -18,7 +18,7 @@ export function PurchaseBasics({
   entryDay,
   formDate,
 }: Pick<EntryState, 'fundedAmount' | 'useReward' | 'rows' | 'entryDay' | 'formDate'> & {
-  data: ScreenProps['data']
+  data: Pick<ScreenProps['data'], 'accounts' | 'statements' | 'catalog'>
   action: EntryRequest['action']
   defaults: Pick<EntryState['defaults'], 'dup' | 'sub' | 'template' | 'insurance' | 'paidBy' | 'sourceFunds'>
 }) {

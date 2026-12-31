@@ -63,7 +63,7 @@ export function FundingRows({
   nextBill = [],
   onTotal,
 }: {
-  data: ScreenProps['data']
+  data: Pick<ScreenProps['data'], 'accounts' | 'statements'>
   mode: 'purchase' | 'payment'
   initial?: string
   permitted: Kind[]

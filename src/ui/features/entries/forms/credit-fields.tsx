@@ -148,7 +148,9 @@ export function CardPaymentFields({
   EntryState,
   'selectedCard' | 'setCard' | 'typedAmount' | 'rows' | 'setPaymentTotal' | 'purchaseLink' | 'setEntryLink'
 > &
-  Pick<EntryRequest, 'purchase' | 'statement'> & { data: ScreenProps['data'] }) {
+  Pick<EntryRequest, 'purchase' | 'statement'> & {
+    data: Pick<ScreenProps['data'], 'accounts' | 'statements' | 'recent'>
+  }) {
   // A link that is already set must be seen. After that, only the person opens or closes it.
   const [linked] = useState(Boolean(entryLinkId(purchaseLink, purchase)))
   const cards = data.accounts.filter((a) => a.kind === 'card')
