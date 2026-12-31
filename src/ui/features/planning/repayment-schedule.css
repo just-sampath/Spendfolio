@@ -2,11 +2,11 @@
 .repayment-schedule:focus-visible { outline:3px solid var(--focus); outline-offset:2px }
 .repayment-columns { width:100%; border-collapse:collapse; table-layout:auto; font-variant-numeric:tabular-nums }
 .repayment-columns :is(th,td) { text-align:start; padding:var(--space-sm); vertical-align:middle; border-bottom:1px solid var(--line) }
-.repayment-columns thead th { color:var(--muted); font-size:.875rem }
-.repayment-columns tbody :is(th,td) { font-size:.875rem }
+.repayment-columns thead th { color:var(--muted); font-size:var(--type-body,.875rem) }
+.repayment-columns tbody :is(th,td) { font-size:var(--type-body,.875rem) }
 .repayment-columns tbody tr:nth-child(odd) { background:var(--well) }
 .repayment-columns tbody tr:last-child :is(th,td) { border-bottom:0 }
-.repayment-columns small { display:block; color:var(--muted); font-weight:400; overflow-wrap:normal }
+.repayment-columns small { display:block; color:var(--muted); font-weight:var(--weight-regular,400); overflow-wrap:normal }
 .repayment-columns .schedule-amount { text-align:right }
 .repayment-columns .repayment-actions { display:grid; justify-items:end; gap:var(--space-xs); text-align:right }
 .repayment-columns .repayment-actions button { white-space:normal }
@@ -25,8 +25,8 @@
     list-style:none; cursor:pointer;
   }
   .repayment-disclosure > summary::-webkit-details-marker { display:none }
-  .repayment-disclosure > summary > time { flex:1 1 6.5rem; font-weight:700 }
-  .repayment-disclosure > summary > .money { margin-inline-start:auto; font-weight:700 }
+  .repayment-disclosure > summary > time { flex:1 1 6.5rem; font-weight:var(--weight-semibold,700) }
+  .repayment-disclosure > summary > .money { margin-inline-start:auto; font-weight:var(--weight-semibold,700) }
   .repayment-later-charge {
     display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between;
     flex:1 1 100%; gap:var(--space-xs); color:var(--muted);
