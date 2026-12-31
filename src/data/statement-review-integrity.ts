@@ -445,25 +445,18 @@ class StatementReplay implements Reader {
   }
 }
 
-/** What an entry did to its accounts, and to the bills it counts towards. Its
- * wording is left out: it moves no money. */
-const effect = ({ legs, statement, statementAllocations, statementCredit, nextCycle }: Entry) => ({
-  legs,
-  statement,
-  statementAllocations,
-  statementCredit,
-  nextCycle,
-})
-
+/** What a saved book holds, to compare with what its commands give. */
+interface SavedBook {
+  documentIds: Iterable<Id>
+  document: (id: Id) => Document | undefined
+  entries: number
+  entry: (id: Id) => Promise<Entry | undefined>
+}
 /** An authenticated archive can contain many atomic child commands in the same
  * revision. Re-derive them with the production code from the prior book, and
- * verify the final effects, not merely the operation IDs and recorded amounts. */
-export async function verifyStatementSessions(
-  operations: readonly Operation[],
-  currentDoc: (id: Id) => Document | undefined,
-  currentEntry: (id: Id) => Promise<Entry | undefined>,
-  check: () => void,
-) {
+ * verify every saved record and posting, not merely the operation IDs and
+ * recorded amounts. */
+export async function verifyStatementSessions(operations: readonly Operation[], book: SavedBook, check: () => void) {
   const roots: Operation[] = [],
     byRevision = new Map<number, Operation[]>(),
     used = new Set<Id>()
@@ -480,9 +473,7 @@ export async function verifyStatementSessions(
     } else roots.push(op)
   }
   roots.sort((a, b) => a.revision! - b.revision!)
-  const replay = new StatementReplay(),
-    affectedEntries = new Set<Id>(),
-    affectedDocs = new Set<Id>()
+  const replay = new StatementReplay()
   let prior = 0
   for (const op of roots) {
     check()
@@ -526,7 +517,7 @@ export async function verifyStatementSessions(
     )
     if (c.receipt && op.attachmentHash) {
       const id = 'receipt-link:' + c.receipt,
-        final = currentDoc(id)
+        final = book.document(id)
       const posting = (patch.entries ?? (patch.entry ? [patch.entry] : [])).find(
         (e) => e.receipt === c.receipt || e.receipts?.includes(c.receipt!),
       )
@@ -548,48 +539,28 @@ export async function verifyStatementSessions(
         },
       ]
     }
-    if (
-      session ||
-      c.type === 'statement-review' ||
-      c.type === 'statement-preferences' ||
-      c.type === 'card-closing-preference'
-    ) {
-      for (const d of patch.docs) affectedDocs.add(d.id)
-      for (const id of patch.removeDocs ?? []) affectedDocs.add(id)
-      for (const e of patch.entries ?? (patch.entry ? [patch.entry] : [])) affectedEntries.add(e.id)
-    }
     replay.apply(patch, [op, ...saved])
   }
   need(!byRevision.size, 'A statement audit child has no root revision.')
-  for (const id of affectedDocs) {
-    check()
-    need(
-      canonical(replay.docs.get(id)) === canonical(currentDoc(id)),
-      'A statement effect differs from its audited state.',
-    )
-  }
-  for (const d of replay.docs.values()) {
-    if (d.type !== 'statement' || affectedDocs.has(d.id)) continue
-    check()
-    need(
-      canonical(currentDoc(d.id)) === canonical(d),
-      'A saved closing-payment snapshot differs from its audited state.',
-    )
-  }
-  // Totals that agree with each other can still contradict the payments and
-  // credits as they were recorded, so every entry is compared with its replay.
+  // Totals that agree with each other can still contradict what was recorded, so
+  // every record and posting is compared with its replay, and none may be extra.
   const replayed = [...replay.entries.values()]
+  need(replayed.length === book.entries, 'A posting is missing or has no command that made it.')
   for (let i = 0; i < replayed.length; i += 512) {
     check()
     const rows = replayed.slice(i, i + 512),
-      current = await Promise.all(rows.map((e) => currentEntry(e.id)))
-    for (const [n, e] of rows.entries()) {
-      const saved = current[n],
-        part = affectedEntries.has(e.id) ? (x: Entry) => x : effect
-      need(
-        saved && canonical(part(e)) === canonical(part(saved)),
-        'A statement posting differs from its audited state.',
-      )
-    }
+      saved = await Promise.all(rows.map((e) => book.entry(e.id)))
+    for (const [n, e] of rows.entries())
+      need(canonical(e) === canonical(saved[n]), 'A statement posting differs from its audited state.')
   }
+  for (const d of replay.docs.values()) {
+    check()
+    need(
+      canonical(book.document(d.id)) === canonical(d),
+      d.type === 'statement'
+        ? 'A saved closing-payment snapshot differs from its audited state.'
+        : 'A saved record differs from its audited state.',
+    )
+  }
+  for (const id of book.documentIds) need(replay.docs.has(id), 'A saved record has no command that made it.')
 }

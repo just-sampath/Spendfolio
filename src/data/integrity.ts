@@ -2358,12 +2358,16 @@ export async function validateIntegrity(
     }
   }
   if (!sessionArchive) await reviewAudit.validate((id) => sourceMeta.get(id)?.revision, check)
-  // Totals that agree are not proof. Replay the saved commands, and compare every
-  // posting and bill with what they give.
+  // Totals that agree are not proof. Replay the saved commands, and compare the
+  // whole book with what they give.
   await verifyStatementSessions(
     replayOperations,
-    (id) => docs.get(id) ?? claims.get(id)?.q,
-    (id) => source.entry(id),
+    {
+      documentIds: docKeys.keys(),
+      document: (id) => docs.get(id) ?? claims.get(id)?.q,
+      entries: entryHashes.size,
+      entry: (id) => source.entry(id),
+    },
     check,
   )
   return { maxRevision }
