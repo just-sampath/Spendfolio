@@ -111,7 +111,7 @@ export function Budgets(p: ScreenProps) {
                     <strong>{r.name}</strong>
                     <small>
                       {p.data.accounts.find((a) => a.id === r.account)?.name}
-                      {r.goal ? ' · Goal ' + fmt(r.goal) : ''}
+                      {r.goal ? ', goal ' + fmt(r.goal) : ''}
                     </small>
                   </div>
                   <Money value={r.amount} />

@@ -5,8 +5,8 @@ const Q = 100_000_000_000_000n
 const roundDiv = (a: bigint, b: bigint) => (a + b / 2n) / b
 export const offerNames: Record<CardTerms['offer'], string> = {
   regular: 'Regular EMI / post-purchase conversion',
-  upfront: 'No Cost EMI · upfront merchant discount',
-  cashback: 'No Cost EMI · separate cashback',
+  upfront: 'No Cost EMI, upfront merchant discount',
+  cashback: 'No Cost EMI, separate cashback',
   zero: 'True 0% interest',
 }
 export const taxOn = (paise: number, bps: number) => Number(roundDiv(BigInt(paise) * BigInt(bps), 10_000n))

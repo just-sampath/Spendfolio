@@ -42,13 +42,13 @@ export function BudgetHistory({
                 <li key={month}>
                   <strong>{monthName(month)}</strong>
                   <span>
-                    Spent {spent} · Target {fmt(target)}
+                    Spent {spent}, target {fmt(target)}
                   </span>
                   <Button
                     tone="text"
                     onClick={() => navigate('activity', { from: month + '-01', through: monthEnd(month) })}
                   >
-                    Journal
+                    View entries
                   </Button>
                 </li>
               )

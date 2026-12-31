@@ -112,8 +112,8 @@ export function RowEditor({
         {day(row.day)}
         {printedTime(row, view.source)
           ? ' at ' + (row.time === '00:00' ? row.time : displayTime(row.time!))
-          : ' · time not printed'}
-        {row.postedDay && ' · Posted ' + day(row.postedDay)} · Page {row.page}
+          : ', time not printed'}
+        {row.postedDay && ', posted ' + day(row.postedDay)}, page {row.page}
       </p>
       {unsupported && (
         <div className="notice">
@@ -256,8 +256,8 @@ export function RowEditor({
                         <div>
                           <strong>{c.entry.label}</strong>
                           <small>
-                            {entryNames[c.entry.kind]} · {day(c.entry.day)}
-                            {c.entry.time ? ' at ' + c.entry.time : ' · no time recorded'}
+                            {entryNames[c.entry.kind]}, {day(c.entry.day)}
+                            {c.entry.time ? ' at ' + c.entry.time : ', no time recorded'}
                           </small>
                           {c.as === 'payment' && c.entry.kind === 'emi-payment' && c.entry.spend > 0 && (
                             <small>
@@ -280,7 +280,7 @@ export function RowEditor({
                                     : c.exactDate
                                       ? 'Date agrees'
                                       : c.days + ' days from nearest source date'}
-                            {c.textContext && !c.ownedBy && !c.unavailable ? ' · related wording' : ''}
+                            {c.textContext && !c.ownedBy && !c.unavailable ? ', related wording' : ''}
                           </small>
                         </div>
                         <strong className="review-candidate-amount">{fmt(groupAmount)}</strong>

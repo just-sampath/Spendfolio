@@ -43,10 +43,10 @@ function StagedImport({
             ? 'Closed ' + reviewDate(item.data.period.close)
             : item.data.period.statementDate
               ? 'Statement dated ' + reviewDate(item.data.period.statementDate)
-              : 'Cycle not read'}{' '}
-          · {item.data.rows.length} rows · Saved {reviewDate(item.stagedOn)}
-          {item.discarded?.reusedBy ? ' · Reused in a new review' : ''}
-          {status?.phase ? ' · ' + status?.phase : ''}
+              : 'Cycle not read'}
+          , {item.data.rows.length} rows, saved {reviewDate(item.stagedOn)}
+          {item.discarded?.reusedBy ? ', reused in a new review' : ''}
+          {status?.phase ? ', ' + status.phase.toLowerCase() : ''}
         </small>
       </div>
 
@@ -60,7 +60,7 @@ function StagedImport({
           </Button>
           {status?.canDiscard && (
             <Button tone="text" onClick={discard}>
-              Discard unposted import
+              Discard this import
             </Button>
           )}
         </div>
@@ -113,8 +113,8 @@ export function CardStatementImports({
       <div className="statement-import-intro">
         <div>
           <p className="caption">
-            Read issuer PDFs on this device, including supported scans. Staging the PDF does not change balances.
-            Nothing posts without your confirmation.
+            Read issuer PDFs on this device, including supported scans. Reading a PDF does not change your balances.
+            Nothing is recorded until you confirm it.
           </p>
         </div>
         <Button onClick={() => setOpen(true)}>
@@ -151,7 +151,7 @@ export function CardStatementImports({
       )}
       {discard && (
         <Modal
-          title="Discard unposted import?"
+          title="Discard this import?"
           close={() => {
             if (!discarding) setDiscard(undefined)
           }}

@@ -26,12 +26,12 @@ export function ReviewSummary({
     <header className="review-deck">
       <div className="review-deck-context">
         <Badge tone={report?.status === 'reconciled' ? 'green' : 'amber'}>
-          {undone ? 'Undone' : provisional ? 'Validate' : report ? statusNames[report.status] : 'Staged only'}
+          {undone ? 'Undone' : provisional ? 'Validate' : report ? statusNames[report.status] : 'Saved, not checked'}
         </Badge>
       </div>
       <h3>{issuerNames[statement.data.issuer]}</h3>
       <p>
-        {cardName} <span aria-hidden="true">·</span>{' '}
+        {cardName},{' '}
         {cycle
           ? dateName(cycle.start) + ' – ' + dateName(cycle.close, true)
           : statement.data.rows.length + ' source rows'}

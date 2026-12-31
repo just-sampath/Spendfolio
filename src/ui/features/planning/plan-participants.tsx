@@ -33,7 +33,7 @@ export function PlanParticipants({
   if (!claim.shares.length)
     return (
       <p className="plan-owner">
-        <UsersLabel /> Personal purchase · no friend shares recorded
+        <UsersLabel /> Personal purchase, no friend shares recorded
       </p>
     )
   return (
@@ -66,7 +66,7 @@ export function PlanParticipants({
               <div>
                 <strong>{name}</strong>
                 <small>
-                  Share {fmt(s.amount - s.refunded)} · Settled {fmt(s.settled)}
+                  Share {fmt(s.amount - s.refunded)}, settled {fmt(s.settled)}
                 </small>
               </div>
               <div className="participant-status">

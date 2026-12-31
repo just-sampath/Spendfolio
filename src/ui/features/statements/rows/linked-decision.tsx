@@ -41,8 +41,8 @@ export function LinkedDecision({
         </p>
       ) : (
         <p>
-          <Check size={16} /> {link.mode === 'post' ? 'Posted and linked' : 'Linked without reposting'} ·{' '}
-          {day(link.movement.day)} · {entryNames[link.movement.kind]}
+          <Check size={16} /> {link.mode === 'post' ? 'Posted and linked' : 'Linked without reposting'},{' '}
+          {day(link.movement.day)}, {entryNames[link.movement.kind].toLowerCase()}
         </p>
       )}
       {link.rows.length > 1 && (

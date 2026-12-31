@@ -112,9 +112,9 @@ export function useBackupRestore({
             setRestorePhase(phase)
             setOperation(
               phase === 'rebuilding'
-                ? 'Checking the full journal and rebuilding indexes…'
+                ? 'Checking every entry…'
                 : phase === 'activating'
-                  ? 'Activating verified generation…'
+                  ? 'Opening the restored book…'
                   : 'Checking archive…',
             )
           },

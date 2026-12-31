@@ -50,7 +50,7 @@ import { Button } from '../../shared/components/button'
 import { Select, Tick } from '../../shared/components/inputs'
 
 const sourceLabels: Record<SourceStatus, string> = {
-  staged: 'Staged source',
+  staged: 'Saved, not checked',
   'in-review': 'Review in progress',
   'needs-attention': 'Needs attention',
   reconciled: 'Reconciled',
@@ -293,7 +293,7 @@ function CurrentCard({ c, name }: { c: CardPosition; name: string }) {
           </span>
           <div>
             <h3>{name}</h3>
-            <p>{b ? `Latest bill · closed ${readDay(b.close)} · due ${readDay(b.due)}` : 'No issuer bill recorded'}</p>
+            <p>{b ? `Latest bill, closed ${readDay(b.close)}, due ${readDay(b.due)}` : 'No issuer bill recorded'}</p>
           </div>
         </div>
         {b && (
@@ -335,11 +335,11 @@ function CurrentCard({ c, name }: { c: CardPosition; name: string }) {
       {earlier && (
         <details className="ca-values-details">
           <summary>
-            Selected bill settlement · closed {readDay(earlier.close)} <ChevronDown size={15} />
+            Settlement of the selected bill, closed {readDay(earlier.close)} <ChevronDown size={15} />
           </summary>
           <p className="ca-detail-text">
-            {dateRange(earlier.start, earlier.close)} · Due {readDay(earlier.due)}. Payments and credits reflect the
-            live bill, not its balance on closing day.
+            {dateRange(earlier.start, earlier.close)}, due {readDay(earlier.due)}. Payments and credits reflect the live
+            bill, not its balance on closing day.
           </p>
           <BillAmounts bill={earlier} />
         </details>
@@ -352,7 +352,7 @@ function EvidenceCard({ item, name, open }: { item: SourceFacts; name: string; o
   const b = item.bill,
     applied = b?.status === 'attached' ? b : undefined
   const flags = item.flags.map((f) => issueLabels[f])
-  const resolution = `${number(item.matched.rows)} of ${number(item.rows)} rows linked or posted · ${number(item.matched.movements)} distinct card movements`
+  const resolution = `${number(item.matched.rows)} of ${number(item.rows)} rows linked or posted, ${number(item.matched.movements)} distinct card movements`
   const close = item.cycle?.close ?? (!item.undated ? item.period.close : undefined),
     start = item.cycle?.start ?? (!item.undated ? item.period.start : undefined)
   return (
@@ -363,16 +363,16 @@ function EvidenceCard({ item, name, open }: { item: SourceFacts; name: string; o
         </span>
         <span>
           <strong>
-            {issuerNames[item.issuer]} · {name}
+            {issuerNames[item.issuer]}, {name}
           </strong>
           <small>
             {close ? (start ? dateRange(start, close) : 'Closed ' + readDay(close)) : 'No confirmed close to group by'}
             {item.cycle
-              ? ' · confirmed dates'
+              ? ', confirmed dates'
               : close
                 ? item.period.yearDerived?.length
-                  ? ' · source dates, year inferred'
-                  : ' · source dates'
+                  ? ', source dates, year inferred'
+                  : ', source dates'
                 : ''}
           </small>
         </span>
@@ -495,8 +495,8 @@ function SourceShelf({
   return (
     <Panel className="ca-panel ca-evidence" title="Statement evidence">
       <p className="ca-detail-text">
-        Staged figures and unresolved lines never add to actuals. A linked line is evidence for one card movement; only
-        a fully reconciled review establishes the source and bill together.
+        Saved statement figures and unresolved lines never add to actuals. A linked line is evidence for one card
+        movement; only a fully reconciled review establishes the source and bill together.
       </p>
       {list.length ? (
         <div className="ca-source-list">
@@ -824,7 +824,7 @@ function AnalyticsResult({
         : `Closes in ${monthName(request.month)}`
   const context = calendar
     ? dates?.through
-      ? range + (dates.through < dates.end ? ' · month to date' : '')
+      ? range + (dates.through < dates.end ? ', month to date' : '')
       : `No booked dates in ${monthName(request.month)} yet`
     : hasCurrent
       ? range
@@ -834,12 +834,12 @@ function AnalyticsResult({
       <div className="ca-dates">
         <CalendarDays size={16} />
         <span>
-          <strong>{context}</strong>{' '}
+          <strong>{context}</strong>,{' '}
           {calendar
-            ? '· Local transaction dates'
+            ? 'by transaction date'
             : request.card
-              ? '· Issuer billing placement'
-              : '· Latest known close per card in this month'}
+              ? 'as the issuer billed it'
+              : 'latest known close of each card in this month'}
         </span>
       </div>
       <ActivityFilters
@@ -866,7 +866,7 @@ function AnalyticsResult({
                 <span>
                   {x.current
                     ? dateRange(x.current.start, x.current.end) +
-                      (x.current.cycle?.bill ? ' · recorded bill' : ' · confirmed dates only')
+                      (x.current.cycle?.bill ? ', recorded bill' : ', confirmed dates only')
                     : 'No known close in this month'}
                 </span>
                 <small>
@@ -905,7 +905,7 @@ function AnalyticsResult({
               <span>
                 vs {analyticsMoney(prior.totals.ownSpend)}{' '}
                 {calendar && priorDates?.through
-                  ? ` · ${dateRange(priorDates.start, priorDates.through)}`
+                  ? `, ${dateRange(priorDates.start, priorDates.through)}`
                   : ' in the previous adjacent cycles'}
               </span>
             ) : (
@@ -931,9 +931,9 @@ function AnalyticsResult({
           </header>
           <ul>
             {[
-              ['reconciled', 'Reconciled-source movements', now.counts.reconciled],
-              ['matched', 'Linked, review not complete', now.counts.matched],
-              ['ledger', 'Ledger only', now.counts.ledger],
+              ['reconciled', 'Matched to a statement', now.counts.reconciled],
+              ['matched', 'Linked, still to check', now.counts.matched],
+              ['ledger', 'Only in your book', now.counts.ledger],
             ].map(([kind, label, n]) => (
               <li key={kind}>
                 <span className={'ca-status-dot ' + kind} />
@@ -1071,7 +1071,6 @@ export default function CardAnalytics(p: ScreenProps) {
     <div className="card-analytics">
       <Section
         title="Card analytics"
-        description="Separate what you spent, what the issuer billed, and what you still owe."
         action={
           <Button onClick={() => p.navigate('cards', selection ? { account: selection } : undefined)}>
             <ArrowLeft size={17} /> Back to cards
@@ -1142,7 +1141,7 @@ export default function CardAnalytics(p: ScreenProps) {
               </Field>
             )}
             <p className="ca-private">
-              <LockKeyhole size={15} /> Read-only · on this device
+              <LockKeyhole size={15} /> Read-only
             </p>
           </div>
           <ReadNotice read={read} loading="Reading the selected period from your vault…" retry="Retry analytics" />

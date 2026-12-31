@@ -70,7 +70,7 @@ export function CashbackCreditFields({
           )}
           {available.map((e) => (
             <option key={e.id} value={e.id}>
-              {dateName(e.day, true)} · {e.label} · {fmt(e.amount)}
+              {dateName(e.day, true)}, {e.label}, {fmt(e.amount)}
             </option>
           ))}
         </Select>

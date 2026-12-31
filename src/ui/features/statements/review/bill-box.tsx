@@ -28,7 +28,7 @@ export function BillBox({ view, disabled, save }: { view: ReviewView; disabled: 
     await save(
       attach ? { type: 'attach-bill', bill: option.id!, ...round } : { type: 'record-bill', ...round },
       attach
-        ? 'Existing bill attached. No journal changes.'
+        ? 'Existing bill attached. No entries changed.'
         : adjust !== undefined
           ? 'Bill recorded with its separately confirmed issuer rounding.'
           : 'Bill recorded. No statement movements were reposted.',
@@ -98,7 +98,7 @@ export function BillBox({ view, disabled, save }: { view: ReviewView; disabled: 
           <ul>
             {r.ledger.unmatched.slice(0, 30).map((e) => (
               <li key={e.entry}>
-                {day(e.day)} · {entryNames[e.kind]} · <span className="money">{signed(e.delta)}</span>
+                {day(e.day)}, {entryNames[e.kind].toLowerCase()}, <span className="money">{signed(e.delta)}</span>
               </li>
             ))}
           </ul>
@@ -160,8 +160,8 @@ export function BillBox({ view, disabled, save }: { view: ReviewView; disabled: 
         </div>
       ) : (
         <p className="caption">
-          Nothing will be recorded while there are unexplained differences. Check the rows and the original PDF, or use
-          the existing manual bill flow to record a snapshot without claiming reconciliation.
+          Nothing will be recorded while there are unexplained differences. Check the rows and the original PDF, or add
+          the bill yourself from Cards.
         </p>
       )}
     </section>

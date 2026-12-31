@@ -122,7 +122,7 @@ function BatchRow({
       )}
       {removable && (
         <Button tone="text" onClick={remove}>
-          Remove posting {number}
+          Remove entry {number}
         </Button>
       )}
     </fieldset>

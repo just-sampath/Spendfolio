@@ -138,7 +138,7 @@ export async function readReceipt(
   if (!required && (!(file instanceof File) || !file.size)) return
   must(
     file instanceof File && file.size && receiptTypes.includes(file.type) && file.size <= MAX_RECEIPT,
-    'Choose a JPEG, PNG, WebP or PDF receipt under 5 MiB.',
+    'Choose a JPEG, PNG, WebP or PDF receipt under 5 MB.',
   )
   return {
     id: 'receipt:' + operation,

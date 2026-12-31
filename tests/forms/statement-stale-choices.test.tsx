@@ -50,7 +50,7 @@ const emiLines = [
   line('2026-11-12', 'PHONE INTEREST', 202_47, { kind: 'emi' }),
   line('2026-11-12', 'PHONE EMI CHARGE', 99_01, { kind: 'fees' }),
 ]
-const lineLabels = ['#1 PHONE PRINCIPAL · ₹4,000.00', '#2 PHONE INTEREST · ₹202.47', '#3 PHONE EMI CHARGE · ₹99.01']
+const lineLabels = ['#1 PHONE PRINCIPAL, ₹4,000.00', '#2 PHONE INTEREST, ₹202.47', '#3 PHONE EMI CHARGE, ₹99.01']
 const groupLines: Step[] = [
   ui.tick('Group lines for one billed EMI'),
   ui.set(lineLabels[0], 'principal'),
@@ -80,7 +80,7 @@ test('a line linked elsewhere leaves the group that would be posted', async () =
   const { before, after } = await thirdLineLinked()
   const form = await redrawn(RowEditor, before, after, [ui.click('Record new'), ...groupLines])
   assert.deepEqual(ui.childProps(form.tree, PostForm).refs, stillGrouped)
-  assert.match(form.html.replaceAll('<!-- -->', ''), /2 source rows · ₹4,202\.47 billed/)
+  assert.match(form.html.replaceAll('<!-- -->', ''), /2 source rows, ₹4,202\.47 billed/)
   assert.doesNotMatch(form.html, /PHONE EMI CHARGE/)
 })
 

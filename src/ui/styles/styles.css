@@ -95,7 +95,6 @@ dl,dd,dt {margin:0}
 .bar-label {line-height:20px;font-size:var(--text-12);color:var(--soft-ink)}
 .current .bar-label {color:var(--ink);font-weight:600}
 .chart-foot {display:flex;align-items:center;gap:12px;padding-top:9px;border-top:1px solid var(--line);margin-top:9px;font-size:var(--text-12);color:var(--muted);white-space:normal}
-.chart-foot small {font-size:var(--text-12);margin-left:auto;text-align:right}
 .chart-foot .dot {margin-right:4px}
 .cash-chart-values {border-top:1px solid var(--line);margin-top:9px}
 .cash-chart-values summary {display:flex;align-items:center;justify-content:space-between;gap:8px;list-style:none;cursor:pointer;min-height:44px;color:var(--link);font-size:var(--text-13);font-weight:600}

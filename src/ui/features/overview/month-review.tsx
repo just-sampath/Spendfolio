@@ -38,7 +38,7 @@ export function MonthReview({
             See insights <ArrowRight size={15} />
           </Button>
         </div>
-        <p className="muted">{monthName(month)} · personal spending and income</p>
+        <p className="muted">Personal spending and income, {monthName(month)}</p>
         <div className="summary-rail">
           <div>
             <span>Personal spending</span>
@@ -70,6 +70,7 @@ export function MonthReview({
       <Panel
         className="chart-panel today-list"
         title="Cash flow"
+        caption={monthName(month)}
         action={
           <Button tone="icon" className="plain" aria-label="Open reports" onClick={() => navigate('reports')}>
             <ArrowUpRight size={20} />
@@ -102,15 +103,6 @@ export function MonthReview({
               </div>
             </div>
             <Bars rolls={missingMonth ? undefined : months} month={month} />
-            <div className="chart-foot">
-              <span>
-                <span className="dot green-dot" /> Cash in
-              </span>
-              <span>
-                <span className="dot violet-dot" /> Cash out
-              </span>
-              <small>{monthName(month)}</small>
-            </div>
           </>
         )}
       </Panel>

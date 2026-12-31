@@ -80,9 +80,9 @@ export function Gate({ exists, initialProblem, activate, sample }: GateProps) {
                 ? 'Waiting for device unlock…'
                 : mode === 'restore'
                   ? phase === 'rebuilding'
-                    ? 'Checking journal and indexes…'
+                    ? 'Checking every entry…'
                     : phase === 'activating'
-                      ? 'Activating verified vault…'
+                      ? 'Opening the restored book…'
                       : progress
                         ? 'Checking ' + progress + ' records…'
                         : 'Opening archive…'

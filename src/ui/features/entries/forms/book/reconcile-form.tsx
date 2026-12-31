@@ -27,8 +27,8 @@ export function ReconcileForm({
       {' '}
       <>
         <p className="notice wide">
-          {account?.name} · Current recorded balance <Money value={account?.balance ?? 0} />. Enter the actual confirmed
-          balance; Spendfolio records only the difference as a separate audited adjustment.
+          {account?.name}: recorded balance <Money value={account?.balance ?? 0} />. Enter the actual confirmed balance;
+          Spendfolio records only the difference as a separate audited adjustment.
         </p>
         <Field label="Confirmed balance (₹)" hint={owes(account?.kind) ? signHint : undefined}>
           <DecimalInput

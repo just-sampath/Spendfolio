@@ -37,7 +37,7 @@ export function InstallmentForm({
           <p className="notice wide">
             <strong>{plan?.name}</strong>
             {installment
-              ? ' · ' + dateName(installment.due, true) + ' · ' + fmt(installmentDue(installment)) + ' outstanding'
+              ? ', ' + dateName(installment.due, true) + ', ' + fmt(installmentDue(installment)) + ' outstanding'
               : ''}
           </p>
           <NameField initial={plan?.name ? plan.name + ' instalment' : undefined} caption={'Description'} />

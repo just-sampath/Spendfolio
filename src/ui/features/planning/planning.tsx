@@ -1,5 +1,5 @@
 import {
-  CalendarClock,
+  ReceiptIndianRupee,
   ChevronRight,
   CreditCard,
   FolderOpen,
@@ -32,9 +32,9 @@ export function Planning({ navigate }: Pick<ScreenProps, 'navigate'>) {
       items: [
         {
           label: 'Plans & EMIs',
-          detail: 'Issuer postings, loan payments and remaining schedules',
+          detail: 'Card EMIs, loan payments and what is left to pay',
           route: 'plans',
-          Icon: CalendarClock,
+          Icon: ReceiptIndianRupee,
         },
         {
           label: 'Credit cards',
@@ -66,7 +66,7 @@ export function Planning({ navigate }: Pick<ScreenProps, 'navigate'>) {
   ] as const
   return (
     <>
-      <Section title="Plans" description="Everything that needs your attention after today." />
+      <Section title="Plans" />
       <div className="planning-grid">
         {sections.map((section) => (
           <Panel title={section.title} key={section.title}>

@@ -58,9 +58,9 @@ test('an unbilled EMI balance is never offered as an account to pay from or adju
 })
 test('an entry offers only what still applies to it',async()=>{
   const has=(html:string,...labels:string[])=>labels.map(label=>html.includes('>'+label+'<')||html.includes('> '+label+'<'))
-  const payment=(await queryEvents(ledger,{kind:'card-payment'})).items[0];assert.deepEqual(has(detail(payment),'Delete','Reverse','Correct posting'),[true,false,false])
-  assert.deepEqual(has(detail(await entry('renewal')),'Delete','Reverse','Correct posting','My bank put this on the next bill'),[true,true,true,true])
-  for(const id of ['gone','wrong'])assert.deepEqual(has(detail(await entry(id)),'Delete','Reverse','Correct posting','Refund'),[false,false,false,false],id)
+  const payment=(await queryEvents(ledger,{kind:'card-payment'})).items[0];assert.deepEqual(has(detail(payment),'Delete','Reverse','Correct entry'),[true,false,false])
+  assert.deepEqual(has(detail(await entry('renewal')),'Delete','Reverse','Correct entry','My bank put this on the next bill'),[true,true,true,true])
+  for(const id of ['gone','wrong'])assert.deepEqual(has(detail(await entry(id)),'Delete','Reverse','Correct entry','Refund'),[false,false,false,false],id)
   assert.ok(detail(await entry('gone')).includes('You can restore it until 21 Jan 2027'));assert.ok(!find('Deleted tea'),'a deleted entry is not listed')
   await run({id:'back',type:'purchase',funding:[{account:'main',amount:100}],category:'food',shares:[],label:'Returned tea'});await run({type:'reversal',entry:'back'})
   const listed=renderToStaticMarkup(createElement(EntryList,{items:[await entry('wrong'),await entry('back')],accounts:p.data.accounts,categories:p.data.catalog.categories,inspect:noop}))

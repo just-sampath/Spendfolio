@@ -87,9 +87,9 @@ function QueryTotals({
         <div className="matched-summary" role="status">
           <strong>{sum(aggregate.map((row) => row.entries))} matched entries</strong>
           <span>
-            Own spending {fmt(sum(aggregate.map((row) => row.spend)))} · Income{' '}
-            {fmt(sum(aggregate.map((row) => row.income)))} · Cash in {fmt(sum(aggregate.map((row) => row.cashIn)))} ·
-            Cash out {fmt(sum(aggregate.map((row) => row.cashOut)))}
+            Own spending {fmt(sum(aggregate.map((row) => row.spend)))}, income{' '}
+            {fmt(sum(aggregate.map((row) => row.income)))}, cash in {fmt(sum(aggregate.map((row) => row.cashIn)))}, cash
+            out {fmt(sum(aggregate.map((row) => row.cashOut)))}
             <small>
               All matches, not just the displayed page. Refunds reduce personal spending. Entries you corrected or took
               back on their own date stay listed, but are not counted.
@@ -193,7 +193,7 @@ function QueryPage({
                   request: undefined,
                   failure: {
                     request,
-                    message: error instanceof Error && error.message ? error.message : 'Could not read the ledger.',
+                    message: error instanceof Error && error.message ? error.message : 'Could not read your entries.',
                   },
                 }
               : previous,
@@ -256,13 +256,13 @@ function QueryPage({
                         <strong>{entry.label}</strong>
                         <small>
                           {dateName(entry.day, true)}
-                          {entry.time ? ' · ' + entry.time : ''} · {entryNames[entry.kind]}
+                          {entry.time ? ', ' + entry.time : ''}, {entryNames[entry.kind].toLowerCase()}
                           {afterClose(entry, movementCycle?.after)
-                            ? ' · After statement close'
+                            ? ', after statement close'
                             : onNextBill(entry, movementAccount)
-                              ? ' · On the next bill'
+                              ? ', on the next bill'
                               : ''}
-                          {gone ? ' · ' + voidedNames[gone] : ''}
+                          {gone ? ', ' + voidedNames[gone].toLowerCase() : ''}
                         </small>
                       </span>
                       <Money value={delta} className={delta > 0 ? 'positive' : ''} />
@@ -284,7 +284,7 @@ function QueryPage({
         {updating
           ? 'Updating entries…'
           : loading
-            ? 'Reading the ledger…'
+            ? 'Reading entries…'
             : rows.length > 0
               ? rows.length + ' entries shown'
               : ''}

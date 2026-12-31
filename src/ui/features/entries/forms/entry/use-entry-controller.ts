@@ -29,7 +29,7 @@ export const entryModeLabels: Record<EntryMode, string> = {
   'settle-out': 'Repay someone',
   'loan-draw': 'Loan draw',
   valuation: 'Valuation change',
-  reversal: 'Reverse posting',
+  reversal: 'Reverse entry',
   amend: 'Edit entry details',
 }
 export function useEntryController({
@@ -85,9 +85,9 @@ export function useEntryController({
   const [entryDay, setEntryDay] = useState<string>()
   const title =
     req.action === 'correct'
-      ? 'Correct posting'
+      ? 'Correct entry'
       : req.action === 'duplicate'
-        ? 'Duplicate posting'
+        ? 'Duplicate entry'
         : req.holding
           ? 'Record insurance premium'
           : req.subscription

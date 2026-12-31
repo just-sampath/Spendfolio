@@ -21,7 +21,6 @@ export function Projects(p: ScreenProps) {
     <>
       <Section
         title="Trips & projects."
-        description="See the complete cost of something, not just the individual transactions."
         action={<Add tone="secondary" label="New trip or project" click={() => p.open({ kind: 'project' })} />}
       />
       {!project ? (

@@ -43,11 +43,7 @@ export function Activity(p: ScreenProps) {
   const [optionsOpen, setOptionsOpen] = useScreenState('filter-options', false)
   return (
     <>
-      <Section
-        title="Activity."
-        description="Every movement, in one dependable ledger."
-        action={<Button onClick={() => p.open({ kind: 'batch' })}>Batch entry</Button>}
-      />
+      <Section title="Activity." action={<Button onClick={() => p.open({ kind: 'batch' })}>Batch entry</Button>} />
       <Panel className="flush filter-panel">
         <div className="activity-filters">
           <label className="searchbox">
@@ -107,7 +103,7 @@ export function Activity(p: ScreenProps) {
           onToggle={(event) => setOptionsOpen(event.currentTarget.open)}
         >
           <summary>
-            Merchant, tag, dates and report scope <ChevronDown size={16} aria-hidden="true" />
+            More filters <ChevronDown size={16} aria-hidden="true" />
           </summary>
           <div className="toolbar report-controls">
             <Field label="Merchant">
@@ -149,7 +145,7 @@ export function Activity(p: ScreenProps) {
             All months
           </Tick>
           <Tick checked={totals} onChange={(e) => setTotals(e.target.checked)}>
-            Full matching totals
+            Show totals
           </Tick>
           <Select aria-label="Sort entries" value={sort} onChange={(e) => setSort(e.target.value as Filters['order'])}>
             <option value="new">Newest first</option>

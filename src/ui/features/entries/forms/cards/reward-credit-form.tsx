@@ -53,7 +53,7 @@ export function RewardCreditForm({ form }: { form: FormProps<Extract<FormRequest
           {program?.statement
             ? 'Minimum ' +
               program.statement.minimumPoints.toLocaleString('en-IN') +
-              ' points · ' +
+              ' points, ' +
               program.statement.points +
               ' points = ' +
               fmt(program.statement.value)

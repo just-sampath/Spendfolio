@@ -26,7 +26,7 @@ export function ConfirmedCycle({
       <div>
         <strong>{provisional ? 'Billing dates from the statement' : 'Billing cycle confirmed'}</strong>
         <p>
-          {day(cycle.start)} to {day(cycle.close)} · Due {day(cycle.due)}
+          {day(cycle.start)} to {day(cycle.close)}, due {day(cycle.due)}
         </p>
       </div>
       {provisional && (

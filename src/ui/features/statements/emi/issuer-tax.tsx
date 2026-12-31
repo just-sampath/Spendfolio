@@ -53,7 +53,7 @@ export function IssuerTax({ ledger, view, row, disabled, act }: Props & { ledger
         <div>
           <strong>GST on earlier EMI interest</strong>
           <p className="caption">
-            {fmt(row.amount)} expense on {date(row.day)} · billed on this statement. This does not change principal.
+            {fmt(row.amount)} expense on {date(row.day)}, billed on this statement. This does not change principal.
           </p>
         </div>
       </header>
@@ -80,7 +80,7 @@ export function IssuerTax({ ledger, view, row, disabled, act }: Props & { ledger
               <option value="">Choose after checking the original interest</option>
               {result.choices.map((c) => (
                 <option key={choiceId(c.plan, c.installment.id)} value={choiceId(c.plan, c.installment.id)}>
-                  {c.plan.name} · {date(c.actual.issuerDay ?? c.actual.day)} · Interest {fmt(c.actual.interest)}
+                  {c.plan.name}, {date(c.actual.issuerDay ?? c.actual.day)}, interest {fmt(c.actual.interest)}
                 </option>
               ))}
               {!result.choices.length && (

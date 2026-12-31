@@ -360,7 +360,7 @@ export const MAX_RECEIPT = 5 * 1024 * 1024
 export function checkReceiptDetails({ name, mime, size }: NonNullable<Operation['attachment']>) {
   must(
     receiptTypes.includes(mime) && size > 0 && size <= MAX_RECEIPT,
-    'Choose a JPEG, PNG, WebP or PDF receipt under 5 MiB.',
+    'Choose a JPEG, PNG, WebP or PDF receipt under 5 MB.',
   )
   must(
     typeof name === 'string' && name.length > 0 && name.length <= 150 && !/[\x00-\x1f]/.test(name),

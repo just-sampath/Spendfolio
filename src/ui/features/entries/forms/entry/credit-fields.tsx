@@ -110,7 +110,7 @@ export function CreditFields({
                       label={
                         (data.accounts.find((account) => account.id === share.person)?.name ?? 'Friend') +
                         ' refundable (₹)' +
-                        (claim ? ' · ' + fmt(share.amount - share.refunded) : '')
+                        (claim ? ', ' + fmt(share.amount - share.refunded) + ' left' : '')
                       }
                       name={refundShareField(share.person)}
                       initial={0}

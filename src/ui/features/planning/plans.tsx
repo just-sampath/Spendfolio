@@ -14,7 +14,6 @@ export function Plans(p: ScreenProps) {
     <>
       <Section
         title="Plans & EMIs."
-        description="Separate the amount you bought from the amount you’re still repaying."
         action={<Add label="New repayment plan" click={() => p.open({ kind: 'plan' })} />}
       />
       {!plan ? (

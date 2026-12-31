@@ -15,7 +15,7 @@ export function MonthReport({ rolls, openMonth }: { rolls: ReportRollup[]; openM
             <strong>{monthName(r.month)}</strong>
             <Money value={r.spend} />
             <Button tone="text" onClick={() => openMonth(r.month)}>
-              Journal (all entry types)
+              View entries
             </Button>
           </li>
         ))}
@@ -35,7 +35,7 @@ export function BalanceBreakdown({ accounts }: { accounts: ScreenProps['data']['
     >
       <ul className="simple-list">
         {[
-          ['Liquid accounts', b.cash],
+          ['Money you can use', b.cash],
           ['Holdings', b.holdings],
           ['Credit card balances', b.cards],
           ['Loan balances', b.loans],

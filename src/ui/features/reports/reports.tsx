@@ -55,7 +55,6 @@ export function Reports(p: ScreenProps) {
     <>
       <Section
         title="Insights"
-        description="Look back over your cash flow, category spending and account composition."
         action={
           <Button disabled={!rolls?.length || read.updating} onClick={exportTotals}>
             <ArrowDownToLine size={17} /> Export totals CSV
@@ -71,9 +70,9 @@ export function Reports(p: ScreenProps) {
       </div>
       {view !== 'report' && (
         <p className="caption insights-scope">
-          {reportDateLabel(range.from, 'Start')} – {reportDateLabel(range.through, 'End')} ·{' '}
-          {accountIds.length ? accountIds.length + ' selected accounts' : 'All accounts'}
-          {merchant ? ' · ' + merchant : ''}. Change the scope in Report builder.
+          {reportDateLabel(range.from, 'Start')} – {reportDateLabel(range.through, 'End')},{' '}
+          {accountIds.length ? accountIds.length + ' selected accounts' : 'all accounts'}
+          {merchant ? ', ' + merchant : ''}. Change the scope in Report builder.
         </p>
       )}
       {view === 'report' && (

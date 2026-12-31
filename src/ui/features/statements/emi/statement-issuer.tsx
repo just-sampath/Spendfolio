@@ -164,7 +164,7 @@ export function SplitFields({
   return (
     <div className="review-issuer-split">
       <p className="caption">
-        {estimate ? 'Terms estimate: ' + fmt(billTotal(estimate)) + ' · ' : ''}On statement: {fmt(amount)}. Copy the
+        {estimate ? 'Terms estimate: ' + fmt(billTotal(estimate)) + '. ' : ''}On statement: {fmt(amount)}. Copy the
         actual split from your issuer; the estimate alone does not post anything.
       </p>
       <div className="review-date-grid two">
@@ -185,7 +185,7 @@ export function SplitFields({
           {actual
             ? 'Confirmed split: ' +
               fmt(billTotal(actual)) +
-              (billTotal(actual) === amount ? ' · matches the printed amount' : ' · must equal the printed amount')
+              (billTotal(actual) === amount ? ', matches the printed amount' : ', must equal the printed amount')
             : 'Check the component amounts.'}
         </span>
         {estimate && (

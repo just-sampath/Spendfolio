@@ -21,7 +21,7 @@ export const accOpts = (a: Account[]) =>
     .filter((a) => !a.archived)
     .map((a) => (
       <option value={a.id} key={a.id}>
-        {a.name} · {accountLabels[a.kind]}
+        {a.name} ({accountLabels[a.kind]})
       </option>
     ))
 export const peopleOpts = (a: Account[]) =>
@@ -154,7 +154,7 @@ export function FundingRows({
             {remainder === undefined
               ? 'Enter the exact amount from each account; all sources must add up to the expense.'
               : remainder === 0
-                ? 'Fully allocated · ' + fmt(total!)
+                ? 'Fully allocated, ' + fmt(total!)
                 : remainder > 0
                   ? fmt(remainder) + ' remaining to allocate'
                   : fmt(-remainder) + ' over the expense amount'}
@@ -162,7 +162,7 @@ export function FundingRows({
         ))}
       {mode === 'payment' && total !== undefined && (
         <p className="allocation-hint" role="status">
-          Total payment · {fmt(total)}
+          Total payment {fmt(total)}
         </p>
       )}
       {cards.map((a) => (
@@ -252,7 +252,7 @@ export function ShareRows({
             fmt(-own) + ' over the expense amount'
           ) : (
             <>
-              Your share <strong>{fmt(own)}</strong> · Requested repayment {fmt(total!)}
+              Your share <strong>{fmt(own)}</strong>, requested repayment {fmt(total!)}
             </>
           )}
         </p>

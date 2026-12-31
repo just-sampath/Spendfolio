@@ -178,7 +178,7 @@ export function IssuerConversion({
               <option value="">Choose the purchase</option>
               {matches.map((x) => (
                 <option key={x.id} value={x.id}>
-                  {x.label} · {date(x.day)} · {fmt(x.amount)}
+                  {x.label}, {date(x.day)}, {fmt(x.amount)}
                 </option>
               ))}
             </Select>
@@ -205,7 +205,7 @@ export function IssuerConversion({
               )}
               {possible.map((x) => (
                 <option key={x.row.id} value={x.row.id}>
-                  {x.row.description} · {date(x.row.day)} · {fmt(amountFor(view.source, x.refs))}
+                  {x.row.description}, {date(x.row.day)}, {fmt(amountFor(view.source, x.refs))}
                 </option>
               ))}
             </Select>

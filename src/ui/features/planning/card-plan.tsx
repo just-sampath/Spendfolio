@@ -37,7 +37,7 @@ export function CardPlan({
             {plan.staleQuote
               ? 'Needs updated lender rows'
               : plan.certainty === 'exact'
-                ? 'Exact · entered manually'
+                ? 'Exact, entered by hand'
                 : 'Estimated offer'}
           </Badge>
         }
@@ -45,7 +45,7 @@ export function CardPlan({
         <div className="plan-kind">
           <Badge>{offerNames[t.offer]}</Badge>
           <span>
-            {(t.aprBps / 100).toFixed(2)}% APR · {(t.gstBps / 100).toFixed(2)}% GST setting
+            {(t.aprBps / 100).toFixed(2)}% APR, {(t.gstBps / 100).toFixed(2)}% GST setting
           </span>
         </div>
         <div className="plan-totals">
@@ -76,13 +76,13 @@ export function CardPlan({
           />
         </section>
         <p className="caption">
-          {fmt(t.checkout)} eligible checkout · {fmt(t.down)} down · {fmt(t.booked)} booked
+          {fmt(t.checkout)} eligible checkout, {fmt(t.down)} down, {fmt(t.booked)} booked.
           {t.offer === 'upfront'
-            ? ' · ' + fmt(t.offset) + ' offset built into checkout'
+            ? ' The checkout amount already includes the ' + fmt(t.offset) + ' offset.'
             : t.offer === 'cashback'
-              ? ' · ' + fmt(t.offset) + ' promised cashback, ' + fmt(quote.credited) + ' posted'
+              ? ' ' + fmt(t.offset) + ' cashback promised, ' + fmt(quote.credited) + ' posted.'
               : ''}
-          .{t.offerDate ? ' Offer date ' + dateName(t.offerDate, true) + '.' : ''}
+          {t.offerDate ? ' Offer date ' + dateName(t.offerDate, true) + '.' : ''}
           {t.offer === 'cashback'
             ? ' Projected cost without unposted cashback: ' + fmt(quote.realizedEstimate) + '.'
             : ''}
@@ -179,7 +179,7 @@ function CardSchedule({
                 <Money value={row.interest} />
                 <small>
                   +{fmt(sum([row.interestGst, delayedTax]))}
-                  {actual?.laterTax ? ' · includes ' + fmt(delayedTax) + ' billed separately on a later statement' : ''}
+                  {actual?.laterTax ? ', including ' + fmt(delayedTax) + ' billed separately on a later statement' : ''}
                 </small>
               </span>
               <span role="cell" data-label="Fees + GST">
@@ -231,16 +231,16 @@ function CardSchedule({
             .map((h) => (
               <details key={h.id} className="schedule-history-item">
                 <summary>
-                  {dateName(h.day, true)} · {h.previous.length} prior rows
+                  {dateName(h.day, true)}, {h.previous.length} earlier rows
                 </summary>
                 <ul className="simple-list">
                   {h.previous.map((i) => (
                     <li key={i.id}>
                       <span>
-                        {dateName(i.due, true)} · {i.actual ? 'Posted' : 'Forecast at revision'}
+                        {dateName(i.due, true)}, {i.actual ? 'posted' : 'forecast at revision'}
                       </span>
                       <span>
-                        Principal {fmt((i.actual ?? expectedRow(i)).principal)} · Total{' '}
+                        Principal {fmt((i.actual ?? expectedRow(i)).principal)}, total{' '}
                         {fmt(billTotal(i.actual ?? expectedRow(i)))}
                       </span>
                     </li>

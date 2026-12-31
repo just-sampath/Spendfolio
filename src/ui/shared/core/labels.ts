@@ -1,4 +1,4 @@
-import type { Account, Entry } from '../../../domain/core/model'
+import type { Account, Entry, Holding, Obligation, Rewards, Subscription } from '../../../domain/core/model'
 
 export const accountLabels: Record<Account['kind'], string> = {
   bank: 'Bank account',
@@ -37,5 +37,26 @@ export const entryNames: Record<Entry['kind'], string> = {
   'emi-adopt': 'Opening EMI debt',
   'emi-tax': 'Delayed EMI interest GST',
   'statement-rounding': 'Issuer rounding adjustment',
+}
+export const cadenceNames: Record<Subscription['cadence'] | NonNullable<Holding['cadence']>, string> = {
+  once: 'Once',
+  monthly: 'Monthly',
+  quarterly: 'Quarterly',
+  yearly: 'Yearly',
+}
+export const obligationNames: Record<Obligation['kind'], string> = {
+  share: 'Shared cost',
+  lend: 'Lent',
+  borrow: 'Borrowed',
+  opening: 'Opening balance',
+  adjustment: 'Adjustment',
+}
+export const rewardNames: Record<Rewards['kind'], string> = {
+  earn: 'Earned',
+  adjust: 'Adjusted',
+  expire: 'Expired',
+  checkout: 'Used at checkout',
+  'statement-credit': 'Statement credit',
+  return: 'Returned',
 }
 export const voidedNames = { corrected: 'Corrected', reversed: 'Reversed', deleted: 'Deleted' }

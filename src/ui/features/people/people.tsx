@@ -5,6 +5,7 @@ import type { Obligation } from '../../../domain/core/model'
 import { dateName, fmt } from '../../../domain/core/math'
 import { Add, Empty, Money, Panel, Section } from '../../shared/components/panels'
 import { ReadNotice, useRead } from '../../shared/components/reading'
+import { obligationNames } from '../../shared/core/labels'
 import type { ScreenProps } from '../../shared/core/types'
 import { useScreenState } from '../../shared/core/screen-history'
 import { QueryRows } from '../entries/list/entry-list'
@@ -63,8 +64,8 @@ function OpenObligations({
               <div>
                 <strong>{obligation.label}</strong>
                 <small>
-                  {obligation.remaining > 0 ? 'Owed to you' : 'You owe'} · {obligation.kind} ·{' '}
-                  {dateName(obligation.day, true)}
+                  {obligation.remaining > 0 ? 'Owed to you' : 'You owe'},{' '}
+                  {obligationNames[obligation.kind].toLowerCase()}, {dateName(obligation.day, true)}
                 </small>
               </div>
               <Money value={Math.abs(obligation.remaining)} />
@@ -109,7 +110,6 @@ export function People(p: ScreenProps) {
     <>
       <Section
         title="Shared money."
-        description="Reimbursements, lending and borrowing, separate from your real cash."
         action={
           <Add tone="secondary" label="Add a person" click={() => p.open({ kind: 'account', entryKind: 'person' })} />
         }
@@ -183,7 +183,7 @@ export function People(p: ScreenProps) {
                 </Button>
               </div>
               <p className="caption">
-                Incoming and outgoing obligations stay separate; the net balance does not prevent a valid repayment.
+                What they owe you and what you owe them are listed separately. You can settle either one.
               </p>
               <OpenObligations
                 key={person.id + ':' + p.rev}

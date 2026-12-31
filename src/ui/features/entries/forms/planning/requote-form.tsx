@@ -65,7 +65,7 @@ export function RequoteForm({ form }: { form: FormProps<Extract<FormRequest, { k
         {pendingRows.map((row, i) => (
           <fieldset className="wide schedule-editor" key={row.id}>
             <legend>
-              Instalment {i + 1} · {dateName(row.due, true)}
+              Instalment {i + 1}, {dateName(row.due, true)}
             </legend>
             <Field label="Due date">
               <DateInput required name={scheduleField('due', row.id)} defaultValue={row.due} />

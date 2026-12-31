@@ -10,9 +10,9 @@ function LoanRepaymentNote({ plans, current }: { plans: ScreenProps['data']['pla
       : undefined
   return (
     <div className="notice">
-      <strong>Actual loan repayment · {plan?.name}</strong>
+      <strong>Loan repayment for {plan?.name}</strong>
       <p>
-        Principal {fmt(current.amount - current.spend)} · Interest and fees {fmt(current.spend)}
+        Principal {fmt(current.amount - current.spend)}, interest and fees {fmt(current.spend)}
         {row ? ' (' + fmt(row.paidInterest) + ' interest / ' + fmt(row.paidFee) + ' fees)' : ''}
       </p>
       {current.loanReserve && <p>Principal funded from earmarked contributions: {fmt(current.loanReserve.amount)}</p>}
@@ -39,13 +39,13 @@ export function EntryNotes({
             <>
               <strong>Gross checkout {fmt(current.amount + current.rewardUse.value)}</strong>
               <p>
-                Points discount {fmt(current.rewardUse.value)} · {current.rewardUse.points} points
+                Points discount {fmt(current.rewardUse.value)}, {current.rewardUse.points} points
               </p>
               <p>Net actual checkout {fmt(current.amount)}</p>
             </>
           ) : (
             <p>
-              {current.rewardUse.points} points · {fmt(current.rewardUse.value)} converted value
+              {current.rewardUse.points} points converted to {fmt(current.rewardUse.value)}
             </p>
           )}
         </div>

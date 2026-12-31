@@ -63,7 +63,6 @@ export function Cards(p: ScreenProps) {
     <div className="cards-view">
       <Section
         title="Cards."
-        description="Know the difference between what you’ve charged and what your issuer expects next."
         action={
           <div className="toolbar inline">
             <Button onClick={() => p.navigate('card-analytics')}>

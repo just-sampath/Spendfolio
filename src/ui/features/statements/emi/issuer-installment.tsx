@@ -144,8 +144,8 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
         <div>
           <strong>Issuer instalment{evidence.index ? ' ' + evidence.index + ' of ' + evidence.count : ''}</strong>
           <p className="caption">
-            {fmt(amount)} on this statement · {date(row.day)}
-            {evidence.reference ? ' · Ref ' + evidence.reference : ''}
+            {fmt(amount)} on this statement, {date(row.day)}
+            {evidence.reference ? ', ref ' + evidence.reference : ''}
           </p>
         </div>
       </header>
@@ -220,7 +220,7 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
                     <option value="">Choose the plan and instalment</option>
                     {pending.map((x) => (
                       <option key={choiceId(x.plan, x.installment.id)} value={choiceId(x.plan, x.installment.id)}>
-                        {x.plan.name} · #{x.index} · {date(x.installment.due)} · expected {fmt(billTotal(x.expected))}
+                        {x.plan.name}, #{x.index}, {date(x.installment.due)}, expected {fmt(billTotal(x.expected))}
                       </option>
                     ))}
                   </Select>
@@ -265,7 +265,7 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
                   ) : (
                     estimate && (
                       <p className="caption">
-                        Plan estimate {fmt(billTotal(estimate))} · actual issuer components {fmt(amount)}.
+                        Plan estimate {fmt(billTotal(estimate))}, actual issuer components {fmt(amount)}.
                       </p>
                     )
                   )}

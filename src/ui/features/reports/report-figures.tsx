@@ -1,4 +1,3 @@
-import { ArrowDownLeft, ArrowUpRight } from 'lucide-react'
 import type { ReportRollup, reportTotals } from '../../../data/reports/report-scope'
 import { sum } from '../../../domain/core/math'
 import { Button } from '../../shared/components/button'
@@ -61,7 +60,7 @@ export function ReportFigures({ totals }: { totals: ReportTotals }) {
 
 export function RewardBenefits({ savings, credits }: { savings: number; credits: number }) {
   return (
-    <Panel title="Realised reward benefits" className="separate">
+    <Panel title="Rewards received" className="separate">
       <div className="number-band halved">
         <div>
           <small>Checkout reward savings</small>
@@ -95,9 +94,6 @@ export function CashFlow({
   return (
     <Panel title="Cash flow" caption="Last six months of the range" className="chart-panel">
       <Bars rolls={rolls} month={month} fromMonth={fromMonth} large />
-      <p className="caption">
-        <ArrowDownLeft size={15} /> Green: cash in <ArrowUpRight size={15} /> Slate: cash out
-      </p>
       {totals && (
         <LedgerSum
           label="Net liquid cash flow"
@@ -134,7 +130,7 @@ export function CategorySpending({
         <ul className="budget-list report-cats">
           {totals.map((c) => (
             <li key={c.id}>
-              <Button tone="bare" onClick={() => openCategory(c.id)} aria-label={'View journal for ' + c.name}>
+              <Button tone="bare" onClick={() => openCategory(c.id)} aria-label={'View entries for ' + c.name}>
                 <span className="entry-icon" style={iconStyle(c.tint)}>
                   <CategoryIcon name={c.icon} />
                 </span>

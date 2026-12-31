@@ -52,9 +52,9 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
       )}
       {mode === 'reversal' ? (
         <p className="notice wide">
-          This adds a separate reversing entry for <strong>{originalEntry?.label ?? 'the selected posting'}</strong>.
-          The original stays visible, marked as reversed. Keep its own date if it never happened. Use the day the money
-          came back if it did.
+          This adds a separate reversing entry for <strong>{originalEntry?.label ?? 'the selected entry'}</strong>. The
+          original stays visible, marked as reversed. Keep its own date if it never happened. Use the day the money came
+          back if it did.
         </p>
       ) : null}
       <div className="form-grid wide" key={needsOriginal ? mode + originalEntry?.id : 'entry'}>
@@ -115,7 +115,7 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
         {req.action === 'correct' && (
           <>
             <p className="notice wide">
-              The original remains in history. A compensating entry and the corrected posting save atomically.
+              The original remains in history. An entry that cancels it and the corrected one are saved together.
               {samePoints
                 ? ' The points it used are filled in again. Clear them if none were used.'
                 : spent

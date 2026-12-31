@@ -58,7 +58,7 @@ export function CardCycle({
           <Select value={choice} onChange={(e) => setChoice(e.target.value)}>
             {bills.map((b) => (
               <option key={b.id} value={b.id}>
-                {b.name} · {dateName(b.close, true)}
+                {b.name}, {dateName(b.close, true)}
               </option>
             ))}
             {latest && <option value="unbilled">Since latest close</option>}
@@ -76,9 +76,9 @@ export function CardCycle({
       </div>
       <p className="caption">
         {choice === 'calendar'
-          ? 'Calendar month groups movements by their actual local transaction date, independent of the statement close. It is not the amount due.'
-          : 'Actual card-account movements only. Charges are negative; issuer credits and payments are positive. Compare these dated amounts to the issuer’s records; movements confirmed after the close belong to the following cycle and keep their actual date.'}{' '}
-        Points used at checkout don't create an extra posting.
+          ? 'A calendar month groups movements by their own dates, whatever the statement says. It is not the amount due.'
+          : 'Charges are negative; payments and credits are positive. Anything confirmed after the close counts in the next cycle and keeps its own date.'}{' '}
+        Points used at checkout add no extra entry.
       </p>
       <QueryRows
         ledger={ledger}

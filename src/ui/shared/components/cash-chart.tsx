@@ -58,6 +58,16 @@ export function Bars({
           ))}
         </div>
       </div>
+      {rolls && (
+        <div className="chart-foot">
+          <span>
+            <span className="dot green-dot" /> Cash in
+          </span>
+          <span>
+            <span className="dot violet-dot" /> Cash out
+          </span>
+        </div>
+      )}
       {rolls && items.length > 0 && (
         <details className="cash-chart-values">
           <summary>

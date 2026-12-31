@@ -40,7 +40,7 @@ export function EntryActions({
       {simple && active && (
         <>
           <Button onClick={() => open({ kind: 'entry', entryKind: simple, source: current, action: 'correct' })}>
-            Correct posting
+            Correct entry
           </Button>
           <Button onClick={() => open({ kind: 'entry', entryKind: simple, source: current, action: 'duplicate' })}>
             Duplicate

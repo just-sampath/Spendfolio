@@ -58,7 +58,7 @@ export function EntryReceipts({
             <Paperclip size={16} />
             <span>
               {l?.name ?? 'Receipt ' + (i + 1)}
-              <small>{l?.size ? Math.ceil(l.size / 1024) + ' KiB · ' : ''}Encrypted local file</small>
+              <small>{l?.size ? Math.ceil(l.size / 1000) + ' KB, encrypted' : 'Encrypted'}</small>
             </span>
             <Button size="compact" disabled={busy} onClick={() => receipt(id, true)}>
               {l?.mime === 'application/pdf' ? 'Download' : 'View'}

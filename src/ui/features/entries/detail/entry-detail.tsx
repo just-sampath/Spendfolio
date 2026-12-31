@@ -55,7 +55,7 @@ export function Detail({
           <div>
             <Badge>{entryNames[current.kind]}</Badge>
             <p>
-              {dateName(current.day, true)} · {current.time ?? 'Time not recorded'}
+              {dateName(current.day, true)}, {current.time ?? 'time not recorded'}
             </p>
           </div>
           <Money value={current.amount} />

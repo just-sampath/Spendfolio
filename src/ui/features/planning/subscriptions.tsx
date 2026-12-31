@@ -3,6 +3,7 @@ import { ChevronRight } from 'lucide-react'
 import { dateName } from '../../../domain/core/math'
 import { Add, Badge, Empty, Money, Panel, Section } from '../../shared/components/panels'
 import { reminderState } from '../../shared/device/reminders'
+import { cadenceNames } from '../../shared/core/labels'
 import type { ScreenProps } from '../../shared/core/types'
 import { Button } from '../../shared/components/button'
 
@@ -18,7 +19,6 @@ export function Subscriptions(p: ScreenProps) {
     <>
       <Section
         title="Subscriptions."
-        description="Keep an intentional list of the software and services you pay for."
         action={<Add label="New subscription" click={() => p.open({ kind: 'subscription' })} />}
       />
       <div className="number-band halved">
@@ -27,7 +27,7 @@ export function Subscriptions(p: ScreenProps) {
           <strong>{active.length}</strong>
         </div>
         <div>
-          <small>Monthly equivalent · estimate</small>
+          <small>Monthly equivalent, estimated</small>
           <Money value={monthly} />
         </div>
       </div>
@@ -52,12 +52,12 @@ export function Subscriptions(p: ScreenProps) {
                 <div>
                   <strong>{s.name}</strong>
                   <small>
-                    {p.data.catalog.categories.find((c) => c.id === s.category)?.name} ·{' '}
+                    {p.data.catalog.categories.find((c) => c.id === s.category)?.name},{' '}
                     {p.data.accounts.find((a) => a.id === s.account)?.name}
                   </small>
                   <small>
-                    {s.lastPaid ? 'Last recorded ' + dateName(s.lastPaid, true) + ' · ' : ''}
-                    {s.cadence}
+                    {cadenceNames[s.cadence]}
+                    {s.lastPaid ? ', last recorded ' + dateName(s.lastPaid, true) : ''}
                   </small>
                 </div>
                 <div>
