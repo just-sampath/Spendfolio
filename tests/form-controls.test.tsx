@@ -903,16 +903,17 @@ const others: Record<string, Cases> = {
     ),
   ],
   'bill credit': () => {
-    const credit = async (): Promise<Case> => {
+    // A bill with nothing left of its minimum draws no box for it.
+    const credit = async (fill: FilledFields, minimum?: number): Promise<Case> => {
+      const statements = p.data.statements.map((bill) => (minimum === undefined ? bill : { ...bill, minimum }))
       const { html, submit } = await openForm(
-        p,
+        { ...p, data: { ...p.data, statements } },
         (p) => BillPosition({ p, entry: cashback, beginSave: () => () => {} }),
         [pick('dec-hdfc')],
       )
-      const fill = { 'bill-amount': '2.10', 'bill-minimum': '1.05' }
-      return { boxes: '(select) bill-amount bill-minimum', html, fill, save: submit }
+      return { boxes: '(select) bill-amount' + (minimum === 0 ? '' : ' bill-minimum'), html, fill, save: submit }
     }
-    return [credit()]
+    return [credit({ 'bill-amount': '2.10', 'bill-minimum': '1.05' }), credit({ 'bill-amount': '2.10' }, 0)]
   },
 }
 

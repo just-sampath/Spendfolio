@@ -5,7 +5,7 @@ import type { Command, Entry, Statement } from '../../../domain/model'
 import { dateName, fmt, newId, parseMoney, remainingBill, remainingMinimum } from '../../../domain/math'
 import { Field } from '../../shared/components/panels'
 import { errorText } from '../../shared/errors'
-import { checkFormFields, fieldText, submittedForm } from '../../shared/form-data'
+import { asks, checkFormFields, fieldText, submittedForm } from '../../shared/form-data'
 import { useSave } from '../../shared/save'
 import type { BeginEditorSave, ScreenProps } from '../../shared/types'
 import { entryField } from './field-contract'
@@ -71,7 +71,9 @@ export function BillPosition({ p, entry, beginSave }: { p: ScreenProps; entry: E
       try {
         checkFormFields(f, [entryField.billAmount, entryField.billMinimum])
         const amount = fieldText(f, entryField.billAmount).trim()
-        const minimum = fieldText(f, entryField.billMinimum).trim()
+        // The box for the minimum is drawn only while the bill still has some of it to pay.
+        const hasMinimum = Boolean(chosen && remainingMinimum(chosen) > 0)
+        const minimum = asks(f, entryField.billMinimum, hasMinimum) ? fieldText(f, entryField.billMinimum).trim() : ''
         void link(
           {
             statement: choice,
