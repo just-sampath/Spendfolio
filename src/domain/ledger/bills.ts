@@ -119,7 +119,9 @@ export async function planStatement(write: Write, command: CommandOf<'statement'
     // unless it was deleted, or linked to a bill again, in the meantime.
     const waiting: ReleasedLink[] = []
     for (const link of released) {
-      const id = (await write.reading<Deletion>('deletion:' + link.entry))?.restored ?? link.entry
+      let id = link.entry
+      for (let next: string | undefined = id; next; next = (await write.reading<Deletion>('deletion:' + id))?.restored)
+        id = next
       const entry = write.touched.get(id) ?? near.find((x) => x.id === id) ?? (await write.reader.entry(id))
       if (
         !entry ||

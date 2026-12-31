@@ -173,7 +173,7 @@ test('a payment or credit that was deleted and restored comes back with the clos
     'cashback applied later':async b=>{await b.run(credit);await later(b)},
     'refund applied later':async b=>{await b.run({...credit,type:'refund',purchase:'food'});await later(b)},
   }
-  for(const [name,link] of Object.entries(linked))for(const times of [1]){
+  for(const [name,link] of Object.entries(linked))for(const times of [1,2,3]){
     const b=await cardBook();await b.run({id:'food',...spend(1000_00)});await b.run(bill(1000_00));await link(b);assert.equal(remainingBill(await b.bill()),750_00)
     await b.run(bill(1000_00,{close:'2026-12-11'}));let entry='first'
     for(let i=1;i<=times;i++){await b.run({type:'delete',day:'2026-12-20',entry});await b.run({id:'back-'+i,type:'restore',day:'2026-12-20',entry});entry='back-'+i+':restored'}
