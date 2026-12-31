@@ -380,5 +380,19 @@ test('offline status is only ready once the files are stored',async()=>{
     assert.equal(await check(undefined),'unsupported');assert.equal(await check(undefined,false),'off')
     const installing=worker(true,'installing');setTimeout(()=>{installing.state='activated';installing.dispatchEvent(new Event('statechange'))},5)
     assert.equal(await check({register:async()=>({active:null,installing})}),'checking ready')
+
+    // A slow connection can outlast the wait. The status follows once the install ends, whatever part of it was slow.
+    const pause=()=>new Promise(done=>setTimeout(done,20)),end=(slow:ReturnType<typeof worker>,state:string)=>{slow.state=state;slow.dispatchEvent(new Event('statechange'))}
+    const slow=worker(true,'installing')
+    assert.equal(await check({register:async()=>({active:null,installing:slow})}),'checking failed')
+    await prepareOffline(true,'./sw.js',30,true,30);assert.equal(seen.join(' '),'checking failed checking failed','a retry while it still installs')
+    end(slow,'activated');await pause();assert.equal(seen.join(' '),'checking failed checking failed checking ready')
+    let registered!:(registration:unknown)=>void
+    const registering=new Promise(done=>{registered=done})
+    assert.equal(await check({register:()=>registering}),'checking failed')
+    registered({active:worker(true)});await pause();assert.equal(seen.join(' '),'checking failed checking ready')
+    const broken=worker(true,'installing')
+    assert.equal(await check({register:async()=>({active:null,installing:broken})}),'checking failed')
+    end(broken,'redundant');await pause();assert.equal(seen.join(' '),'checking failed')
   }finally{stop();if(original)Object.defineProperty(globalThis,'navigator',original)}
 })
