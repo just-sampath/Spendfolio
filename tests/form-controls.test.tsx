@@ -10,6 +10,7 @@ import type { StatementImportRow } from '../src/domain/statement-import'
 import type { ReviewPosting } from '../src/domain/statement-reconciliation'
 import type { ReviewView } from '../src/domain/statement-reconciliation-work'
 import { BillPosition } from '../src/ui/features/entries/bill-position'
+import { readStatementCredit } from '../src/ui/features/entries/commands/read'
 import { checkEditorSubmission, entryField } from '../src/ui/features/entries/field-contract'
 import { FundingRows, Rows } from '../src/ui/features/entries/form-fields'
 import { recentEntryLink, referencedEntryLink } from '../src/ui/features/entries/forms/entry-link'
@@ -1039,6 +1040,10 @@ test('the amounts of a credit are never dropped when its bill is gone', async ()
   const left = await afterPayment()
   assert.match(left, /The bill you chose is no longer open/)
   assert.deepEqual(boxNames(left), ['credit-statement', 'credit-applied', 'credit-minimum'])
+  // The save says what to do, also when that was the only open bill and none is offered any more.
+  const sent = submittedControls(renderedControls(formHtml(left)))
+  for (const offered of [true, false])
+    assert.throws(() => readStatementCredit(sent, offered), /Choose the bill for this credit/, String(offered))
   // Choosing no bill is still possible then, and leaves nothing to fill in.
   assert.deepEqual(boxNames(await afterPayment(pick(''))), [])
 

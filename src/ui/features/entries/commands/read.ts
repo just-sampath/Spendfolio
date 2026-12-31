@@ -118,12 +118,13 @@ export const nextBillCards = (
   )
 /** `offered` is whether the card has an open bill, so that the form asks for one. */
 export function readStatementCredit(f: SubmittedForm, offered: boolean) {
-  const id = asks(f, entryField.creditStatement, offered) ? value(f, entryField.creditStatement) : ''
-  // The amounts are drawn once a bill is chosen. Refuse any that arrive without one.
+  const id = offered ? value(f, entryField.creditStatement) : ''
+  // The amounts are drawn once a bill is chosen, and stay when it closes, even if no other bill is open.
   must(
     id || ![entryField.creditApplied, entryField.creditMinimum].some((k) => f.drawn.has(k)),
     'Choose the bill for this credit.',
   )
+  asks(f, entryField.creditStatement, offered)
   return id
     ? { id, amount: amount(f, entryField.creditApplied), minimum: optionalAmount(f, entryField.creditMinimum) }
     : undefined
