@@ -1644,19 +1644,30 @@ export async function validateIntegrity(
       statement: Extract<Command, { type: 'statement' }>['statement']
     }
   >()
-  // A receipt follows an entry that was deleted and then restored.
+  // Receipts and confirmed credits follow an entry that was deleted and then restored.
   const owns = (now: Id, then: Id) => {
     for (let id: Id | undefined = then, i = 0; id && i <= deletions.size; id = deletions.get(id)?.restored, i++)
       if (id === now) return true
     return false
   }
   // A credit keeps the bill it was recorded with, unless it was linked again later
-  // or that bill was corrected.
+  // or that bill was corrected. The bill's right date also brings the credit back to
+  // an entry restored in between, which was confirmed under its earlier identity.
+  const recordedCredits = new Map<Id, Entry['statementCredit']>()
   const sameCredit = (id: Id, first: Entry['statementCredit'], now: Entry['statementCredit']) => {
+    recordedCredits.set(id, first)
+    const edited = (credit: Entry['statementCredit']) => (billEdits.get(credit?.id ?? '') ?? 0) > 1
+    const confirmedBefore = () =>
+      [...recordedCredits].some(
+        ([then, credit]) =>
+          then !== id &&
+          owns(id, then) &&
+          (linkedLater.has(then) || eq(normalizedCredit(credit), normalizedCredit(now))),
+      )
     if (!eq(normalizedCredit(first), normalizedCredit(now)))
       laterChecks.push(() =>
         need(
-          linkedLater.has(id) || (Boolean(first) && !now && (billEdits.get(first!.id) ?? 0) > 1),
+          linkedLater.has(id) || (first && !now && edited(first)) || (now && edited(now) && confirmedBefore()),
           'An issuer credit counts towards a bill without a confirmation.',
         ),
       )

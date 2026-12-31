@@ -165,6 +165,22 @@ test('only what still fits and still counts comes back with a closing date',asyn
   // Withdrawing the bill ends it.
   const d=await moved();await d.run({type:'statement-withdraw',day:'2026-12-20',statement:'bill'});assert.equal((await d.bill()).released,undefined);await d.restorable()
 })
+test('a payment or credit that was deleted and restored comes back with the closing date, and the book restores',async()=>{
+  const later=(b:Book)=>b.run({type:'bill-link',day:'2026-12-20',entry:'first',statement:'bill',amount:250_00}),credit={id:'first',type:'cashback',day:'2026-12-10',account:'card',amount:250_00}
+  const linked:Record<string,(b:Book)=>Promise<unknown>>={
+    payment:b=>b.run({id:'first',...pay(250_00,'2026-12-10')}),
+    cashback:b=>b.run({...credit,statementCredit:{id:'bill',amount:250_00}}),
+    'cashback applied later':async b=>{await b.run(credit);await later(b)},
+    'refund applied later':async b=>{await b.run({...credit,type:'refund',purchase:'food'});await later(b)},
+  }
+  for(const [name,link] of Object.entries(linked))for(const times of [1]){
+    const b=await cardBook();await b.run({id:'food',...spend(1000_00)});await b.run(bill(1000_00));await link(b);assert.equal(remainingBill(await b.bill()),750_00)
+    await b.run(bill(1000_00,{close:'2026-12-11'}));let entry='first'
+    for(let i=1;i<=times;i++){await b.run({type:'delete',day:'2026-12-20',entry});await b.run({id:'back-'+i,type:'restore',day:'2026-12-20',entry});entry='back-'+i+':restored'}
+    await b.restorable();await b.run(bill(1000_00))
+    assert.equal(remainingBill(await b.bill()),750_00,name+' restored '+times);assert.equal((await b.bill()).released,undefined);await b.restorable()
+  }
+})
 test('an extra payment on a paid bill stays on its side when the bill closes on its day',async()=>{
   const b=await cardBook();await b.run(spend(100_00));await b.run(bill(100_00));await b.run({id:'full',...pay(100_00,'2026-12-12')});await b.run({id:'extra',...pay(50_00,'2026-12-15')})
   await b.run({id:'undone',...pay(20_00,'2026-12-15')});await b.run({type:'delete',day:'2026-12-20',entry:'undone'})
