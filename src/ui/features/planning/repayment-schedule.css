@@ -1,8 +1,18 @@
-.repayment-schedule .schedule-amount { text-align:right; justify-self:stretch }
-.repayment-schedule .schedule-amount > small { display:block; color:var(--muted) }
-.repayment-schedule .repayment-actions { display:grid; justify-items:end; gap:var(--space-xs); text-align:right }
-.repayment-schedule .repayment-actions button { white-space:normal }
+.repayment-schedule { min-width:0; max-width:100%; overflow-x:auto }
+.repayment-schedule:focus-visible { outline:3px solid var(--focus); outline-offset:2px }
+.repayment-columns { width:100%; border-collapse:collapse; table-layout:auto; font-variant-numeric:tabular-nums }
+.repayment-columns :is(th,td) { text-align:start; padding:var(--space-sm); vertical-align:middle; border-bottom:1px solid var(--line) }
+.repayment-columns thead th { color:var(--muted); font-size:.875rem }
+.repayment-columns tbody :is(th,td) { font-size:.875rem }
+.repayment-columns tbody tr:nth-child(odd) { background:var(--well) }
+.repayment-columns tbody tr:last-child :is(th,td) { border-bottom:0 }
+.repayment-columns small { display:block; color:var(--muted); font-weight:400; overflow-wrap:normal }
+.repayment-columns .schedule-amount { text-align:right }
+.repayment-columns .repayment-actions { display:grid; justify-items:end; gap:var(--space-xs); text-align:right }
+.repayment-columns .repayment-actions button { white-space:normal }
+.repayment-columns .repayment-actions .badge { white-space:nowrap }
 .repayment-schedule .money, .mobile-repayments .money { white-space:nowrap }
+.schedule-later-charge { margin-block-start:var(--space-xs) }
 .mobile-repayments { display:none }
 @media(max-width:699px) {
   .review-detail-grid .repayment-schedule { display:none }
@@ -17,6 +27,10 @@
   .repayment-disclosure > summary::-webkit-details-marker { display:none }
   .repayment-disclosure > summary > time { flex:1 1 6.5rem; font-weight:700 }
   .repayment-disclosure > summary > .money { margin-inline-start:auto; font-weight:700 }
+  .repayment-later-charge {
+    display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between;
+    flex:1 1 100%; gap:var(--space-xs); color:var(--muted);
+  }
   .repayment-disclosure > summary > svg { position:absolute; inset-inline-end:var(--space-xs); color:var(--muted) }
   .repayment-disclosure[open] > summary > svg { rotate:180deg }
   .repayment-details {

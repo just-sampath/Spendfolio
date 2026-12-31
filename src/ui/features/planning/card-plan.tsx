@@ -1,5 +1,5 @@
 import type { Installment, Plan, ScheduleRevision, Statement } from '../../../domain/core/model'
-import { dateName, fmt, principalLeft, remainingBill, sum } from '../../../domain/core/math'
+import { dateName, fmt, principalLeft, remainingBill } from '../../../domain/core/math'
 import { billTotal, cardQuote, expectedRow, offerNames, offersQuoteCancel } from '../../../domain/cards/card-emi'
 import { Badge, LedgerSum, Money, Panel } from '../../shared/components/panels'
 import { ReadNotice, useRead } from '../../shared/components/reading'
@@ -139,12 +139,13 @@ function cardRepayment(
   if (actual?.issuerDay && actual.issuerDay !== actual.day) dates.push('Counts on ' + dateName(actual.day, true))
   if (!actual && item.roundingDelta) dates.push('Final rounding ' + fmt(item.roundingDelta))
   const delayedTax = actual?.laterTax?.amount ?? 0
-  const total = sum([billTotal(row), delayedTax])
+  const total = billTotal(row)
   return {
     id: item.id,
     due: item.due,
     total,
     dates,
+    laterCharge: actual?.laterTax ? { amount: delayedTax, day: actual.laterTax.day } : undefined,
     parts: [
       {
         label: 'Principal',
@@ -155,10 +156,7 @@ function cardRepayment(
       {
         label: 'Interest + GST',
         amount: row.interest,
-        detail:
-          '+' +
-          fmt(sum([row.interestGst, delayedTax])) +
-          (actual?.laterTax ? ' GST, including ' + fmt(delayedTax) + ' billed on a later statement' : ' GST'),
+        detail: '+' + fmt(row.interestGst) + ' GST',
       },
       { label: 'Fees + GST', amount: row.fee, detail: '+' + fmt(row.feeGst) + ' GST' },
       {
@@ -170,9 +168,7 @@ function cardRepayment(
     settled,
     status: actual
       ? settled
-        ? linked?.creditApplied
-          ? 'Cleared'
-          : 'Paid'
+        ? (actual.laterTax ? 'Original bill ' : 'Bill ') + (linked?.creditApplied ? 'cleared' : 'paid')
         : 'Posted'
       : canPost
         ? 'Scheduled'

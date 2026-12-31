@@ -11,6 +11,7 @@ export type RepaymentRow = {
   due: string
   total: number
   dates?: string[]
+  laterCharge?: { amount: number; day: string }
   parts: AmountPart[]
   status: string
   settled: boolean
@@ -26,39 +27,54 @@ export function RepaymentSchedule({ rows, card = false }: { rows: RepaymentRow[]
   return (
     <>
       <div
-        className={'schedule-table repayment-schedule' + (card ? ' card-schedule' : '')}
-        role="table"
-        aria-label="Instalment schedule"
+        className="schedule-table repayment-schedule"
+        role="region"
+        aria-label="Instalment schedule, scroll to see all columns"
+        tabIndex={0}
       >
-        <div className="schedule-cols schedule-heading" role="row">
-          <span role="columnheader">{card ? 'Due / posted' : 'Due date'}</span>
-          {rows[0].parts.map(({ label }) => (
-            <span className="schedule-amount" key={label} role="columnheader">
-              {label}
-            </span>
-          ))}
-          <span role="columnheader">Status</span>
-        </div>
-        {rows.map((row) => (
-          <div className="schedule-cols" role="row" key={row.id}>
-            <strong role="cell">
-              <time dateTime={row.due}>{dateName(row.due, true)}</time>
-              {row.dates?.map((detail) => (
-                <small key={detail}>{detail}</small>
+        <table className="repayment-columns" aria-label="Instalment schedule">
+          <thead>
+            <tr>
+              <th scope="col">{card ? 'Due / posted' : 'Due date'}</th>
+              {rows[0].parts.map(({ label }) => (
+                <th className="schedule-amount" scope="col" key={label}>
+                  {label}
+                </th>
               ))}
-            </strong>
-            {row.parts.map((part) => (
-              <span className="schedule-amount" role="cell" key={part.label}>
-                <Money value={part.amount} />
-                {part.detail && <small>{part.detail}</small>}
-              </span>
+              <th scope="col">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.id}>
+                <th scope="row">
+                  <time dateTime={row.due}>{dateName(row.due, true)}</time>
+                  {row.dates?.map((detail) => (
+                    <small key={detail}>{detail}</small>
+                  ))}
+                </th>
+                {row.parts.map((part, index) => (
+                  <td className="schedule-amount" key={part.label}>
+                    <Money value={part.amount} />
+                    {part.detail && <small>{part.detail}</small>}
+                    {index === row.parts.length - 1 && row.laterCharge && (
+                      <small className="schedule-later-charge">
+                        GST on later bill <Money value={row.laterCharge.amount} />
+                        <small>Expense dated {dateName(row.laterCharge.day, true)}</small>
+                      </small>
+                    )}
+                  </td>
+                ))}
+                <td>
+                  <div className="repayment-actions">
+                    <Badge tone={row.settled ? 'green' : 'soft'}>{row.status}</Badge>
+                    {row.action}
+                  </div>
+                </td>
+              </tr>
             ))}
-            <span className="repayment-actions" role="cell">
-              <Badge tone={row.settled ? 'green' : 'soft'}>{row.status}</Badge>
-              {row.action}
-            </span>
-          </div>
-        ))}
+          </tbody>
+        </table>
       </div>
       <div className="mobile-repayments" aria-label="Instalment schedule">
         {rows.map((row) => (
@@ -67,6 +83,11 @@ export function RepaymentSchedule({ rows, card = false }: { rows: RepaymentRow[]
               <time dateTime={row.due}>{dateName(row.due, true)}</time>
               <Money value={row.total} />
               <Badge tone={row.settled ? 'green' : 'soft'}>{row.status}</Badge>
+              {row.laterCharge && (
+                <span className="repayment-later-charge">
+                  GST on later bill <Money value={row.laterCharge.amount} />
+                </span>
+              )}
               <ChevronDown size={16} aria-hidden="true" />
             </summary>
             <div className="repayment-details">
@@ -86,6 +107,7 @@ export function RepaymentSchedule({ rows, card = false }: { rows: RepaymentRow[]
                   </div>
                 ))}
               </dl>
+              {row.laterCharge && <p>Later-bill GST expense dated {dateName(row.laterCharge.day, true)}.</p>}
               {row.action}
             </div>
           </details>
