@@ -157,7 +157,9 @@ test('only what still fits and still counts comes back with a closing date',asyn
   const applies=async(b:Book,id:string)=>Boolean((await b.ledger.entry(id))?.statementCredit)
   // Deleted meanwhile, and deleted then restored.
   const b=await moved();await b.run({type:'delete',day:'2026-12-20',entry:'gone'});await b.run({type:'delete',day:'2026-12-20',entry:'paid'});await b.run({id:'back',type:'restore',day:'2026-12-20',entry:'paid'})
-  await b.run(bill(1000_00));assert.equal(remainingBill(await b.bill()),1000_00-100_00-300_00);assert.equal(await applies(b,'gone'),false);assert.equal((await b.ledger.entry('back:restored'))!.statement,'bill');assert.equal((await b.bill()).released,undefined);await b.restorable()
+  await b.run(bill(1000_00));assert.equal(remainingBill(await b.bill()),1000_00-100_00-300_00);assert.equal((await b.ledger.entry('back:restored'))!.statement,'bill');assert.equal((await b.bill()).released,undefined);await b.restorable()
+  // The bill leaves the deleted one out, and counts it again once it is restored.
+  assert.equal((await b.bill()).creditApplied,100_00);await b.run({id:'again',type:'restore',day:'2026-12-20',entry:'gone'});assert.equal(remainingBill(await b.bill()),500_00);assert.equal(await applies(b,'again:restored'),true);await b.restorable()
   // A lower total has room for one of the two. The other waits, and can be applied by hand.
   const c=await moved();await c.run(bill(150_00,{}));const s=await c.bill();assert.equal(s.creditApplied,100_00);assert.equal(s.released!.length,1);assert.equal(remainingBill(s),0);await c.restorable()
   await c.run(bill(1000_00));const waiting=s.released![0].entry;await c.run({type:'bill-link',day:'2026-12-20',entry:waiting,statement:'bill',amount:60_00})
@@ -180,6 +182,21 @@ test('a payment or credit that was deleted and restored comes back with the clos
     await b.restorable();await b.run(bill(1000_00))
     assert.equal(remainingBill(await b.bill()),750_00,name+' restored '+times);assert.equal((await b.bill()).released,undefined);await b.restorable()
   }
+  // The date also changes, or is put right, while the entry is deleted: Wrong date, Right date, Delete, Bring back.
+  for(const [name,link] of Object.entries(linked))for(const order of ['WDRB','DWRB','DWBR','WDRWBR'])for(const wrong of ['2026-12-11','2026-12-05']){
+    const b=await cardBook();await b.run({id:'food',...spend(1000_00)});await b.run(bill(1000_00));await link(b);let entry='first'
+    const steps:Record<string,()=>Promise<unknown>>={
+      W:()=>b.run(bill(1000_00,{close:wrong})),R:()=>b.run(bill(1000_00)),D:()=>b.run({type:'delete',day:'2026-12-20',entry}),
+      B:async()=>{await b.run({id:'back',type:'restore',day:'2026-12-20',entry});entry='back:restored'},
+    }
+    let deleted=false
+    for(const step of order){await steps[step]();if(step==='D'||step==='B')deleted=step==='D';if(deleted)assert.equal(remainingBill(await b.bill()),1000_00);await b.restorable()}
+    const s=await b.bill();assert.deepEqual([remainingBill(s),s.released],[750_00,undefined],name+' '+order+' '+wrong)
+  }
+  // A payment after the close keeps that side when the close moves to its own day while it is deleted.
+  const b=await cardBook();await b.run(spend(1000_00));await b.run(bill(1000_00));await b.run({id:'first',...pay(250_00,'2026-12-12')})
+  await b.run({type:'delete',day:'2026-12-20',entry:'first'});await b.run(bill(1000_00,{close:'2026-12-12'}));assert.equal(remainingBill(await b.bill()),1000_00)
+  await b.run({id:'back',type:'restore',day:'2026-12-20',entry:'first'});assert.equal(remainingBill(await b.bill()),750_00);await b.restorable()
 })
 test('an extra payment on a paid bill stays on its side when the bill closes on its day',async()=>{
   const b=await cardBook();await b.run(spend(100_00));await b.run(bill(100_00));await b.run({id:'full',...pay(100_00,'2026-12-12')});await b.run({id:'extra',...pay(50_00,'2026-12-15')})

@@ -82,6 +82,13 @@ export async function planStatement(write: Write, command: CommandOf<'statement'
     released = old?.released ?? []
   const counts = async (entry: Entry) =>
     entry.kind !== 'reversal' && !entry.voided && !(await write.reading<Reversed>('reversed:' + entry.id))
+  const current = async (id: string) =>
+    write.touched.get(id) ?? near.find((x) => x.id === id) ?? (await write.reader.entry(id))
+  /** The posting that cancels an entry which was deleted and can still be restored. */
+  const cancelling = async (entry: Entry) => {
+    const deletion = await write.reading<Deletion>('deletion:' + entry.id)
+    return deletion && !deletion.restored ? current(deletion.reversal) : undefined
+  }
   const taken: ReleasedLink[] = []
   if (moved)
     for (const entry of near) {
@@ -107,7 +114,10 @@ export async function planStatement(write: Write, command: CommandOf<'statement'
         link.statement = true
         await unlinkCharge(write, entry)
       }
-      if ((link.statement || link.allocation !== undefined || link.statementCredit) && (await counts(entry)))
+      if (
+        (link.statement || link.allocation !== undefined || link.statementCredit) &&
+        ((await counts(entry)) || (await cancelling(entry)))
+      )
         taken.push(link)
     }
   must(
@@ -116,16 +126,18 @@ export async function planStatement(write: Write, command: CommandOf<'statement'
   )
   if (moved) {
     // What an earlier change of dates took off comes back with the right date,
-    // unless it was deleted, or linked to a bill again, in the meantime.
+    // unless it was linked to a bill again in the meantime. A deleted entry gets its
+    // link back together with the posting that cancels it, so the bill counts neither.
     const waiting: ReleasedLink[] = []
     for (const link of released) {
       let id = link.entry
       for (let next: string | undefined = id; next; next = (await write.reading<Deletion>('deletion:' + id))?.restored)
         id = next
-      const entry = write.touched.get(id) ?? near.find((x) => x.id === id) ?? (await write.reader.entry(id))
+      const entry = await current(id),
+        cancelled = entry && (await cancelling(entry))
       if (
         !entry ||
-        !(await counts(entry)) ||
+        !(cancelled || (await counts(entry))) ||
         entry.statementCredit ||
         (isPayment(entry) && entry.statementAllocations?.some((a) => a.id === s.id)) ||
         (canPostNextCycle(entry.kind) && entry.statement)
@@ -135,16 +147,22 @@ export async function planStatement(write: Write, command: CommandOf<'statement'
       if (
         credit &&
         entry.day >= s.close &&
-        sum([creditApplied, credit.amount]) <= s.total &&
-        sum([minimumApplied, credit.minimum ?? 0]) <= s.minimum
+        (cancelled ||
+          (sum([creditApplied, credit.amount]) <= s.total && sum([minimumApplied, credit.minimum ?? 0]) <= s.minimum))
       ) {
-        creditApplied = sum([creditApplied, credit.amount])
-        minimumApplied = sum([minimumApplied, credit.minimum ?? 0])
         entry.statementCredit = credit
+        if (cancelled) cancelled.statementCredit = credit
+        else {
+          creditApplied = sum([creditApplied, credit.amount])
+          minimumApplied = sum([minimumApplied, credit.minimum ?? 0])
+        }
       } else if (isPayment(entry) && entry.day >= s.close) {
         if (link.statement) entry.statement ??= s.id
-        if (link.allocation !== undefined)
-          (entry.statementAllocations ??= []).push({ id: s.id, amount: link.allocation })
+        if (link.allocation !== undefined) {
+          const allocation = { id: s.id, amount: link.allocation }
+          for (const posting of cancelled ? [entry, cancelled] : [entry])
+            posting.statementAllocations = [...(posting.statementAllocations ?? []), allocation]
+        }
       } else if (
         canPostNextCycle(entry.kind) &&
         entry.day >= s.start &&
@@ -158,6 +176,7 @@ export async function planStatement(write: Write, command: CommandOf<'statement'
         continue
       }
       write.touched.set(entry.id, entry)
+      if (cancelled) write.touched.set(cancelled.id, cancelled)
     }
     released = [...waiting, ...taken]
     // A payment recorded after the bill closed keeps its side when the close
@@ -171,9 +190,14 @@ export async function planStatement(write: Write, command: CommandOf<'statement'
         entry.statementAllocations?.some((a) => a.id === s.id)
       )
         continue
-      if ((await counts(entry)) && cardDelta(entry, s.card) > 0)
-        (entry.statementAllocations ??= []).push({ id: s.id, amount: Math.min(cardDelta(entry, s.card), s.total) })
-      else delete entry.statement
+      const cancelled = await cancelling(entry)
+      if ((cancelled || (await counts(entry))) && cardDelta(entry, s.card) > 0) {
+        const allocation = { id: s.id, amount: Math.min(cardDelta(entry, s.card), s.total) }
+        for (const posting of cancelled ? [entry, cancelled] : [entry]) {
+          posting.statementAllocations = [...(posting.statementAllocations ?? []), allocation]
+          write.touched.set(posting.id, posting)
+        }
+      } else delete entry.statement
       write.touched.set(entry.id, entry)
     }
   }
