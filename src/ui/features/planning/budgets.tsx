@@ -104,7 +104,7 @@ export function Budgets(p: ScreenProps) {
           }
         >
           {p.data.reserves.length ? (
-            <ul className="simple-list">
+            <ul className="simple-list aligned">
               {p.data.reserves.map((r) => (
                 <li key={r.id}>
                   <div>

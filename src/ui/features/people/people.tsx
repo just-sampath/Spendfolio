@@ -58,7 +58,7 @@ function OpenObligations({
     <>
       <ReadNotice read={first} loading="Reading open obligations…" updating="Updating open obligations…" />
       {current && (
-        <ul className="simple-list obligation-list" aria-busy={pending || undefined}>
+        <ul className="simple-list aligned" aria-busy={pending || undefined}>
           {current.items.toSorted(oldestFirst).map((obligation) => (
             <li key={obligation.id}>
               <div>

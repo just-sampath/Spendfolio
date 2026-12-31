@@ -23,8 +23,7 @@
 .import-table td:last-child{text-align:right}
 .import-table small{display:block;font-weight:400}
 .import-table .import-diff{font-weight:600}
-.import-staged-list{margin-block-start:.75rem}
-.import-staged-list li{grid-template-columns:minmax(0,1fr) auto auto}
+.import-staged-list{margin-block-start:.75rem;grid-template-columns:minmax(0,1fr) auto auto}
 .import-staged-list li .notice{grid-column:1/-1}
 .import-stage-actions{display:flex;align-items:center;flex-wrap:wrap;gap:.45rem .65rem;justify-content:flex-end}
 .import-stage-actions .text-button{min-height:36px}
@@ -33,6 +32,7 @@
   .statement-import-intro button{align-self:flex-start}
   .import-evidence-heading{align-items:flex-start;flex-wrap:wrap;gap:.35rem}
   .import-table{min-width:345px}
-  .import-staged-list li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.5rem}
+  .import-staged-list{grid-template-columns:minmax(0,1fr) auto}
+  .import-staged-list li{row-gap:.5rem}
   .import-staged-list li .import-stage-actions{grid-column:1/-1;justify-content:flex-start}
 }

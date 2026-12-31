@@ -9,7 +9,7 @@ import type { ScreenProps } from '../../shared/core/types'
 export function MonthReport({ rolls, openMonth }: { rolls: ReportRollup[]; openMonth: (month: string) => void }) {
   return (
     <Panel className="separate" title="Report by month">
-      <ul className="simple-list">
+      <ul className="simple-list aligned">
         {rolls.map((r) => (
           <li key={r.month}>
             <strong>{monthName(r.month)}</strong>

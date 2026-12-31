@@ -71,17 +71,19 @@ export function Overview(p: ScreenProps) {
           </Button>
         </div>
       </section>
-      <ComingUp queue={queue} navigate={navigate} />
-      <RecentEntries
-        recent={data.recent}
-        accounts={data.accounts}
-        categories={data.catalog.categories}
-        missingMonth={missingMonth}
-        error={workspaceRead?.error}
-        navigate={navigate}
-        inspect={inspect}
-        open={open}
-      />
+      <div className="today-next">
+        <ComingUp queue={queue} navigate={navigate} />
+        <RecentEntries
+          recent={data.recent}
+          accounts={data.accounts}
+          categories={data.catalog.categories}
+          missingMonth={missingMonth}
+          error={workspaceRead?.error}
+          navigate={navigate}
+          inspect={inspect}
+          open={open}
+        />
+      </div>
       <MonthReview months={data.months} month={month} missingMonth={missingMonth} navigate={navigate} open={open} />
     </div>
   )

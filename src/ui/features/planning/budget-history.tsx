@@ -30,7 +30,7 @@ export function BudgetHistory({
       {history ? (
         <>
           <ReadNotice read={historyRead} loading="Working out totals…" updating="Updating totals…" />
-          <ul className="simple-list">
+          <ul className="simple-list aligned">
             {displayMonths.map((month) => {
               const rows = budgets.filter((budget) => budget.month === month),
                 target = monthTarget(rows)

@@ -33,30 +33,28 @@ function AccountRows({
           <span className="squared">
             <AccountIcon account={a.kind} />
           </span>
-          <div>
-            <strong>{a.name}</strong>
+          <Button tone="bare" className="account-open" onClick={() => navigate('activity', { account: a.id })}>
+            <strong>
+              {a.name} <ChevronRight size={14} aria-hidden="true" />
+            </strong>
             <small>
               {a.institution ?? accountLabels[a.kind]}
               {a.lastFour ? ', ending ' + a.lastFour : ''}
             </small>
-          </div>
+          </Button>
           <Money value={a.balance} className={a.balance < 0 ? 'negative' : ''} />
           {actions && (
             <div className="account-actions">
-              <Button tone="text" onClick={() => navigate('activity', { account: a.id })}>
-                History
-              </Button>
               {!a.archived && reconcilable.has(a.id) && (
-                <Button tone="secondary" size="compact" onClick={() => open({ kind: 'reconcile', account: a.id })}>
+                <Button
+                  tone="text"
+                  onClick={() => open({ kind: 'reconcile', account: a.id })}
+                  aria-label={'Reconcile ' + a.name}
+                >
                   Reconcile
                 </Button>
               )}
-              <Button
-                tone="secondary"
-                size="compact"
-                onClick={() => open({ kind: 'account', id: a.id })}
-                aria-label={'Edit ' + a.name}
-              >
+              <Button tone="text" onClick={() => open({ kind: 'account', id: a.id })} aria-label={'Edit ' + a.name}>
                 Edit
               </Button>
             </div>

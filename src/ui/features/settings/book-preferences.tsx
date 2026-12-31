@@ -47,7 +47,7 @@ export function BookPreferences({
         }
       >
         {templates.length ? (
-          <ul className="simple-list">
+          <ul className="simple-list aligned">
             {templates.map((t) => (
               <li key={t.id}>
                 <div>

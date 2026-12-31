@@ -3,9 +3,14 @@
 .today-view {
   display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);
   gap:var(--space-lg) var(--space-xl);align-items:start;
-  grid-template-areas:"title title" "first first" "balance due" "quick ledger" "metrics ledger" "trend trend";
+  grid-template-areas:"title title" "first first" "balance next" "quick next" "metrics next" "trend trend";
+  /* The last row takes the spare height, so that neither column leaves a gap in the other. */
+  grid-template-rows:auto auto auto auto minmax(min-content,1fr) auto;
 }
-.today-view:not(:has(>.first-step)) {grid-template-areas:"title title" "balance due" "quick ledger" "metrics ledger" "trend trend"}
+.today-view:not(:has(>.first-step)) {
+  grid-template-areas:"title title" "balance next" "quick next" "metrics next" "trend trend";
+  grid-template-rows:auto auto auto minmax(min-content,1fr) auto;
+}
 .today-view>.section-head {grid-area:title;margin:0 0 1px}
 .today-view>.first-step {grid-area:first;margin:0}
 .today-balance {
@@ -40,8 +45,8 @@
 .quick-template span:not(.money):not(.template-icon) {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .quick-template .money {font-weight:600;color:var(--ink);white-space:nowrap;flex:none}
 .quick-template.manage-template {background:transparent;border-color:transparent;color:var(--link);padding-inline:4px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
-.due-panel {grid-area:due}
-.ledger-panel {grid-area:ledger}
+.today-next {grid-area:next;align-self:stretch;display:flex;flex-direction:column;gap:var(--space-lg)}
+.today-next>.ledger-panel {flex:1}
 .chart-quiet {display:grid;justify-items:start;gap:10px;padding-bottom:14px}
 .today-list {padding:8px var(--space-lg) 4px;border:1px solid var(--line);background:var(--panel);border-radius:var(--corner-panel)}
 .today-list .panel-head h2 {font-size:var(--text-20);line-height:1.22}
@@ -66,7 +71,7 @@
 .today-more {border-top:1px solid var(--line)}
 .ledger-panel .entry-row {min-height:54px}
 .today-trends {display:contents}
-.today-metrics {grid-area:metrics;padding:8px var(--space-lg) var(--space-lg);border:1px solid var(--line);border-radius:var(--corner-panel);background:var(--panel)}
+.today-metrics {grid-area:metrics;align-self:stretch;padding:8px var(--space-lg) var(--space-lg);border:1px solid var(--line);border-radius:var(--corner-panel);background:var(--panel)}
 .today-metrics>.muted {font-size:var(--text-13);margin:2px 0 12px}
 .today-metrics .summary-rail {margin:0;border:0;border-radius:0}
 .today-metrics .summary-rail>div {flex-basis:6.25rem;padding:8px min(9px,1.2vw);background:var(--panel)}
@@ -86,6 +91,7 @@
   .today-list .due-list button {min-height:46px;gap:5px;padding-block:4px}
   .today-list .entry-row {min-height:46px;gap:5px;padding-block:4px}
   .today-list .entry-row .entry-icon {width:30px;height:30px}
+  .today-next {gap:10px}
   .today-trends {display:grid;grid-template-columns:minmax(0,1fr);gap:10px;grid-template-areas:"metrics" "trend"}
   .today-metrics {padding:8px 12px 12px}
 }

@@ -1,16 +1,15 @@
-/* Account rows stack actions under their label only where the actual panel
-   needs it. A portrait tablet can retain a compact, full-width record row. */
-.screen-accounts .collection>.panel {container-type:inline-size}
-.screen-accounts .record-list .account-actions {gap:6px}
-.screen-accounts .record-list .account-actions .button {min-height:44px}
-@container(min-width:620px) {
-  .screen-accounts .record-list li {
-    grid-template-columns:39px minmax(0,1fr) auto auto;
-    min-height:64px;gap:var(--space-md);
-  }
-  .screen-accounts .record-list .account-actions {grid-column:auto;justify-content:flex-end;flex-wrap:nowrap}
-}
+/* The whole row opens the account's entries. Its button covers the row, under the two smaller ones. */
+.account-open {min-width:0;min-height:var(--touch-size);padding:4px 0;background:none;text-align:left;overflow-wrap:anywhere}
+.account-open::after {content:"";position:absolute;inset:0;border-radius:var(--corner-small)}
+.account-open:focus-visible {outline:0}
+.account-open:focus-visible::after {outline:3px solid var(--focus);outline-offset:-1px}
+.account-open strong svg {vertical-align:-2px;color:var(--muted)}
+.record-list li:has(>.account-open) {position:relative;border-radius:var(--corner-small)}
+.record-list li:has(>.account-open:hover) {background:var(--well)}
+.record-list .account-open~.account-actions {position:relative;gap:14px}
+/* Where a row has no room for one line, the smaller buttons sit under the amount. */
 @container(max-width:619px) {
-  .screen-accounts .record-list li {grid-template-columns:36px minmax(0,1fr) auto;gap:7px}
-  .screen-accounts .record-list .account-actions {grid-column:2/-1;justify-content:flex-start}
+  .account-open {grid-row:span 2;align-self:center}
+  .record-list .account-open~.money {padding-top:6px}
+  .record-list .account-open~.account-actions {grid-column:3;justify-content:flex-end;margin-bottom:-4px}
 }

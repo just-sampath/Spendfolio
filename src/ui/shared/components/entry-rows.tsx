@@ -7,6 +7,14 @@ import { Badge, Money } from './panels'
 import { entryNames, voidedNames } from '../core/labels'
 import { Button } from './button'
 
+/** An expense is known by its category. Any other entry also says what it is. */
+const rowKind = (entry: Entry, category: string | undefined) =>
+  !category
+    ? entryNames[entry.kind]
+    : entry.kind === 'purchase'
+      ? category
+      : category + ', ' + entryNames[entry.kind].toLowerCase()
+
 export function EntryList({
   items,
   accounts,
@@ -57,7 +65,7 @@ export function EntryList({
               <span className="row-title">
                 <strong>{e.label}</strong>
                 <small>
-                  {gone && <Badge>{voidedNames[gone]}</Badge>} {category?.name ?? entryNames[e.kind]}
+                  {gone && <Badge>{voidedNames[gone]}</Badge>} {rowKind(e, category?.name)}
                   {e.timeFilled ? ', time filled in' : ''}
                   {e.shares?.length ? ', shared' : ''}
                   <span className="compact-account">, {account?.name ?? 'Ledger'}</span>
@@ -86,7 +94,7 @@ export function EntryList({
                   value={e.kind === 'purchase' ? direct : direct === 0 ? e.amount : direct}
                   className={direct > 0 && !gone ? 'positive' : ''}
                 />
-                <small>{e.shares?.length && e.kind === 'purchase' ? 'Your share' : entryNames[e.kind]}</small>
+                {e.kind === 'purchase' && !!e.shares?.length && <small>Your share</small>}
               </span>
               <ChevronRight className="row-chevron" size={14} />
             </Button>

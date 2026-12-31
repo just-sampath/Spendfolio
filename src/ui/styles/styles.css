@@ -139,11 +139,23 @@ dl,dd,dt {margin:0}
 .toolbar {margin:0 0 15px}
 .toolbar.inline {margin:10px 0}
 .inline-actions {justify-content:flex-end}
-.record-list li {display:grid;grid-template-columns:39px minmax(0,1fr) auto auto;align-items:center;gap:10px;min-height:58px;padding:7px 1px}
+/* The rows of a list share its columns, so that amounts end at one edge whatever buttons a row has. */
+.record-list,.statement-list,.simple-list.aligned {display:grid;column-gap:10px}
+.record-list>li,.statement-list>li,.simple-list.aligned>li {display:grid;grid-column:1/-1;grid-template-columns:subgrid;align-items:center}
+.simple-list.aligned {grid-template-columns:minmax(0,1fr) auto auto}
+.record-list {grid-template-columns:35px minmax(0,1fr) auto}
+.record-list>li {min-height:58px;padding:7px 1px}
+.record-list .account-actions {grid-column:2/-1;justify-content:flex-start}
+.panel:has(>.record-list) {container-type:inline-size}
+@container(min-width:620px) {
+  .record-list {grid-template-columns:39px minmax(0,1fr) auto auto}
+  .record-list .account-actions {grid-column:auto;justify-content:flex-end;flex-wrap:nowrap}
+}
 .record-list li>div,.statement-list li>div,.simple-list li>div {min-width:0}
 .record-list strong,.record-list small,.statement-list li>div>small,.simple-list small {display:block}
 .record-list li>.money,.statement-list li>.money,.statement-list .right>.money {font-size:var(--text-14);font-weight:600;text-align:right}
-.statement-list li {display:grid;grid-template-columns:minmax(0,1.45fr) minmax(75px,.65fr) minmax(78px,.55fr) auto;gap:9px;align-items:center;min-height:65px;padding:8px 1px}
+.statement-list {grid-template-columns:minmax(0,1fr) fit-content(12rem) auto auto;column-gap:18px}
+.statement-list>li {min-height:65px;padding:8px 1px}
 .statement-list li small {margin-top:3px}
 .statement-list .badge {justify-self:start}
 .statement-list .right {text-align:right}
@@ -176,11 +188,18 @@ dl,dd,dt {margin:0}
 .schedule-cols strong small {display:block;font-size:var(--text-12);margin-top:2px}
 .schedule-heading {font-size:var(--text-12);color:var(--muted);font-weight:600;min-height:28px}
 .schedule-cols span:last-child {justify-self:end}
-.activity-filters {display:grid;grid-template-columns:minmax(160px,1.45fr) repeat(3,minmax(100px,1fr));gap:8px;padding-bottom:10px}
+.filter-panel {container-type:inline-size}
+.activity-filters {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding-bottom:10px}
+.activity-filters .searchbox {grid-column:1/-1}
+.activity-filters select {text-overflow:ellipsis}
+@container(min-width:560px) {.activity-filters {grid-template-columns:repeat(4,minmax(0,1fr))}}
+@container(min-width:900px) {
+  .activity-filters {grid-template-columns:minmax(0,1.6fr) repeat(4,minmax(0,1fr))}
+  .activity-filters .searchbox {grid-column:auto}
+}
 .searchbox,.compact-select {border:1px solid var(--line-2);border-radius:var(--corner-control);background:var(--panel);display:flex;align-items:center;padding:0 10px;color:var(--soft-ink);gap:4px;min-width:0}
 .searchbox input,.compact-select select {border:0;width:100%;background:transparent;padding-left:3px}
-.activity-control {display:flex;justify-content:space-between;align-items:center;gap:9px;padding-bottom:8px;border-bottom:1px solid var(--line)}
-.activity-control select {min-height:36px;padding:5px 8px}
+.activity-control {display:flex;flex-wrap:wrap;align-items:center;gap:0 24px;padding-bottom:8px;border-bottom:1px solid var(--line)}
 .query-foot {display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:37px;font-size:var(--text-12);color:var(--muted)}
 .budget-list li {padding:6px 0}
 .budget-list li>button,.report-cats li>div:first-child {width:100%;display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:8px;align-items:center;min-height:46px;text-align:left;background:transparent;font-size:var(--text-14)}
@@ -272,8 +291,7 @@ dl,dd,dt {margin:0}
   .detail-grid {gap:13px}
   .side-panel .switch-list {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
   .switch-list li+li {border-top:0}
-  .activity-filters {grid-template-columns:repeat(2,minmax(0,1fr))}
-  .statement-list li {grid-template-columns:minmax(0,1.3fr) minmax(78px,.62fr) auto;gap:6px}
+  .statement-list {grid-template-columns:minmax(0,1fr) fit-content(6.5rem) auto;column-gap:10px}
   .statement-list li>button,.statement-list li>.inline-actions {grid-column:1/-1;justify-self:end}
   .bar-view {min-height:150px}
   .bar-view.expanded {min-height:210px}
@@ -305,7 +323,6 @@ dl,dd,dt {margin:0}
   .text-button {min-height:43px}
   .project-banner {display:block;padding:17px}
   .project-banner-amount {text-align:left;display:flex;gap:6px;align-items:baseline;flex-wrap:wrap;margin-top:11px}
-  .record-list li {gap:6px;grid-template-columns:34px minmax(0,1fr) auto auto}
   .record-list li .squared {width:32px;height:32px}
   .switch-list button {grid-template-columns:28px minmax(0,1fr);gap:5px;padding:5px}
   .switch-list button .money {grid-column:2}
@@ -343,7 +360,7 @@ dl,dd,dt {margin:0}
 .matched-summary small{display:block;margin-top:3px}
 .filter-options{margin:6px 0 8px;border-bottom:1px solid var(--line);padding-bottom:5px;font-size:var(--text-13)}
 .filter-options summary{cursor:pointer;font-weight:600}
-.account-actions{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.account-actions{display:flex;gap:4px;flex-wrap:wrap}
 .schedule-editor,.batch-row{min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;border:1px solid var(--line);border-radius:var(--corner-control);padding:9px}
 .schedule-editor legend,.batch-row legend{color:var(--soft-ink);font-size:var(--text-13);font-weight:600}
 .receipt-section{border-top:1px solid var(--line);padding:10px 0;margin:7px 0}
@@ -354,10 +371,6 @@ dl,dd,dt {margin:0}
 .audit-item{margin-top:7px;border-top:1px solid var(--line);padding-top:7px}
 .modal-foot{position:sticky;bottom:0;z-index:4;padding:10px 0 calc(8px + env(safe-area-inset-bottom))}
 @media(max-width:1200px){.compact-account{display:inline}}
-@media(max-width:990px){
-  .record-list li{grid-template-columns:35px minmax(0,1fr) auto}
-  .record-list .account-actions{grid-column:2/-1;justify-content:flex-start}
-}
 @media(max-width:700px){
   .section-head .head-action .toolbar{margin:0;gap:5px;justify-content:flex-end}
   .hero-foot{grid-template-columns:repeat(2,minmax(0,1fr))}
