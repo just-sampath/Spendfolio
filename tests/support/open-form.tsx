@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url'
+import * as React from 'react'
 import { Children, isValidElement, useState } from 'react'
 import type { ReactElement, ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -39,12 +40,35 @@ export type Props = Record<string, unknown> & { children?: ReactNode }
 export type Drawn = ReactElement<Props>
 export type Component = (props: Props) => ReactNode
 
-/** Every element that a component draws itself. What its child components draw is not opened. */
+const { __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: internals } = React as unknown as {
+  __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: { H: unknown }
+}
+const keepsState = new Error('This component uses a hook.')
+const refuseHooks = new Proxy({}, {
+  get() {
+    throw keepsState
+  },
+})
+/** What a child component draws. A child with a hook has state of its own, so it stays closed. */
+function opened({ type, props }: Drawn): ReactNode {
+  if (typeof type !== 'function') return props.children
+  const hooks = internals.H
+  internals.H = refuseHooks
+  try {
+    return (type as Component)(props)
+  } catch (error) {
+    if (error !== keepsState) throw error
+    return props.children
+  } finally {
+    internals.H = hooks
+  }
+}
+/** Every element that a component draws, with those of its children that keep no state. */
 export function* elements(tree: ReactNode): Generator<Drawn> {
   for (const node of Children.toArray(tree)) {
     if (!isValidElement<Props>(node)) continue
     yield node
-    yield* elements(node.props.children)
+    yield* elements(opened(node))
   }
 }
 export function find(tree: ReactNode, matches: (props: Props, type: unknown) => boolean) {

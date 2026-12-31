@@ -85,7 +85,7 @@ export function StatementForm({
                 You can correct the dates too. Payments and credits are counted again from the corrected closing date.
               </p>
               {closing && <ClosingDateEffect ledger={p.ledger} rev={p.rev} bill={statement} closing={closing} />}
-              <ReleasedFromBill inspect={inspect} p={p} bill={statement} />
+              <ReleasedFromBill ledger={p.ledger} rev={p.rev} inspect={inspect} bill={statement} />
               <WithdrawStatement
                 ledger={p.ledger}
                 day={p.day}

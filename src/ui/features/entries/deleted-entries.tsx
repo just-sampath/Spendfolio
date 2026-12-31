@@ -9,13 +9,17 @@ import { useSave } from '../../shared/save'
 import type { BeginEditorSave, ScreenProps } from '../../shared/types'
 import { restoreEntryOutcome } from './restore-entry'
 
-export function RestoreEntry({
-  p,
+type RestoreProps = Pick<ScreenProps, 'ledger' | 'day' | 'demo' | 'saved'>
+
+function RestoreEntry({
+  ledger,
+  day,
+  demo,
+  saved,
   entry,
   small = false,
   beginSave,
-}: {
-  p: ScreenProps
+}: RestoreProps & {
   entry: Entry
   small?: boolean
   beginSave?: BeginEditorSave
@@ -28,14 +32,14 @@ export function RestoreEntry({
     await save(
       async () => {
         notice = await restoreEntryOutcome(
-          p.ledger,
-          { id, type: 'restore', entry: entry.id, day: p.demo ? p.day : today(), label: 'Restore entry' },
+          ledger,
+          { id, type: 'restore', entry: entry.id, day: demo ? day : today(), label: 'Restore entry' },
           Boolean(entry.statementCredit),
         )
       },
       () => {
         setRestored(true)
-        p.saved(notice)
+        saved(notice)
       },
     )
   }
@@ -58,14 +62,18 @@ export function RestoreEntry({
   )
 }
 /** The last row of Activity: what was deleted and can still come back. */
-export function RecentlyDeleted({ p }: { p: ScreenProps }) {
-  const [open, setOpen] = useState(false),
-    deletions = p.data.deletions
+export function RecentlyDeleted({
+  deletions,
+  rev,
+  inspect,
+  ...restore
+}: RestoreProps & Pick<ScreenProps, 'rev' | 'inspect'> & { deletions: ScreenProps['data']['deletions'] }) {
+  const [open, setOpen] = useState(false)
   const read = useRead(
     open && deletions.length ? JSON.stringify(deletions.map((deletion) => deletion.entry)) : undefined,
-    p.rev,
+    rev,
     async () => {
-      const entries = await Promise.all(deletions.map((deletion) => p.ledger.entry(deletion.entry)))
+      const entries = await Promise.all(deletions.map((deletion) => restore.ledger.entry(deletion.entry)))
       return entries.flatMap((entry) => (entry ? [entry] : []))
     },
   )
@@ -102,14 +110,14 @@ export function RecentlyDeleted({ p }: { p: ScreenProps }) {
                 return (
                   e && (
                     <li key={d.id}>
-                      <button className="deleted-entry" onClick={() => p.inspect(e)}>
+                      <button className="deleted-entry" onClick={() => inspect(e)}>
                         <strong>{e.label}</strong>
                         <small>
                           {dateName(e.day, true)} · Kept until {dateName(restorableUntil(d.day))}
                         </small>
                       </button>
                       <Money value={e.amount} />
-                      <RestoreEntry p={p} entry={e} small />
+                      <RestoreEntry {...restore} entry={e} small />
                     </li>
                   )
                 )
@@ -120,20 +128,22 @@ export function RecentlyDeleted({ p }: { p: ScreenProps }) {
     </section>
   )
 }
+/** Why an entry no longer counts, and the way to bring a deleted one back. */
 export function VoidedNote({
-  p,
+  deletions,
   entry,
   how,
   openEntry,
   beginSave,
-}: {
-  p: ScreenProps
+  ...restore
+}: RestoreProps & {
+  deletions: ScreenProps['data']['deletions']
   entry: Entry
   how: 'corrected' | 'reversed' | 'deleted'
   openEntry: (id: string) => void
   beginSave: BeginEditorSave
 }) {
-  const deletion = p.data.deletions.find((d) => d.entry === entry.id)
+  const deletion = deletions.find((d) => d.entry === entry.id)
   if (how === 'deleted')
     return (
       <div className="notice">
@@ -146,7 +156,7 @@ export function VoidedNote({
               '.'
             : 'Deleted. The 30 days to restore it have passed, or a restored copy has replaced it.'}
         </p>
-        {deletion && <RestoreEntry p={p} entry={entry} beginSave={beginSave} />}
+        {deletion && <RestoreEntry {...restore} entry={entry} beginSave={beginSave} />}
       </div>
     )
   return (

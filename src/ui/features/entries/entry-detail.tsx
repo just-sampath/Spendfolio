@@ -151,7 +151,17 @@ export function Detail({
           <Money value={current.amount} />
         </div>
         {current.voided && (
-          <VoidedNote p={p} entry={current} how={current.voided.how} openEntry={openEntry} beginSave={beginSave} />
+          <VoidedNote
+            ledger={p.ledger}
+            day={p.day}
+            demo={p.demo}
+            saved={p.saved}
+            deletions={p.data.deletions}
+            entry={current}
+            how={current.voided.how}
+            openEntry={openEntry}
+            beginSave={beginSave}
+          />
         )}
         {current.note && <p>{current.note}</p>}
         {current.rewardUse && (
@@ -310,7 +320,17 @@ export function Detail({
             </li>
           )}
         </ul>
-        {active && <BillPosition p={p} entry={current} beginSave={beginSave} />}
+        {active && (
+          <BillPosition
+            ledger={p.ledger}
+            day={p.day}
+            saved={p.saved}
+            accounts={p.data.accounts}
+            statements={p.data.statements}
+            entry={current}
+            beginSave={beginSave}
+          />
+        )}
         <section className="receipt-section">
           <div className="form-set-head">
             <strong>Encrypted receipts</strong>

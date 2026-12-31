@@ -8,12 +8,17 @@ import { ReadNotice, useRead } from '../../shared/components/reading'
 import type { ScreenProps } from '../../shared/types'
 
 /** Payments made on the day a bill closed count only once confirmed. */
-export function ClosingDayPayments({ p, bill }: { p: ScreenProps; bill: Statement }) {
+export function ClosingDayPayments({
+  ledger,
+  rev,
+  inspect,
+  bill,
+}: Pick<ScreenProps, 'ledger' | 'rev' | 'inspect'> & { bill: Statement }) {
   const read = useRead(
     remainingBill(bill) > 0 ? JSON.stringify([bill.id, bill.card, bill.close]) : undefined,
-    p.rev,
+    rev,
     async () => {
-      const entries = await p.ledger.movements(bill.card, bill.close, bill.close)
+      const entries = await ledger.movements(bill.card, bill.close, bill.close)
       return entries.filter(
         (entry) =>
           entry.kind !== 'reversal' &&
@@ -34,7 +39,7 @@ export function ClosingDayPayments({ p, bill }: { p: ScreenProps; bill: Statemen
         counted towards this bill yet.
       </p>
       {found.map((e) => (
-        <button key={e.id} className="text-button" onClick={() => p.inspect(e)}>
+        <button key={e.id} className="text-button" onClick={() => inspect(e)}>
           {e.label} · {fmt(e.amount)} <ChevronRight size={14} />
         </button>
       ))}
@@ -49,20 +54,17 @@ const EntryLinks = ({ inspect, entries }: { inspect: ScreenProps['inspect']; ent
   ))
 /** Payments and credits that a changed closing date took off this bill. */
 export function ReleasedFromBill({
+  ledger,
+  rev,
   inspect,
-  p,
   bill,
-}: {
-  inspect: ScreenProps['inspect']
-  p: Pick<ScreenProps, 'ledger' | 'rev' | 'data'>
-  bill: Statement
-}) {
+}: Pick<ScreenProps, 'ledger' | 'rev' | 'inspect'> & { bill: Statement }) {
   const ids = (bill.released ?? []).map((record) => record.entry)
   const read = useRead(
     ids.length && remainingBill(bill) > 0 ? JSON.stringify([bill.id, bill.close, ids]) : undefined,
-    p.rev,
+    rev,
     async () => {
-      const entries = await Promise.all(ids.map((id) => entryNow(p.ledger, id)))
+      const entries = await Promise.all(ids.map((id) => entryNow(ledger, id)))
       return entries.flatMap((entry) =>
         entry &&
         !entry.voided &&
@@ -115,12 +117,7 @@ export function ClosingDateEffect({
   rev,
   bill,
   closing,
-}: {
-  ledger: ScreenProps['ledger']
-  rev: ScreenProps['rev']
-  bill: Statement
-  closing: string
-}) {
+}: Pick<ScreenProps, 'ledger' | 'rev'> & { bill: Statement; closing: string }) {
   const read = useRead(
     closing > bill.close ? JSON.stringify([bill.id, bill.card, bill.close, closing]) : undefined,
     rev,

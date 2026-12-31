@@ -907,8 +907,9 @@ const others: Record<string, Cases> = {
     const credit = async (fill: FilledFields, minimum?: number): Promise<Case> => {
       const statements = p.data.statements.map((bill) => (minimum === undefined ? bill : { ...bill, minimum }))
       const { html, submit } = await openForm(
-        { ...p, data: { ...p.data, statements } },
-        (p) => BillPosition({ p, entry: cashback, beginSave: () => () => {} }),
+        p,
+        ({ ledger, day, saved, data: { accounts } }) =>
+          BillPosition({ ledger, day, saved, accounts, statements, entry: cashback, beginSave: () => () => {} }),
         [pick('dec-hdfc')],
       )
       return { boxes: '(select) bill-amount' + (minimum === 0 ? '' : ' bill-minimum'), html, fill, save: submit }

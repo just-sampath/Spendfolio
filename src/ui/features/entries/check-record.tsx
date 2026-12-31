@@ -7,19 +7,20 @@ import type { ScreenProps } from '../../shared/types'
 
 /** A saved balance check or valuation, marked when its posting no longer counts. */
 export function CheckRecord({
-  p,
+  ledger,
+  rev,
+  inspect,
   record,
   title,
   detail,
   open,
-}: {
-  p: ScreenProps
+}: Pick<ScreenProps, 'ledger' | 'rev' | 'inspect'> & {
   record: Reconciliation
   title: string
   detail: string
   open: string
 }) {
-  const read = useRead(record.entry, p.rev, () => entryNow(p.ledger, record.entry!))
+  const read = useRead(record.entry, rev, () => entryNow(ledger, record.entry!))
   const entry = read.value
   const gone = entry?.voided?.how
   return (
@@ -33,7 +34,7 @@ export function CheckRecord({
       </div>
       <Money value={record.change} />
       {entry && (
-        <button className="text-button" onClick={() => p.inspect(entry)}>
+        <button className="text-button" onClick={() => inspect(entry)}>
           {open}
         </button>
       )}

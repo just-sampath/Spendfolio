@@ -105,7 +105,9 @@ export function Holdings(p: ScreenProps) {
                 {valuationRead.value.map((record) => (
                   <CheckRecord
                     key={record.id}
-                    p={p}
+                    ledger={p.ledger}
+                    rev={p.rev}
+                    inspect={p.inspect}
                     record={record}
                     title={dateName(record.day, true) + ' · ' + fmt(record.reported)}
                     detail={'Previous recorded value ' + fmt(record.before) + ' · ' + record.note}

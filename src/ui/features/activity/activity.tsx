@@ -207,7 +207,15 @@ export function Activity(p: ScreenProps) {
             ...(!all ? range : {}),
           }}
         />
-        <RecentlyDeleted p={p} />
+        <RecentlyDeleted
+          ledger={p.ledger}
+          day={p.day}
+          demo={p.demo}
+          saved={p.saved}
+          rev={p.rev}
+          inspect={p.inspect}
+          deletions={p.data.deletions}
+        />
       </Panel>
     </>
   )

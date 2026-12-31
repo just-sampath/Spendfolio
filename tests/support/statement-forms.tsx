@@ -10,7 +10,6 @@ import { reviewId } from '../../src/domain/statement-reconciliation'
 import type { ReviewView } from '../../src/domain/statement-reconciliation-work'
 import type { StatementSessionCommand } from '../../src/domain/statement-session'
 import { RowEditor } from '../../src/ui/features/statements/row-editor'
-import { Components, DateTime, SplitFields, TermsFields } from '../../src/ui/features/statements/statement-issuer'
 import { loadWorkspace } from '../../src/ui/shell/load-workspace'
 import type { SubmittedForm } from '../../src/ui/shared/form-data'
 import { Field } from '../../src/ui/shared/components/panels'
@@ -18,7 +17,7 @@ import { cardBook } from './book'
 import type { Book } from './book'
 import { screen } from './entry-steps'
 import { elements, find, settled, submitForm } from './open-form'
-import type { Component, Drawn, Props, Step } from './open-form'
+import type { Drawn, Props, Step } from './open-form'
 
 export const november: ReviewCycle = { start: '2026-11-01', close: '2026-11-30', due: '2026-12-19' }
 export const december: ReviewCycle = { start: '2026-12-01', close: '2026-12-20', due: '2026-12-30' }
@@ -107,21 +106,13 @@ export async function openReview(book: Book, source: StatementImport) {
 }
 export type Review = Awaited<ReturnType<typeof openReview>>
 
-/** Children without state of their own, opened so that their controls can be used. */
-const opened = new Set<unknown>([Components, DateTime, SplitFields, TermsFields])
-function* parts(tree: ReactNode): Generator<Drawn> {
-  for (const element of elements(tree)) {
-    yield element
-    if (opened.has(element.type)) yield* parts((element.type as Component)(element.props))
-  }
-}
 const words = (node: ReactNode): string => {
   if (typeof node === 'string' || typeof node === 'number') return String(node)
   if (Array.isArray(node)) return node.map(words).join('')
   return isValidElement<Props>(node) ? words(node.props.children) : ''
 }
 function part(tree: ReactNode, what: string, matches: (element: Drawn) => boolean) {
-  for (const element of parts(tree)) if (matches(element)) return element.props
+  for (const element of elements(tree)) if (matches(element)) return element.props
   throw new Error('The form does not draw ' + what + '.')
 }
 /** The control under a field's caption. */

@@ -3,6 +3,7 @@ import type { Entry } from '../../../domain/model'
 import { fmt, newId } from '../../../domain/math'
 import { Confirm } from '../../shared/components/confirm'
 import type { BeginEditorSave, ScreenProps } from '../../shared/types'
+import { deleteCommand } from './commands/journal'
 
 export function DeleteEntry({
   ledger,
@@ -11,10 +12,7 @@ export function DeleteEntry({
   entry,
   close,
   beginSave,
-}: {
-  ledger: ScreenProps['ledger']
-  day: ScreenProps['day']
-  saved: ScreenProps['saved']
+}: Pick<ScreenProps, 'ledger' | 'day' | 'saved'> & {
   entry: Entry
   close: () => void
   beginSave: BeginEditorSave
@@ -28,7 +26,7 @@ export function DeleteEntry({
       beginSave={beginSave}
       close={close}
       run={async () => {
-        await ledger.command({ id, type: 'delete', entry: entry.id, day: day, label: 'Delete entry' })
+        await ledger.command(deleteCommand(id, entry.id, day))
         saved('Entry deleted. You can restore it from the end of Activity.')
       }}
     >

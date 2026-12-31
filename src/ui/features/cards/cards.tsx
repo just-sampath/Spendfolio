@@ -186,8 +186,8 @@ export function Cards(p: ScreenProps) {
         )}
         {main && (
           <>
-            <ClosingDayPayments p={p} bill={main} />
-            <ReleasedFromBill inspect={p.inspect} p={p} bill={main} />
+            <ClosingDayPayments ledger={p.ledger} rev={p.rev} inspect={p.inspect} bill={main} />
+            <ReleasedFromBill ledger={p.ledger} rev={p.rev} inspect={p.inspect} bill={main} />
           </>
         )}
         <div className="card-due-actions">

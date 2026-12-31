@@ -169,7 +169,9 @@ export function Accounts(p: ScreenProps) {
               {auditRead.value.map((record) => (
                 <CheckRecord
                   key={record.id}
-                  p={p}
+                  ledger={p.ledger}
+                  rev={p.rev}
+                  inspect={p.inspect}
                   record={record}
                   title={dateName(record.day, true) + ' · Confirmed ' + fmt(record.reported)}
                   detail={record.note}
