@@ -5,13 +5,15 @@ import { Plus, Trash2, Users, Wallet } from 'lucide-react'
 import type { Account, Funding, Kind } from '../../../domain/model'
 import { fmt, newId, rupees, sum } from '../../../domain/math'
 import { typedMoney } from './entry-amount'
-import { nearClose } from '../../../data/card-activity'
+import { nextBillCards } from './commands/read'
 import { ownAccounts } from '../../shared/arrange'
 import { accountLabels } from '../../shared/labels'
 import { Field } from '../../shared/components/panels'
 import { amountInputProps, NativeAmount, NativePicker } from '../../shared/components/form-controls'
 import type { ScreenProps } from '../../shared/types'
 import { IconPicker, TintPicker } from './editor-controls'
+import { Button } from '../../shared/components/button'
+import { DateInput, DecimalInput, TextInput, Tick } from '../../shared/components/inputs'
 
 const opc = (n: number | undefined) => (n !== undefined ? rupees(n) : '')
 export const accOpts = (a: Account[]) =>
@@ -61,7 +63,7 @@ export function FundingRows({
   nextBill = [],
   onTotal,
 }: {
-  data: ScreenProps['data']
+  data: Pick<ScreenProps['data'], 'accounts' | 'statements'>
   mode: 'purchase' | 'payment'
   initial?: string
   permitted: Kind[]
@@ -83,11 +85,11 @@ export function FundingRows({
   )
   const cards =
     mode === 'purchase'
-      ? data.accounts.filter(
-          (a) =>
-            a.kind === 'card' &&
-            rows.some((id) => sources[id] === a.id) &&
-            (nextBill.includes(a.id) || (day && nearClose(a, data.statements, day))),
+      ? nextBillCards(
+          data,
+          rows.map((id) => sources[id]),
+          day,
+          nextBill,
         )
       : []
   const showAmounts = mode === 'payment' || rows.length > 1
@@ -104,9 +106,9 @@ export function FundingRows({
           <Wallet size={17} /> {mode === 'purchase' ? 'Paid with' : 'Payment sources'}
         </span>
         {rows.length < 12 && (
-          <button type="button" className="text-button" onClick={() => setRows([...rows, next.current++])}>
+          <Button tone="text" onClick={() => setRows([...rows, next.current++])}>
             <Plus size={15} /> Split funding
-          </button>
+          </Button>
         )}
       </div>
       {rows.map((id, i) => (
@@ -119,7 +121,7 @@ export function FundingRows({
             onPick={(account) => setSources((s) => ({ ...s, [id]: account }))}
           />
           {showAmounts ? (
-            <input
+            <DecimalInput
               aria-label={'Funding amount ' + (i + 1)}
               name={entryField.fundValue}
               {...amountInputProps}
@@ -131,14 +133,13 @@ export function FundingRows({
             <input type="hidden" name={entryField.fundValue} value="" />
           )}
           {i > 0 && (
-            <button
-              type="button"
+            <Button
               aria-label={'Remove funding source ' + (i + 1)}
-              className="icon-button"
+              tone="icon"
               onClick={() => setRows(rows.filter((x) => x !== id))}
             >
               <Trash2 size={16} />
-            </button>
+            </Button>
           )}
         </div>
       ))}
@@ -165,10 +166,9 @@ export function FundingRows({
         </p>
       )}
       {cards.map((a) => (
-        <label className="check" key={a.id}>
-          <input type="checkbox" name={entryField.nextCycle} value={a.id} defaultChecked={nextBill.includes(a.id)} /> My
-          bank put this on the next {a.name} bill
-        </label>
+        <Tick key={a.id} name={entryField.nextCycle} value={a.id} defaultChecked={nextBill.includes(a.id)}>
+          My bank put this on the next {a.name} bill
+        </Tick>
       ))}
     </div>
   )
@@ -215,9 +215,9 @@ export function ShareRows({
           <Users size={17} /> Who will repay you?
         </span>
         {rows.length < 20 && (
-          <button type="button" className="text-button" onClick={() => setRows([...rows, next.current++])}>
+          <Button tone="text" onClick={() => setRows([...rows, next.current++])}>
             <Plus size={15} /> Add a friend
-          </button>
+          </Button>
         )}
       </div>
       <input type="hidden" name={entryField.shareCount} value={rows.length} />
@@ -229,7 +229,7 @@ export function ShareRows({
             initial={prefill?.[id]?.account ?? (i === 0 ? person : '')}
             items={peopleOpts(accounts)}
           />
-          <input
+          <DecimalInput
             aria-label={'Friend share ' + (i + 1)}
             name={entryField.shareValue}
             value={amounts[id] ?? ''}
@@ -237,14 +237,13 @@ export function ShareRows({
             required
             {...amountInputProps}
           />
-          <button
+          <Button
             aria-label={'Remove friend ' + (i + 1)}
-            type="button"
-            className="icon-button"
+            tone="icon"
             onClick={() => setRows(rows.filter((x) => x !== id))}
           >
             <Trash2 size={16} />
-          </button>
+          </Button>
         </div>
       ))}
       {rows.length > 0 && own !== undefined ? (
@@ -274,18 +273,14 @@ export function Rows({ day, card = false }: { day: string; card?: boolean }) {
       <input type="hidden" name={entryField.instCount} value={rows.length} />
       <div className="form-set-head">
         <span>Exact lender rows</span>
-        <button
-          className="text-button"
-          type="button"
-          onClick={() => rows.length < 360 && setRows([...rows, next.current++])}
-        >
+        <Button tone="text" onClick={() => rows.length < 360 && setRows([...rows, next.current++])}>
           <Plus size={16} /> Add installment
-        </button>
+        </Button>
       </div>
       {rows.map((id, i) => (
         <div className="manual-row" key={id}>
           <Field label="Due">
-            <input name={entryField.instDue} type="date" required defaultValue={i === 0 ? day : ''} />
+            <DateInput name={entryField.instDue} required defaultValue={i === 0 ? day : ''} />
           </Field>
           <Amount label="Principal ₹" name={entryField.instPrincipal} initial={0} />
           <Amount label="Interest ₹" name={entryField.instInterest} initial={0} />
@@ -297,14 +292,13 @@ export function Rows({ day, card = false }: { day: string; card?: boolean }) {
             </>
           )}
           {rows.length > 1 && (
-            <button
-              className="icon-button"
-              type="button"
+            <Button
+              tone="icon"
               aria-label={'Remove installment ' + (i + 1)}
               onClick={() => setRows(rows.filter((k) => k !== id))}
             >
               <Trash2 size={16} />
-            </button>
+            </Button>
           )}
         </div>
       ))}
@@ -318,24 +312,20 @@ export function Categories({ catalog }: { catalog: ScreenProps['data']['catalog'
       <input type="hidden" name={entryField.catCount} value={rows.length} />
       <div className="form-set-head">
         <span>Category names, colors and icons</span>
-        <button
-          className="text-button"
-          type="button"
-          onClick={() => setRows([...rows, { id: newId(), name: '', icon: 'dot', tint: '#dbc9e8' }])}
-        >
+        <Button tone="text" onClick={() => setRows([...rows, { id: newId(), name: '', icon: 'dot', tint: '#dbc9e8' }])}>
           <Plus size={17} /> Add category
-        </button>
+        </Button>
       </div>
       {rows.map((row, i) => (
         <fieldset className="category-edit" key={row.id}>
           <legend>{row.name || 'New category ' + (i + 1)}</legend>
           <input type="hidden" name={entryField.catId} value={row.id} />
           <Field label="Category name">
-            <input name={entryField.catName} required maxLength={80} defaultValue={row.name} />
+            <TextInput name={entryField.catName} required maxLength={80} defaultValue={row.name} />
           </Field>
-          <label className="check">
-            <input type="checkbox" name={archiveCategoryField(row.id)} defaultChecked={row.archived} /> Archive
-          </label>
+          <Tick name={archiveCategoryField(row.id)} defaultChecked={row.archived}>
+            Archive
+          </Tick>
           <TintPicker
             name={entryField.catColor}
             label={(row.name || 'New category ' + (i + 1)) + ' color'}
@@ -355,6 +345,6 @@ export function Categories({ catalog }: { catalog: ScreenProps['data']['catalog'
 
 export const finance = (label: string, name: EntryField, initial?: number) => (
   <Field label={label}>
-    <input required name={name} inputMode="decimal" defaultValue={initial === undefined ? '' : rupees(initial)} />
+    <DecimalInput required name={name} defaultValue={initial === undefined ? '' : rupees(initial)} />
   </Field>
 )

@@ -1,5 +1,6 @@
+import type { SubmittedForm } from '../../../shared/form-data'
 import { entryField } from '../field-contract'
-import { value, optional, tags } from './read'
+import { value, tags } from './read'
 import { must, validDay, validTime } from '../../../../domain/math'
 import type { EntryMode } from '../../../shared/types'
 /** What every form knows before it is filled in. The ids stay the same when a save is tried again. */
@@ -9,32 +10,39 @@ export interface FormBase {
   day: string
   label: string
 }
-export const formMeta = (f: FormData, base: FormBase, manual = false) => ({
-  id: base.operation,
-  day: value(f, entryField.day) || base.day,
-  label: value(f, entryField.title) || base.label,
-  time: optional(f, entryField.time),
-  manual,
-  note: optional(f, entryField.note),
-  merchant: optional(f, entryField.merchant),
-  tags: tags(f),
-})
+/** The details that a form can draw besides its own fields. */
+export type MetaField = 'title' | 'time' | 'note' | 'merchant' | 'tags'
+/** `draws` names the ones that this form has. The rest are never read. */
+export function formMeta(f: SubmittedForm, base: FormBase, draws: readonly MetaField[], manual = false) {
+  const text = (field: MetaField) => (draws.includes(field) ? value(f, entryField[field]) : '')
+  return {
+    id: base.operation,
+    day: base.day,
+    label: text('title') || base.label,
+    time: text('time') || undefined,
+    manual,
+    note: text('note') || undefined,
+    merchant: text('merchant') || undefined,
+    tags: draws.includes('tags') ? tags(f) : [],
+  }
+}
 
 /** Date-bearing forms must use the exact submitted evidence, never the
  * opening day as a fallback for an accidentally absent or empty control. */
-export const submittedDate = (f: FormData) => validDay(value(f, entryField.day))
-export function datedFormMeta(f: FormData, base: FormBase, manual = false) {
+export const submittedDate = (f: SubmittedForm) => validDay(value(f, entryField.day))
+export function datedFormMeta(f: SubmittedForm, base: FormBase, draws: readonly MetaField[], manual = false) {
+  const meta = formMeta(f, base, draws, manual)
   return {
-    ...formMeta(f, base, manual),
+    ...meta,
     day: submittedDate(f),
-    time: manual ? validTime(value(f, entryField.time)) : optional(f, entryField.time),
+    time: manual ? validTime(value(f, entryField.time)) : meta.time,
   }
 }
 
 /** These dated postings expose a required ledger description. A lost title
  * must not silently become the generic form label. */
-export function labeledDatedFormMeta(f: FormData, base: FormBase) {
-  const meta = datedFormMeta(f, base, true)
+export function labeledDatedFormMeta(f: SubmittedForm, base: FormBase, draws: readonly MetaField[]) {
+  const meta = datedFormMeta(f, base, draws, true)
   const label = value(f, entryField.title)
   must(label, 'Complete the ledger description.')
   return { ...meta, label }
@@ -56,10 +64,14 @@ export function noteLabel(note?: string) {
 /** Everyday entries need only a note. The short journal label remains searchable,
  * and a separately supplied title (for a template, linked action or custom
  * description) always wins. Preserve the complete note independently. */
-export function entryMeta(data: FormData, base: FormBase, mode: EntryMode, automaticLabel: boolean) {
-  const meta = mode === 'amend' ? formMeta(data, base) : datedFormMeta(data, base, true)
-  const title = value(data, entryField.title)
-  must(data.has(entryField.title) && (automaticLabel || title), 'Complete the entry description.')
-  if (mode !== 'reversal') must(data.has(entryField.note), 'The note field is missing. Review the entry before saving.')
+export function entryMeta(form: SubmittedForm, base: FormBase, mode: EntryMode, automaticLabel: boolean) {
+  const meta =
+    mode === 'amend'
+      ? formMeta(form, base, ['title', 'time', 'note', 'merchant', 'tags'])
+      : datedFormMeta(form, base, mode === 'reversal' ? ['title'] : ['title', 'note', 'merchant', 'tags'], true)
+  const title = value(form, entryField.title)
+  must(form.data.has(entryField.title) && (automaticLabel || title), 'Complete the entry description.')
+  if (mode !== 'reversal')
+    must(form.data.has(entryField.note), 'The note field is missing. Review the entry before saving.')
   return automaticLabel && !title ? { ...meta, label: noteLabel(meta.note) || meta.merchant || base.label } : meta
 }

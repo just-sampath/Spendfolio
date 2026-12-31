@@ -1,11 +1,20 @@
 import type { EntryField } from './field-contract'
-import { entryField } from './field-contract'
+import { emiOffers, entryField, firstPeriodNames } from './field-contract'
 import { useState } from 'react'
 import type { Account, CardTerms, Installment, Plan, Statement } from '../../../domain/model'
 import { liquidKinds } from '../../../domain/model'
 import { offerNames, expectedRow } from '../../../domain/card-emi'
 import { dateName, fmt, localTime, principalLeft, rupees } from '../../../domain/math'
 import { Field } from '../../shared/components/panels'
+import {
+  DateInput,
+  DecimalInput,
+  NumberInput,
+  Select,
+  TextInput,
+  Tick,
+  TimeInput,
+} from '../../shared/components/inputs'
 
 function Amt({
   label,
@@ -24,12 +33,7 @@ function Amt({
 }) {
   return (
     <Field label={label + (percent ? ' (%)' : ' (₹)')} hint={hint}>
-      <input
-        name={name}
-        inputMode="decimal"
-        defaultValue={initial === undefined ? '' : rupees(initial)}
-        required={required}
-      />
+      <DecimalInput name={name} defaultValue={initial === undefined ? '' : rupees(initial)} required={required} />
     </Field>
   )
 }
@@ -38,13 +42,17 @@ export function CardFields({ day }: { day: string }) {
   return (
     <>
       <Field label="Credit-card offer" wide>
-        <select name={entryField.offer} value={offer} onChange={(e) => setOffer(e.target.value as CardTerms['offer'])}>
+        <Select
+          name={entryField.offer}
+          value={offer}
+          onChange={(e) => setOffer(emiOffers.find((id) => id === e.target.value) ?? offer)}
+        >
           {Object.entries(offerNames).map(([id, name]) => (
             <option key={id} value={id}>
               {name}
             </option>
           ))}
-        </select>
+        </Select>
       </Field>
       <Amt label="Eligible checkout amount" name={entryField.checkout} required />
       <Amt
@@ -71,17 +79,19 @@ export function CardFields({ day }: { day: string }) {
       <Amt label="Processing fee before GST" name={entryField.feeEx} initial={0} />
       <Amt label="Quoted fee GST override" name={entryField.feeTax} />
       <Field label="Booking date">
-        <input name={entryField.booking} type="date" defaultValue={day} required />
+        <DateInput name={entryField.booking} defaultValue={day} required />
       </Field>
       <Field label="First-period basis">
-        <select name={entryField.basis}>
-          <option value="monthly">APR ÷ 12</option>
-          <option value="30-day">30-day pro-ration</option>
-          <option value="actual-365">Actual first days ÷ 365</option>
-        </select>
+        <Select name={entryField.basis}>
+          {Object.entries(firstPeriodNames).map(([id, name]) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))}
+        </Select>
       </Field>
       <Field label="First-period day count">
-        <input name={entryField.firstDays} type="number" min={1} max={180} defaultValue={30} />
+        <NumberInput name={entryField.firstDays} min={1} max={180} defaultValue={30} />
       </Field>
       <Amt
         label="Confirmed offer offset"
@@ -91,7 +101,7 @@ export function CardFields({ day }: { day: string }) {
         }
       />
       <Field label="Offset or promised posting date">
-        <input name={entryField.offerDate} type="date" />
+        <DateInput name={entryField.offerDate} />
       </Field>
       <p className="notice wide">
         Use the purchase’s posted net checkout for an upfront discount. On a deferred cashback offer use the full
@@ -126,7 +136,7 @@ export function CardPosting({
   return (
     <>
       <Field label="Ledger description" wide>
-        <input
+        <TextInput
           name={entryField.title}
           defaultValue={plan.name + ' · ' + postingTitles[mode]}
           required
@@ -134,10 +144,10 @@ export function CardPosting({
         />
       </Field>
       <Field label="Actual issuer date">
-        <input name={entryField.day} type="date" defaultValue={day} required />
+        <DateInput name={entryField.day} defaultValue={day} required />
       </Field>
       <Field label="Time">
-        <input name={entryField.time} type="time" defaultValue={localTime()} required />
+        <TimeInput name={entryField.time} defaultValue={localTime()} required />
       </Field>
       {mode === 'convert' && (
         <p className="notice wide">
@@ -147,7 +157,7 @@ export function CardPosting({
       {mode === 'offset' && (
         <>
           <Field label="Account credited or charged">
-            <select name={entryField.offsetAccount} defaultValue={plan.debt} required>
+            <Select name={entryField.offsetAccount} defaultValue={plan.debt} required>
               {accounts
                 .filter((a) => liquidKinds.includes(a.kind) || a.kind === 'card')
                 .map((a) => (
@@ -155,7 +165,7 @@ export function CardPosting({
                     {a.name}
                   </option>
                 ))}
-            </select>
+            </Select>
           </Field>
           <Amt
             label="Actually posted"
@@ -163,9 +173,9 @@ export function CardPosting({
             initial={Math.max(0, t.offset - (plan.offsetNet ?? 0))}
             required
           />
-          <label className="check wide">
-            <input type="checkbox" name={entryField.clawback} /> A posted cashback clawback, not a credit
-          </label>
+          <Tick wide name={entryField.clawback}>
+            A posted cashback clawback, not a credit
+          </Tick>
         </>
       )}
       {(mode === 'bill' || mode === 'close') && (
@@ -188,7 +198,7 @@ export function CardPosting({
           />
           <Amt label="Reported remaining unbilled principal" name={entryField.remaining} />
           <Field label="Statement covering the posting">
-            <select name={entryField.actualStatement}>
+            <Select name={entryField.actualStatement}>
               <option value="">Link it later from the entry</option>
               {statements
                 .filter((s) => s.card === plan.debt)
@@ -197,7 +207,7 @@ export function CardPosting({
                     {s.name} · {dateName(s.close)}
                   </option>
                 ))}
-            </select>
+            </Select>
           </Field>
           <p className="notice wide">
             Actual principal moves to the card payable. Interest, GST and fees are finance costs. A bank-to-card payment
@@ -205,9 +215,9 @@ export function CardPosting({
           </p>
         </>
       )}
-      <label className="check wide">
-        <input type="checkbox" required /> The issuer has already posted this movement
-      </label>
+      <Tick wide name={entryField.confirmed} required>
+        The issuer has already posted this movement
+      </Tick>
     </>
   )
 }

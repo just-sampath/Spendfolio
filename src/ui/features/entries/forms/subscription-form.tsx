@@ -1,4 +1,4 @@
-import { entryField } from '../field-contract'
+import { entryField, subscriptionCadenceNames, subscriptionStatusNames } from '../field-contract'
 import { liquidKinds } from '../../../../domain/model'
 import { Field } from '../../../shared/components/panels'
 import type { FormRequest } from '../../../shared/types'
@@ -7,6 +7,7 @@ import { NameField, CategoryField } from './fields'
 import type { FormProps } from './form-shell'
 import { useFormBase, FormShell } from './form-shell'
 import { subscriptionCommand } from '../commands/records'
+import { DateInput, Select, Tick } from '../../../shared/components/inputs'
 
 export function SubscriptionForm({
   form,
@@ -48,26 +49,29 @@ export function SubscriptionForm({
             <Picker name={entryField.account} initial={sub?.account} items={accOpts([...liquid, ...cards])} />
           </Field>
           <Field label="Next renewal">
-            <input type="date" name={entryField.next} required defaultValue={sub?.next ?? formDate} />
+            <DateInput name={entryField.next} required defaultValue={sub?.next ?? formDate} />
           </Field>
           <Field label="Cycle">
-            <select name={entryField.cadence} defaultValue={sub?.cadence ?? 'monthly'}>
-              <option value="monthly">Monthly</option>
-              <option value="quarterly">Quarterly</option>
-              <option value="yearly">Yearly</option>
-            </select>
+            <Select name={entryField.cadence} defaultValue={sub?.cadence ?? 'monthly'}>
+              {Object.entries(subscriptionCadenceNames).map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+            </Select>
           </Field>
           <Field label="Status">
-            <select name={entryField.status} defaultValue={sub?.status ?? 'active'}>
-              <option value="active">Active</option>
-              <option value="paused">Paused</option>
-              <option value="cancelled">Cancelled</option>
-            </select>
+            <Select name={entryField.status} defaultValue={sub?.status ?? 'active'}>
+              {Object.entries(subscriptionStatusNames).map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+            </Select>
           </Field>
-          <label className="check wide">
-            <input type="checkbox" name={entryField.reminder} defaultChecked={sub?.reminder} /> Opt into reminders for
-            this subscription while the app is open
-          </label>
+          <Tick wide name={entryField.reminder} defaultChecked={sub?.reminder}>
+            Opt into reminders for this subscription while the app is open
+          </Tick>
         </>
       }
     </FormShell>

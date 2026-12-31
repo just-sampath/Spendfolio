@@ -1,5 +1,5 @@
 import { typedMoney } from '../entry-amount'
-import { entryField } from '../field-contract'
+import { entryField, listed } from '../field-contract'
 import { useRef, useState } from 'react'
 import type { Kind } from '../../../../domain/model'
 import { fmt, localTime } from '../../../../domain/math'
@@ -12,6 +12,7 @@ import { NameField } from './fields'
 import type { FormProps } from './form-shell'
 import { useFormBase, FormShell } from './form-shell'
 import { accountCommand } from '../commands/records'
+import { DateInput, NumberInput, Select, TextInput, Tick, TimeInput } from '../../../shared/components/inputs'
 
 export function AccountForm({
   form,
@@ -24,9 +25,7 @@ export function AccountForm({
   const { data } = p
   const base = useFormBase(p, label, req.id)
   const a = data.accounts.find((a) => a.id === req.id)
-  const [accountKind, setAccountKind] = useState<Kind>(
-    (data.accounts.find((a) => a.id === req.id)?.kind ?? req.entryKind ?? 'bank') as Kind,
-  )
+  const [accountKind, setAccountKind] = useState<Kind>(a?.kind ?? req.entryKind ?? 'bank')
   const [openingText, setOpeningText] = useState('')
   const amountInput = useRef<HTMLInputElement>(null)
   const formDate = base.day
@@ -45,12 +44,14 @@ export function AccountForm({
           <NameField initial={a?.name} />
           <Field label="Account type">
             {a ? (
-              <input value={accountLabels[a.kind]} disabled />
+              <TextInput value={accountLabels[a.kind]} disabled />
             ) : (
-              <select
+              <Select
                 className="account-kind-select"
                 value={accountKind}
-                onChange={(e) => setAccountKind(e.target.value as Kind)}
+                onChange={(e) =>
+                  setAccountKind(listed(accountLabels).find((kind) => kind === e.target.value) ?? accountKind)
+                }
               >
                 {(
                   [
@@ -67,7 +68,7 @@ export function AccountForm({
                     ))}
                   </optgroup>
                 ))}
-              </select>
+              </Select>
             )}
           </Field>
           {!a ? (
@@ -97,14 +98,14 @@ export function AccountForm({
             </>
           ) : (
             <Field label="Current balance">
-              <input value={fmt(a.balance)} disabled />
+              <TextInput value={fmt(a.balance)} disabled />
             </Field>
           )}
           <Field label="Institution (optional)">
-            <input name={entryField.institution} defaultValue={a?.institution} maxLength={100} />
+            <TextInput name={entryField.institution} defaultValue={a?.institution} maxLength={100} />
           </Field>
           <Field label="Last four digits (optional)">
-            <input
+            <TextInput
               name={entryField.lastfour}
               inputMode="numeric"
               pattern="[0-9]{4}"
@@ -116,18 +117,17 @@ export function AccountForm({
             <>
               <Amount label="Credit limit (₹)" name={entryField.limit} initial={a?.limit} />
               <Field label="Typical cycle day">
-                <input name={entryField.cycle} type="number" min={1} max={31} defaultValue={a?.cycleDay} />
+                <NumberInput name={entryField.cycle} min={1} max={31} defaultValue={a?.cycleDay} />
               </Field>
               <Field label="Typical due day">
-                <input name={entryField.due} type="number" min={1} max={31} defaultValue={a?.dueDay} />
+                <NumberInput name={entryField.due} min={1} max={31} defaultValue={a?.dueDay} />
               </Field>
             </>
           )}
           {a && (
-            <label className="check wide">
-              <input type="checkbox" name={entryField.archived} defaultChecked={a.archived} /> Archive account (only
-              when all balances and obligations are resolved)
-            </label>
+            <Tick wide name={entryField.archived} defaultChecked={a.archived}>
+              Archive account (only when all balances and obligations are resolved)
+            </Tick>
           )}
           {!a && (
             <>
@@ -139,10 +139,10 @@ export function AccountForm({
                     : undefined
                 }
               >
-                <input type="date" name={entryField.day} max={p.day} required defaultValue={formDate} />
+                <DateInput name={entryField.day} max={p.day} required defaultValue={formDate} />
               </Field>
               <Field label="Time">
-                <input type="time" name={entryField.time} required defaultValue={localTime()} />
+                <TimeInput name={entryField.time} required defaultValue={localTime()} />
               </Field>
             </>
           )}

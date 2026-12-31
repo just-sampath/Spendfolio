@@ -1,5 +1,6 @@
 import { entryField, fundingFields, shareFields } from './field-contract'
 import type { EntryField } from './field-contract'
+import { isBalanceMode } from './forms/balance-account'
 import type { RowDraft } from './form-fields'
 
 /** Compare the live form to its initial values, including controlled fields and dynamic rows. */
@@ -43,8 +44,7 @@ const draftFields = (form: HTMLFormElement) =>
 const checkable = (el: Element): el is HTMLInputElement =>
   el instanceof HTMLInputElement && (el.type === 'checkbox' || el.type === 'radio')
 /** A signed change or a full valuation is never the amount of another entry. */
-export const amountSlot = (mode: string) =>
-  ['valuation', 'adjustment'].includes(mode) ? 'amount of ' + mode : entryField.amount
+export const amountSlot = (mode: string) => (isBalanceMode(mode) ? 'amount of ' + mode : entryField.amount)
 const accountSlot = (mode: string) => 'account of ' + mode
 /** Required movement descriptions and optional custom labels have independent drafts. */
 export const titleSlot = (mode: string, required: boolean) => 'title of ' + mode + (required ? ':required' : ':custom')

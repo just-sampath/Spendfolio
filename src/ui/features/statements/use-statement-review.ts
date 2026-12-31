@@ -12,14 +12,13 @@ import type { ScreenProps } from '../../shared/types'
 import { blocked } from './review-labels'
 import type { Save } from './review-labels'
 
-export type StatementReviewProps = {
-  p: ScreenProps
-  item: StatementImport
-  cardName: string
-  close: () => void
-  initialNotice?: string
-}
-export function useStatementReview({ p, item, initialNotice }: StatementReviewProps) {
+/** What a review reads from the book beyond its own statement. */
+export type ReviewData = Pick<ScreenProps['data'], 'accounts' | 'plans' | 'catalog' | 'projects'>
+type ReviewSource = Pick<ScreenProps, 'ledger' | 'rev' | 'saved'> & { item: StatementImport; initialNotice?: string }
+export type StatementReviewProps = ReviewSource &
+  Pick<ScreenProps, 'navigate' | 'open'> & { data: ReviewData; cardName: string; close: () => void }
+
+export function useStatementReview({ ledger, rev, saved, item: { id: importId }, initialNotice }: ReviewSource) {
   const [drafts] = useState(() => new StatementDrafts())
   const [position, setPosition] = useState<ReviewPosition>({ filter: 'all', page: 0 })
   const [discard, setDiscard] = useState<{ leave: () => void }>()
@@ -36,37 +35,40 @@ export function useStatementReview({ p, item, initialNotice }: StatementReviewPr
   const actionId = useRef<StatementSessionCommand | undefined>(undefined),
     busy = useRef(false)
   const alive = useRef(true)
-  const load = async (refresh = false) => {
-    setProblem('')
-    setPending(true)
-    try {
-      const next = await p.ledger.statementReview(item.id)
-      if (alive.current) {
-        setView(next)
-        setStale(false)
-        actionId.current = undefined
-        if (refresh) {
-          setUndoOpen(false)
-          setEditCycle(false)
-          setPosition((previous) => ({ ...previous, active: undefined }))
+  const load = useCallback(
+    async (refresh = false) => {
+      setProblem('')
+      setPending(true)
+      try {
+        const next = await ledger.statementReview(importId)
+        if (alive.current) {
+          setView(next)
+          setStale(false)
+          actionId.current = undefined
+          if (refresh) {
+            setUndoOpen(false)
+            setEditCycle(false)
+            setPosition((previous) => ({ ...previous, active: undefined }))
+          }
         }
+      } catch (err) {
+        if (alive.current) setProblem(errorText(err))
+      } finally {
+        if (alive.current) setPending(false)
       }
-    } catch (err) {
-      if (alive.current) setProblem(errorText(err))
-    } finally {
-      if (alive.current) setPending(false)
-    }
-  }
+    },
+    [ledger, importId],
+  )
   useEffect(() => {
     alive.current = true
-    void load()
+    load().catch(() => {
+      /* It shows its own failure in the review. */
+    })
     return () => {
       alive.current = false
     }
-  }, [p.ledger, item.id])
-  const revisionRead = useRead(view ? item.id + ':' + view.revision : undefined, p.rev, () =>
-    p.ledger.adapter.revision(),
-  )
+  }, [load])
+  const revisionRead = useRead(view ? importId + ':' + view.revision : undefined, rev, () => ledger.adapter.revision())
   const revisionUnverified = revisionRead.loading || revisionRead.updating || Boolean(revisionRead.error)
   // Its own save moves the ledger on before the refreshed review arrives.
   const needsRefresh =
@@ -75,7 +77,6 @@ export function useStatementReview({ p, item, initialNotice }: StatementReviewPr
   const reviewDisabled = pending || needsRefresh || revisionUnverified
   async function session(action: StatementSessionCommand['action'], notice: string) {
     if (!view || busy.current || reviewDisabled || showSource) return false
-    const label = 'Credit card statement review'
     const earlier = actionId.current
     const next =
       earlier && JSON.stringify(earlier.action) === JSON.stringify(action)
@@ -84,8 +85,8 @@ export function useStatementReview({ p, item, initialNotice }: StatementReviewPr
             type: 'statement-session' as const,
             id: newId(),
             day: today(),
-            label,
-            importId: item.id,
+            label: 'Credit card statement review',
+            importId,
             expectedRevision: view.revision,
             action,
           }
@@ -96,7 +97,7 @@ export function useStatementReview({ p, item, initialNotice }: StatementReviewPr
     setProblem('')
     setFeedback(undefined)
     try {
-      await p.ledger.command(next)
+      await ledger.command(next)
     } catch (err) {
       if (alive.current) {
         setProblem(errorText(err))
@@ -108,13 +109,12 @@ export function useStatementReview({ p, item, initialNotice }: StatementReviewPr
       return false
     }
     if (alive.current) {
-      const rows = committedRows(action, view)
-      drafts.clearRows(rows)
+      drafts.clearRows(committedRows(action, view))
       if (action.type === 'review' && action.action.type === 'cycle') drafts.write('cycle', 'dates', undefined)
-      p.saved()
+      saved()
       // The save already committed; report any refresh failure separately.
       try {
-        const fresh = await p.ledger.statementReview(item.id)
+        const fresh = await ledger.statementReview(importId)
         if (alive.current) {
           setView(fresh)
           setStale(false)

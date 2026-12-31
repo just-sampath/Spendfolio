@@ -8,6 +8,7 @@ import { ReadNotice, useRead } from '../../shared/components/reading'
 import type { ScreenProps } from '../../shared/types'
 import { useScreenState } from '../../shared/screen-history'
 import { QueryRows } from '../entries/entry-list'
+import { Button } from '../../shared/components/button'
 
 const oldestFirst = (a: Obligation, b: Obligation) =>
   a.day.localeCompare(b.day) || a.label.localeCompare(b.label) || a.id.localeCompare(b.id)
@@ -67,8 +68,8 @@ function OpenObligations({
                 </small>
               </div>
               <Money value={Math.abs(obligation.remaining)} />
-              <button
-                className="button small secondary"
+              <Button
+                size="compact"
                 onClick={() =>
                   open({
                     kind: 'entry',
@@ -81,7 +82,7 @@ function OpenObligations({
                 }
               >
                 Settle this
-              </button>
+              </Button>
             </li>
           ))}
         </ul>
@@ -91,9 +92,9 @@ function OpenObligations({
         loading="Reading more obligations…"
       />
       {current?.next && !failure && (
-        <button className="button secondary" disabled={pending} onClick={more}>
+        <Button disabled={pending} onClick={more}>
           More obligations
-        </button>
+        </Button>
       )}
     </>
   )
@@ -135,7 +136,7 @@ export function People(p: ScreenProps) {
             <ul className="switch-list">
               {people.map((a) => (
                 <li key={a.id}>
-                  <button aria-pressed={a.id === person.id} onClick={() => setId(a.id)}>
+                  <Button tone="bare" aria-pressed={a.id === person.id} onClick={() => setId(a.id)}>
                     <span className="avatar">{a.name.slice(0, 1)}</span>
                     <span>
                       <strong>{a.name}</strong>
@@ -145,7 +146,7 @@ export function People(p: ScreenProps) {
                       </small>
                     </span>
                     <Money value={Math.abs(a.balance)} />
-                  </button>
+                  </Button>
                 </li>
               ))}
             </ul>
@@ -155,38 +156,31 @@ export function People(p: ScreenProps) {
               title={person.name}
               eyebrow="PERSON LEDGER"
               action={
-                <button className="text-button" onClick={() => p.open({ kind: 'account', id: person.id })}>
+                <Button tone="text" onClick={() => p.open({ kind: 'account', id: person.id })}>
                   Edit person
-                </button>
+                </Button>
               }
             >
               <div className="toolbar inline">
-                <button
-                  className="button primary"
+                <Button
+                  tone="primary"
                   disabled={!person.receivable && !Math.max(0, person.balance)}
                   onClick={() => p.open({ kind: 'entry', entryKind: 'settle-in', person: person.id })}
                 >
                   Receive payment
-                </button>
-                <button
-                  className="button secondary"
+                </Button>
+                <Button
                   disabled={!person.payable && !Math.max(0, -person.balance)}
                   onClick={() => p.open({ kind: 'entry', entryKind: 'settle-out', person: person.id })}
                 >
                   Repay person
-                </button>
-                <button
-                  className="button secondary"
-                  onClick={() => p.open({ kind: 'entry', entryKind: 'lend', person: person.id })}
-                >
+                </Button>
+                <Button onClick={() => p.open({ kind: 'entry', entryKind: 'lend', person: person.id })}>
                   Lend money
-                </button>
-                <button
-                  className="button secondary"
-                  onClick={() => p.open({ kind: 'entry', entryKind: 'borrow', person: person.id })}
-                >
+                </Button>
+                <Button onClick={() => p.open({ kind: 'entry', entryKind: 'borrow', person: person.id })}>
                   Borrow
-                </button>
+                </Button>
               </div>
               <p className="caption">
                 Incoming and outgoing obligations stay separate; the net balance does not prevent a valid repayment.
@@ -198,7 +192,14 @@ export function People(p: ScreenProps) {
                 open={p.open}
                 person={person.id}
               />
-              <QueryRows p={p} filters={{ person: person.id }} />
+              <QueryRows
+                ledger={p.ledger}
+                rev={p.rev}
+                accounts={p.data.accounts}
+                categories={p.data.catalog.categories}
+                inspect={p.inspect}
+                filters={{ person: person.id }}
+              />
             </Panel>
           </div>
         </div>

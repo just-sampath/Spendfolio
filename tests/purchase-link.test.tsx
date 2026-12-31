@@ -10,6 +10,7 @@ import { LinkedPurchase } from '../src/ui/features/entries/forms/fields'
 import type { EntryLink } from '../src/ui/features/entries/forms/entry-link'
 import {
   entryLinkId,
+  recentEntryLink,
   requirePurchaseSelection,
   requireCashbackSelection,
 } from '../src/ui/features/entries/forms/entry-link'
@@ -20,8 +21,10 @@ import { linkCashbackCommand } from '../src/ui/features/entries/commands/rewards
 import { entryCommand } from '../src/ui/features/entries/commands/entry'
 import { entryDefaults, oneNoteEntry } from '../src/ui/features/entries/commands/entry-defaults'
 import type { Claim } from '../src/domain/model'
-import { renderedForm } from './support/rendered-form'
+import { drawnNames, renderedForm, submittedControls } from './support/rendered-form'
 import { entryAfter, screen } from './support/entry-steps'
+import type { EntryState } from './support/entry-steps'
+import { find, openEditor } from './support/open-form'
 import { EntryModeFields } from '../src/ui/features/entries/forms/mode-fields'
 import type { EntryRequest } from '../src/ui/shared/types'
 
@@ -49,6 +52,8 @@ const common = {
   [entryField.time]: '11:43',
   [entryField.title]: 'Synthetic correction',
   [entryField.note]: '',
+  [entryField.merchant]: '',
+  [entryField.tags]: '',
 }
 test('choosing recent purchase B after entering older purchase A applies the ₹25 refund only to B', async () => {
   const ledger = await demoBook()
@@ -75,7 +80,6 @@ test('choosing recent purchase B after entering older purchase A applies the ₹
         selection = next
       },
       recent: [b],
-      voided: data.voided,
       mandatory: true,
     })
   control(field(), entryField.purchaseId)!.props.onChange!({ target: { value: a.id } })
@@ -83,13 +87,16 @@ test('choosing recent purchase B after entering older purchase A applies the ₹
   const draw = () => renderedForm(renderToStaticMarkup(<form>{field()}</form>))
   const req = { kind: 'entry', entryKind: 'refund', account: 'card' } as const
   async function submitRefund(operation: string, amount: string) {
-    const f = draw()
-    for (const [key, value] of Object.entries({
+    const linked = draw()
+    const typed = {
       ...common,
       [entryField.account]: 'card',
       [entryField.amount]: amount,
-    }))
-      f.set(key, value)
+      [entryField.refundCategory]: '',
+    }
+    for (const [key, value] of Object.entries(typed)) linked.data.set(key, value)
+    const rest = [...Object.keys(typed), entryField.receipt]
+    const f = { data: linked.data, drawn: drawnNames(rest, linked.drawn) }
     const active = entryLinkId(selection)
     requirePurchaseSelection(f, selection)
     const claim = await ledger.document<Claim>(active!)
@@ -101,12 +108,12 @@ test('choosing recent purchase B after entering older purchase A applies the ₹
         label: 'Refund',
         day: DEMO_DATE,
       },
-      ledger,
       {
         ...entryDefaults(req, data),
         mode: req.entryKind,
         automaticLabel: oneNoteEntry(req, req.entryKind),
         correct: false,
+        accounts: data.accounts,
         statements: data.statements,
         claim,
         refundReady: true,
@@ -120,8 +127,8 @@ test('choosing recent purchase B after entering older purchase A applies the ₹
     assert.equal(command.purchase, active)
     await ledger.command(command, attachment)
   }
-  assert.equal(draw().get(entryField.purchase), b.id)
-  assert.equal(draw().get(entryField.purchaseId), '')
+  assert.equal(draw().data.get(entryField.purchase), b.id)
+  assert.equal(draw().data.get(entryField.purchaseId), '')
   assert.equal(entryLinkId(selection), b.id)
   await submitRefund('synthetic-refund-b', '25.00')
   assert.equal((await ledger.document<Claim>(a.id))!.refunded, 0, 'A must remain untouched after choosing B.')
@@ -129,16 +136,16 @@ test('choosing recent purchase B after entering older purchase A applies the ₹
 
   // An explicitly fixed request has no competing editable controls; it keeps A.
   const fixed = renderedForm(renderToStaticMarkup(<form>{field(a.id)}</form>))
-  assert.equal(fixed.has(entryField.purchase), false)
-  assert.equal(fixed.has(entryField.purchaseId), false)
+  assert.equal(fixed.drawn.has(entryField.purchase), false)
+  assert.equal(fixed.drawn.has(entryField.purchaseId), false)
   requirePurchaseSelection(fixed, selection, a.id)
-  fixed.set(entryField.purchase, b.id)
+  fixed.data.set(entryField.purchase, b.id)
   assert.throws(() => requirePurchaseSelection(fixed, selection, a.id), /references conflict/)
 
   // In the opposite direction, typing A clears B and can intentionally refund A.
   control(field(), entryField.purchaseId)!.props.onChange!({ target: { value: ' ' + a.id + ' ' } })
-  assert.equal(draw().get(entryField.purchase), '')
-  assert.equal(draw().get(entryField.purchaseId), ' ' + a.id + ' ')
+  assert.equal(draw().data.get(entryField.purchase), '')
+  assert.equal(draw().data.get(entryField.purchaseId), ' ' + a.id + ' ')
   assert.equal(entryLinkId(selection), a.id)
   await submitRefund('synthetic-refund-a', '10.25')
   assert.equal((await ledger.document<Claim>(a.id))!.refunded, 1025)
@@ -167,7 +174,7 @@ test('each entry type keeps its own linked purchase and credit account, and show
 
   const cashback = drawn(start, ...chosen)
   assert.equal(cashback.linked, undefined, 'A refund’s purchase must not reach a cashback.')
-  assert.equal(cashback.form.get(entryField.account), 'main', 'A refund’s account must not reach a cashback.')
+  assert.equal(cashback.form.data.get(entryField.account), 'main', 'A refund’s account must not reach a cashback.')
   assert.equal(cashback.open, 0)
   for (const mode of ['card-payment', 'settle-in', 'settle-out'] as const)
     assert.equal(drawn(start, ...chosen, (state) => state.selectMode(mode)).linked, undefined, mode)
@@ -180,7 +187,7 @@ test('each entry type keeps its own linked purchase and credit account, and show
     (state) => state.selectMode('refund'),
   )
   assert.equal(back.linked, 'older-a')
-  assert.equal(back.form.get(entryField.account), 'card')
+  assert.equal(back.form.data.get(entryField.account), 'card')
   assert.equal(back.open, 1, 'A reference that will be used is never folded away.')
   const again = drawn(
     start,
@@ -190,7 +197,7 @@ test('each entry type keeps its own linked purchase and credit account, and show
     (state) => state.selectMode('refund'),
     (state) => state.selectMode('cashback'),
   )
-  assert.deepEqual([again.linked, again.form.get(entryField.account)], [b.id, 'cash'])
+  assert.deepEqual([again.linked, again.form.data.get(entryField.account)], [b.id, 'cash'])
 
   // A card payment folds its link away, so it opens for either kind of link.
   const payment = { kind: 'entry', entryKind: 'card-payment', account: 'card' } as const
@@ -214,22 +221,20 @@ test('conflicting original-purchase references reject in every linked entry mapp
   const ledger = await demoBook()
   const data = await loadWorkspace(ledger, DEMO_MONTH)
   const revision = await ledger.adapter.revision()
-  const conflicting = new FormData()
-  for (const [key, value] of Object.entries({
-    ...common,
-    [entryField.purchase]: 'recent-b',
-    [entryField.purchaseId]: 'old-a',
-  }))
-    conflicting.set(key, value)
+  const conflicting = submittedControls([
+    ...Object.entries({ ...common, [entryField.purchase]: 'recent-b', [entryField.purchaseId]: 'old-a' }),
+    [entryField.receipt, null],
+  ])
   const base = { operation: 'ambiguous-link', record: 'ambiguous-record', label: 'Test link', day: DEMO_DATE }
   for (const mode of ['refund', 'cashback', 'card-payment', 'settle-in', 'settle-out'] as const) {
     const req = { kind: 'entry', entryKind: mode, account: 'card' } as const
     await assert.rejects(
-      entryCommand(conflicting, base, ledger, {
+      entryCommand(conflicting, base, {
         ...entryDefaults(req, data),
         mode,
         automaticLabel: false,
         correct: false,
+        accounts: data.accounts,
         statements: data.statements,
         refundReady: false,
         manualRefund: false,
@@ -245,13 +250,16 @@ test('conflicting original-purchase references reject in every linked entry mapp
 })
 
 test('empty and equivalent references remain valid; a fixed or selected purchase cannot be silently redirected', () => {
-  const data = new FormData()
+  const data = submittedControls([
+    [entryField.purchase, null],
+    [entryField.purchaseId, null],
+  ])
   assert.equal(readLinkedPurchase(data), undefined)
   assert.equal(readLinkedPurchase(data, 'fixed-a'), 'fixed-a')
-  data.set(entryField.purchase, '')
-  data.set(entryField.purchaseId, '  same-a  ')
+  data.data.set(entryField.purchase, '')
+  data.data.set(entryField.purchaseId, '  same-a  ')
   assert.equal(readLinkedPurchase(data), 'same-a')
-  data.set(entryField.purchase, 'same-a')
+  data.data.set(entryField.purchase, 'same-a')
   assert.equal(readLinkedPurchase(data), 'same-a')
   assert.equal(readLinkedPurchase(data, 'same-a'), 'same-a')
   assert.throws(() => readLinkedPurchase(data, 'different-b'), /references conflict/)
@@ -292,8 +300,8 @@ test('choosing a recent ₹7 credit instead of a hidden older ₹3 credit links 
   control(fields(), entryField.credit)!.props.onChange!({ target: { value: 'recent-credit-b' } })
   const draw = () => renderedForm(renderToStaticMarkup(<form>{fields()}</form>))
   const data = draw()
-  assert.equal(data.get(entryField.credit), 'recent-credit-b')
-  assert.equal(data.get(entryField.creditReference), '')
+  assert.equal(data.data.get(entryField.credit), 'recent-credit-b')
+  assert.equal(data.data.get(entryField.creditReference), '')
   requireCashbackSelection(data, selection)
   const base = { operation: 'link-credit', record: 'link-credit-record', label: 'Link credit', day: DEMO_DATE }
   const command = linkCashbackCommand(data, base, 'cashback-target')
@@ -302,10 +310,51 @@ test('choosing a recent ₹7 credit instead of a hidden older ₹3 credit links 
   await ledger.command(command)
   assert.equal((await ledger.document<Claim>('cashback-target'))!.cashback, 700)
 
-  data.set(entryField.creditReference, 'old-credit-a')
+  data.data.set(entryField.creditReference, 'old-credit-a')
   assert.throws(() => linkCashbackCommand(data, base, 'cashback-target'), /references conflict/)
   control(fields(), entryField.creditReference)!.props.onChange!({ target: { value: 'old-credit-a' } })
-  assert.equal(draw().get(entryField.credit), '')
-  assert.equal(draw().get(entryField.creditReference), 'old-credit-a')
+  assert.equal(draw().data.get(entryField.credit), '')
+  assert.equal(draw().data.get(entryField.creditReference), 'old-credit-a')
   requireCashbackSelection(draw(), selection)
+})
+
+test('a chosen purchase that is deleted while the form is open is shown as gone and is not saved', async () => {
+  const ledger = await demoBook()
+  for (const id of ['kept', 'deleted'])
+    await ledger.command({
+      id,
+      day: '2026-11-20',
+      label: id,
+      type: 'purchase',
+      funding: [{ account: 'card', amount: 10000 }],
+      category: 'food',
+      shares: [],
+    })
+  const chosen = async (id: string) => recentEntryLink(await ledger.entry(id))
+  const links = { kept: await chosen('kept'), deleted: await chosen('deleted') }
+  await ledger.command({ id: 'removal', day: DEMO_DATE, label: 'Delete', type: 'delete', entry: 'deleted' })
+  const p = screen(ledger, await loadWorkspace(ledger, DEMO_MONTH), await ledger.adapter.revision())
+  // Neither is among the recent entries, which say nothing about them.
+  assert.ok(!p.data.recent.some(({ id }) => id in links))
+
+  const pick = (link: EntryLink) => (tree: ReactNode) =>
+    (find(tree, (props) => 'selectPurchase' in props).props.selectPurchase as (link: EntryLink) => void)(link)
+  const pickInEntry = (link: EntryLink) => (tree: ReactNode) =>
+    (find(tree, (props) => 'state' in props).props.state as EntryState).setEntryLink(link)
+  const forms = [
+    { req: { kind: 'plan' }, choose: pick },
+    ...(['cashback', 'settle-in', 'card-payment'] as const).map((entryKind) => ({
+      req: { kind: 'entry', entryKind, account: 'card' } as const,
+      choose: pickInEntry,
+    })),
+  ] as const
+  for (const { req, choose } of forms)
+    for (const [id, link] of Object.entries(links)) {
+      const { html } = await openEditor(p, req, [choose(link)])
+      const gone = html.includes('Selected purchase is no longer available')
+      assert.equal(gone, id === 'deleted', req.kind + ' ' + id)
+      const form = renderedForm('<form>' + html + '</form>')
+      if (gone) assert.throws(() => requirePurchaseSelection(form, link), /selected original purchase/)
+      else requirePurchaseSelection(form, link)
+    }
 })

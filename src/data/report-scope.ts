@@ -110,3 +110,49 @@ export async function makeReportProjection(book: Ledger, f: Filters) {
     roll.cashOut = sum([roll.cashOut, Math.max(0, -cash)])
   }
 }
+
+/** A month whose figures were not narrowed is stored without a net. */
+const monthNet = (roll: ReportRollup) => roll.net ?? sum([roll.income, -roll.spend])
+/** The figures for a whole period, each added across its months. */
+export function reportTotals(rolls: ReportRollup[]) {
+  return {
+    income: sum(rolls.map((r) => r.income)),
+    spend: sum(rolls.map((r) => r.spend)),
+    cashback: sum(rolls.map((r) => r.cashback)),
+    refund: sum(rolls.map((r) => r.refund)),
+    reimbursements: sum(rolls.map((r) => r.reimbursements ?? 0)),
+    net: sum(rolls.map(monthNet)),
+    loanContributions: sum(rolls.map((r) => r.loanContributions ?? 0)),
+    cashIn: sum(rolls.map((r) => r.cashIn)),
+    cashOut: sum(rolls.map((r) => r.cashOut)),
+    cashFlow: sum(rolls.map((r) => r.cashIn - r.cashOut)),
+    rewardSavings: sum(rolls.map((r) => r.rewardSavings ?? 0)),
+    rewardCredits: sum(rolls.map((r) => r.rewardCredits ?? 0)),
+  }
+}
+
+/** The exported file: one row for each month, in rupees. */
+export function reportCsv(rolls: ReportRollup[]) {
+  return [
+    'Month,Income INR,Personal spending INR,Reimbursements INR,Earmarked loan contributions (not income) INR,Net income less personal spending INR,Cashback INR,Refunds INR,Cash in INR,Cash out INR,Net liquid cash flow INR,Checkout reward savings INR,Issuer reward credit INR',
+    ...rolls.map((r) =>
+      [
+        r.month,
+        ...[
+          r.income,
+          r.spend,
+          r.reimbursements ?? 0,
+          r.loanContributions ?? 0,
+          monthNet(r),
+          r.cashback,
+          r.refund,
+          r.cashIn,
+          r.cashOut,
+          r.cashIn - r.cashOut,
+          r.rewardSavings ?? 0,
+          r.rewardCredits ?? 0,
+        ].map((n) => (n / 100).toFixed(2)),
+      ].join(','),
+    ),
+  ].join('\n')
+}

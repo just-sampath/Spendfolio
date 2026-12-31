@@ -4,18 +4,17 @@ import { dateName } from '../../../domain/math'
 import { iconStyle } from '../tint'
 import { CategoryIcon } from './category-icon'
 import { Badge, Money } from './panels'
-import { entryNames, voidedAs, voidedNames } from '../labels'
+import { entryNames, voidedNames } from '../labels'
+import { Button } from './button'
 
 export function EntryList({
   items,
   accounts,
   categories,
   inspect,
-  voided,
   dates = true,
 }: {
   items: Entry[]
-  voided: ReadonlyMap<string, 'corrected' | 'reversed'>
   accounts: Account[]
   categories: { id: string; name: string; icon: string; tint: string }[]
   inspect: (e: Entry) => void
@@ -39,11 +38,11 @@ export function EntryList({
               : e.kind === 'emi-payment'
                 ? -e.amount
                 : 0
-        const gone = voidedAs(e, voided)
+        const gone = e.voided?.how
         const displayedDay = e.issuerDay ?? e.day
         return (
           <li key={e.id}>
-            <button className={'entry-row ' + (gone ? 'voided' : '')} onClick={() => inspect(e)}>
+            <Button tone="bare" className={'entry-row ' + (gone ? 'voided' : '')} onClick={() => inspect(e)}>
               <span className="entry-icon" style={iconStyle(category?.tint)}>
                 {e.kind === 'income' ? (
                   <ArrowDownLeft size={19} />
@@ -90,7 +89,7 @@ export function EntryList({
                 <small>{e.shares?.length && e.kind === 'purchase' ? 'Your share' : entryNames[e.kind]}</small>
               </span>
               <ChevronRight className="row-chevron" size={14} />
-            </button>
+            </Button>
           </li>
         )
       })}

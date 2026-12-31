@@ -2,9 +2,11 @@ import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import type { Statement } from '../../../../domain/model'
 import { newId } from '../../../../domain/math'
-import { Confirm } from '../entry-parts'
+import { Confirm } from '../../../shared/components/confirm'
 import type { BeginEditorSave, ScreenProps } from '../../../shared/types'
 import type { FormProps } from './form-shell'
+import { withdrawStatementCommand } from '../commands/journal'
+import { Button } from '../../../shared/components/button'
 
 export function WithdrawStatement({
   ledger,
@@ -23,9 +25,9 @@ export function WithdrawStatement({
     [id] = useState(newId)
   return (
     <div className="wide withdraw-statement">
-      <button type="button" className="text-button" onClick={() => setAsking(true)}>
+      <Button tone="text" onClick={() => setAsking(true)}>
         <Trash2 size={15} /> Withdraw this statement
-      </button>
+      </Button>
       {asking && (
         <Confirm
           title="Withdraw this statement?"
@@ -34,13 +36,7 @@ export function WithdrawStatement({
           beginSave={beginSave}
           close={() => setAsking(false)}
           run={async () => {
-            await ledger.command({
-              id,
-              type: 'statement-withdraw',
-              statement: statement.id,
-              day: day,
-              label: 'Withdraw statement',
-            })
+            await ledger.command(withdrawStatementCommand(id, statement.id, day))
             after('Statement withdrawn')
           }}
         >

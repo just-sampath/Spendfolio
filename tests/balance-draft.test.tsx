@@ -14,7 +14,7 @@ import type { Account } from '../src/domain/model'
 import { balanceAccountSelection, requireBalanceAccount } from '../src/ui/features/entries/forms/balance-account'
 import Forms from '../src/ui/features/entries/forms'
 import type { EntryMode, EntryRequest, ScreenProps } from '../src/ui/shared/types'
-import { renderedForm } from './support/rendered-form'
+import { renderedForm, submittedControls } from './support/rendered-form'
 import { rupees } from '../src/domain/math'
 import { entryAfter, screen } from './support/entry-steps'
 import type { EntryState } from './support/entry-steps'
@@ -78,27 +78,28 @@ test('an Income account draft cannot redirect a confirmed ₹150 adjustment from
     renderToStaticMarkup(<OwedAfter kind={card.kind} before={card.balance} change={15000} />),
     /Yes, your bank owes me ₹50.00/,
   )
-  const f = new FormData()
-  for (const [key, value] of [
+  const f = submittedControls([
     [entryField.account, selected],
     [entryField.amount, '150.00'],
     [entryField.title, 'Confirmed adjustment'],
     [entryField.day, DEMO_DATE],
     [entryField.time, '11:30'],
     [entryField.note, ''],
+    [entryField.merchant, ''],
+    [entryField.tags, ''],
+    [entryField.receipt, null],
   ])
-    f.set(key, value)
   const req = { kind: 'entry', entryKind: 'adjustment', account: 'card' } as const
   const beforeCash = (await ledger.document<Account>('cash'))!.balance
   const { command, attachment } = await entryCommand(
     f,
     { operation: 'balance-draft-entry', record: 'balance-draft-record', label: 'Synthetic adjustment', day: DEMO_DATE },
-    ledger,
     {
       ...entryDefaults(req, data),
       mode: req.entryKind,
       automaticLabel: oneNoteEntry(req, req.entryKind),
       correct: false,
+      accounts: data.accounts,
       statements: data.statements,
       refundReady: false,
       manualRefund: false,
@@ -264,11 +265,11 @@ test('balance selector, eligible account and guarded submission agree on adjustm
   }
   assert.equal(balanceAccountSelection(archived, 'adjustment', targets).account, undefined)
 
-  const f = new FormData()
+  const f = submittedControls([[entryField.account, null]])
   assert.throws(() => requireBalanceAccount('adjustment', card, f), /Choose the account shown/)
-  f.set(entryField.account, 'cash')
+  f.data.set(entryField.account, 'cash')
   assert.throws(() => requireBalanceAccount('adjustment', card, f), /Choose the account shown/)
-  f.set(entryField.account, 'card')
+  f.data.set(entryField.account, 'card')
   requireBalanceAccount('adjustment', card, f)
   assert.throws(() => requireBalanceAccount('valuation', undefined, f), /Choose the account shown/)
 
@@ -293,15 +294,15 @@ test('balance selector, eligible account and guarded submission agree on adjustm
     )
   const adjustment = draw({ kind: 'entry', entryKind: 'adjustment', account: 'card' })
   assert.match(adjustment, /<select[^>]*name="account"[^>]*data-live=/)
-  assert.equal(renderedForm(adjustment).get(entryField.account), 'card')
+  assert.equal(renderedForm(adjustment).data.get(entryField.account), 'card')
   const valuation = draw({ kind: 'entry', entryKind: 'valuation', account: target.id })
-  assert.equal(renderedForm(valuation).get(entryField.account), target.id)
-  assert.equal(renderedForm(valuation).get(entryField.amount), rupees(target.balance))
+  assert.equal(renderedForm(valuation).data.get(entryField.account), target.id)
+  assert.equal(renderedForm(valuation).data.get(entryField.amount), rupees(target.balance))
   const invalid = draw({ kind: 'entry', entryKind: 'valuation', account: 'card' })
-  assert.equal(renderedForm(invalid).get(entryField.account), '')
-  assert.equal(renderedForm(invalid).get(entryField.amount), '')
+  assert.equal(renderedForm(invalid).data.get(entryField.account), '')
+  assert.equal(renderedForm(invalid).data.get(entryField.amount), '')
   assert.match(invalid, /<button(?=[^>]*type="submit")(?=[^>]*disabled)[^>]*>/)
   const missing = draw({ kind: 'entry', entryKind: 'adjustment', account: 'card' }, { ...p, data: archived })
-  assert.equal(renderedForm(missing).get(entryField.account), '')
+  assert.equal(renderedForm(missing).data.get(entryField.account), '')
   assert.match(missing, /<button(?=[^>]*type="submit")(?=[^>]*disabled)[^>]*>/)
 })

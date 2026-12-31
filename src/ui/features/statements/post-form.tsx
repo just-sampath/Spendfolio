@@ -1,35 +1,30 @@
-import { previousPayer, purchasesToLink } from '../../../domain/statement-choices'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import type { ReviewView } from '../../../domain/statement-reconciliation-work'
-import type { Account, Claim, Entry } from '../../../domain/model'
+import type { Account } from '../../../domain/model'
 import { liquidKinds } from '../../../domain/model'
-import { addMonths, fmt, sum, today } from '../../../domain/math'
-import { emiParts, rowBindings, sourceRow } from '../../../domain/statement-reconciliation'
+import { fmt, sum } from '../../../domain/math'
+import { sourceRow } from '../../../domain/statement-reconciliation'
 import type { ReviewPosting, ReviewRowRef } from '../../../domain/statement-reconciliation'
 import { defaultStatementPreferences } from '../../../domain/statement-validation'
 import type { StatementImportRow } from '../../../domain/statement-import'
 import { Field } from '../../shared/components/panels'
 import { errorText } from '../../shared/errors'
-import { ReadNotice, useRead } from '../../shared/components/reading'
+import { submittedForm } from '../../shared/form-data'
 import { useStatementDraft } from './statement-drafts'
 import type { ScreenProps } from '../../shared/types'
-import { entryType, names, day, charge, displayTime, printedTime } from './review-labels'
+import { entryType, day, charge, displayTime, printedTime } from './review-labels'
 import type { Save } from './review-labels'
 import { reviewPosting } from './commands/posting'
-import {
-  isStatementDraftField,
-  statementField,
-  statementFundingAccount,
-  statementFundingAmount,
-  statementFundingLimit,
-  statementInstallmentDraft,
-  statementRefundDraft,
-  statementRefundShare,
-} from './field-contract'
+import { isStatementDraftField, statementField } from './field-contract'
 import type { StatementDraftField } from './field-contract'
+import { Button } from '../../shared/components/button'
+import { NumberInput, Select, TextInput, Tick, TimeInput } from '../../shared/components/inputs'
+import { usePostingEvidence } from './use-posting-evidence'
+import { PaymentSources } from './posting-payment-sources'
+import { PurchaseLink } from './posting-purchase-link'
+import { EmiFields } from './posting-emi-fields'
 
-type PurchaseChoice = { e: Entry; claim: Claim }
 export function PostForm({
   accounts: allAccounts,
   plans: allPlans,
@@ -109,52 +104,29 @@ export function PostForm({
       !x.cancelled &&
       x.installments.some((i) => !i.actual),
   )
-  const installments = plans.find((x) => x.id === plan)?.installments.filter((x) => !x.actual) ?? []
-  const needsPurchase = kind === 'refund' || kind === 'cashback' || kind === 'payment'
-  const liquid = options.filter((account) => account.kind !== 'person')
-  const effective = availableDate || row.day
-  const paymentScope =
-    kind === 'payment'
-      ? JSON.stringify([view.source.card, effective, liquid.map((account) => [account.id, account.name])])
-      : undefined
-  const historyScope = needsPurchase ? JSON.stringify([view.source.card, effective]) : undefined
-  const historyRead = useRead(historyScope, rev, async () => {
-    const entries = await ledger.movements(view.source.card, addMonths(effective, -6), effective)
-    return { entries, previousPayer: previousPayer(entries) }
+  const {
+    needsPurchase,
+    historyRead,
+    laterAccountsRead,
+    purchaseRead,
+    suggestedFrom,
+    addedLater,
+    purchases,
+    pickedPurchase,
+    purchaseGone,
+    paymentUnverified,
+    originalUnverified,
+  } = usePostingEvidence({
+    ledger,
+    rev,
+    card: view.source.card,
+    effective: availableDate || row.day,
+    kind,
+    description: row.description,
+    purchase,
+    liquid: options.filter((account) => account.kind !== 'person'),
   })
-  const laterAccountsRead = useRead(paymentScope, rev, async () => {
-    const accounts = await Promise.all(
-      liquid.map(async (account) =>
-        (await ledger.movements(account.id, effective, today()))
-          .filter((entry) => entry.kind === 'opening')
-          .map((entry) => ({ name: account.name, day: entry.day })),
-      ),
-    )
-    return accounts.flat()
-  })
-  const history = historyRead.updating ? undefined : historyRead.value
-  // The source suggestion and original-purchase choices share the same card history read.
-  const preferredAccount = history?.previousPayer
-  const suggestedFrom =
-    preferredAccount && liquid.some((account) => account.id === preferredAccount) ? preferredAccount : ''
-  const addedLater = laterAccountsRead.updating ? [] : (laterAccountsRead.value ?? [])
-  const purchaseRead = useRead<PurchaseChoice[]>(history ? historyScope : undefined, rev, async () => {
-    const active = purchasesToLink(history?.entries ?? [], row.description)
-    return (
-      await Promise.all(
-        active.map(async (entry) => {
-          const claim = await ledger.document<Claim>(entry.id)
-          return claim?.type === 'claim' && !claim.reversed ? { e: entry, claim } : undefined
-        }),
-      )
-    ).flatMap((choice) => (choice ? [choice] : []))
-  })
-  const purchases = history && !purchaseRead.updating ? (purchaseRead.value ?? []) : []
-  const pickedPurchase = purchases.find((choice) => choice.e.id === purchase)
-  const paymentUnverified =
-    kind === 'payment' && (!history || laterAccountsRead.value === undefined || laterAccountsRead.updating)
-  const originalUnverified = (kind === 'refund' || Boolean(needsPurchase && purchase)) && !pickedPurchase
-  function submit(e: FormEvent<HTMLFormElement>) {
+  async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (
       disabled ||
@@ -167,18 +139,28 @@ export function PostForm({
       !types.includes(kind)
     )
       return
-    const f = new FormData(e.currentTarget)
+    let posting
     try {
-      const posting = reviewPosting(f, { kind, availableDate, timeFilled, paidSources, pickedPurchase, grouped, plan })
-      if (!posting) return
-      setError('')
-      void save(
-        { type: 'post', rows: refs, posting, ...(distinct ? { distinct: true } : {}) },
-        'Movement posted once and linked to the source.',
-      )
+      posting = reviewPosting(submittedForm(e.currentTarget), {
+        kind,
+        availableDate,
+        timeFilled,
+        paidSources,
+        pickedPurchase,
+        hasProjects: !!projects.length,
+        grouped,
+        plan,
+      })
     } catch (err) {
       setError(errorText(err))
+      return
     }
+    if (!posting) return
+    setError('')
+    await save(
+      { type: 'post', rows: refs, posting, ...(distinct ? { distinct: true } : {}) },
+      'Movement posted once and linked to the source.',
+    )
   }
   if (!types.length || !shownDates.length)
     return (
@@ -190,9 +172,9 @@ export function PostForm({
             : 'These lines do not share the same printed transaction date.'}{' '}
           Check the original, use the appropriate ledger flow, then link the actual posting.
         </p>
-        <button type="button" className="button small secondary" disabled={disabled} onClick={() => manual('')}>
+        <Button size="compact" disabled={disabled} onClick={() => manual('')}>
           Open Activity
-        </button>
+        </Button>
       </div>
     )
   const accounts = new Map<string, Account>(allAccounts.map((a) => [a.id, a]))
@@ -218,7 +200,7 @@ export function PostForm({
         <strong>{fmt(amount)}</strong>
       </div>
       <Field label="Posting type">
-        <select
+        <Select
           required
           value={kind}
           disabled={disabled}
@@ -234,12 +216,12 @@ export function PostForm({
               {entryType[k]}
             </option>
           ))}
-        </select>
+        </Select>
       </Field>
       {kind && (
         <>
           <Field label="Ledger description">
-            <input
+            <TextInput
               name={statementField.label}
               data-statement-draft=""
               maxLength={100}
@@ -250,11 +232,13 @@ export function PostForm({
           </Field>
           <div className="review-date-grid two">
             <Field label="Effective date">
-              <select
+              <Select
                 value={availableDate}
                 required
                 disabled={disabled}
                 onChange={(e) => {
+                  // The blank choice must not reach the form, which would clear the confirmation.
+                  if (!e.target.value) return e.stopPropagation()
                   setDate(e.target.value)
                   const time = e.target.value === row.day ? sourceTime : undefined
                   setTime(time ?? defaultTime)
@@ -267,7 +251,7 @@ export function PostForm({
                     {day(d)}
                   </option>
                 ))}
-              </select>
+              </Select>
             </Field>
             <Field
               label="Local transaction time"
@@ -279,9 +263,8 @@ export function PostForm({
                     : 'Enter the time from your records.'
               }
             >
-              <input
+              <TimeInput
                 name={statementField.time}
-                type="time"
                 required
                 disabled={disabled}
                 value={pickedTime}
@@ -295,7 +278,7 @@ export function PostForm({
           {kind === 'purchase' && (
             <>
               <Field label="Category">
-                <select
+                <Select
                   name={statementField.category}
                   data-statement-draft=""
                   required
@@ -310,11 +293,11 @@ export function PostForm({
                         {x.name}
                       </option>
                     ))}
-                </select>
+                </Select>
               </Field>
               {!!projects.length && (
                 <Field label="Trip or project">
-                  <select
+                  <Select
                     name={statementField.project}
                     data-statement-draft=""
                     disabled={disabled}
@@ -326,7 +309,7 @@ export function PostForm({
                         {x.name}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </Field>
               )}
               <p className="caption">
@@ -342,154 +325,41 @@ export function PostForm({
             </p>
           )}
           {kind === 'payment' && (
-            <div className="review-pay-sources">
-              <p className="caption">
-                Choose the actual sending accounts. A card payment is not another expense. This printed payment is
-                inside this cycle, not a payment after its close.
-              </p>
-              <div role="group" aria-label="Previous payment source">
-                <ReadNotice read={historyRead} loading="Checking the last payment source…" />
-              </div>
-              <div role="group" aria-label="Accounts opened after payment">
-                <ReadNotice read={laterAccountsRead} loading="Checking account opening dates…" />
-              </div>
-              {Array.from({ length: paidSources }, (_, i) => (
-                <div key={i} className="review-date-grid two">
-                  <Field
-                    label={'Paid from ' + (i + 1)}
-                    hint={
-                      i === 0 && suggestedFrom && (paidFrom ?? suggestedFrom) === suggestedFrom
-                        ? 'Used for the previous card payment. Check this payment’s actual source.'
-                        : undefined
-                    }
-                  >
-                    <select
-                      name={statementFundingAccount(i)}
-                      required
-                      {...(i === 0
-                        ? {
-                            value: paidFrom ?? suggestedFrom,
-                            onChange: (e: React.ChangeEvent<HTMLSelectElement>) => setPaidFrom(e.target.value),
-                          }
-                        : { 'data-statement-draft': '', defaultValue: field(statementFundingAccount(i)) })}
-                      disabled={disabled}
-                    >
-                      <option value="">Choose the source account</option>
-                      {options.map((x) => (
-                        <option value={x.id} key={x.id}>
-                          {x.name}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                  <Field label={'Source amount ' + (i + 1) + ' (₹)'}>
-                    <input
-                      name={statementFundingAmount(i)}
-                      data-statement-draft=""
-                      defaultValue={field(statementFundingAmount(i), i === 0 ? (amount / 100).toFixed(2) : '')}
-                      inputMode="decimal"
-                      required
-                      disabled={disabled}
-                    />
-                  </Field>
-                </div>
-              ))}
-              {!!addedLater.length && (
-                <p className="caption">
-                  Added after this payment: {addedLater.map((x) => x.name + ' (' + day(x.day) + ')').join(', ')}. The
-                  opening balance there may already include it. If so, reconcile that account after posting.
-                </p>
-              )}
-              <div className="review-data-nav">
-                {paidSources < Math.min(options.length, statementFundingLimit) && (
-                  <button
-                    type="button"
-                    className="button small secondary"
-                    disabled={disabled}
-                    onClick={() => {
-                      setPaidSources((n) => n + 1)
-                      setAccept(false)
-                    }}
-                  >
-                    Add another source
-                  </button>
-                )}
-                {paidSources > 1 && (
-                  <button
-                    className="button small secondary"
-                    type="button"
-                    disabled={disabled}
-                    onClick={() => {
-                      setPaidSources((n) => n - 1)
-                      setAccept(false)
-                    }}
-                  >
-                    Remove last source
-                  </button>
-                )}
-              </div>
-            </div>
+            <PaymentSources
+              options={options}
+              paidSources={paidSources}
+              setPaidSources={setPaidSources}
+              paidFrom={paidFrom}
+              setPaidFrom={setPaidFrom}
+              suggestedFrom={suggestedFrom}
+              addedLater={addedLater}
+              historyRead={historyRead}
+              laterAccountsRead={laterAccountsRead}
+              amount={amount}
+              field={field}
+              setAccept={setAccept}
+              disabled={disabled}
+            />
           )}
           {needsPurchase && (
-            <>
-              {kind !== 'payment' && <ReadNotice read={historyRead} loading="Reading recent card movements…" />}
-              <ReadNotice read={purchaseRead} loading="Reading original purchases…" />
-              <Field
-                label={kind === 'refund' ? 'Original purchase' : 'Link original purchase (optional)'}
-                hint={
-                  kind === 'payment'
-                    ? 'Required if a friend paid the card directly.'
-                    : 'Showing recent purchases on this card. Use manual entry for older purchases.'
-                }
-              >
-                <select
-                  name={statementField.purchase}
-                  value={purchase}
-                  onChange={(e) => setPurchase(e.target.value)}
-                  required={kind === 'refund'}
-                  disabled={disabled}
-                >
-                  <option value="">{kind === 'refund' ? 'Choose the original purchase' : 'None'}</option>
-                  {purchases.map(({ e }) => (
-                    <option value={e.id} key={e.id}>
-                      {day(e.day)} · {e.label} · {fmt(e.amount)}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              {kind === 'refund' && !!pickedPurchase?.claim.shares.length && (
-                <div className="review-date-grid two" key={purchase}>
-                  <Field label="Your refund share (₹)">
-                    <input
-                      name={statementField.own}
-                      data-statement-draft={statementRefundDraft(purchase, statementField.own)}
-                      defaultValue={field(statementRefundDraft(purchase, statementField.own))}
-                      required
-                      inputMode="decimal"
-                      disabled={disabled}
-                    />
-                  </Field>
-                  {pickedPurchase.claim.shares.map((s) => (
-                    <Field key={s.person} label={'Refund for ' + (accounts.get(s.person)?.name ?? 'friend') + ' (₹)'}>
-                      <input
-                        name={statementRefundShare(s.person)}
-                        data-statement-draft={statementRefundDraft(purchase, statementRefundShare(s.person))}
-                        defaultValue={field(statementRefundDraft(purchase, statementRefundShare(s.person)))}
-                        required
-                        inputMode="decimal"
-                        disabled={disabled}
-                      />
-                    </Field>
-                  ))}
-                </div>
-              )}
-            </>
+            <PurchaseLink
+              kind={kind}
+              purchase={purchase}
+              setPurchase={setPurchase}
+              purchases={purchases}
+              pickedPurchase={pickedPurchase}
+              purchaseGone={purchaseGone}
+              accounts={accounts}
+              historyRead={historyRead}
+              purchaseRead={purchaseRead}
+              field={field}
+              disabled={disabled}
+            />
           )}
           {kind === 'reward-credit' && (
             <>
               <Field label="Actual points redeemed">
-                <input
-                  type="number"
+                <NumberInput
                   name={statementField.points}
                   data-statement-draft=""
                   defaultValue={field(statementField.points)}
@@ -508,101 +378,28 @@ export function PostForm({
             </>
           )}
           {kind === 'emi' && (
-            <>
-              <Field label="Converted card EMI">
-                <select value={plan} onChange={(e) => setPlan(e.target.value)} required disabled={disabled}>
-                  <option value="">Choose the converted plan</option>
-                  {plans.map((x) => (
-                    <option value={x.id} key={x.id}>
-                      {x.name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="Installment to post">
-                <select
-                  key={plan}
-                  name={statementField.installment}
-                  data-statement-draft={statementInstallmentDraft(plan)}
-                  defaultValue={field(statementInstallmentDraft(plan))}
-                  required
-                  disabled={disabled}
-                >
-                  <option value="">Choose an unposted installment</option>
-                  {installments.map((x) => (
-                    <option value={x.id} key={x.id}>
-                      {day(x.due)}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              {!grouped ? (
-                <>
-                  <p className="caption">
-                    Enter the actual split from the issuer. Leave a field blank only if that component was not charged.
-                  </p>
-                  <div className="review-date-grid two">
-                    {emiParts.map((k) => (
-                      <Field key={k} label={names[k] + ' (₹)'}>
-                        <input
-                          name={k}
-                          data-statement-draft=""
-                          defaultValue={field(k)}
-                          inputMode="decimal"
-                          disabled={disabled}
-                          placeholder="0.00"
-                        />
-                      </Field>
-                    ))}
-                  </div>
-                </>
-              ) : (
-                <div className="review-group-totals">
-                  {refs.length <= 24
-                    ? (() => {
-                        try {
-                          const { components } = rowBindings(view.source, refs, 'emi')
-                          return (
-                            components &&
-                            emiParts
-                              .filter((k) => components[k] !== 0)
-                              .map((k) => (
-                                <span key={k}>
-                                  {names[k]} <b>{fmt(components[k])}</b>
-                                </span>
-                              ))
-                          )
-                        } catch {
-                          return 'Check the selected components before posting.'
-                        }
-                      })()
-                    : null}
-                </div>
-              )}
-              <Field label="Issuer's remaining principal (₹), if known">
-                <input
-                  name={statementField.remaining}
-                  data-statement-draft=""
-                  defaultValue={field(statementField.remaining)}
-                  inputMode="decimal"
-                  disabled={disabled}
-                />
-              </Field>
-            </>
+            <EmiFields
+              plans={plans}
+              plan={plan}
+              setPlan={setPlan}
+              grouped={grouped}
+              source={view.source}
+              refs={refs}
+              field={field}
+              disabled={disabled}
+            />
           )}
-          <label className="check">
-            <input
-              type="checkbox"
-              name={statementField.confirmPost}
-              checked={accept}
-              onChange={(e) => setAccept(e.target.checked)}
-              disabled={disabled || paymentUnverified || originalUnverified}
-            />{' '}
+          <Tick
+            name={statementField.confirmPost}
+            checked={accept}
+            onChange={(e) => setAccept(e.target.checked)}
+            disabled={disabled || paymentUnverified || originalUnverified}
+          >
             {distinct
               ? 'I checked the suggested match. This is a different transaction.'
               : 'I checked the type, date, time and amount. This is not already in the ledger.'}{' '}
             Post and link this movement.
-          </label>
+          </Tick>
         </>
       )}
       {error && (
@@ -611,22 +408,21 @@ export function PostForm({
         </p>
       )}
       <div className="form-actions">
-        <button
-          type="button"
-          className="button secondary"
+        <Button
           disabled={disabled}
           onClick={() => manual(kind === 'payment' ? 'card-payment' : kind === 'fees' ? 'purchase' : kind || '')}
         >
           {kind === 'emi' ? 'Open EMI plans' : kind ? 'Use manual entry instead' : 'Open Activity'}
-        </button>
-        <button
-          className="button primary"
+        </Button>
+        <Button
+          type="submit"
+          tone="primary"
           disabled={
             disabled || paymentUnverified || originalUnverified || !kind || !accept || !availableDate || !pickedTime
           }
         >
           Post {fmt(amount)}
-        </button>
+        </Button>
       </div>
     </form>
   )

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import type { SubmittedForm } from '../../src/ui/shared/form-data'
 
 type HtmlElement = {
   getAttribute(name: string): string | null
@@ -16,16 +17,36 @@ const decoded = (text: string) => text.replace(/&(amp|quot|lt|gt|#x27);/g, (_, e
 
 type FieldValue = string | File | null
 export type FilledFields = Record<string, FieldValue | readonly FieldValue[]>
-type Control = { name: string; value: FieldValue; choices?: string[] }
+type Control = { name: string; value: FieldValue; disabled: boolean; choices?: string[] }
+/** One drawn control and what it sends. Null is a control that sends nothing. */
+export type DrawnControl = readonly [name: string, value: FieldValue]
+
+/** A submission of these controls, as `submittedForm` would read them. */
+export const submittedControls = (controls: readonly DrawnControl[]): SubmittedForm => {
+  const data = new FormData()
+  for (const [name, value] of controls) if (value !== null) data.append(name, value as string | Blob)
+  return { data, drawn: drawnNames(controls.map(([name]) => name)) }
+}
+
+/** How many controls there are under each name, on top of those a form already drew. */
+export function drawnNames(names: Iterable<string>, before: Iterable<readonly [string, number]> = []) {
+  const drawn = new Map(before)
+  for (const name of names) drawn.set(name, (drawn.get(name) ?? 0) + 1)
+  return drawn
+}
 
 /**
  * The SSR form contract check uses the names, defaults and choices emitted by
  * the production components, not a hand-built FormData fixture. It covers
  * named inputs, textareas, and single-select controls. Browser tests cover
  * events, native focus, DOM constraint validation, and asynchronously loaded
- * choices. Null represents an unchecked/omitted control.
+ * choices. Null represents an unchecked/omitted control, which is still drawn.
  */
-export function renderedForm(html: string, filled: FilledFields = {}) {
+export const renderedForm = (html: string, filled: FilledFields = {}) =>
+  submittedControls(renderedControls(html, filled))
+
+/** Every named control in the markup, in order. */
+export function renderedControls(html: string, filled: FilledFields = {}): DrawnControl[] {
   const Rewriter = (globalThis as unknown as { HTMLRewriter: new () => HtmlRewriter }).HTMLRewriter
   const controls: Control[] = []
   let textarea: Control | undefined
@@ -43,26 +64,22 @@ export function renderedForm(html: string, filled: FilledFields = {}) {
       element(element) {
         const name = decoded(element.getAttribute('name') ?? '')
         const type = element.getAttribute('type') ?? 'text'
-        if (
-          !name ||
-          disabledFieldsets ||
-          element.hasAttribute('disabled') ||
-          /^(submit|button|reset|image)$/.test(type)
-        )
-          return
+        if (!name || /^(submit|button|reset|image)$/.test(type)) return
         const checkable = type === 'checkbox' || type === 'radio'
         const value = decoded(element.getAttribute('value') ?? (checkable ? 'on' : ''))
+        const disabled = disabledFieldsets > 0 || element.hasAttribute('disabled')
         controls.push({
           name,
-          value: type === 'file' || (checkable && !element.hasAttribute('checked')) ? null : value,
+          value: disabled || type === 'file' || (checkable && !element.hasAttribute('checked')) ? null : value,
+          disabled,
         })
       },
     })
     .on('form textarea[name]', {
       element(element) {
         const name = decoded(element.getAttribute('name') ?? '')
-        if (!name || disabledFieldsets || element.hasAttribute('disabled')) return
-        textarea = { name, value: '' }
+        if (!name) return
+        textarea = { name, value: '', disabled: disabledFieldsets > 0 || element.hasAttribute('disabled') }
         controls.push(textarea)
         element.onEndTag(() => {
           if (textarea) textarea.value = decoded(String(textarea.value))
@@ -76,9 +93,10 @@ export function renderedForm(html: string, filled: FilledFields = {}) {
     .on('form select[name]', {
       element(element) {
         const name = decoded(element.getAttribute('name') ?? '')
-        if (!name || disabledFieldsets || element.hasAttribute('disabled')) return
+        if (!name) return
         assert.equal(element.hasAttribute('multiple'), false, 'Extend the fixture for a multiple select.')
-        select = { name, value: null, choices: [] }
+        const disabled = disabledFieldsets > 0 || element.hasAttribute('disabled')
+        select = { name, value: null, disabled, choices: [] }
         selected = false
         controls.push(select)
         element.onEndTag(() => {
@@ -102,8 +120,10 @@ export function renderedForm(html: string, filled: FilledFields = {}) {
     .transform(html)
 
   const counts = new Map<string, number>()
-  const data = new FormData()
+  const drawn: DrawnControl[] = []
   for (const control of controls) {
+    // A form submission leaves these out, and `submittedForm` does too.
+    if (control.disabled) continue
     const position = counts.get(control.name) ?? 0
     counts.set(control.name, position + 1)
     const override = Object.hasOwn(filled, control.name) ? filled[control.name] : undefined
@@ -116,10 +136,10 @@ export function renderedForm(html: string, filled: FilledFields = {}) {
     if (typeof value === 'string' && control.choices) {
       assert.ok(control.choices.includes(value), 'Choice ' + value + ' not rendered for ' + control.name)
     }
-    if (value !== null) data.append(control.name, value as string | Blob)
+    drawn.push([control.name, value as FieldValue])
   }
   for (const [name, override] of Object.entries(filled)) {
     assert.equal(counts.get(name), Array.isArray(override) ? override.length : 1, 'Rendered control count for ' + name)
   }
-  return data
+  return drawn
 }

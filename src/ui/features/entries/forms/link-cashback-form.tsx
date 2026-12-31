@@ -9,6 +9,7 @@ import type { FormRequest } from '../../../shared/types'
 import type { FormProps } from './form-shell'
 import { useFormBase, FormShell } from './form-shell'
 import { linkCashbackCommand } from '../commands/rewards'
+import { Select, TextInput } from '../../../shared/components/inputs'
 
 export function LinkCashbackForm({
   form,
@@ -60,7 +61,7 @@ export function CashbackCreditFields({
   return (
     <>
       <Field label="Recent unlinked cashback" wide>
-        <select
+        <Select
           name={entryField.credit}
           value={selected}
           data-live=""
@@ -77,10 +78,10 @@ export function CashbackCreditFields({
               {dateName(e.day, true)} · {e.label} · {fmt(e.amount)}
             </option>
           ))}
-        </select>
+        </Select>
       </Field>
       <Field label="Existing cashback reference" hint="Open the older credit in Activity and copy its reference." wide>
-        <input
+        <TextInput
           name={entryField.creditReference}
           data-live=""
           placeholder="Paste reference"

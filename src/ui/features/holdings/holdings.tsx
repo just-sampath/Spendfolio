@@ -5,9 +5,10 @@ import { dateName, fmt, sum } from '../../../domain/math'
 import { Add, AccountIcon, Badge, Empty, Money, Panel, Section } from '../../shared/components/panels'
 import { accountLabels } from '../../shared/labels'
 import { ReadNotice, useRead } from '../../shared/components/reading'
-import { CheckRecord } from '../entries/entry-parts'
+import { CheckRecord } from '../entries/check-record'
 import type { ScreenProps } from '../../shared/types'
 import { useScreenState } from '../../shared/screen-history'
+import { Button } from '../../shared/components/button'
 
 export function Holdings(p: ScreenProps) {
   const holdings = p.data.accounts.filter((a) => holdingKinds.includes(a.kind) && !a.archived)
@@ -40,9 +41,9 @@ export function Holdings(p: ScreenProps) {
       <Panel
         title="Holdings accounts"
         action={
-          <button className="text-button" onClick={() => p.open({ kind: 'holding' })}>
+          <Button tone="text" onClick={() => p.open({ kind: 'holding' })}>
             <Plus size={17} /> Add schedule
-          </button>
+          </Button>
         }
       >
         {!holdings.length ? (
@@ -63,21 +64,18 @@ export function Holdings(p: ScreenProps) {
                 </div>
                 <Money value={a.balance} />
                 <div className="account-actions">
-                  <button className="text-button" onClick={() => setValuationAccount(a.id)}>
+                  <Button tone="text" onClick={() => setValuationAccount(a.id)}>
                     Valuation records
-                  </button>
-                  <button
-                    className="text-button"
-                    onClick={() => p.navigate('activity', { account: a.id, kind: 'valuation' })}
-                  >
+                  </Button>
+                  <Button tone="text" onClick={() => p.navigate('activity', { account: a.id, kind: 'valuation' })}>
                     History
-                  </button>
-                  <button
-                    className="button small secondary"
+                  </Button>
+                  <Button
+                    size="compact"
                     onClick={() => p.open({ kind: 'entry', entryKind: 'valuation', account: a.id })}
                   >
                     Valuation
-                  </button>
+                  </Button>
                 </div>
               </li>
             ))}
@@ -89,9 +87,9 @@ export function Holdings(p: ScreenProps) {
           className="separate"
           title={'Valuation records · ' + selectedHolding.name}
           action={
-            <button className="text-button" onClick={() => setValuationAccount('')}>
+            <Button tone="text" onClick={() => setValuationAccount('')}>
               Hide records
-            </button>
+            </Button>
           }
         >
           <ReadNotice
@@ -105,7 +103,9 @@ export function Holdings(p: ScreenProps) {
                 {valuationRead.value.map((record) => (
                   <CheckRecord
                     key={record.id}
-                    p={p}
+                    ledger={p.ledger}
+                    rev={p.rev}
+                    inspect={p.inspect}
                     record={record}
                     title={dateName(record.day, true) + ' · ' + fmt(record.reported)}
                     detail={'Previous recorded value ' + fmt(record.before) + ' · ' + record.note}
@@ -135,28 +135,33 @@ export function Holdings(p: ScreenProps) {
                 </div>
                 <Badge>{h.next ? dateName(h.next, true) : 'No date'}</Badge>
                 <div className="right">
-                  <Money value={h.expected ?? 0} />
+                  {h.expected === undefined ? (
+                    <span className="money">Not recorded</span>
+                  ) : (
+                    <Money value={h.expected} />
+                  )}
                   <small>{h.cadence ?? 'Manual'}</small>
                 </div>
                 <div className="inline-actions">
                   {p.data.accounts.find((a) => a.id === h.account)?.kind === 'insurance' && (
                     <>
-                      <button className="text-button" onClick={() => p.navigate('activity', { linked: h.id })}>
+                      <Button tone="text" onClick={() => p.navigate('activity', { linked: h.id })}>
                         Premium history
-                      </button>
+                      </Button>
                       {h.next && (
-                        <button
-                          className="button small primary"
+                        <Button
+                          tone="primary"
+                          size="compact"
                           onClick={() => p.open({ kind: 'entry', entryKind: 'purchase', holding: h.id })}
                         >
                           Record premium
-                        </button>
+                        </Button>
                       )}
                     </>
                   )}
-                  <button className="button small secondary" onClick={() => p.open({ kind: 'holding', id: h.id })}>
+                  <Button size="compact" onClick={() => p.open({ kind: 'holding', id: h.id })}>
                     Edit
-                  </button>
+                  </Button>
                 </div>
               </li>
             ))}

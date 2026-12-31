@@ -94,7 +94,7 @@ test('screens stay apart: only entries and statements are shared between feature
   assert.equal(await count(accounts, '../../shell/app'), 1)
   assert.equal(await count('src/ui/features/entries/entry-list.tsx', '../statements/statement-settings'), 1)
   assert.equal(await count('src/ui/shared/chart.ts', '../features/overview/overview'), 1)
-  assert.equal(await count(accounts, '../entries/entry-parts'), 0)
+  assert.equal(await count(accounts, '../entries/check-record'), 0)
   assert.equal(await count(cards, '../statements/statement-import'), 0)
   assert.equal(await count(cards, '../../shared/chart'), 0)
   assert.equal(await count('src/ui/shell/app.tsx', '../features/accounts/accounts'), 0)
@@ -132,4 +132,59 @@ test('editor fields cannot bypass the shared names with raw strings', async () =
   `,
   )
   assert.equal(count(rules, 'spendfolio/form-field-names'), 3)
+})
+
+test('a screen draws the shared controls, not the native ones', async () => {
+  const code = `
+    import { field } from './field-contract'
+    export const Good = () => <><Button>Save</Button><Select name={field.card} /><input type="hidden" name={field.id} /></>
+    export const Bad = () => <>
+      <button>Save</button>
+      <input name={field.amount} />
+      <input type="checkbox" />
+      <select name={field.card} />
+      <textarea name={field.note} />
+    </>
+    export const Named = () => <><Select name="card" /><DecimalInput name={'amount'} /><Tick name="paid" /></>
+  `
+  const rules = await lint('src/ui/features/cards/cards.tsx', code)
+  assert.equal(count(rules, 'spendfolio/shared-controls'), 5)
+  assert.equal(count(rules, 'spendfolio/form-field-names'), 3)
+  assert.equal(count(await lint('src/ui/shared/components/inputs.tsx', code), 'spendfolio/shared-controls'), 0)
+})
+
+test('only a screen takes the whole screen, and it hands on named values', async () => {
+  const rules = await lint(
+    'src/ui/features/cards/cards.tsx',
+    `
+    import type { ScreenProps } from '../../shared/types'
+    export function Cards(p: ScreenProps) {
+      const { ledger } = p
+      return <Good ledger={ledger} rev={p.rev} day={p.day} />
+    }
+    function Good({ ledger, rev, day }: Pick<ScreenProps, 'ledger' | 'rev'> & { day: ScreenProps['day'] }) {
+      return <span>{String(ledger) + rev + day}</span>
+    }
+    export function Overview(p: ScreenProps) {
+      const { ledger, ...rest } = p
+      const all = { ...p }
+      return <><Good p={p} /><Good {...p} /><Good {...rest} {...all} ledger={ledger} /></>
+    }
+    export function Reports({ ledger, ...rest }: ScreenProps) {
+      return <Good ledger={ledger} {...rest} />
+    }
+    function Inner({ p }: { p: ScreenProps }) {
+      return <span>{p.day}</span>
+    }
+    export function Extra(p: ScreenProps & { card: string }) {
+      return <Inner p={p} />
+    }
+    type Most = Omit<ScreenProps, 'demo'>
+    export function CardSummary(p: ScreenProps) {
+      return <span>{p.day}</span>
+    }
+    type Everything = Pick<ScreenProps, keyof ScreenProps>
+  `,
+  )
+  assert.equal(count(rules, 'spendfolio/named-props'), 10)
 })

@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReadStatus } from '../types'
+import { Button } from './button'
 
 /** A read can only answer for its selection and request. Keep a prior successful
  * answer for the same selection during refresh, never after a failed refresh. */
@@ -64,9 +65,9 @@ export function ReadNotice({
     return (
       <div className="notice error">
         <span role="alert">{read.error}</span>{' '}
-        <button type="button" className="text-button" data-read-retry onClick={read.again}>
+        <Button tone="text" data-read-retry onClick={read.again}>
           {retry}
-        </button>
+        </Button>
       </div>
     )
   if (read.loading || read.updating)

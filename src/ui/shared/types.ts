@@ -111,8 +111,6 @@ export interface Workspace {
   budgets: Budget[]
   templates: Template[]
   months: Rollup[]
-  /** Entries that a correction or reversal has taken out of the totals. */
-  voided: ReadonlyMap<string, 'corrected' | 'reversed'>
   /** Deleted entries that can still be restored, latest first. */
   deletions: Deletion[]
 }

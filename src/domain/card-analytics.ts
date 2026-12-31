@@ -486,6 +486,23 @@ export function summarizeCardActivity(facts: ActivityFacts, filters: CardFilters
   }
 }
 
+/** A month needs booked days before it. In billing cycles every card needs its
+ * selected cycle and the one before. */
+export function periodsComparable(mode: CardPeriodMode, scopes: Pick<ScopedWindows, 'previous' | 'pairs'>) {
+  return mode === 'calendar'
+    ? Boolean(scopes.previous[0]?.through)
+    : scopes.pairs.length > 0 && scopes.pairs.every((r) => Boolean(r.current && r.previous))
+}
+type ComparedActivity = Pick<ReturnType<typeof summarizeCardActivity>, 'totals' | 'counts'>
+/** The earlier figure shows only for comparable periods with something recorded in
+ * them, and the change only when the selected period has something too. */
+export function compareCardActivity<T extends ComparedActivity>(current: T, previous: T, comparable: boolean) {
+  const prior = comparable && previous.counts.records ? previous : undefined
+  const difference =
+    prior && current.counts.records ? sum([current.totals.ownSpend, -prior.totals.ownSpend]) : undefined
+  return { prior, difference }
+}
+
 /** Formatting quoted aggregate paise through a floating rupee amount can drop a
  * cent near the safe-integer boundary. Use the whole-rupee bigint for grouping. */
 const wholeRupees = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 })

@@ -7,8 +7,11 @@ import { readStatementTaxChoices } from '../../../domain/statement-reconciliatio
 import { statementTime } from '../../../domain/statement-validation'
 import { Field } from '../../shared/components/panels'
 import { useStatementDraft } from './statement-drafts'
+import { taxAction } from './commands/issuer'
 import { date, rowTime, choiceId, DateTime } from './statement-issuer'
 import type { Props } from './statement-issuer'
+import { Button } from '../../shared/components/button'
+import { Select, Tick } from '../../shared/components/inputs'
 
 export function IssuerTax({ ledger, view, row, disabled, act }: Props & { ledger: ScreenProps['ledger'] }) {
   const read = useRead(row.id, view.revision, () => readStatementTaxChoices(ledger, view.source, row))
@@ -36,21 +39,7 @@ export function IssuerTax({ ledger, view, row, disabled, act }: Props & { ledger
     setBusy(true)
     try {
       await act(
-        {
-          type: 'review',
-          action: {
-            type: 'post',
-            rows: [{ row: row.id }],
-            posting: {
-              kind: 'emi-tax',
-              day: row.day,
-              time,
-              ...(filled ? { timeFilled: true as const } : {}),
-              label: 'Issuer GST on EMI interest',
-              ...(choice ? { plan: choice.plan.id, installment: choice.installment.id } : {}),
-            },
-          },
-        },
+        taxAction({ row: row.id, day: row.day, time, filled, earlier: choice }),
         'GST verified on its printed date and kept on this statement.',
       )
     } finally {
@@ -79,7 +68,7 @@ export function IssuerTax({ ledger, view, row, disabled, act }: Props & { ledger
       {result && !result.duplicate && (
         <>
           <Field label="Earlier installment to link">
-            <select
+            <Select
               value={pick}
               required
               disabled={disabled || busy}
@@ -97,7 +86,7 @@ export function IssuerTax({ ledger, view, row, disabled, act }: Props & { ledger
               {!result.choices.length && (
                 <option value="unlinked">Earlier installment is outside this book: record GST only</option>
               )}
-            </select>
+            </Select>
           </Field>
           <DateTime
             row={row}
@@ -111,18 +100,12 @@ export function IssuerTax({ ledger, view, row, disabled, act }: Props & { ledger
             }}
             disabled={disabled || busy}
           />
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={checked}
-              disabled={disabled || busy}
-              onChange={(e) => setChecked(e.target.checked)}
-            />{' '}
+          <Tick checked={checked} disabled={disabled || busy} onChange={(e) => setChecked(e.target.checked)}>
             I checked this GST and its earlier interest. Keep the original printed expense date.
-          </label>
-          <button className="button primary" disabled={!enabled}>
+          </Tick>
+          <Button type="submit" tone="primary" disabled={!enabled}>
             {busy ? 'Saving…' : 'Record issuer GST'}
-          </button>
+          </Button>
         </>
       )}
     </form>

@@ -1,4 +1,4 @@
-import { entryField } from '../field-contract'
+import { entryField, projectKindNames, projectStatusNames } from '../field-contract'
 import { Field } from '../../../shared/components/panels'
 import type { FormRequest } from '../../../shared/types'
 import { TintPicker } from '../editor-controls'
@@ -7,6 +7,7 @@ import { NameField, NoteField } from './fields'
 import type { FormProps } from './form-shell'
 import { useFormBase, FormShell } from './form-shell'
 import { projectCommand } from '../commands/records'
+import { DateInput, Select, Tick } from '../../../shared/components/inputs'
 
 export function ProjectForm({
   form,
@@ -20,6 +21,7 @@ export function ProjectForm({
   const base = useFormBase(p, label, req.id)
   const proj = data.projects.find((a) => a.id === req.id)
   const formDate = base.day
+  const people = data.accounts.filter((a) => a.kind === 'person')
 
   return (
     <FormShell
@@ -28,47 +30,45 @@ export function ProjectForm({
       ready={true}
       action="Save"
       saved="Saved to your money book"
-      command={(f) => projectCommand(f, base)}
+      command={(f) => projectCommand(f, base, people)}
     >
       {
         <>
           <NameField initial={proj?.name} />
           <Field label="Type">
-            <select name={entryField.projectKind} defaultValue={proj?.kind ?? 'trip'}>
-              <option value="trip">Trip</option>
-              <option value="project">Project</option>
-            </select>
+            <Select name={entryField.projectKind} defaultValue={proj?.kind ?? 'trip'}>
+              {Object.entries(projectKindNames).map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+            </Select>
           </Field>
           <Field label="Status">
-            <select name={entryField.status} defaultValue={proj?.status ?? 'open'}>
-              <option value="open">In progress</option>
-              <option value="complete">Complete</option>
-            </select>
+            <Select name={entryField.status} defaultValue={proj?.status ?? 'open'}>
+              {Object.entries(projectStatusNames).map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+            </Select>
           </Field>
           <Field label="Start date">
-            <input type="date" name={entryField.start} defaultValue={proj?.start ?? formDate} required />
+            <DateInput name={entryField.start} defaultValue={proj?.start ?? formDate} required />
           </Field>
           <Field label="End date">
-            <input type="date" name={entryField.end} defaultValue={proj?.end} />
+            <DateInput name={entryField.end} defaultValue={proj?.end} />
           </Field>
           <Amount label="Planned budget (₹)" name={entryField.goal} initial={proj?.goal} required={false} />
           <TintPicker label="Accent color" name={entryField.color} initial={proj?.color ?? '#766589'} />
           <fieldset className="wide check-grid">
             <legend>People involved</legend>
-            {data.accounts.filter((a) => a.kind === 'person').length ? (
-              data.accounts
-                .filter((a) => a.kind === 'person')
-                .map((a) => (
-                  <label className="check" key={a.id}>
-                    <input
-                      type="checkbox"
-                      name={entryField.people}
-                      value={a.id}
-                      defaultChecked={proj?.people.includes(a.id)}
-                    />
-                    {a.name}
-                  </label>
-                ))
+            {people.length ? (
+              people.map((a) => (
+                <Tick key={a.id} name={entryField.people} value={a.id} defaultChecked={proj?.people.includes(a.id)}>
+                  {a.name}
+                </Tick>
+              ))
             ) : (
               <small>Add people on the Shared money page.</small>
             )}

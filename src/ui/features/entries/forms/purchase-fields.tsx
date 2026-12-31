@@ -4,10 +4,24 @@ import { fmt, sum } from '../../../../domain/math'
 import { Field } from '../../../shared/components/panels'
 import { FundingRows, ShareRows, asDraft } from '../form-fields'
 import { CategoryField, ProjectField, categoryOptions } from './fields'
-import type { EntrySectionProps } from './entry-section-props'
+import type { EntryRequest, ScreenProps } from '../../../shared/types'
+import type { EntryState } from './entry-section-props'
+import { NumberInput, Select } from '../../../shared/components/inputs'
 
-export function PurchaseBasics({ data, req, state }: EntrySectionProps) {
-  const { defaults, fundedAmount, useReward, rows, entryDay, formDate } = state
+export function PurchaseBasics({
+  data,
+  action,
+  defaults,
+  fundedAmount,
+  useReward,
+  rows,
+  entryDay,
+  formDate,
+}: Pick<EntryState, 'fundedAmount' | 'useReward' | 'rows' | 'entryDay' | 'formDate'> & {
+  data: Pick<ScreenProps['data'], 'accounts' | 'statements' | 'catalog'>
+  action: EntryRequest['action']
+  defaults: Pick<EntryState['defaults'], 'dup' | 'sub' | 'template' | 'insurance' | 'paidBy' | 'sourceFunds'>
+}) {
   const { dup, sub, template, insurance, paidBy, sourceFunds } = defaults
   return (
     <div className="entry-primary-fields purchase-basics form-grid wide">
@@ -26,28 +40,47 @@ export function PurchaseBasics({ data, req, state }: EntrySectionProps) {
           permitted={[...liquidKinds, 'card', 'loan']}
           gross={fundedAmount}
           day={entryDay ?? formDate}
-          nextBill={req.action === 'correct' ? dup?.nextCycle : undefined}
+          nextBill={action === 'correct' ? dup?.nextCycle : undefined}
         />
       )}
     </div>
   )
 }
 
-export function PurchaseExtras({ data, req, state }: EntrySectionProps) {
-  const {
-    defaults,
-    rewardCard,
-    setRewardCard,
-    rewardPoints,
-    setRewardPoints,
-    useReward,
-    discount,
-    checkoutProgram,
-    visibleAmount,
-    fundedAmount,
-    draftProject,
-    rows,
-  } = state
+export function PurchaseExtras({
+  data,
+  project: requestedProject,
+  person,
+  defaults,
+  rewardCard,
+  setRewardCard,
+  rewardPoints,
+  setRewardPoints,
+  useReward,
+  discount,
+  checkoutProgram,
+  visibleAmount,
+  fundedAmount,
+  draftProject,
+  rows,
+}: Pick<
+  EntryState,
+  | 'rewardCard'
+  | 'setRewardCard'
+  | 'rewardPoints'
+  | 'setRewardPoints'
+  | 'useReward'
+  | 'discount'
+  | 'checkoutProgram'
+  | 'visibleAmount'
+  | 'fundedAmount'
+  | 'draftProject'
+  | 'rows'
+> &
+  Pick<EntryRequest, 'project' | 'person'> & {
+    data: Pick<ScreenProps['data'], 'projects' | 'rewardPrograms' | 'rewards' | 'accounts'>
+    defaults: Pick<EntryState['defaults'], 'samePoints' | 'dup'>
+  }) {
   const { samePoints, dup } = defaults
   const projectOpts = data.projects.map((project) => (
     <option key={project.id} value={project.id}>
@@ -62,7 +95,7 @@ export function PurchaseExtras({ data, req, state }: EntrySectionProps) {
             Points used at checkout <ChevronDown size={15} />
           </summary>
           <Field label="Redeem from">
-            <select
+            <Select
               value={rewardCard}
               onChange={(e) => {
                 setRewardCard(e.target.value)
@@ -77,7 +110,7 @@ export function PurchaseExtras({ data, req, state }: EntrySectionProps) {
                     {x.name} · {data.accounts.find((a) => a.id === x.card)?.name}
                   </option>
                 ))}
-            </select>
+            </Select>
           </Field>
           {useReward && (
             <>
@@ -87,8 +120,7 @@ export function PurchaseExtras({ data, req, state }: EntrySectionProps) {
                 {fmt(checkoutProgram?.checkout?.value ?? 0)}
               </p>
               <Field label="Points used">
-                <input
-                  type="number"
+                <NumberInput
                   min={1}
                   step={1}
                   required
@@ -124,9 +156,9 @@ export function PurchaseExtras({ data, req, state }: EntrySectionProps) {
       <details
         className="wide form-details fast-details"
         open={
-          req.project ||
+          requestedProject ||
           dup?.project ||
-          req.person ||
+          person ||
           dup?.shares?.length ||
           rows.current.shares?.length ||
           draftProject
@@ -138,10 +170,10 @@ export function PurchaseExtras({ data, req, state }: EntrySectionProps) {
           Share with friends or link a trip / project <ChevronDown size={15} />
         </summary>
         <div className="form-grid">
-          <ProjectField projectOpts={projectOpts} initial={req.project ?? dup?.project} />
+          <ProjectField projectOpts={projectOpts} initial={requestedProject ?? dup?.project} />
           <ShareRows
             accounts={data.accounts}
-            person={req.person}
+            person={person}
             prefill={rows.current.shares ?? asDraft(dup?.shares?.map((s) => ({ account: s.person, amount: s.amount })))}
             gross={fundedAmount}
           />

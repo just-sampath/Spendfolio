@@ -67,7 +67,7 @@ export function upcoming(
               label: h.name,
               type: 'Holding schedule',
               day: h.next,
-              amount: h.expected ?? 0,
+              amount: h.expected,
               route: 'holdings' as const,
             },
           ]

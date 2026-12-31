@@ -11,7 +11,8 @@ import type { EntryMode, EntryRequest } from '../../../shared/types'
 import { safeValue } from '../../../../domain/rewards'
 import { noteLabel } from './meta'
 
-const everyday = ['purchase', 'income', 'transfer'] as const
+/** The types that need only a note. The editor offers them first. */
+export const everyday = ['purchase', 'income', 'transfer'] as const
 export const everydayKind = (kind: string) => everyday.find((name) => name === kind)
 
 export function oneNoteEntry(req: EntryRequest, mode: EntryMode) {

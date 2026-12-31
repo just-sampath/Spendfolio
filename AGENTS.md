@@ -65,18 +65,19 @@ To add a screen, form, command or kind of record, start with its type: `Route` o
 - Use component state, native form fields read on submit, and plain CSS. There is no router, store, or query, form or style library.
 - Read with `useRead` and `ReadNotice` (`src/ui/shared/components/reading.tsx`). Save with `useSave` (`src/ui/shared/save.ts`) or `FormShell`. Don't write loading, busy or error flags by hand.
 - A figure is read, still being read, or failed. Never show a missing one as zero, or one under another account, month, card or plan.
-- Use the feature's typed field contract for a form's controls, draft and command parser. Do not invent a literal `name` in JSX. Add or update a save test when changing a control; confirm the saved ledger record, not just the submitted field. Reject incomplete repeated rows, and preserve the difference between a blank field and zero.
+- Draw every control with `src/ui/shared/components/button.tsx` and `inputs.tsx`. Lint refuses a native one anywhere else.
+- Use the feature's typed field contract for a form's controls, draft and command parser. Do not invent a literal `name` in JSX. Read the form with `submittedForm` and `asks` (`src/ui/shared/form-data.ts`), which stop the save when a control that should be there is missing. If a control is drawn only sometimes, pass `asks` the same condition. Add or update a save test when changing a control; confirm the saved ledger record, not just the submitted field. Reject incomplete repeated rows, and preserve the difference between a blank field and zero.
 - For repeated amounts, bind the submitted columns to the rendered row count or exact row IDs. Test a whole missing row, not just one missing cell. A blank amount can be an intentional zero; an absent required control cannot.
 - Handle every failed read, or write down why it is safe to ignore. If a save worked and the refresh failed, say both.
 - Ask for today's date when the user acts (`todayForAction`), not when the screen was drawn. The sample book keeps its own date.
 - Read shared data once per action, never inside a loop.
 - One screen, form or dialog per file. No component, or function that draws, inside another. Lint allows 150 lines for each.
-- A component takes only the props it uses. Only the screen itself takes `ScreenProps`.
+- A component takes only the props it uses. Only the screen itself takes `ScreenProps`, by its name in `eslint.config.mjs`, and lint refuses passing them all on.
 - Share a piece on its second use, and add a folder when something goes in it, not in advance.
 - Use full names: `account`, not `a`. Don't rename code you aren't changing.
 - Later style files override earlier ones, in the order of `src/main.tsx`. Search them all for a class before you change it.
 
-Some older code breaks these rules, like components that take the whole screen as `p`. Don't copy it, and don't add exceptions to `eslint-suppressions.json`.
+`eslint-suppressions.json` lists only functions over 150 lines that do one job. Don't add to it. Split a function when it does several jobs, not to get under the limit.
 
 ## Git and pull requests
 

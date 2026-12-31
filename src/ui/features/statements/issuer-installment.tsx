@@ -1,23 +1,23 @@
 import type { ScreenProps } from '../../shared/types'
-import { isTime, fmt, parseMoney, rupees } from '../../../domain/math'
+import { isTime, fmt, must, parseMoney, rupees } from '../../../domain/math'
 import { useMemo, useState } from 'react'
 import { ReceiptText } from 'lucide-react'
-import { billTotal, expectedRow } from '../../../domain/card-emi'
+import { billTotal } from '../../../domain/card-emi'
 import {
-  confirmedIssuerPlan,
   emptyComponents,
   installmentChoices,
   installmentEvidence,
   installmentParts,
   issuerLoanOpening,
-  statementInstallmentLabel,
+  splitsPrintedAmount,
 } from '../../../domain/statement-emi'
-import type { InstallmentAction } from '../../../domain/statement-session'
 import { statementTime } from '../../../domain/statement-validation'
 import { Field } from '../../shared/components/panels'
+import { errorText } from '../../shared/errors'
 import { useStatementDraft } from './statement-drafts'
 import type { CashText, DraftTerms } from './commands/issuer-terms'
-import { textOf, partValue, termsOf } from './commands/issuer-terms'
+import { firstPayment, textOf, partValue, termsOf } from './commands/issuer-terms'
+import { adoptAction, installmentAction, installmentPosting } from './commands/issuer'
 import {
   date,
   rowTime,
@@ -31,6 +31,8 @@ import {
   DateTime,
 } from './statement-issuer'
 import type { Props } from './statement-issuer'
+import { Button } from '../../shared/components/button'
+import { DecimalInput, Select, Tick } from '../../shared/components/inputs'
 
 export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['plans'] }) {
   const { plans, view, row, disabled, act } = props
@@ -42,12 +44,18 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
   const choices = installmentChoices(view.source, row, plans, refs)
   const pending = choices.filter((x) => !x.installment.actual && x.plan.emiAccount),
     already = choices.filter((x) => x.installment.actual)
-  const [mode, setMode] = useStatementDraft<'choose' | 'running' | 'new'>(
-    row.id,
-    'installment:mode',
-    pending.length ? 'choose' : 'new',
-    false,
+  const sameKnown = plans.some(
+    (x) =>
+      x.debt === view.source.card &&
+      !x.cancelled &&
+      x.issuerLoan &&
+      (x.issuerLoan === evidence?.reference || x.issuerLoan === evidence?.identity),
   )
+  const canBringIn = !pending.length && !sameKnown
+  const usual = pending.length ? 'choose' : 'new'
+  const [picked, setMode] = useStatementDraft<'choose' | 'running' | 'new'>(row.id, 'installment:mode', usual, false)
+  // A choice made earlier may no longer be offered.
+  const mode = picked === 'running' && canBringIn ? picked : usual
   const [pick, setPick] = useStatementDraft(
     row.id,
     'installment:pick',
@@ -69,28 +77,19 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
   const [split, setSplit] = useStatementDraft<CashText | undefined>(row.id, 'installment:split', undefined)
   const [confirmed, setConfirmed] = useState(false),
     [opening, setOpening] = useState(false),
-    [busy, setBusy] = useState(false)
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState('')
   const [time, setTime] = useStatementDraft(row.id, 'installment:time', rowTime(view, row))
   const [filled, setFilled] = useStatementDraft(row.id, 'installment:filled', !statementTime(row, view.source))
   const [remaining, setRemaining] = useStatementDraft(row.id, 'installment:remaining', '')
   const terms = termsOf(draft, evidence)
-  const forecast = useMemo(() => {
-    if (!terms || mode !== 'running') return
-    try {
-      return expectedRow(confirmedIssuerPlan(terms, view.source.card, row.day, 'estimate-issuer-plan').installments[0])
-    } catch {
-      return undefined
-    }
-  }, [draft, mode, view.source.card, row.day])
+  const forecast = terms && mode === 'running' ? firstPayment(terms, view.source.card, row.day) : undefined
   const estimate = mode === 'running' ? forecast : match?.expected
   const values = split ?? textOf(estimate ?? emptyComponents()),
     actual = combined ? partValue(values) : parts
-  const validSplit = Boolean(
-    actual &&
-    actual.principal > 0 &&
-    billTotal(actual) === amount &&
-    (mode === 'choose' || (terms && actual.principal <= terms.booked)),
-  )
+  const validSplit =
+    (mode === 'choose' || Boolean(terms)) &&
+    splitsPrintedAmount(actual, amount, mode === 'choose' ? undefined : terms?.booked)
   const activeMode = mode === 'running' || (mode === 'choose' && Boolean(match))
   const enable =
     activeMode &&
@@ -111,6 +110,7 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
     setConfirmed(false)
     setOpening(false)
     setSplit(undefined)
+    setError('')
   }
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -118,61 +118,25 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
     let left: number | undefined
     try {
       left = remaining.trim() ? parseMoney(remaining) : undefined
-    } catch {
+      must(left === undefined || left >= 0, "Issuer's remaining principal cannot be negative.")
+    } catch (err) {
+      setError(errorText(err))
       return
     }
-    if (left !== undefined && left < 0) return
-    const group = refs.some((x) => x.component !== undefined)
-    const posting: InstallmentAction = {
-      rows: refs,
-      time,
-      ...(filled ? { timeFilled: true as const } : {}),
-      ...(!group ? { components: actual } : {}),
-      ...(left !== undefined ? { remaining: left } : {}),
-    }
+    const posting = installmentPosting({ refs, actual, time, filled, remaining: left })
     if (!match && (mode !== 'running' || !terms)) return
     setBusy(true)
     try {
       if (mode === 'choose' && match)
-        await act(
-          {
-            type: 'review',
-            action: {
-              type: 'post',
-              rows: refs,
-              posting: {
-                kind: 'emi',
-                day: row.day,
-                label: statementInstallmentLabel(match.plan.name, match.index),
-                plan: match.plan.id,
-                installment: match.installment.id,
-                time,
-                ...(filled ? { timeFilled: true as const } : {}),
-                ...(!group ? { components: actual } : {}),
-                ...(left !== undefined ? { remaining: left } : {}),
-              },
-            },
-          },
-          'Actual installment recorded and verified.',
-        )
+        await act(installmentAction(match, row.day, posting), 'Actual installment recorded and verified.')
       else if (mode === 'running' && terms)
-        await act(
-          { type: 'adopt', terms, posting, openingChecked: true },
-          'Existing EMI debt and actual installment recorded.',
-        )
+        await act(adoptAction(terms, posting), 'Existing EMI debt and actual installment recorded.')
     } finally {
       setBusy(false)
     }
   }
   if (!evidence || !refs.length) return null
   const usable = combined || refs.some((x) => x.component === 'principal')
-  const sameKnown = plans.some(
-    (x) =>
-      x.debt === view.source.card &&
-      !x.cancelled &&
-      x.issuerLoan &&
-      (x.issuerLoan === evidence.reference || x.issuerLoan === evidence.identity),
-  )
   return (
     <div className="review-issuer-panel">
       <header>
@@ -203,36 +167,36 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
         <>
           <div className="review-data-nav" aria-label="EMI choice">
             {pending.length > 0 ? (
-              <button
-                type="button"
-                className={'button small ' + (mode === 'choose' ? 'primary' : 'secondary')}
+              <Button
+                tone={mode === 'choose' ? 'primary' : 'secondary'}
+                size="compact"
                 aria-pressed={mode === 'choose'}
                 disabled={disabled || busy}
                 onClick={() => choose('choose')}
               >
                 Use existing plan
-              </button>
+              </Button>
             ) : (
-              <button
-                type="button"
-                className={'button small ' + (mode === 'new' ? 'primary' : 'secondary')}
+              <Button
+                tone={mode === 'new' ? 'primary' : 'secondary'}
+                size="compact"
                 aria-pressed={mode === 'new'}
                 disabled={disabled || busy}
                 onClick={() => choose('new')}
               >
                 This is a new EMI
-              </button>
+              </Button>
             )}
-            {!pending.length && !sameKnown && (
-              <button
-                type="button"
-                className={'button small ' + (mode === 'running' ? 'primary' : 'secondary')}
+            {canBringIn && (
+              <Button
+                tone={mode === 'running' ? 'primary' : 'secondary'}
+                size="compact"
                 aria-pressed={mode === 'running'}
                 disabled={disabled || busy}
                 onClick={() => choose('running')}
               >
                 Bring in running EMI
-              </button>
+              </Button>
             )}
           </div>
           {mode === 'new' && (
@@ -243,10 +207,10 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
             </p>
           )}
           {(mode === 'choose' || mode === 'running') && (
-            <form autoComplete="off" className="review-issuer-form" onSubmit={submit}>
+            <form autoComplete="off" className="review-issuer-form" onSubmit={submit} onChange={() => setError('')}>
               {mode === 'choose' && (
                 <Field label="Installment on an existing plan">
-                  <select
+                  <Select
                     value={pick}
                     required
                     disabled={disabled || busy}
@@ -262,7 +226,7 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
                         {x.plan.name} · #{x.index} · {date(x.installment.due)} · expected {fmt(billTotal(x.expected))}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </Field>
               )}
               {mode === 'running' && (
@@ -278,16 +242,10 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
                     proof={evidence}
                     issuerLoan={loan}
                   />
-                  <label className="check">
-                    <input
-                      type="checkbox"
-                      checked={opening}
-                      disabled={disabled || busy}
-                      onChange={(e) => setOpening(e.target.checked)}
-                    />{' '}
+                  <Tick checked={opening} disabled={disabled || busy} onChange={(e) => setOpening(e.target.checked)}>
                     I confirmed the opening balance does not already include this debt and the plan isn’t already in my
                     book.
-                  </label>
+                  </Tick>
                 </>
               )}
               {activeMode && (
@@ -327,8 +285,7 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
                     disabled={disabled || busy}
                   />
                   <Field label="Issuer's remaining principal after this installment (₹), if known">
-                    <input
-                      inputMode="decimal"
+                    <DecimalInput
                       value={remaining}
                       disabled={disabled || busy}
                       onChange={(e) => {
@@ -337,18 +294,21 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
                       }}
                     />
                   </Field>
-                  <label className="check">
-                    <input
-                      type="checkbox"
-                      checked={confirmed}
-                      disabled={disabled || busy}
-                      onChange={(e) => setConfirmed(e.target.checked)}
-                    />{' '}
+                  <Tick
+                    checked={confirmed}
+                    disabled={disabled || busy}
+                    onChange={(e) => setConfirmed(e.target.checked)}
+                  >
                     I checked the issuer terms and actual amount for this installment.
-                  </label>
-                  <button className="button primary" disabled={!enable}>
+                  </Tick>
+                  {error && (
+                    <p className="notice error" role="alert">
+                      {error}
+                    </p>
+                  )}
+                  <Button type="submit" tone="primary" disabled={!enable}>
                     {busy ? 'Saving…' : mode === 'running' ? 'Bring in EMI debt' : 'Record actual installment'}
-                  </button>
+                  </Button>
                 </>
               )}
             </form>

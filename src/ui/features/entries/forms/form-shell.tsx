@@ -6,6 +6,8 @@ import type { Attachment, Command } from '../../../../domain/model'
 import { Modal } from '../../../shared/components/dialog'
 import type { BeginEditorSave, FormRequest, ScreenProps } from '../../../shared/types'
 import { useSave } from '../../../shared/save'
+import { submittedForm } from '../../../shared/form-data'
+import type { SubmittedForm } from '../../../shared/form-data'
 
 export interface FormProps<Request extends FormRequest = FormRequest> {
   p: Pick<ScreenProps, 'data' | 'ledger' | 'day' | 'month' | 'demo' | 'rev' | 'open' | 'todayForAction'>
@@ -32,7 +34,7 @@ export function FormShell({
   ready: boolean
   action: string
   saved: string
-  command: (f: FormData) => Prepared | Promise<Prepared>
+  command: (f: SubmittedForm) => Prepared | Promise<Prepared>
   children: ReactNode
   footer?: string
 }) {
@@ -41,7 +43,7 @@ export function FormShell({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!ready) return
-    const f = new FormData(event.currentTarget)
+    const f = submittedForm(event.currentTarget)
     await save(
       async () => {
         checkEditorSubmission(f, req.kind)

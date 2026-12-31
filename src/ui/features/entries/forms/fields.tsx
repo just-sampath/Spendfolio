@@ -3,13 +3,13 @@ import type { ReactNode } from 'react'
 import { ChevronDown, Link2 } from 'lucide-react'
 import type { Account, Entry, Statement } from '../../../../domain/model'
 import { dateName, fmt } from '../../../../domain/math'
-import { voidedAs } from '../../../shared/labels'
 import { Field } from '../../../shared/components/panels'
 import type { ScreenProps } from '../../../shared/types'
 import { Picker, accOpts } from '../form-fields'
 import { inPrintedBill } from '../commands/entry'
 import type { EntryLink } from './entry-link'
 import { recentEntryLink, referencedEntryLink } from './entry-link'
+import { TextArea, TextInput } from '../../../shared/components/inputs'
 
 export function NameField({
   initial,
@@ -24,7 +24,7 @@ export function NameField({
 }) {
   return (
     <Field label={caption} wide>
-      <input
+      <TextInput
         name={entryField.title}
         autoComplete="off"
         list={mode !== undefined && mode === 'purchase' ? 'entry-description-suggestions' : undefined}
@@ -43,14 +43,12 @@ export function LinkedPurchase({
   selection,
   selectPurchase,
   recent,
-  voided,
 }: {
   mandatory?: boolean
   purchase?: string
   selection: EntryLink
   selectPurchase: (selection: EntryLink) => void
   recent: Entry[]
-  voided: ScreenProps['data']['voided']
 }) {
   const linkedPurchase = selection.kind === 'recent' ? selection.entry : undefined
   const linkedReference = selection.kind === 'reference' ? selection.text : ''
@@ -59,7 +57,7 @@ export function LinkedPurchase({
     linkedPurchase && !recentPurchases.some((e) => e.id === linkedPurchase.id)
       ? [linkedPurchase, ...recentPurchases]
       : recentPurchases
-  ).filter((e) => !voidedAs(e, voided))
+  ).filter((e) => !e.voided)
   const refOptions = linkable.map((e) => (
     <option value={e.id} key={e.id}>
       {dateName(e.day)} · {e.label} · {fmt(e.amount)}
@@ -92,7 +90,7 @@ export function LinkedPurchase({
               Use an older entry’s reference <ChevronDown size={15} />
             </summary>
             <Field label="Entry reference" hint="Copy it from the original entry’s detail view.">
-              <input
+              <TextInput
                 name={entryField.purchaseId}
                 data-live=""
                 placeholder="Paste entry reference"
@@ -113,7 +111,7 @@ export function LinkedPurchase({
 export function NoteField({ initial }: { initial?: string }) {
   return (
     <Field label="Note (optional)" wide>
-      <textarea
+      <TextArea
         name={entryField.note}
         rows={2}
         placeholder="What was this for?…"

@@ -6,6 +6,7 @@ import { NameField } from './fields'
 import type { FormProps } from './form-shell'
 import { useFormBase, FormShell } from './form-shell'
 import { pointsCommand } from '../commands/records'
+import { DateInput, NumberInput, Select } from '../../../shared/components/inputs'
 
 export function PointsForm({
   form,
@@ -36,17 +37,17 @@ export function PointsForm({
             <Picker name={entryField.card} initial={req.account} items={accOpts(cards)} />
           </Field>
           <Field label="Reward event">
-            <select name={entryField.rewardKind}>
+            <Select name={entryField.rewardKind}>
               <option value="earn">Earned</option>
               <option value="adjust">Manual adjustment</option>
               <option value="expire">Expired</option>
-            </select>
+            </Select>
           </Field>
           <Field label="Points change" hint="Earned/expired: positive quantity. Adjustment: signed change.">
-            <input type="number" name={entryField.points} step={1} required />
+            <NumberInput name={entryField.points} step={1} required />
           </Field>
           <Field label="Date">
-            <input name={entryField.day} type="date" defaultValue={formDate} required />
+            <DateInput name={entryField.day} defaultValue={formDate} required />
           </Field>
         </>
       }

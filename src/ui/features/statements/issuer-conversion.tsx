@@ -1,15 +1,16 @@
 import { ReadNotice, useRead } from '../../shared/components/reading'
 import type { ScreenProps } from '../../shared/types'
 import { isTime, addMonths, fmt, rupees } from '../../../domain/math'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { CircleCheck, ReceiptText } from 'lucide-react'
-import { billTotal, expectedRow } from '../../../domain/card-emi'
+import { expectedRow } from '../../../domain/card-emi'
 import type { Entry } from '../../../domain/model'
 import {
-  confirmedIssuerPlan,
   readConversionCandidates,
   conversionFirstOptions,
+  convertsToEmi,
   emptyComponents,
+  splitsPrintedAmount,
 } from '../../../domain/statement-emi'
 import type { StatementImport } from '../../../domain/statement-import'
 import { statementTime } from '../../../domain/statement-validation'
@@ -17,7 +18,8 @@ import { Field } from '../../shared/components/panels'
 import { displayTime } from './review-labels'
 import { useStatementDraft } from './statement-drafts'
 import type { CashText, DraftTerms } from './commands/issuer-terms'
-import { textOf, partValue, termsOf } from './commands/issuer-terms'
+import { firstPayment, textOf, partValue, termsOf } from './commands/issuer-terms'
+import { convertAction } from './commands/issuer'
 import {
   date,
   rowTime,
@@ -31,6 +33,8 @@ import {
   DateTime,
 } from './statement-issuer'
 import type { Props } from './statement-issuer'
+import { Button } from '../../shared/components/button'
+import { Select, Tick } from '../../shared/components/inputs'
 
 export function IssuerConversion({
   plans,
@@ -40,8 +44,7 @@ export function IssuerConversion({
   disabled,
   act,
 }: Props & { plans: ScreenProps['data']['plans']; ledger: ScreenProps['ledger'] }) {
-  const eligible =
-    ['hdfc', 'scapia', 'slice'].includes(view.source.data.issuer) && ['refund', 'other-credit'].includes(row.kind)
+  const eligible = convertsToEmi(view.source.data.issuer) && ['refund', 'other-credit'].includes(row.kind)
   const read = useRead(eligible ? row.id : undefined, view.revision, async (signal) => {
     const [entries, imports] = await Promise.all([
       ledger.movements(view.source.card, addMonths(row.day, -3), row.day),
@@ -106,45 +109,34 @@ export function IssuerConversion({
     setChecked(false)
     setSplit(undefined)
   }
-  const estimate = useMemo(() => {
-    if (!terms || !selected) return
-    if (expectedPlan) return expectedRow(expectedPlan.installments[0])
-    try {
-      return expectedRow(
-        confirmedIssuerPlan(terms, view.source.card, selected.row.day, 'estimate-conversion-plan').installments[0],
-      )
-    } catch {
-      return undefined
-    }
-  }, [termsDraft, selected?.row.id, expectedPlan?.id, view.source.card])
+  const estimate =
+    terms && selected
+      ? expectedPlan
+        ? expectedRow(expectedPlan.installments[0])
+        : firstPayment(terms, view.source.card, selected.row.day)
+      : undefined
   const combined = selected?.evidence.part === 'combined',
     amount = selected ? amountFor(view.source, selected.refs) : undefined
   const values = split ?? textOf(estimate ?? emptyComponents()),
     actual = selected ? (combined ? partValue(values) : partsFor(view.source, selected.refs)) : undefined
-  const printedMatches =
-    !selected ||
-    Boolean(actual && actual.principal > 0 && actual.principal <= row.amount && billTotal(actual) === amount)
+  const printedMatches = !selected || splitsPrintedAmount(actual, amount!, row.amount)
   const isEnabled =
     !disabled && !busy && checked && terms && buyer && (!actualRow || selected) && isTime(time) && printedMatches
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (!isEnabled || !terms) return
-    const posting =
+    const first =
       selected && actual
-        ? { rows: selected.refs, ...fieldTime(view, selected.row), ...(combined ? { components: actual } : {}) }
+        ? {
+            refs: selected.refs,
+            printed: fieldTime(view, selected.row),
+            components: combined ? actual : undefined,
+          }
         : undefined
     setBusy(true)
     try {
       await act(
-        {
-          type: 'convert',
-          row: row.id,
-          purchase,
-          terms,
-          time,
-          ...(filled ? { timeFilled: true as const } : {}),
-          ...(posting ? { posting } : {}),
-        },
+        convertAction({ row: row.id, purchase, terms, time, filled, first }),
         'Conversion verified. The original purchase remains in spending.',
       )
     } finally {
@@ -171,13 +163,13 @@ export function IssuerConversion({
         </div>
       </header>
       {!open ? (
-        <button type="button" className="button small secondary" disabled={disabled} onClick={() => setOpen(true)}>
+        <Button size="compact" disabled={disabled} onClick={() => setOpen(true)}>
           Review EMI conversion
-        </button>
+        </Button>
       ) : (
         <form autoComplete="off" className="review-issuer-form" onSubmit={submit}>
           <Field label="Original purchase">
-            <select
+            <Select
               value={purchase}
               required
               disabled={disabled || busy}
@@ -189,13 +181,13 @@ export function IssuerConversion({
                   {x.label} · {date(x.day)} · {fmt(x.amount)}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
           <Field
             label="First installment on this statement"
             hint="Only installments supported by the printed loan or purchase details are listed. If the first installment is on a later bill, verify it there."
           >
-            <select
+            <Select
               value={actualRow}
               disabled={disabled || busy || !buyer}
               onChange={(e) => {
@@ -206,12 +198,17 @@ export function IssuerConversion({
               }}
             >
               <option value="">Do not post an installment from this statement</option>
+              {actualRow && !selected && (
+                <option value={actualRow} disabled>
+                  The installment you chose is no longer available
+                </option>
+              )}
               {possible.map((x) => (
                 <option key={x.row.id} value={x.row.id}>
                   {x.row.description} · {date(x.row.day)} · {fmt(amountFor(view.source, x.refs))}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
           {buyer && !possible.length && (
             <p className="caption">
@@ -269,19 +266,12 @@ export function IssuerConversion({
               )}
             </div>
           )}
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={checked}
-              disabled={disabled || busy}
-              onChange={(e) => setChecked(e.target.checked)}
-            />{' '}
+          <Tick checked={checked} disabled={disabled || busy} onChange={(e) => setChecked(e.target.checked)}>
             I verified this is an EMI conversion, not a refund, and checked the actual issuer amounts.
-          </label>
+          </Tick>
           <div className="review-data-nav">
-            <button
-              type="button"
-              className="button small secondary"
+            <Button
+              size="compact"
               disabled={busy}
               onClick={() => {
                 setOpen(false)
@@ -289,11 +279,11 @@ export function IssuerConversion({
               }}
             >
               Decide later
-            </button>
-            <button className="button primary" disabled={!isEnabled}>
+            </Button>
+            <Button type="submit" tone="primary" disabled={!isEnabled}>
               <CircleCheck size={16} />
               {busy ? 'Saving…' : 'Confirm EMI conversion'}
-            </button>
+            </Button>
           </div>
           <p className="caption">
             If the bank issued a refund instead, use Record new → Purchase refund and link the original purchase.

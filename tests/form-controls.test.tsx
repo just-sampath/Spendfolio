@@ -9,14 +9,16 @@ import { shareId } from '../src/domain/obligations'
 import type { StatementImportRow } from '../src/domain/statement-import'
 import type { ReviewPosting } from '../src/domain/statement-reconciliation'
 import type { ReviewView } from '../src/domain/statement-reconciliation-work'
-import { BillPosition } from '../src/ui/features/entries/entry-parts'
+import { BillPosition } from '../src/ui/features/entries/bill-position'
+import { readStatementCredit } from '../src/ui/features/entries/commands/read'
 import { checkEditorSubmission, entryField } from '../src/ui/features/entries/field-contract'
 import { FundingRows, Rows } from '../src/ui/features/entries/form-fields'
 import { recentEntryLink, referencedEntryLink } from '../src/ui/features/entries/forms/entry-link'
 import type { EntryLink } from '../src/ui/features/entries/forms/entry-link'
 import { CreditApplication } from '../src/ui/features/entries/reward-fields'
 import { CycleForm } from '../src/ui/features/statements/cycle-form'
-import { statementField } from '../src/ui/features/statements/field-contract'
+import { asks, choice, fieldText, sentValue, submittedForm, ticked } from '../src/ui/shared/form-data'
+import type { SubmittedForm } from '../src/ui/shared/form-data'
 import { PostForm } from '../src/ui/features/statements/post-form'
 import { loadWorkspace } from '../src/ui/shell/load-workspace'
 import type { EntryMode, EntryRequest, FormMode, FormRequest } from '../src/ui/shared/types'
@@ -24,15 +26,15 @@ import { screen } from './support/entry-steps'
 import type { EntryState } from './support/entry-steps'
 import { elements, find, openEditor, openForm, settled, submitForm } from './support/open-form'
 import type { Component, Props, Step } from './support/open-form'
-import { renderedForm } from './support/rendered-form'
-import type { FilledFields } from './support/rendered-form'
+import { renderedControls, submittedControls } from './support/rendered-form'
+import type { DrawnControl, FilledFields } from './support/rendered-form'
 
 /** One state of a form: the boxes that it must draw, what is typed, and its own Save. */
 interface Case {
   boxes: string
   html: string
   fill?: FilledFields
-  save: (fields: FormData) => Promise<unknown>
+  save: (fields: SubmittedForm) => Promise<unknown>
 }
 type Cases = () => Promise<Case>[]
 
@@ -45,11 +47,10 @@ const usual: FilledFields = {
   time: '11:42',
   receipt: new File(['synthetic image'], 'receipt.png', { type: 'image/png' }),
 }
-/** Two required texts are replaced by the form's own name when they are lost. No figure depends on them. */
-const renamed = ['rewards title', 'reconcile note']
-/** The form keeps these two answers itself, so their boxes are not read on submit. The first
- * only suggests the next due date, and nothing can be posted before the second is ticked. */
-const keptByForm: string[] = [entryField.covers, statementField.confirmPost]
+/** Blank is accepted for these two required texts: the form's own name stands in. No figure depends on them. */
+const blankAllowed = ['rewards title', 'reconcile note']
+/** The form keeps this answer itself, so its box is not read on submit. It only suggests the next due date. */
+const keptByForm: string[] = [entryField.covers]
 
 const rowId = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}.*$/
 const formHtml = (html: string) => {
@@ -74,7 +75,7 @@ function shownBoxes(html: string) {
 function filledIn({ html, fill = {} }: Case) {
   const names = boxNames(html)
   const common = Object.fromEntries(Object.entries(usual).filter(([name]) => names.includes(name)))
-  return [...renderedForm(formHtml(html), { ...common, ...fill })] as [string, FormDataEntryValue][]
+  return renderedControls(formHtml(html), { ...common, ...fill })
 }
 
 const column = /^(fund|share|inst|cat)-(?!count$)/
@@ -85,7 +86,7 @@ const numbered = new RegExp(
     '))$',
 )
 /** The repeated row that a box belongs to, if any. */
-function rowOf(fields: [string, unknown][], index: number) {
+function rowOf(fields: DrawnControl[], index: number) {
   const [name] = fields[index]
   const own = numbered.exec(name)
   if (own) return own[1] ?? own[2]
@@ -93,29 +94,29 @@ function rowOf(fields: [string, unknown][], index: number) {
   return table && table + ' ' + fields.slice(0, index).filter(([other]) => other === name).length
 }
 
-/** Leaves out each box in turn. Losing a required box, a row count or any part of a repeated
- * row must stop the save. Losing any other filled box must change what is saved, or the form
- * draws a box that nothing reads. Returns the boxes that were read. */
+/** Loses each box in turn, which must always stop the save. Then leaves each one blank or
+ * unticked: that must stop for a required box, a row count or any part of a repeated row, and
+ * must change what any other filled box saves, or the form draws a box that nothing reads.
+ * Returns the boxes that were read. */
 async function readBoxes(form: string, name: string, shown: Case) {
   const fields = filledIn(shown)
   const required = new Set(boxesIn(shown.html).flatMap((box) => (box.required ? box.name : [])))
-  const without = async (left: (index: number) => boolean) => {
-    const data = new FormData()
-    for (const [index, [field, value]] of fields.entries()) if (!left(index)) data.append(field, value)
-    return JSON.stringify(await shown.save(data))
-  }
+  const save = async (controls: DrawnControl[]) => JSON.stringify(await shown.save(submittedControls(controls)))
+  const without = (left: (index: number) => boolean) => save(fields.filter((_, index) => !left(index)))
   const complete = await without(() => false)
   assert.ok(complete, name + ' saves when it is complete')
   assert.equal(await without(() => false), complete, name + ' saves the same thing twice')
   const read = new Set<string>()
   for (const [index, [field, value]] of fields.entries()) {
     if (keptByForm.includes(field)) continue
-    const result = await without((other) => other === index)
-    const needed = required.has(field) && !renamed.includes(form + ' ' + field)
+    const lost = await without((other) => other === index)
+    assert.equal(lost, undefined, name + ' stops when ' + field + ' is lost')
+    const blank = await save(fields.map((control, other) => (other === index ? [field, null] : control)))
+    const needed = required.has(field) && !blankAllowed.includes(form + ' ' + field)
     if (needed || field.endsWith('-count') || rowOf(fields, index))
-      assert.equal(result, undefined, name + ' stops when ' + field + ' is lost')
-    if (result !== complete) read.add(field)
-    else assert.equal(value, '', name + ' reads ' + field)
+      assert.equal(blank, undefined, name + ' stops when ' + field + ' is blank')
+    if (blank !== complete) read.add(field)
+    else assert.equal(value ?? '', '', name + ' reads ' + field)
   }
   for (const row of new Set(fields.flatMap((_, index) => rowOf(fields, index) ?? [])))
     assert.equal(
@@ -144,10 +145,8 @@ async function checkForm(name: string, cases: Promise<Case>[], accepted: string[
  * and any that only look like the name of one of its rows. */
 function acceptedFields(form: FormMode, mode?: EntryMode) {
   const accepts = (field: string) => {
-    const data = new FormData()
-    data.set(field, '')
     try {
-      checkEditorSubmission(data, form, mode)
+      checkEditorSubmission(submittedControls([[field, '']]), form, mode)
       return true
     } catch {
       return false
@@ -526,12 +525,12 @@ const forms: Record<Exclude<FormMode, 'entry'>, Cases> = {
   },
   'reward-credit': () => {
     const req = { kind: 'reward-credit', account: 'card' } as const
-    const fill = { points: '20', 'actual-credit': '24.00' }
+    const fill = { points: '20', 'actual-credit': '24.00', confirmed: 'on' }
     return [
-      opened(req, 'card title day time points actual-credit credit-statement (checkbox)', { fill }),
+      opened(req, 'card title day time points actual-credit credit-statement confirmed', { fill }),
       opened(
         req,
-        'card title day time points actual-credit credit-statement credit-applied credit-minimum (checkbox)',
+        'card title day time points actual-credit credit-statement credit-applied credit-minimum confirmed',
         { redraw: creditApplied, fill: { ...fill, ...applied } },
       ),
     ]
@@ -588,11 +587,11 @@ const forms: Record<Exclude<FormMode, 'entry'>, Cases> = {
     const req = { kind: 'card-emi-post', id: 'display-emi', schedule: unpaid('display-emi').id } as const
     const left = principalLeft(planOf('display-emi'))
     const billed =
-      'title day time actual-principal actual-interest actual-interest-gst actual-fee actual-fee-gst actual-rounding remaining actual-statement (checkbox)'
-    const charged = { ...actual, 'actual-statement': 'dec-neo', day: '2026-12-19' }
-    const offset = { 'offset-account': 'main', 'offset-amount': '15.15' }
+      'title day time actual-principal actual-interest actual-interest-gst actual-fee actual-fee-gst actual-rounding remaining actual-statement confirmed'
+    const charged = { ...actual, 'actual-statement': 'dec-neo', day: '2026-12-19', confirmed: 'on' }
+    const offset = { 'offset-account': 'main', 'offset-amount': '15.15', confirmed: 'on' }
     return [
-      opened({ ...req, id: 'new-emi', entryKind: 'convert' }, 'title day time (checkbox)'),
+      opened({ ...req, id: 'new-emi', entryKind: 'convert' }, 'title day time confirmed', { fill: { confirmed: 'on' } }),
       opened({ ...req, entryKind: 'bill' }, billed, {
         fill: { ...charged, 'actual-principal': '100.10', remaining: rupees(left - 10010) },
       }),
@@ -602,7 +601,7 @@ const forms: Record<Exclude<FormMode, 'entry'>, Cases> = {
       ...[null, 'on'].map((clawback) =>
         opened(
           { ...req, id: 'cashback-emi', entryKind: 'offset' },
-          'title day time offset-account offset-amount clawback (checkbox)',
+          'title day time offset-account offset-amount clawback confirmed',
           { fill: { ...offset, clawback } },
         ),
       ),
@@ -822,7 +821,7 @@ async function reviewed(
     return Promise.resolve(true)
   }
   const { html, tree } = await settled(() => draw(keep), steps)
-  const save = async (fields: FormData) => {
+  const save = async (fields: SubmittedForm) => {
     sent = undefined
     await submitForm(tree, fields)
     return sent
@@ -905,18 +904,91 @@ const others: Record<string, Cases> = {
     ),
   ],
   'bill credit': () => {
-    const credit = async (): Promise<Case> => {
+    // A bill with nothing left of its minimum draws no box for it.
+    const credit = async (fill: FilledFields, minimum?: number): Promise<Case> => {
+      const statements = p.data.statements.map((bill) => (minimum === undefined ? bill : { ...bill, minimum }))
       const { html, submit } = await openForm(
         p,
-        (p) => BillPosition({ p, entry: cashback, beginSave: () => () => {} }),
+        ({ ledger, day, saved, data: { accounts } }) =>
+          BillPosition({ ledger, day, saved, accounts, statements, entry: cashback, beginSave: () => () => {} }),
         [pick('dec-hdfc')],
       )
-      const fill = { 'bill-amount': '2.10', 'bill-minimum': '1.05' }
-      return { boxes: '(select) bill-amount bill-minimum', html, fill, save: submit }
+      return { boxes: '(select) bill-amount' + (minimum === 0 ? '' : ' bill-minimum'), html, fill, save: submit }
     }
-    return [credit()]
+    return [credit({ 'bill-amount': '2.10', 'bill-minimum': '1.05' }), credit({ 'bill-amount': '2.10' }, 0)]
   },
 }
+
+test('a reader keeps a lost control apart from a blank one, a zero and an unticked box', () => {
+  const form = submittedControls([
+    ['blank', ''],
+    ['zero', '0'],
+    ['unticked', null],
+    ['ticked', 'on'],
+  ])
+  assert.equal(fieldText(form, 'blank'), '')
+  assert.equal(fieldText(form, 'zero'), '0')
+  assert.equal(ticked(form, 'unticked'), false)
+  assert.equal(ticked(form, 'ticked'), true)
+  assert.equal(choice(submittedControls([['kind', 'trip']]), 'kind', ['trip', 'project']), 'trip')
+  for (const read of [
+    () => fieldText(form, 'lost'),
+    () => ticked(form, 'lost'),
+    () => choice(form, 'lost', ['trip']),
+  ])
+    assert.throws(read, /missing from this form/)
+  for (const field of ['blank', 'zero', 'unticked'])
+    assert.throws(() => choice(form, field, ['trip']), /listed options/)
+})
+
+test('a form that drew more or fewer boxes than its answer needs is refused', () => {
+  const form = submittedControls([
+    ['people', 'asha'],
+    ['people', null],
+  ])
+  assert.equal(asks(form, 'people', 2), true)
+  assert.equal(asks(form, 'statement', false), false)
+  assert.throws(() => asks(form, 'people', 3), /missing from this form/)
+  assert.throws(() => asks(form, 'statement', true), /missing from this form/)
+  assert.throws(() => asks(form, 'people', 0), /do not match/)
+})
+
+test('a switched off control counts as lost, not as blank or unticked', () => {
+  const drawn = [
+    { name: 'amount', off: false },
+    { name: 'minimum', off: true },
+    { name: 'reminder', off: true },
+  ]
+  const elements = drawn.map(({ name, off }) => ({ name, matches: (state: string) => off && state === ':disabled' }))
+  const form = submittedForm({ elements } as unknown as HTMLFormElement)
+  assert.equal(fieldText(form, 'amount'), '')
+  assert.throws(() => fieldText(form, 'minimum'), /missing from this form/)
+  assert.throws(() => ticked(form, 'reminder'), /missing from this form/)
+})
+
+test('one answer is never read from two controls of the same name', () => {
+  // An unticked box sends nothing, so what was sent looks like a single answer.
+  for (const first of [null, 'on', '5']) {
+    const form = submittedControls([
+      ['twice', first],
+      ['twice', null],
+    ])
+    assert.throws(() => ticked(form, 'twice'), /form field is invalid/)
+    assert.throws(() => fieldText(form, 'twice'), /form field is invalid/)
+    assert.throws(() => sentValue(form, 'twice'), /form field is invalid/)
+  }
+})
+
+test('a drawn box that is not ticked is saved as no', async () => {
+  const shown = await opened({ kind: 'subscription', id: 'chat' }, '')
+  const saved = async (reminder: 'on' | null) => {
+    const controls = renderedControls(formHtml(shown.html), { reminder })
+    const writes = (await shown.save(submittedControls(controls))) as { value?: { reminder?: boolean } }[]
+    return writes.flatMap(({ value }) => value?.reminder ?? [])
+  }
+  assert.deepEqual(await saved('on'), [true])
+  assert.deepEqual(await saved(null), [false])
+})
 
 for (const [kind, cases] of Object.entries(forms) as [Exclude<FormMode, 'entry'>, Cases][])
   test('the ' + kind + ' form notices any lost box', () => checkForm(kind, cases(), acceptedFields(kind)))
@@ -924,3 +996,76 @@ for (const [mode, cases] of Object.entries(entries) as [EntryMode, Cases][])
   test('the ' + mode + ' entry notices any lost box', () => checkForm(mode, cases(), acceptedFields('entry', mode)))
 for (const [kind, cases] of Object.entries({ ...posted, ...others }))
   test('the statement and bill form for ' + kind + ' notices any lost box', () => checkForm(kind, cases()))
+
+test('another bill starts with blank amounts, so none typed for the first bill is saved for it', async () => {
+  const { ledger, day, saved, data } = p
+  const statements = data.statements.map((bill) => ({ ...bill, minimum: bill.total }))
+  const forms = [
+    {
+      draw: () => CreditApplication({ statements, card: 'card' }),
+      amounts: [entryField.creditApplied, entryField.creditMinimum],
+    },
+    {
+      draw: () =>
+        BillPosition({
+          ...{ ledger, day, saved, statements, accounts: data.accounts },
+          ...{ entry: cashback, beginSave: () => () => {} },
+        }),
+      amounts: [entryField.billAmount, entryField.billMinimum],
+    },
+  ]
+  // A browser keeps what was typed in a box until a key above that box changes.
+  for (const { draw, amounts } of forms)
+    for (const id of ['dec-hdfc', 'nov-hdfc']) {
+      const { tree } = await settled(draw, [pick(id)])
+      const own = [...elements(tree)].filter(({ key }) => key?.includes(id)).flatMap((part) => [...elements(part)])
+      for (const amount of amounts)
+        assert.ok(
+          own.some(({ props }) => props.name === amount),
+          amount + ' belongs to ' + id,
+        )
+    }
+})
+
+test('the amounts of a credit are never dropped when its bill is gone', async () => {
+  /** The bill is paid in another tab after it was chosen here. */
+  const afterPayment = async (...steps: Step[]) => {
+    let { statements } = p.data
+    const paid = () => {
+      statements = []
+    }
+    const draw = () => CreditApplication({ statements, card: 'card' })
+    return (await settled(draw, [pick('dec-hdfc'), paid, ...steps])).html
+  }
+  const left = await afterPayment()
+  assert.match(left, /The bill you chose is no longer open/)
+  assert.deepEqual(boxNames(left), ['credit-statement', 'credit-applied', 'credit-minimum'])
+  // The save says what to do, also when that was the only open bill and none is offered any more.
+  const sent = submittedControls(renderedControls(formHtml(left)))
+  for (const offered of [true, false])
+    assert.throws(() => readStatementCredit(sent, offered), /Choose the bill for this credit/, String(offered))
+  // Choosing no bill is still possible then, and leaves nothing to fill in.
+  assert.deepEqual(boxNames(await afterPayment(pick(''))), [])
+
+  const amounts: DrawnControl[] = [
+    ['credit-applied', '2.10'],
+    ['credit-minimum', '1.05'],
+  ]
+  for (const save of [
+    await opened({ kind: 'reward-credit', account: 'card' }, '', { fill: { points: '20', 'actual-credit': '24.00', confirmed: 'on' } }),
+    await editor('cashback', '', { req: { account: 'card', purchase: bought.id }, fill: { amount: '10.10' } }),
+    // Neither form asks about a bill here, because the account has none.
+    await opened({ kind: 'reward-credit', account: 'card' }, '', {
+      data: { ...p.data, statements: [] },
+      fill: { points: '20', 'actual-credit': '24.00', confirmed: 'on' },
+    }),
+    await editor('cashback', '', {
+      req: { purchase: bought.id },
+      fill: { amount: '10.10', account: 'main' },
+    }),
+  ]) {
+    const fields = filledIn(save)
+    assert.ok(await save.save(submittedControls(fields)))
+    assert.equal(await save.save(submittedControls([...fields, ...amounts])), undefined)
+  }
+})

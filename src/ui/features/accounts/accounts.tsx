@@ -7,19 +7,23 @@ import { Add, AccountIcon, Badge, Empty, Field, Money, Panel, Section } from '..
 import { Button } from '../../shared/components/button'
 import { accountLabels } from '../../shared/labels'
 import { ReadNotice, useRead } from '../../shared/components/reading'
-import { CheckRecord } from '../entries/entry-parts'
+import { CheckRecord } from '../entries/check-record'
 import type { ScreenProps } from '../../shared/types'
+import { ownAccounts } from '../../shared/arrange'
 import { useScreenState } from '../../shared/screen-history'
+import { Select } from '../../shared/components/inputs'
 
 function AccountRows({
   navigate,
   open,
   accounts,
+  reconcilable,
   actions = true,
 }: {
   navigate: ScreenProps['navigate']
   open: ScreenProps['open']
   accounts: Account[]
+  reconcilable: Set<string>
   actions?: boolean
 }) {
   return (
@@ -42,7 +46,7 @@ function AccountRows({
               <Button tone="text" onClick={() => navigate('activity', { account: a.id })}>
                 History
               </Button>
-              {!a.archived && !a.institution?.startsWith('Card EMI') && (
+              {!a.archived && reconcilable.has(a.id) && (
                 <Button tone="secondary" size="compact" onClick={() => open({ kind: 'reconcile', account: a.id })}>
                   Reconcile
                 </Button>
@@ -70,6 +74,7 @@ export function Accounts(p: ScreenProps) {
     return records.toSorted((first, second) => second.day.localeCompare(first.day))
   })
   const b = balances(active)
+  const reconcilable = new Set(ownAccounts(p.data).map((account) => account.id))
   const groups = [
     { title: 'Money you can use', items: active.filter((a) => liquidKinds.includes(a.kind)) },
     { title: 'Credit cards', items: active.filter((a) => a.kind === 'card'), route: 'cards' as const },
@@ -115,16 +120,16 @@ export function Accounts(p: ScreenProps) {
             title={g.title}
             action={
               g.route ? (
-                <button className="text-button" onClick={() => p.navigate(g.route)}>
+                <Button tone="text" onClick={() => p.navigate(g.route)}>
                   Open {g.title.toLowerCase()} <ChevronRight size={14} />
-                </button>
+                </Button>
               ) : g.items.length ? (
                 <Badge>{g.items.length} accounts</Badge>
               ) : undefined
             }
           >
             {g.items.length ? (
-              <AccountRows navigate={p.navigate} open={p.open} accounts={g.items} />
+              <AccountRows navigate={p.navigate} open={p.open} accounts={g.items} reconcilable={reconcilable} />
             ) : (
               <Empty
                 title={'No ' + g.title.toLowerCase() + ' yet'}
@@ -139,14 +144,14 @@ export function Accounts(p: ScreenProps) {
         title="Reconciliation history"
         action={
           <Field label="Account">
-            <select value={auditAccount} onChange={(e) => setAuditAccount(e.target.value)}>
+            <Select value={auditAccount} onChange={(e) => setAuditAccount(e.target.value)}>
               <option value="">Choose account…</option>
               {p.data.accounts.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
         }
       >
@@ -164,7 +169,9 @@ export function Accounts(p: ScreenProps) {
               {auditRead.value.map((record) => (
                 <CheckRecord
                   key={record.id}
-                  p={p}
+                  ledger={p.ledger}
+                  rev={p.rev}
+                  inspect={p.inspect}
                   record={record}
                   title={dateName(record.day, true) + ' · Confirmed ' + fmt(record.reported)}
                   detail={record.note}

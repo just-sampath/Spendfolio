@@ -21,6 +21,7 @@ import { addMonths, canonical, dateName, key, label, LAST_DAY, must, today, vali
 import { hasCashbackExpectation } from './rewards'
 import { cardDelta, live } from './statements'
 import {
+  hasReviewChanges,
   isReviewLink,
   reduceReview,
   requireSupportedRows,
@@ -366,18 +367,7 @@ export async function statementUndoPreview(
     edited,
     bill,
     blocked: [...new Set(blocked)],
-    hasChanges: Boolean(
-      review &&
-      !review.undone &&
-      (review.decisions.length ||
-        review.origins.length ||
-        review.relatedEntries?.length ||
-        review.corrections?.length ||
-        review.movedCharges?.length ||
-        review.allocatedPayments?.length ||
-        review.provenLinks?.length ||
-        review.bill),
-    ),
+    hasChanges: hasReviewChanges(review),
   }
 }
 /** Plan against a private overlay; all child records and movements publish

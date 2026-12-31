@@ -119,7 +119,7 @@ function matcher(f: Filters, placements?: PlacementIndex) {
 }
 /** Postings that no longer count: an entry corrected, deleted or taken back on its
  * own date, and the one that cancels it. A reversal dated later is money that moved
- * back, so it stays. Markers also cover entries saved before they carried a flag. */
+ * back, so it stays. */
 async function cancelledPostings(book: Ledger): Promise<ReadonlySet<string>> {
   const pairs = await Promise.all(
     (await book.list<Reversed>('reversed')).map(async ({ id, by }) => {
@@ -178,11 +178,7 @@ async function monthTotals(book: Ledger, month: string, cancelled: ReadonlySet<s
   const taken: Entry[] = []
   for await (const e of postings(book, month, term('kind', 'reversal')))
     if (cancelled.has(e.id) && !e.hidden) taken.push(e)
-  if (taken.every((e) => e.cashIn <= 0 && e.cashOut <= 0)) return { ...roll, entries: roll.entries - 2 * taken.length }
-  // An earlier version counted the cancelled amount as money in and money out.
-  const rebuilt = addRollup(month)
-  for await (const e of postings(book, month)) if (!e.hidden && !cancelled.has(e.id)) applyRollup(rebuilt, e)
-  return rebuilt
+  return { ...roll, entries: roll.entries - 2 * taken.length }
 }
 /** Summaries of the months that have entries, in the order asked for. */
 export async function monthRolls(book: Ledger, months: readonly string[]): Promise<Rollup[]> {

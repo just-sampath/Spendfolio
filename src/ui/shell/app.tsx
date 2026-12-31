@@ -1,6 +1,6 @@
 import { DiscardDraft } from '../shared/components/discard-dialog'
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, BarChart3, LockKeyhole, Menu, Plus, ShieldCheck } from 'lucide-react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { BarChart3, LockKeyhole, Menu, Plus, ShieldCheck } from 'lucide-react'
 import { restorableUntil } from '../../domain/journal-operations'
 import type { Filters } from '../../data/queries'
 import { Ledger } from '../../data/repository'
@@ -16,7 +16,10 @@ import { RecoveryBoundary, loadView } from '../shared/components/recovery-bounda
 import { ScreenMemory } from '../shared/screen-history'
 import type { Route, ScreenProps } from '../shared/types'
 import { Gate } from './unlock'
-import { screens, primaryNav, menuGroups } from './screens'
+import { screens } from './screens'
+import { Sidebar } from './sidebar'
+import { MobileNav } from './mobile-nav'
+import { MoreMenu } from './more-menu'
 import { Forms, Detail, warmEditorAtIdle } from './editor-module'
 import { loadWorkspace } from './load-workspace'
 import { useBookCalendar } from './use-book-calendar'
@@ -52,27 +55,27 @@ export function App() {
   useEffect(() => () => openedVault.current?.lock(false), [])
   const appearance = useAppearance()
   useVisualViewport()
-  const consult = () =>
+  const consult = useCallback(() => {
     vaultExists()
       .then(setExisting)
       .catch((e) => {
         setGateError(errorText(e))
         setExisting(false)
       })
-  useEffect(() => {
-    void consult()
   }, [])
+  useEffect(consult, [consult])
   function activate(adapter: VaultAdapter) {
     openedVault.current?.lock(false)
     openedVault.current = adapter
     setExisting(true)
     setSession({ ledger: new Ledger(adapter), demo: false, key: ++serial.current })
   }
-  const leave = () => {
+  // The idle lock starts its timer again whenever this changes, so it stays the same between redraws.
+  const leave = useCallback(() => {
     openedVault.current = undefined
     setSession(undefined)
-    void consult()
-  }
+    consult()
+  }, [consult])
   if (session)
     return <MoneyBook key={session.key} session={session} leave={leave} activate={activate} appearance={appearance} />
   if (existing === undefined) return <Message>Opening your money book…</Message>
@@ -206,57 +209,33 @@ function MoneyBook({
       >
         Skip to content
       </a>
-      <aside className="sidebar">
-        <button className="app-brand" onClick={() => navigate('overview')} aria-label="Spendfolio, Today">
-          <Mark />
-          <span>
-            Spendfolio<small>MONEY BOOK</small>
-          </span>
-        </button>
-        <nav aria-label="Main navigation" className="desk-nav">
-          {primaryNav.map(({ id, name, Icon }) => (
-            <button key={id} onClick={() => navigate(id)} aria-current={active === id ? 'page' : undefined}>
-              <Icon size={18} />
-              <span>{name}</span>
-            </button>
-          ))}
-          <button onClick={auxiliary} aria-label="More sections">
-            <Menu size={18} />
-            <span>All tools</span>
-          </button>
-        </nav>
-        <div className="side-end">
-          <span className="secure-pip" />
-          <div>
-            <strong>{demo ? 'Sample book' : 'Private vault'}</strong>
-            <small>{demo ? 'Synthetic data · not saved' : 'Encrypted on this device'}</small>
-          </div>
-          <button className="icon-button" aria-label={demo ? 'Exit sample workspace' : 'Lock vault'} onClick={lock}>
-            {demo ? <ArrowLeft size={16} /> : <LockKeyhole size={16} />}
-          </button>
-        </div>
-      </aside>
+      <Sidebar active={active} demo={demo} navigate={navigate} openMenu={auxiliary} lock={lock} />
       <div className="app-content">
         <header className="topbar">
           <div className="top-identity">
-            <button className="mobile-brand" onClick={() => navigate('overview')} aria-label="Spendfolio, Today">
+            <Button
+              tone="bare"
+              className="mobile-brand"
+              onClick={() => navigate('overview')}
+              aria-label="Spendfolio, Today"
+            >
               <Mark />
               <span>Spendfolio</span>
-            </button>
+            </Button>
             <span className="top-section">{current.name}</span>
           </div>
           <div className="top-actions">
             <MonthControl month={month} onMonthChange={setMonth} />
             <div className="mobile-tools">
-              <button className="icon-button" aria-label="Insights" onClick={() => navigate('reports')}>
+              <Button tone="icon" aria-label="Insights" onClick={() => navigate('reports')}>
                 <BarChart3 size={18} />
-              </button>
-              <button className="icon-button" aria-label="Vault" onClick={() => navigate('settings')}>
+              </Button>
+              <Button tone="icon" aria-label="Vault" onClick={() => navigate('settings')}>
                 <LockKeyhole size={18} />
-              </button>
-              <button className="icon-button" aria-label="More sections" onClick={auxiliary}>
+              </Button>
+              <Button tone="icon" aria-label="More sections" onClick={auxiliary}>
                 <Menu size={19} />
-              </button>
+              </Button>
             </div>
             <Button tone="primary" className="header-add" onClick={() => open({ kind: 'entry' })}>
               <Plus size={18} /> New entry
@@ -282,7 +261,17 @@ function MoneyBook({
                   {form && (
                     <Forms
                       req={form.request}
-                      p={props}
+                      p={{
+                        data: props.data,
+                        ledger,
+                        month,
+                        day,
+                        demo,
+                        rev,
+                        open,
+                        inspect,
+                        todayForAction: refreshCalendar,
+                      }}
                       close={closeEditor}
                       after={(text) => finishEditor(form.id, text)}
                       beginSave={() => beginSave(form.id)}
@@ -292,7 +281,15 @@ function MoneyBook({
                   )}
                   {selected && !form && (
                     <Detail
-                      p={{ ...props, saved: (text) => finishEditor(selected.id, text) }}
+                      ledger={ledger}
+                      rev={rev}
+                      day={day}
+                      demo={demo}
+                      data={props.data}
+                      inspect={inspect}
+                      open={open}
+                      navigate={navigate}
+                      saved={(text) => finishEditor(selected.id, text)}
                       entry={selected.entry}
                       close={closeEditor}
                       beginSave={() => beginSave(selected.id)}
@@ -316,7 +313,18 @@ function MoneyBook({
                   <Suspense fallback={<Message>Opening this view…</Message>}>
                     {Current && <Current {...props} />}
                     {route === 'settings' && (
-                      <Settings p={props} lock={lock} activate={activate} appearance={appearance} />
+                      <Settings
+                        ledger={ledger}
+                        day={day}
+                        demo={demo}
+                        data={props.data}
+                        remindersFailed={remindersFailed}
+                        open={open}
+                        saved={reportSaved}
+                        lock={lock}
+                        activate={activate}
+                        appearance={appearance}
+                      />
                     )}
                   </Suspense>
                 </div>
@@ -331,39 +339,8 @@ function MoneyBook({
           </footer>
         </main>
       </div>
-      <nav className="mobile-nav" aria-label="Quick navigation">
-        {primaryNav.slice(0, 4).map(({ id, name, Icon }) => (
-          <button key={id} aria-current={active === id ? 'page' : undefined} onClick={() => navigate(id)}>
-            <Icon size={19} />
-            {name}
-          </button>
-        ))}
-        <Button tone="primary" className="mobile-add" aria-label="New entry" onClick={() => open({ kind: 'entry' })}>
-          <Plus size={19} />
-          <span>Add</span>
-        </Button>
-      </nav>
-      {more && (
-        <Modal close={() => setMore(false)} title="All tools" className="more-modal">
-          <div className="more-list">
-            {menuGroups.map(({ name, items }) => (
-              <section key={name}>
-                <h3>{name}</h3>
-                {items.map(({ id, name, Icon }) => (
-                  <button className="button secondary" key={id} onClick={() => navigate(id)}>
-                    <Icon size={17} />
-                    {name}
-                  </button>
-                ))}
-              </section>
-            ))}
-            <button className="button secondary" onClick={lock}>
-              <LockKeyhole size={17} />
-              {demo ? 'Exit sample' : 'Lock vault'}
-            </button>
-          </div>
-        </Modal>
-      )}
+      <MobileNav active={active} navigate={navigate} open={open} />
+      {more && <MoreMenu demo={demo} close={closeMenu} navigate={navigate} lock={lock} />}
       {discard && (
         <DiscardDraft
           keep={() => setDiscard(null)}

@@ -157,11 +157,7 @@ export async function planEmiConvert(write: Write, command: CommandOf<'emi-conve
   const id = 'emi:' + p.id,
     preexisting = await write.reading<Account>(id)
   must(
-    !preexisting ||
-      (preexisting.type === 'account' &&
-        preexisting.kind === 'loan' &&
-        preexisting.balance === 0 &&
-        preexisting.institution === 'Card EMI • unbilled principal'),
+    !preexisting || (preexisting.type === 'account' && preexisting.kind === 'loan' && preexisting.balance === 0),
     'The issuer liability account is already in use.',
   )
   p.emiAccount = id

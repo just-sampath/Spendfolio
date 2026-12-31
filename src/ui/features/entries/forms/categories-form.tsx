@@ -5,6 +5,7 @@ import { Categories } from '../form-fields'
 import type { FormProps } from './form-shell'
 import { useFormBase, FormShell } from './form-shell'
 import { categoriesCommand } from '../commands/records'
+import { TextInput } from '../../../shared/components/inputs'
 
 export function CategoriesForm({
   form,
@@ -29,10 +30,10 @@ export function CategoriesForm({
         <>
           <Categories catalog={p.data.catalog} />
           <Field label="Add merchant suggestion">
-            <input name={entryField.merchant} maxLength={100} />
+            <TextInput name={entryField.merchant} maxLength={100} />
           </Field>
           <Field label="Add tag suggestion">
-            <input name={entryField.tag} maxLength={60} />
+            <TextInput name={entryField.tag} maxLength={60} />
           </Field>
         </>
       }

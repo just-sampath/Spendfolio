@@ -1,18 +1,13 @@
 import { statementField } from './field-contract'
-import { fieldText } from '../../shared/form-data'
+import { asks, fieldText, submittedForm } from '../../shared/form-data'
 import { useLeaveWarning } from '../../shared/leave-warning'
 import { DiscardDraft } from '../../shared/components/discard-dialog'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { FileCheck2, FileText, LockKeyhole } from 'lucide-react'
-import { fmt, newId, today } from '../../../domain/math'
-import {
-  assessStatementImport,
-  MAX_IMPORT_BYTES,
-  reactivateStatementImport,
-  statementImportId,
-} from '../../../domain/statement-import'
-import type { ParsedStatement, StatementImport } from '../../../domain/statement-import'
+import { FileText, LockKeyhole } from 'lucide-react'
+import { newId, today } from '../../../domain/math'
+import { assessStatementImport, MAX_IMPORT_BYTES } from '../../../domain/statement-import'
+import type { StatementImport } from '../../../domain/statement-import'
 import { readStatementFile, StatementPdfError } from '../../../data/statement-pdf/protocol'
 import type { ReadProgress, StatementPdfCode } from '../../../data/statement-pdf/protocol'
 import { Field } from '../../shared/components/panels'
@@ -21,7 +16,11 @@ import { Modal } from '../../shared/components/dialog'
 import type { ScreenProps } from '../../shared/types'
 import { defaultStatementPreferences } from '../../../domain/statement-validation'
 import type { StatementPreferences } from '../../../domain/statement-validation'
-import { StatementEvidence } from './statement-evidence'
+import { ImportReview } from './import-review'
+import type { ReadPreview } from './import-review'
+import { reuseStatement, stageStatement } from './commands/staging'
+import { Button } from '../../shared/components/button'
+import { FileInput, PasswordInput, Tick } from '../../shared/components/inputs'
 
 const errors: Record<StatementPdfCode, string> = {
   password: 'This issuer PDF needs a password. Enter it to open the file on this device.',
@@ -47,7 +46,6 @@ const checksText = (p: ReadProgress) =>
       : p.phase === 'recognizer'
         ? 'Starting the offline text reader…'
         : (p.phase === 'scan' ? 'Scanning page ' : 'Reading page ') + p.page + ' of ' + p.pages + '…'
-const signed = (paise: number) => (paise > 0 ? '+' + fmt(paise) : fmt(paise))
 const nice = (p: unknown) =>
   p instanceof StatementPdfError ? errors[p.code] : 'Could not read this PDF on this device. Nothing was saved.'
 export function ImportDialog({
@@ -71,12 +69,7 @@ export function ImportDialog({
   const [password, setPassword] = useState(false),
     [progress, setProgress] = useState<ReadProgress>(),
     [saving, setSaving] = useState(false)
-  const [preview, setPreview] = useState<{
-    data: ParsedStatement
-    cardEnding?: string
-    sourceHash: string
-    previous?: StatementImport
-  }>()
+  const [preview, setPreview] = useState<ReadPreview>()
   const [reviewed, setReviewed] = useState(false),
     [rounding, setRounding] = useState(false),
     [otherNumber, setOtherNumber] = useState(false)
@@ -134,7 +127,15 @@ export function ImportDialog({
   async function read(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (!file || live.current || saveRequest.current) return
-    const f = new FormData(e.currentTarget)
+    let phrase: string
+    try {
+      // The password box is drawn only once a PDF has asked for one.
+      const f = submittedForm(e.currentTarget)
+      phrase = asks(f, statementField.password, password) ? fieldText(f, statementField.password) : ''
+    } catch (err) {
+      setProblem(errorText(err))
+      return
+    }
     if (passwordInput.current) passwordInput.current.value = ''
     setPasswordEntered(false)
     const controller = new AbortController()
@@ -145,7 +146,6 @@ export function ImportDialog({
     setProgress({ phase: 'opening' })
     setReviewState()
     try {
-      const phrase = fieldText(f, statementField.password)
       const { bytes, sourceHash } = await readStatementFile(file, signal)
       const existing = await ledger.statementPlacement(sourceHash)
       if (signal.aborted || live.current !== controller) return
@@ -201,37 +201,14 @@ export function ImportDialog({
       const prefs =
         (await ledger.document<StatementPreferences>('statement-preferences')) ?? defaultStatementPreferences
       const defaultTime = prefs.missingTime
+      const staging = { day, card, defaultTime, issuerRounding }
       if (preview.previous) {
-        const c = {
-          type: 'statement-import-reactivate' as const,
-          id: newId(),
-          day,
-          label: 'Reuse discarded credit card PDF',
-          previous: preview.previous.id,
-          card,
-          defaultTime,
-          ...(issuerRounding === undefined ? {} : { issuerRounding }),
-        }
-        const item = reactivateStatementImport(preview.previous, c)
-        await ledger.command(c)
+        const { command, item } = reuseStatement(preview.previous, { id: newId(), ...staging })
+        await ledger.command(command)
         stored(item, 'PDF reused in a fresh review. No transactions or balances changed.')
       } else {
-        const item: StatementImport = {
-          type: 'statement-import',
-          id: statementImportId(preview.sourceHash),
-          card,
-          sourceHash: preview.sourceHash,
-          stagedOn: day,
-          data: preview.data,
-          reviewed: { defaultTime, ...(issuerRounding === undefined ? {} : { issuerRounding }) },
-        }
-        await ledger.command({
-          type: 'statement-import',
-          id: newId(),
-          day,
-          label: 'Staged credit card PDF',
-          staged: item,
-        })
+        const { command, item } = stageStatement(preview, { id: newId(), ...staging })
+        await ledger.command(command)
         stored(item, 'Statement saved for review. No transactions posted.')
       }
     } catch (err) {
@@ -258,8 +235,7 @@ export function ImportDialog({
           {!preview ? (
             <form autoComplete="off" className="form-grid" onSubmit={read} noValidate>
               <Field label="Credit card statement PDF" wide>
-                <input
-                  type="file"
+                <FileInput
                   accept="application/pdf,.pdf"
                   disabled={Boolean(progress)}
                   onChange={(e) => {
@@ -274,9 +250,8 @@ export function ImportDialog({
               </p>
               {password && (
                 <Field label="PDF password" wide>
-                  <input
+                  <PasswordInput
                     ref={passwordInput}
-                    type="password"
                     name={statementField.password}
                     autoComplete="off"
                     onChange={(event) => setPasswordEntered(Boolean(event.currentTarget.value))}
@@ -286,15 +261,9 @@ export function ImportDialog({
                   />
                 </Field>
               )}
-              <label className="check wide">
-                <input
-                  type="checkbox"
-                  checked={scan}
-                  disabled={Boolean(progress)}
-                  onChange={(e) => setScan(e.target.checked)}
-                />{' '}
+              <Tick wide checked={scan} disabled={Boolean(progress)} onChange={(e) => setScan(e.target.checked)}>
                 Read pages as scans instead of using embedded text
-              </label>
+              </Tick>
               {problem && (
                 <p className="notice error wide" role="alert">
                   {problem}
@@ -307,110 +276,39 @@ export function ImportDialog({
               )}
               <div className="form-actions wide">
                 {progress ? (
-                  <button type="button" className="button secondary" onClick={cancelRead}>
-                    Cancel reading
-                  </button>
+                  <Button onClick={cancelRead}>Cancel reading</Button>
                 ) : (
                   <>
-                    <button type="button" className="button secondary" onClick={dismiss}>
-                      Close
-                    </button>
-                    <button type="submit" className="button primary" disabled={!file}>
+                    <Button onClick={dismiss}>Close</Button>
+                    <Button type="submit" tone="primary" disabled={!file}>
                       <FileText size={16} />
                       {password ? 'Open with password' : 'Read PDF'}
-                    </button>
+                    </Button>
                   </>
                 )}
               </div>
             </form>
           ) : (
-            <>
-              {preview.previous && (
-                <p className="notice">
-                  This is the same PDF previously discarded on{' '}
-                  {accounts.find((a) => a.id === preview.previous!.card)?.name ?? 'the earlier card'}. Reuse its saved
-                  figures on <strong>{cardName}</strong> in a fresh review. The earlier placement and dates stay in
-                  history. No money will move.
-                </p>
-              )}
-              {mismatch ? (
-                <div className="notice error" role="alert">
-                  <strong>This statement may belong to another card.</strong> It is printed for a card ending {ending},
-                  and {cardName} ends {chosen}.
-                  {likely.length === 1 &&
-                    ' ' +
-                      likely[0].name +
-                      ' ends ' +
-                      likely[0].lastFour +
-                      '. Close this and import the PDF from that card.'}
-                </div>
-              ) : !ending && preview.previous && chosen ? (
-                <p className="caption">
-                  The card number could not be read again from this PDF, so it was not compared with {cardName}. Check
-                  it yourself.
-                </p>
-              ) : (
-                ending &&
-                !chosen && (
-                  <p className="caption">
-                    This statement is printed for a card ending {ending}. Add the last four digits to {cardName} and the
-                    app will compare them next time.
-                  </p>
-                )
-              )}
-              <StatementEvidence data={preview.data} />
-              {effective?.roundingCandidate !== undefined && (
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={rounding}
-                    onChange={(e) => setRounding(e.target.checked)}
-                    disabled={saving}
-                  />{' '}
-                  The issuer explicitly rounded the printed bill by {signed(effective.roundingCandidate)}. Keep the
-                  difference in the review.
-                </label>
-              )}
-              {mismatch && (
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={otherNumber}
-                    onChange={(e) => setOtherNumber(e.target.checked)}
-                    disabled={saving}
-                  />{' '}
-                  The numbers differ, but this statement is for {cardName}, for example after a replacement card.
-                </label>
-              )}
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={reviewed}
-                  onChange={(e) => setReviewed(e.target.checked)}
-                  disabled={saving}
-                />{' '}
-                I checked this is the right card and statement. Save its extracted figures for review only.
-              </label>
-              {problem && (
-                <p className="notice error" role="alert">
-                  {problem}
-                </p>
-              )}
-              <div className="form-actions">
-                <button type="button" className="button secondary" onClick={reset} disabled={saving}>
-                  Choose another PDF
-                </button>
-                <button
-                  type="button"
-                  className="button primary"
-                  onClick={() => void save()}
-                  disabled={!reviewed || (mismatch && !otherNumber) || saving}
-                >
-                  <FileCheck2 size={16} />
-                  {saving ? 'Saving review…' : preview.previous ? 'Reuse on this card' : 'Save for review'}
-                </button>
-              </div>
-            </>
+            <ImportReview
+              preview={preview}
+              accounts={accounts}
+              cardName={cardName}
+              ending={ending}
+              chosen={chosen}
+              mismatch={mismatch}
+              likely={likely}
+              roundingCandidate={effective?.roundingCandidate}
+              rounding={rounding}
+              setRounding={setRounding}
+              otherNumber={otherNumber}
+              setOtherNumber={setOtherNumber}
+              reviewed={reviewed}
+              setReviewed={setReviewed}
+              saving={saving}
+              problem={problem}
+              reset={reset}
+              save={save}
+            />
           )}
         </div>
       </Modal>

@@ -6,6 +6,7 @@ import type { FormProps } from './form-shell'
 import { useFormBase, FormShell } from './form-shell'
 import { RemoveBudget } from './remove-budget'
 import { budgetCommand } from '../commands/records'
+import { DateInput } from '../../../shared/components/inputs'
 
 export function BudgetForm({
   form,
@@ -50,7 +51,7 @@ export function BudgetForm({
             />
           </Field>
           <Field label="Month">
-            <input name={entryField.month} type="month" required defaultValue={budget?.month ?? p.month} />
+            <DateInput name={entryField.month} type="month" required defaultValue={budget?.month ?? p.month} />
           </Field>
           <Amount label="Spending target (₹)" name={entryField.amount} initial={budget?.amount} />
           {budget && <RemoveBudget ledger={p.ledger} day={p.day} budget={budget} after={after} beginSave={beginSave} />}

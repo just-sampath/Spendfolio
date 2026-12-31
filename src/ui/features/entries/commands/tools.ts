@@ -1,11 +1,12 @@
 import { batchField, batchRowFields, checkEditorSubmission, entryField } from '../field-contract'
+import type { SubmittedForm } from '../../../shared/form-data'
 import type { Account, Command, Entry, SimpleCommand } from '../../../../domain/model'
 import { must, parseMoney, validTime } from '../../../../domain/math'
 import type { FormBase } from './meta'
 import { submittedDate } from './meta'
 import { value, optional, amount, readReceipt } from './read'
 
-export function reconcileCommand(f: FormData, base: FormBase, account?: Account): Command {
+export function reconcileCommand(f: SubmittedForm, base: FormBase, account?: Account): Command {
   const meta = {
     id: base.operation,
     label: base.label,
@@ -17,14 +18,9 @@ export function reconcileCommand(f: FormData, base: FormBase, account?: Account)
   must(account, 'Choose an account.')
   return { ...meta, type: 'reconcile', account: account.id, reported: amount(f, entryField.reported) }
 }
-export function batchCommand(f: FormData, base: FormBase, rows: number[]): Command {
+export function batchCommand(f: SubmittedForm, base: FormBase, rows: number[]): Command {
   checkEditorSubmission(f, 'batch', undefined, rows.flatMap(batchRowFields))
-  const meta = {
-    id: base.operation,
-    label: base.label,
-    day: value(f, entryField.day) || base.day,
-    note: optional(f, entryField.note),
-  }
+  const meta = { id: base.operation, label: base.label, day: base.day, note: undefined }
   const postings: SimpleCommand[] = rows.map((id, i) => {
     const item = {
       id: base.operation + ':' + i,
@@ -50,13 +46,8 @@ export function batchCommand(f: FormData, base: FormBase, rows: number[]): Comma
   })
   return { ...meta, type: 'batch', postings }
 }
-export async function receiptCommand(f: FormData, base: FormBase, source: Entry) {
-  const meta = {
-    id: base.operation,
-    label: base.label,
-    day: value(f, entryField.day) || base.day,
-    note: optional(f, entryField.note),
-  }
+export async function receiptCommand(f: SubmittedForm, base: FormBase, source: Entry) {
+  const meta = { id: base.operation, label: base.label, day: base.day, note: undefined }
   const attachment = (await readReceipt(f, base.operation, true))!
   const command: Command = {
     ...meta,

@@ -1,0 +1,54 @@
+import { Globe2 } from 'lucide-react'
+import { balances } from '../../../data/queries'
+import type { ReportRollup } from '../../../data/report-scope'
+import { monthName } from '../../../domain/math'
+import { Button } from '../../shared/components/button'
+import { Money, Panel } from '../../shared/components/panels'
+import type { ScreenProps } from '../../shared/types'
+
+export function MonthReport({ rolls, openMonth }: { rolls: ReportRollup[]; openMonth: (month: string) => void }) {
+  return (
+    <Panel className="separate" title="Report by month">
+      <ul className="simple-list">
+        {rolls.map((r) => (
+          <li key={r.month}>
+            <strong>{monthName(r.month)}</strong>
+            <Money value={r.spend} />
+            <Button tone="text" onClick={() => openMonth(r.month)}>
+              Journal (all entry types)
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  )
+}
+
+export function BalanceBreakdown({ accounts }: { accounts: ScreenProps['data']['accounts'] }) {
+  const b = balances(accounts)
+  return (
+    <Panel
+      className="separate"
+      title="Balance breakdown"
+      eyebrow="CURRENT, NOT PERIOD-END"
+      action={<Globe2 className="subtle-icon" size={22} />}
+    >
+      <ul className="simple-list">
+        {[
+          ['Liquid accounts', b.cash],
+          ['Holdings', b.holdings],
+          ['Credit card balances', b.cards],
+          ['Loan balances', b.loans],
+          ['People owe you', b.receivable],
+          ['You owe people', -b.payable],
+          ['Net worth', b.net],
+        ].map(([name, v]) => (
+          <li key={name}>
+            <strong>{name}</strong>
+            <Money value={Number(v)} />
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  )
+}

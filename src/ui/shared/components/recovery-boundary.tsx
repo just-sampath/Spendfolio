@@ -1,5 +1,6 @@
 import { Component } from 'react'
 import type { ReactNode } from 'react'
+import { Button } from './button'
 
 class ViewLoadError extends Error {}
 
@@ -69,19 +70,11 @@ export class RecoveryBoundary extends Component<BoundaryProps, BoundaryState> {
           {description}
         </p>
         <div className="toolbar">
-          <button type="button" className="button primary" onClick={this.retry}>
+          <Button tone="primary" onClick={this.retry}>
             Try again
-          </button>
-          {onToday && (
-            <button type="button" className="button secondary" onClick={onToday}>
-              Go to Today
-            </button>
-          )}
-          {onClose && (
-            <button type="button" className="button secondary" onClick={onClose}>
-              Close editor
-            </button>
-          )}
+          </Button>
+          {onToday && <Button onClick={onToday}>Go to Today</Button>}
+          {onClose && <Button onClick={onClose}>Close editor</Button>}
         </div>
       </section>
     )

@@ -39,6 +39,8 @@ export class BackupCheckError extends RuleError {
     this.name = 'BackupCheckError'
   }
 }
+/** Closing a stream comes last. What was read, or the first error, is already decided. */
+const ignoreClosing = () => {}
 export const DATABASE = 'spendfolio-money-book'
 const DATABASE_VERSION = 3
 const REPAYMENT_PROJECTION_VERSION = 1
@@ -420,7 +422,9 @@ export class VaultAdapter implements Adapter {
     if (changed && this.#key) {
       try {
         this.#bus?.postMessage({ action: 'update', generation: this.generation })
-      } catch {}
+      } catch {
+        /* The save is stored. A tab that misses this is refused if it writes from an earlier revision. */
+      }
       this.#notify(false)
     }
     return changed
@@ -534,7 +538,9 @@ export class VaultAdapter implements Adapter {
     if (this.#key) {
       try {
         this.#bus?.postMessage({ action: 'quick', generation: this.generation })
-      } catch {}
+      } catch {
+        /* The change is stored. Every device unlock checks the enrollment again. */
+      }
       this.#notify(false)
     }
   }
@@ -654,7 +660,7 @@ export class VaultAdapter implements Adapter {
         }
       }
     } finally {
-      await stream.return(undefined).catch(() => {})
+      await stream.return(undefined).catch(ignoreClosing)
     }
     const { maxRevision } = await validateIntegrity(recordSource(this.db, this.generation, keys, check, false), check)
     must(maxRevision === s.revision, 'Backup manifest revision differs from the canonical operation history.')
@@ -881,7 +887,9 @@ async function activateState(db: IDBDatabase, before: State | undefined, next: S
       const bus = new BroadcastChannel(changes)
       bus.postMessage({ action: 'replace' })
       bus.close()
-    } catch {}
+    } catch {
+      /* The new vault is active. A tab that misses this cannot write to it, because its vault is no longer current. */
+    }
   }
 }
 /** Decrypt a generation's records and check every identity and blind index. With
@@ -999,7 +1007,7 @@ async function* lines(file: Blob) {
     }
     must(!size, 'The backup is truncated.')
   } finally {
-    await reader.cancel().catch(() => {})
+    await reader.cancel().catch(ignoreClosing)
     reader.releaseLock()
   }
 }
@@ -1139,7 +1147,9 @@ async function restoreStaged(
         for (const [store, rows] of staging) for (const row of rows) tx.objectStore(store).add(row)
       } catch (error) {
         tx.abort()
-        await written.catch(() => {})
+        await written.catch(() => {
+          /* It was stopped on purpose. The first error says why. */
+        })
         throw error
       }
       await written
@@ -1192,7 +1202,10 @@ async function restoreStaged(
     }
     await activateState(db, before, next, options.signal)
     installed = true
-    if (before) await removeGeneration(db, before.generation).catch(() => {})
+    if (before)
+      await removeGeneration(db, before.generation).catch(() => {
+        /* The old records are out of use, and the next unlock removes them. */
+      })
     return new VaultAdapter(db, g, keys)
   } catch (error) {
     if (!installed)
@@ -1207,6 +1220,6 @@ async function restoreStaged(
     if (error instanceof SyntaxError) throw new RuleError('This file is malformed. Nothing was replaced.')
     throw error
   } finally {
-    await stream.return(undefined).catch(() => {})
+    await stream.return(undefined).catch(ignoreClosing)
   }
 }

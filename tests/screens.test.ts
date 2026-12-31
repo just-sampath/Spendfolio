@@ -33,12 +33,12 @@ await run({id:'wrong',type:'purchase',funding:[{account:'main',amount:100}],cate
 async function props():Promise<ScreenProps>{
   const data:Workspace=arrange({accounts:await ledger.accounts(),catalog:await ledger.book(),recent:(await queryEvents(ledger,{})).items.slice(0,10),statements:await ledger.list<Statement>('statement'),rewards:await ledger.list<Rewards>('reward'),rewardPrograms:await ledger.list<RewardProgram>('reward-program'),
     plans:await ledger.list<Plan>('plan'),projects:await ledger.list<Project>('project'),holdings:await ledger.list<Holding>('holding'),subscriptions:await ledger.list<Subscription>('subscription'),reserves:await ledger.list<Reserve>('reserve'),budgets:await ledger.list<Budget>('budget'),templates:await ledger.list<Template>('template'),months:[],
-    voided:new Map(),deletions:await ledger.list<Deletion>('deletion')})
+    deletions:await ledger.list<Deletion>('deletion')})
   return {data,ledger,month:DEMO_MONTH,day:DEMO_DATE,demo:true,rev:0,todayForAction:()=>DEMO_DATE,remindersFailed:false,navigate:noop,open:noop,inspect:noop,saved:noop}
 }
 const p=await props(),entry=async(id:string)=>(await ledger.entry(id))!
 const form=(req:FormRequest)=>renderToStaticMarkup(createElement(Forms,{p,req,close:noop,after:noop,beginSave:()=>noop,saving:false}))
-const detail=(e:Entry)=>renderToStaticMarkup(createElement(Detail,{p,entry:e,close:noop,beginSave:()=>noop,saving:false}))
+const detail=(e:Entry)=>renderToStaticMarkup(createElement(Detail,{...p,entry:e,close:noop,beginSave:()=>noop,saving:false}))
 const find=(label:string)=>p.data.recent.find(e=>e.label===label)
 
 test('every screen and form draws with paise on each amount',()=>{
@@ -62,8 +62,9 @@ test('an entry offers only what still applies to it',async()=>{
   assert.deepEqual(has(detail(await entry('renewal')),'Delete','Reverse','Correct posting','My bank put this on the next bill'),[true,true,true,true])
   for(const id of ['gone','wrong'])assert.deepEqual(has(detail(await entry(id)),'Delete','Reverse','Correct posting','Refund'),[false,false,false,false],id)
   assert.ok(detail(await entry('gone')).includes('You can restore it until 21 Jan 2027'));assert.ok(!find('Deleted tea'),'a deleted entry is not listed')
-  const listed=renderToStaticMarkup(createElement(EntryList,{items:[await entry('wrong'),await entry('renewal')],accounts:p.data.accounts,categories:p.data.catalog.categories,inspect:noop,voided:new Map([['renewal','reversed' as const]])}))
-  assert.equal(listed.match(/entry-row voided/g)?.length,2,'an entry reversed by an earlier version is marked too');assert.ok(listed.includes('>Corrected<')&&listed.includes('>Reversed<'))
+  await run({id:'back',type:'purchase',funding:[{account:'main',amount:100}],category:'food',shares:[],label:'Returned tea'});await run({type:'reversal',entry:'back'})
+  const listed=renderToStaticMarkup(createElement(EntryList,{items:[await entry('wrong'),await entry('back')],accounts:p.data.accounts,categories:p.data.catalog.categories,inspect:noop}))
+  assert.equal(listed.match(/entry-row voided/g)?.length,2);assert.ok(listed.includes('>Corrected<')&&listed.includes('>Reversed<'))
 })
 test('correcting a renewal starts from the entry, and a reversal from its own date',async()=>{
   const source=await entry('renewal'),correct=form({kind:'entry',entryKind:'purchase',source,action:'correct'})
@@ -89,7 +90,7 @@ test('a copy of a purchase paid partly with points starts from the full price, a
 })
 test('a balance typed without a minus sign on a card or loan is confirmed as a credit first',()=>{
   const draw=(kind:'card'|'loan'|'bank',value?:number,was?:number)=>renderToStaticMarkup(createElement(OwedCheck,{kind,value,was,flip:noop}))
-  const typed=draw('card',5000_00,-5000_00);assert.match(typed,/says your bank owes you ₹5,000\.00/);assert.match(typed,/<input[^>]*type="checkbox"[^>]*required/);assert.ok(typed.includes('>I owe ₹5,000.00<'))
+  const typed=draw('card',5000_00,-5000_00);assert.match(typed,/says your bank owes you ₹5,000\.00/);assert.match(typed,/<input(?=[^>]*type="checkbox")[^>]*required/);assert.ok(typed.includes('>I owe ₹5,000.00<'))
   assert.equal(draw('card',-5000_00),'<p class="caption wide" role="status">You owe ₹5,000.00.</p>');assert.ok(draw('loan',1_00).includes('your lender owes me'))
   assert.ok(!draw('card',200_00,200_00).includes('checkbox'),'a credit that is already recorded needs no second confirmation');for(const html of [draw('bank',5000_00),draw('card',0),draw('card')])assert.equal(html,'')
   const change=(before:number,by:number)=>renderToStaticMarkup(createElement(OwedAfter,{kind:'card',before,change:by}))

@@ -1,5 +1,5 @@
 import { ReadNotice, useRead } from '../../shared/components/reading'
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   ArrowLeft,
@@ -25,7 +25,14 @@ import type {
 import type { ReviewFlag } from '../../../domain/statement-reconciliation-work'
 import type { StatementImport } from '../../../domain/statement-import'
 import { issuerNames, statementFieldLabels, statementFields } from '../../../domain/statement-import'
-import { analyticsMoney, dayOffset, normalizeLabel, summarizeCardActivity } from '../../../domain/card-analytics'
+import {
+  analyticsMoney,
+  compareCardActivity,
+  dayOffset,
+  normalizeLabel,
+  periodsComparable,
+  summarizeCardActivity,
+} from '../../../domain/card-analytics'
 import type {
   ActivityWindow,
   CardAnalyticsRequest,
@@ -35,15 +42,13 @@ import type {
 } from '../../../domain/card-analytics'
 import { dateName, monthName, sum } from '../../../domain/math'
 import { Badge, Empty, Field, Panel, Section } from '../../shared/components/panels'
-import { Modal } from '../../shared/components/dialog'
 import type { ScreenProps } from '../../shared/types'
 import { useScreenState } from '../../shared/screen-history'
-import { loadView } from '../../shared/components/recovery-boundary'
+import { SavedReview } from '../statements/saved-review'
 import './card-analytics.css'
+import { Button } from '../../shared/components/button'
+import { Select, Tick } from '../../shared/components/inputs'
 
-const StatementReviewDialog = lazy(() =>
-  loadView(async () => ({ default: (await import('../statements/statement-reconciliation')).StatementReviewDialog })),
-)
 const sourceLabels: Record<SourceStatus, string> = {
   staged: 'Staged source',
   'in-review': 'Review in progress',
@@ -209,8 +214,8 @@ function Distribution({ summary, name }: { summary: AnalyticsSummary; name: (kin
     <Panel className="ca-panel ca-breakdown" title="Where it went" eyebrow="AFTER REFUNDS">
       <div className="ca-tabs compact" role="group" aria-label="Spending breakdown">
         {(Object.keys(labels) as Breakdown[]).map((x) => (
-          <button
-            type="button"
+          <Button
+            tone="bare"
             key={x}
             aria-pressed={kind === x}
             onClick={() => {
@@ -219,7 +224,7 @@ function Distribution({ summary, name }: { summary: AnalyticsSummary; name: (kin
             }}
           >
             {labels[x]}
-          </button>
+          </Button>
         ))}
       </div>
       {!rows.length ? (
@@ -243,9 +248,9 @@ function Distribution({ summary, name }: { summary: AnalyticsSummary; name: (kin
             ))}
           </ul>
           {rows.length > 5 && (
-            <button type="button" className="text-button" onClick={() => setMore(!more)}>
+            <Button tone="text" onClick={() => setMore(!more)}>
               {more ? 'Show top five' : `Show all ${rows.length}`}
-            </button>
+            </Button>
           )}
         </>
       )}
@@ -460,9 +465,9 @@ function EvidenceCard({ item, name, open }: { item: SourceFacts; name: string; o
             <p className="ca-detail-text">No printed summary figure could be read. Do not treat it as zero.</p>
           )}
         </details>
-        <button type="button" className="text-button" onClick={open}>
+        <Button tone="text" onClick={open}>
           <FileCheck2 size={16} /> Open statement review
-        </button>
+        </Button>
       </div>
     </details>
   )
@@ -499,9 +504,9 @@ function SourceShelf({
         </p>
       )}
       {data.sources.length > relevant.length && (
-        <button type="button" className="text-button" onClick={() => setAll(!all)}>
+        <Button tone="text" onClick={() => setAll(!all)}>
           {all ? 'Hide supporting periods' : `Show ${data.sources.length - relevant.length} supporting source periods`}
-        </button>
+        </Button>
       )}
     </Panel>
   )
@@ -733,7 +738,7 @@ function ActivityFilters({
       <div className="ca-filter-fields">
         {options.map(({ key, label, values }) => (
           <Field key={key} label={label}>
-            <select value={f[key] ?? ''} onChange={(e) => set({ ...f, [key]: e.target.value || undefined })}>
+            <Select value={f[key] ?? ''} onChange={(e) => set({ ...f, [key]: e.target.value || undefined })}>
               <option value="">Any</option>
               {f[key] && !values.some(([id]) => id === f[key]) && <option value={f[key]}>{f[key]}</option>}
               {values.map(([id, name]) => (
@@ -741,22 +746,17 @@ function ActivityFilters({
                   {name}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
         ))}
       </div>
       <div className="ca-filter-end">
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={Boolean(f.reconciledOnly)}
-            onChange={(e) => set({ ...f, reconciledOnly: e.target.checked })}
-          />{' '}
+        <Tick checked={Boolean(f.reconciledOnly)} onChange={(e) => set({ ...f, reconciledOnly: e.target.checked })}>
           Only postings from fully reconciled reviews
-        </label>
-        <button type="button" className="text-button" disabled={!active} onClick={() => set(plainFilters)}>
+        </Tick>
+        <Button tone="text" disabled={!active} onClick={() => set(plainFilters)}>
           Clear filters
-        </button>
+        </Button>
       </div>
       <p className="ca-detail-text">
         Filters change period activity and schedules, not printed bills or current balances. A person filter shows
@@ -769,13 +769,14 @@ function ActivityFilters({
 
 function AnalyticsResult({
   data,
-  p,
+  accounts,
+  catalog,
+  projects,
   filters,
   setFilters,
   openSource,
-}: {
+}: Pick<ScreenProps['data'], 'accounts' | 'catalog' | 'projects'> & {
   data: CardAnalyticsData
-  p: ScreenProps
   filters: CardFilters
   setFilters: (f: CardFilters) => void
   openSource: (id: string) => void
@@ -785,32 +786,30 @@ function AnalyticsResult({
   const dates = data.scopes.current[0],
     hasCurrent = Boolean(dates?.through)
   const priorDates = data.scopes.previous[0]
-  const fullyComparable = calendar
-    ? Boolean(priorDates?.through)
-    : data.scopes.pairs.length > 0 && data.scopes.pairs.every((r) => r.current && r.previous)
+  const fullyComparable = periodsComparable(request.mode, data.scopes)
   const n = Math.max(
     0,
     ...data.scopes.current.map(monthDays),
     ...(fullyComparable ? data.scopes.previous.map(monthDays) : []),
   )
   const step = Math.max(7, Math.ceil(n / 12))
-  const now = useMemo(() => summarizeCardActivity(data.current, filters, step), [data.current, filters, step])
-  const then = useMemo(() => summarizeCardActivity(data.previous, filters, step), [data.previous, filters, step])
-  const prior = fullyComparable && then.counts.records ? then : undefined
+  const { current: currentFacts, previous: previousFacts } = data
+  const now = useMemo(() => summarizeCardActivity(currentFacts, filters, step), [currentFacts, filters, step])
+  const then = useMemo(() => summarizeCardActivity(previousFacts, filters, step), [previousFacts, filters, step])
+  const { prior, difference } = compareCardActivity(now, then, fullyComparable)
   const t = now.totals
-  const difference = prior && now.counts.records ? sum([t.ownSpend, -prior.totals.ownSpend]) : undefined
   const names = new Map(data.cards.map((c) => [c.id, c.name + (c.archived ? ' (archived)' : '')]))
   const rawMerchants = new Map<string, string>()
   for (const row of data.current.movement)
     if (row.labels.merchant) rawMerchants.set(normalizeLabel(row.labels.merchant), row.labels.merchant)
   const name = (kind: Breakdown, id: string) =>
     kind === 'category'
-      ? (p.data.catalog.categories.find((x) => x.id === id)?.name ?? 'Uncategorised')
+      ? (catalog.categories.find((x) => x.id === id)?.name ?? 'Uncategorised')
       : kind === 'merchant'
         ? (rawMerchants.get(id) ?? 'Not tagged to a merchant')
         : kind === 'card'
           ? (names.get(id) ?? 'Card')
-          : (p.data.projects.find((x) => x.id === id)?.name ?? 'Outside a trip or project')
+          : (projects.find((x) => x.id === id)?.name ?? 'Outside a trip or project')
   const range =
     calendar && dates?.through
       ? dateRange(dates.start, dates.through)
@@ -838,9 +837,9 @@ function AnalyticsResult({
         </span>
       </div>
       <ActivityFilters
-        catalog={p.data.catalog}
-        accounts={p.data.accounts}
-        projects={p.data.projects}
+        catalog={catalog}
+        accounts={accounts}
+        projects={projects}
         data={data}
         f={filters}
         set={setFilters}
@@ -1069,13 +1068,9 @@ export default function CardAnalytics(p: ScreenProps) {
         title="Card analytics"
         description="Separate what you spent, what the issuer billed, and what you still owe."
         action={
-          <button
-            type="button"
-            className="button secondary"
-            onClick={() => p.navigate('cards', selection ? { account: selection } : undefined)}
-          >
+          <Button onClick={() => p.navigate('cards', selection ? { account: selection } : undefined)}>
             <ArrowLeft size={17} /> Back to cards
-          </button>
+          </Button>
         }
       />
       {!cards.length ? (
@@ -1089,8 +1084,8 @@ export default function CardAnalytics(p: ScreenProps) {
         <>
           <div className="ca-toolbar">
             <div className="ca-tabs" role="group" aria-label="Card analytics period">
-              <button
-                type="button"
+              <Button
+                tone="bare"
                 aria-pressed={mode === 'calendar'}
                 onClick={() => {
                   setMode('calendar')
@@ -1098,9 +1093,9 @@ export default function CardAnalytics(p: ScreenProps) {
                 }}
               >
                 Calendar month
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                tone="bare"
                 aria-pressed={mode === 'billing'}
                 onClick={() => {
                   setMode('billing')
@@ -1108,10 +1103,10 @@ export default function CardAnalytics(p: ScreenProps) {
                 }}
               >
                 Billing cycles
-              </button>
+              </Button>
             </div>
             <Field label="Cards">
-              <select
+              <Select
                 value={selection ?? ''}
                 onChange={(e) => {
                   setCard(e.target.value)
@@ -1125,11 +1120,11 @@ export default function CardAnalytics(p: ScreenProps) {
                     {c.archived ? ' (archived)' : ''}
                   </option>
                 ))}
-              </select>
+              </Select>
             </Field>
             {mode === 'billing' && selection && choices && choices.length > 1 && (
               <Field label="Cycle closing date">
-                <select
+                <Select
                   value={choices.some((c) => c.id === bill) ? bill : choices[0].id}
                   onChange={(e) => setBill(e.target.value)}
                 >
@@ -1138,7 +1133,7 @@ export default function CardAnalytics(p: ScreenProps) {
                       {readDay(c.close)}
                     </option>
                   ))}
-                </select>
+                </Select>
               </Field>
             )}
             <p className="ca-private">
@@ -1150,7 +1145,9 @@ export default function CardAnalytics(p: ScreenProps) {
           {read.value && (
             <AnalyticsResult
               data={read.value}
-              p={p}
+              accounts={p.data.accounts}
+              catalog={p.data.catalog}
+              projects={p.data.projects}
               filters={filters}
               setFilters={setFilters}
               openSource={(id) => (id === sourceId ? sourceRead.again() : openSource(id))}
@@ -1159,22 +1156,17 @@ export default function CardAnalytics(p: ScreenProps) {
         </>
       )}
       {source && (
-        <Suspense
-          fallback={
-            <Modal title="Saved statement import" close={() => openSource(undefined)}>
-              <p className="entry-form" role="status">
-                Opening local statement review…
-              </p>
-            </Modal>
-          }
-        >
-          <StatementReviewDialog
-            p={p}
-            item={source}
-            cardName={cards.find((c) => c.id === source.card)?.name ?? 'Card'}
-            close={() => openSource(undefined)}
-          />
-        </Suspense>
+        <SavedReview
+          ledger={p.ledger}
+          rev={p.rev}
+          data={p.data}
+          navigate={p.navigate}
+          open={p.open}
+          saved={p.saved}
+          item={source}
+          cardName={cards.find((c) => c.id === source.card)?.name ?? 'Card'}
+          close={() => openSource(undefined)}
+        />
       )}
     </div>
   )

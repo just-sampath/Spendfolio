@@ -1,7 +1,7 @@
 import { entryField } from '../field-contract'
 import { useState } from 'react'
 import { Field } from '../../../shared/components/panels'
-import { ClosingDateEffect, ReleasedFromBill } from '../entry-parts'
+import { ClosingDateEffect, ReleasedFromBill } from '../bill-date-effects'
 import type { FormRequest, ScreenProps } from '../../../shared/types'
 import { accOpts, Amount, optionBlank } from '../form-fields'
 import { NameField } from './fields'
@@ -9,6 +9,7 @@ import type { FormProps } from './form-shell'
 import { useFormBase, FormShell } from './form-shell'
 import { WithdrawStatement } from './withdraw-statement'
 import { statementCommand } from '../commands/records'
+import { DateInput, Select, Tick } from '../../../shared/components/inputs'
 
 export function StatementForm({
   inspect,
@@ -44,7 +45,7 @@ export function StatementForm({
             label="Card"
             hint={statement ? 'To move it to another card, withdraw it and add it there.' : undefined}
           >
-            <select
+            <Select
               value={selectedCard}
               required
               disabled={Boolean(statement)}
@@ -52,14 +53,13 @@ export function StatementForm({
             >
               {optionBlank}
               {accOpts(cards)}
-            </select>
+            </Select>
           </Field>
           <Field label="Period start">
-            <input type="date" name={entryField.start} required defaultValue={statement?.start ?? p.month + '-01'} />
+            <DateInput name={entryField.start} required defaultValue={statement?.start ?? p.month + '-01'} />
           </Field>
           <Field label="Closing date">
-            <input
-              type="date"
+            <DateInput
               name={entryField.close}
               required
               defaultValue={statement?.close ?? formDate}
@@ -67,14 +67,13 @@ export function StatementForm({
             />
           </Field>
           <Field label="Due date">
-            <input type="date" name={entryField.due} required defaultValue={statement?.due} />
+            <DateInput name={entryField.due} required defaultValue={statement?.due} />
           </Field>
           <Amount label="Total due (₹)" name={entryField.amount} initial={statement?.total} />
           <Amount label="Minimum due (₹)" name={entryField.minimum} initial={statement?.minimum ?? 0} />
-          <label className="check wide">
-            <input type="checkbox" name={entryField.rounding} defaultChecked={statement?.rounding} /> Post
-            issuer-confirmed rounding
-          </label>
+          <Tick wide name={entryField.rounding} defaultChecked={statement?.rounding}>
+            Post issuer-confirmed rounding
+          </Tick>
           <p className="notice wide">
             Explicit confirmation posts a separate signed paise adjustment up to ₹1 at the closing date. Larger
             differences remain unreconciled.
@@ -84,16 +83,8 @@ export function StatementForm({
               <p className="caption wide">
                 You can correct the dates too. Payments and credits are counted again from the corrected closing date.
               </p>
-              {closing && (
-                <ClosingDateEffect
-                  ledger={p.ledger}
-                  rev={p.rev}
-                  voided={p.data.voided}
-                  bill={statement}
-                  closing={closing}
-                />
-              )}
-              <ReleasedFromBill inspect={inspect} p={p} bill={statement} />
+              {closing && <ClosingDateEffect ledger={p.ledger} rev={p.rev} bill={statement} closing={closing} />}
+              <ReleasedFromBill ledger={p.ledger} rev={p.rev} inspect={inspect} bill={statement} />
               <WithdrawStatement
                 ledger={p.ledger}
                 day={p.day}

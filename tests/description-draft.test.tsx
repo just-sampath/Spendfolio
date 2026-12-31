@@ -46,7 +46,7 @@ function descriptionControl(markup: string) {
   assert.ok(tag, 'Each entry kind has a description control.')
   return new InputControl(
     entryField.title,
-    String(renderedForm(markup).get(entryField.title) ?? ''),
+    String(renderedForm(markup).data.get(entryField.title) ?? ''),
     /\brequired(?:=""|\s|\/)/.test(tag),
   )
 }
@@ -85,12 +85,12 @@ async function saveExpense(p: ScreenProps, markup: string, title: string, note: 
   const { command, attachment } = await entryCommand(
     f,
     { operation, record: operation + ':record', day: DEMO_DATE, label: 'Expense' },
-    p.ledger,
     {
       ...entryDefaults(req, p.data),
       mode: 'purchase',
       automaticLabel: oneNoteEntry(req, 'purchase'),
       correct: false,
+      accounts: p.data.accounts,
       statements: p.data.statements,
       refundReady: false,
       manualRefund: false,
@@ -179,7 +179,7 @@ test('intentional custom labels stay in their own mode, are visible on return, a
       </form>,
     )
     assert.match(disclosed, /<details[^>]*\bopen=""/, 'A non-empty override stays visible after a mode switch.')
-    assert.equal(renderedForm(disclosed).get(entryField.title), 'Evening cafe')
+    assert.equal(renderedForm(disclosed).data.get(entryField.title), 'Evening cafe')
     current.value = ''
     keepDraft(form(current, currentNote), draft, 'purchase')
     const cleared = renderToStaticMarkup(
@@ -188,7 +188,7 @@ test('intentional custom labels stay in their own mode, are visible on return, a
       </form>,
     )
     assert.doesNotMatch(cleared, /<details[^>]*\bopen=""/)
-    assert.equal(renderedForm(cleared).get(entryField.title), '')
+    assert.equal(renderedForm(cleared).data.get(entryField.title), '')
     return { title: remembered!, note: currentNote.value }
   })
   const entry = await saveExpense(p, expense, restored.title, restored.note, 'description-draft-intentional')
@@ -209,7 +209,7 @@ test('a note carried to an entry type that folds it away opens its section', asy
       const { html } = entryAfter(p, req, steps, (state) => (
         <EntryMetadata data={p.data} req={req} state={state} singleNote={false} noteVisible={noteVisible} />
       ))
-      assert.equal(renderedForm(html).has(entryField.note), !noteVisible)
+      assert.equal(renderedForm(html).data.has(entryField.note), !noteVisible)
       return /<details[^>]* open=""/.test(html)
     })
   const empty = { note: '', merchant: '', tags: '' }
@@ -268,7 +268,7 @@ test('Edit, Correct and Duplicate keep one note for an entry that its note named
       const markup = drawn(asked(source, how))
       assert.match(markup, /custom-description/, how + ' ' + type)
       const fields = renderedForm(markup)
-      assert.deepEqual([fields.get('title'), fields.get('note')], ['', 'Chai with friends\nPlatform 4'])
+      assert.deepEqual([fields.data.get('title'), fields.data.get('note')], ['', 'Chai with friends\nPlatform 4'])
       const kept = await saved(source, how, {})
       assert.deepEqual([kept.label, kept.note, kept.amount], [source.label, source.note, source.amount])
       const renamed = await saved(await post(type, 'Tea', 'Tea'), how, { note: 'Filter coffee\nTwo cups' })
@@ -294,7 +294,7 @@ test('Edit, Correct and Duplicate keep one note for an entry that its note named
       if (source.kind === 'cashback' && how !== 'amend') continue
       const markup = drawn(asked(source, how))
       assert.doesNotMatch(markup, /custom-description/, how + ' ' + source.label)
-      assert.equal(renderedForm(markup).get('title'), source.label)
+      assert.equal(renderedForm(markup).data.get('title'), source.label)
       assert.equal((await saved(source, how, { note: 'Another note' })).label, source.label)
     }
   }

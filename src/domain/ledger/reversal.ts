@@ -5,7 +5,7 @@ import { canonical, key, must, sum, principalLeft } from '../math'
 import { hasCashbackExpectation } from '../rewards'
 import { cardDelta, paidCard } from '../statements'
 import { sourceLineage } from '../statement-attribution'
-import { undoable, statementEmiUndoKinds } from './kinds'
+import { isStandalone, undoable, statementEmiUndoKinds } from './kinds'
 import { rewindRenewal } from './renewals'
 import type { CommandOf, Write, Planned } from './write'
 import { clone, add } from './write'
@@ -39,10 +39,7 @@ export async function planReversal(write: Write, command: CommandOf<'reversal'>)
   must(command.day >= original.day, 'The reversal cannot precede the original.')
   // On its own date, the entry is taken back as if it had never been made.
   const undo = command.day === original.day
-  must(
-    undo || ['purchase', 'transfer', 'income', 'adjustment', 'valuation'].includes(original.kind),
-    'This entry can only be taken back on its own date. Delete it instead.',
-  )
+  must(undo || isStandalone(original.kind), 'This entry can only be taken back on its own date. Delete it instead.')
   const e = write.record('reversal', original.amount, original.own)
   e.linked = original.id
   e.reversalKind = original.kind

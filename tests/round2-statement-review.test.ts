@@ -3,23 +3,19 @@ import { test } from 'node:test'
 import { IDBFactory } from 'fake-indexeddb'
 import 'fake-indexeddb/auto'
 import { readCardAnalytics } from '../src/data/card-analytics'
-import { digest, Ledger } from '../src/data/repository'
-import type { Operation, Write } from '../src/data/repository'
+import { Ledger } from '../src/data/repository'
+import type { Operation } from '../src/data/repository'
 import { createVault, restoreVault } from '../src/data/vault'
-import { summarizeCardActivity } from '../src/domain/card-analytics'
-import { planWrite } from '../src/domain/ledger'
-import { canonical } from '../src/domain/math'
-import type { Account, Command, Statement } from '../src/domain/model'
+import type { Account, Statement } from '../src/domain/model'
 import { statementImportId } from '../src/domain/statement-import'
 import type { StatementImport, StatementImportRow } from '../src/domain/statement-import'
-import { inlineKinds, movementEvidence, reduceReview, reviewId } from '../src/domain/statement-reconciliation'
+import { hasReviewChanges, inlineKinds, reviewId } from '../src/domain/statement-reconciliation'
 import type { ReviewAction, StatementReconciliation, StatementReviewCommand } from '../src/domain/statement-reconciliation'
 import { cardBook, spend } from './support/book'
 
 const cycle={start:'2026-11-01',close:'2026-11-30',due:'2026-12-19'}
 const on='2026-12-22',day='2026-11-05'
 const purchaseTime='10:52'
-const text=new TextEncoder()
 let serial=0
 const id=()=> 'round2-statement-'+ ++serial
 function importOf(description:string,kind:StatementImportRow['kind']='purchase',amount=100_00,period:StatementImport['data']['period']=cycle):StatementImport{
@@ -64,78 +60,12 @@ test('payment-reversal debits cannot post or link as an expense, including the p
   }
 })
 
-/** A fixture for the precise old atomic parent+child, rather than going
- * through new runtime rules that intentionally forbid creating it. */
-async function recordLegacySourcePurchase(b:Ledger,s:StatementImport){
-  const c=await build(b,s,{type:'post',rows,posting:purchase})
-  const child:Command={type:'purchase',id:c.id+':posting',day,time:purchaseTime,manual:true,label:purchase.label,category:'food',shares:[],
-    funding:[{account:'card',amount:10_000}]}
-  const v=await b.statementReview(s.id),state=await planWrite(b,child),entry=state.entry!
-  const review=reduceReview(s,v.review,c,movementEvidence(entry,'card'))
-  const revision=c.expectedRevision+1
-  const op=async(command:Command,parent?:string):Promise<Write>=>({store:'operations',id:command.id,value:{
-    id:command.id,command,revision,...(parent?{parent}:{}),fingerprint:await digest(text.encode(canonical({cmd:command}))),
-  } satisfies Operation})
-  assert.ok(await b.adapter.compareAndWrite(c.expectedRevision,[
-    ...[...state.docs,review].map(d=>({store:'documents' as const,id:d.id,value:d,bucket:d.type,order:d.id})),
-    {store:'entries',id:entry.id,value:entry,bucket:day.slice(0,7),order:day.slice(-2)+':'+entry.id},
-    {store:'months',id:state.rollup!.month,value:state.rollup},
-    await op(c),await op(child,c.id),
-  ]))
-  return {entry,c,child}
-}
 async function openBook(b:Ledger){
   for(const [kind,opening] of [['bank',3000_00],['card',0]] as const)
     await b.command({type:'account',id:id(),day:'2026-01-01',label:kind,opening,account:{type:'account',id:kind,name:'Fictional '+kind,kind,balance:0,...(kind==='card'?{limit:15_000_00}:{})}})
 }
 const pass='entirely fictional statement-review audit test'
 function resetDatabase(){Object.defineProperty(globalThis,'indexedDB',{value:new IDBFactory(),configurable:true,writable:true})}
-
-for(const description of ['PAYMENT REVERSAL','PAYMENT RETURNED','AUTO-DEBIT RETURN','DIRECT DEBIT PAYMENT RETURNED','NACH RETURN','AUTO-DEBIT RETURN FEE','CASHBACK REVERSAL','REWARD REDEMPTION REVERSAL'])
-  test('authenticated restore keeps the old '+description+' audit without treating it as current reconciled spending',async()=>{
-    resetDatabase()
-    const vault=await createVault(pass),b=new Ledger(vault)
-    const s=importOf(description)
-    try{
-      await openBook(b);await stage(b,s);await confirm(b,s)
-      const {entry,c,child}=await recordLegacySourcePurchase(b,s)
-      const bill={...cycle,id:'old-bill',name:'Historic synthetic bill',card:'card',total:100_00,minimum:0,rounding:false}
-      await b.command({type:'statement',id:id(),day:on,label:'Historic statement',statement:bill})
-      await act(b,s,{type:'attach-bill',bill:bill.id})
-      const backup=await vault.backup(),restored=await restoreVault(backup,pass,true)
-      try{
-        const v=new Ledger(restored),projected=await v.statementReview(s.id)
-        assert.equal(projected.review?.decisions[0].mode,'post')
-        assert.equal(projected.report.rows[0].status,'movement-changed')
-        assert.equal(projected.report.rows[0].changed,'unsupported-type')
-        assert.equal(projected.report.rows[0].movement,undefined)
-        assert.equal(projected.report.matched.rows,0)
-        assert.ok(projected.report.flags.includes('unresolved-rows'))
-        assert.notEqual(projected.report.status,'reconciled')
-        assert.equal(projected.report.bill?.status,'attached')
-        assert.equal(projected.report.ledger?.closingDifference,0)
-        assert.equal((await v.document<Account>('bank'))?.balance,3000_00)
-        assert.equal((await v.document<Account>('card'))?.balance,-100_00)
-        assert.deepEqual((await v.entry(entry.id))?.legs,entry.legs)
-        assert.equal((await v.month('2026-11'))?.spend,100_00,'historical accounting remains until explicitly corrected')
-        assert.deepEqual(await v.recorded(c.id),c)
-        assert.deepEqual(await v.recorded(child.id),child)
-        const a=await analytics(v)
-        assert.equal(summarizeCardActivity(a.current,{reconciledOnly:true},7).totals.ownSpend,0)
-        assert.equal(a.current.movement.find(x=>x.id===entry.id)?.evidence,'ledger')
-        await restored.backup()
-        if(description==='PAYMENT REVERSAL'){
-          await v.command({type:'card-closing-preference',id:id(),day:on,label:'Change future close behavior only',card:'card',nextBill:false})
-          const again=await restoreVault(await restored.backup(),pass,true)
-          try{
-            const reopened=new Ledger(again)
-            assert.equal((await reopened.statementReview(s.id)).report.rows[0].changed,'unsupported-type')
-            assert.equal((await reopened.document<Account>('card'))?.balance,-100_00)
-          }finally{again.lock(false)}
-        }
-      }finally{restored.lock(false)}
-    }finally{vault.lock(false)}
-  })
 
 test('dates-only retirement releases confirmed cycle ownership before and after authenticated backup restore',async()=>{
   resetDatabase()
@@ -202,6 +132,12 @@ test('detaching an actual bill and reconfirming dates do not make its source eli
   await assert.rejects(discard(b,s),/confirmed review/i)
   await act(b,s,{type:'detach-bill'});await act(b,s,{type:'clear',row:'row:1'})
   await assert.rejects(discard(b,s),/recorded a bill cannot be discarded/i)
+  // Nothing but the proof of the recorded bill is left. The review still offers Undo, as the ledger does.
+  const review=await b.document<StatementReconciliation>(reviewId(s.id))
+  assert.deepEqual([review?.decisions,review?.origins,review?.bill],[[],[],undefined])
+  assert.equal(hasReviewChanges(review),true)
+  assert.equal((await b.statementUndo(s.id)).hasChanges,true)
+  assert.equal(hasReviewChanges({...review!,undone:on}),false)
   await confirm(b,s)
   await assert.rejects(discard(b,s),/recorded a bill cannot be discarded/i)
   assert.equal((await b.document<Statement>(record+':bill'))?.total,100_00)

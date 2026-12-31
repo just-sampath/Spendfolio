@@ -9,6 +9,8 @@ import type { FormRequest } from '../../../shared/types'
 import type { FormProps } from './form-shell'
 import { useFormBase, FormShell } from './form-shell'
 import { batchCommand } from '../commands/tools'
+import { Button } from '../../../shared/components/button'
+import { DateInput, Select, TextInput, TimeInput } from '../../../shared/components/inputs'
 
 export function BatchForm({ form }: { form: FormProps<Extract<FormRequest, { kind: 'batch' }>>; label: string }) {
   const { p } = form
@@ -56,9 +58,9 @@ export function BatchForm({ form }: { form: FormProps<Extract<FormRequest, { kin
           />
         ))}
         {rows.length < 25 && (
-          <button className="button secondary wide" type="button" onClick={() => setRows([...rows, next.current++])}>
+          <Button className="wide" onClick={() => setRows([...rows, next.current++])}>
             Add another row
-          </button>
+          </Button>
         )}
       </>
     </FormShell>
@@ -86,51 +88,51 @@ function BatchRow({
     <fieldset className="wide batch-row">
       <legend>Posting {number}</legend>
       <Field label={'Type ' + number}>
-        <select name={batchField('kind', id)} value={kind} onChange={(e) => setKind(e.target.value)}>
+        <Select name={batchField('kind', id)} value={kind} onChange={(e) => setKind(e.target.value)}>
           <option value="purchase">Expense</option>
           <option value="income">Income</option>
           <option value="transfer">Transfer</option>
-        </select>
+        </Select>
       </Field>
       <Field label={'Date ' + number}>
-        <input required type="date" name={batchField('day', id)} defaultValue={day} max={day} />
+        <DateInput required name={batchField('day', id)} defaultValue={day} max={day} />
       </Field>
       <Field label={'Time ' + number}>
-        <input type="time" name={batchField('time', id)} defaultValue={localTime()} required />
+        <TimeInput name={batchField('time', id)} defaultValue={localTime()} required />
       </Field>
       <Field label={'Description ' + number} wide>
-        <input required name={batchField('label', id)} maxLength={100} />
+        <TextInput required name={batchField('label', id)} maxLength={100} />
       </Field>
       {finance('Amount ' + number + ' (₹)', batchField('amount', id))}
       <Field label={'Account ' + number}>
-        <select required name={batchField('account', id)}>
+        <Select required name={batchField('account', id)}>
           <option value="">Choose…</option>
           {options}
-        </select>
+        </Select>
       </Field>
       {kind === 'purchase' && (
         <Field label={'Category ' + number}>
-          <select required name={batchField('category', id)}>
+          <Select required name={batchField('category', id)}>
             {categories.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
       )}
       {kind === 'transfer' && (
         <Field label={'To account ' + number}>
-          <select required name={batchField('to', id)}>
+          <Select required name={batchField('to', id)}>
             <option value="">Choose…</option>
             {options}
-          </select>
+          </Select>
         </Field>
       )}
       {removable && (
-        <button type="button" className="text-button" onClick={remove}>
+        <Button tone="text" onClick={remove}>
           Remove posting {number}
-        </button>
+        </Button>
       )}
     </fieldset>
   )

@@ -11,7 +11,7 @@ import type {
   Reversed,
   Rollup,
 } from '../domain/model'
-import { sameImportPeriod, specialStatementRow, statementImportId } from '../domain/statement-import'
+import { sameImportPeriod, statementImportId } from '../domain/statement-import'
 import type { StatementImport } from '../domain/statement-import'
 import { canonical, must, sum, today } from '../domain/math'
 import { cardDelta } from '../domain/statements'
@@ -22,10 +22,9 @@ import {
   movementEvidence,
   overlaps,
   reduceReview,
-  replayRecordedReviewChild,
+  reviewChild,
   reviewId,
   sameCycle,
-  sourceRow,
   targetBill,
   targetEntry,
   validateMovement,
@@ -34,7 +33,6 @@ import {
 import { dayDistance } from '../domain/statement-rows'
 import type { StatementReconciliation, StatementReviewCommand } from '../domain/statement-reconciliation'
 import { reviewEmiActual, reviewLineage } from '../domain/statement-reconciliation-work'
-import { planWrite } from '../domain/ledger'
 import { expandedCommands, planOperation } from '../domain/journal-operations'
 import { planStatementSession } from '../domain/statement-session'
 import { referenceTerms, term } from './references'
@@ -47,52 +45,6 @@ interface Event<T> {
 }
 type BillCommand = Extract<Command, { type: 'statement' | 'statement-withdraw' }>
 type Linked = Pick<Reader, 'document' | 'entry'>
-/** A fixed historic purchase shape had no issuer provenance bit. Verify every
- * financial field and only recognize old counter-movement audits here, never
- * in live matching or posting. Missing provenance must not authorize moving
- * an actual installment to a different journal date. */
-function historicalCounterMovement(
-  source: StatementImport,
-  review: StatementReviewCommand,
-  saved: Command | undefined,
-) {
-  const a = review.action
-  if (
-    a.type !== 'post' ||
-    a.posting.kind !== 'purchase' ||
-    saved?.type !== 'purchase' ||
-    saved.issuerImport !== undefined ||
-    a.rows.length !== 1 ||
-    a.rows[0].component !== undefined
-  )
-    return false
-  const row = sourceRow(source, a.rows[0].row),
-    p = a.posting
-  if (
-    row.kind !== 'purchase' ||
-    row.direction !== 'charge' ||
-    !specialStatementRow(row) ||
-    p.day !== row.day ||
-    p.day > review.day ||
-    p.category === 'fees' ||
-    Object.keys(p).some((k) => !['kind', 'day', 'time', 'label', 'category', 'shares', 'project'].includes(k))
-  )
-    return false
-  const prior: Command = {
-    type: 'purchase',
-    id: review.id + ':posting',
-    day: p.day,
-    time: p.time,
-    manual: true,
-    label: p.label.trim(),
-    funding: [{ account: source.card, amount: row.amount }],
-    category: p.category,
-    shares: p.shares ?? [],
-    ...(p.project ? { project: p.project } : {}),
-  }
-  return canonical(prior) === canonical(saved)
-}
-
 /** Authenticate current review documents by replaying their compact decision
  * history, and validate the actual movements, statement witnesses, and CAS
  * children independently. Live amounts/row status are never trusted from a backup. */
@@ -230,8 +182,7 @@ export class ReviewIntegrity {
       )
       validateReviewCommand(c, s, old)
       const child = this.children.get(c.id) ?? [],
-        historic = child.length === 1 && historicalCounterMovement(s, c, child[0].command)
-      const expected = historic ? child[0].command : replayRecordedReviewChild(s, old, c)
+        expected = reviewChild(s, old, c)
       need(
         expected
           ? child.length === 1 && child[0].revision === revision && canonical(child[0].command) === canonical(expected)
@@ -494,25 +445,18 @@ class StatementReplay implements Reader {
   }
 }
 
-/** What an entry did to its accounts, and to the bills it counts towards. Its
- * wording is left out: it moves no money. */
-const effect = ({ legs, statement, statementAllocations, statementCredit, nextCycle }: Entry) => ({
-  legs,
-  statement,
-  statementAllocations,
-  statementCredit,
-  nextCycle,
-})
-
+/** What a saved book holds, to compare with what its commands give. */
+interface SavedBook {
+  documentIds: Iterable<Id>
+  document: (id: Id) => Document | undefined
+  entries: number
+  entry: (id: Id) => Promise<Entry | undefined>
+}
 /** An authenticated archive can contain many atomic child commands in the same
  * revision. Re-derive them with the production code from the prior book, and
- * verify the final effects, not merely the operation IDs and recorded amounts. */
-export async function verifyStatementSessions(
-  operations: readonly Operation[],
-  currentDoc: (id: Id) => Document | undefined,
-  currentEntry: (id: Id) => Promise<Entry | undefined>,
-  check: () => void,
-) {
+ * verify every saved record and posting, not merely the operation IDs and
+ * recorded amounts. */
+export async function verifyStatementSessions(operations: readonly Operation[], book: SavedBook, check: () => void) {
   const roots: Operation[] = [],
     byRevision = new Map<number, Operation[]>(),
     used = new Set<Id>()
@@ -529,9 +473,7 @@ export async function verifyStatementSessions(
     } else roots.push(op)
   }
   roots.sort((a, b) => a.revision! - b.revision!)
-  const replay = new StatementReplay(),
-    affectedEntries = new Set<Id>(),
-    affectedDocs = new Set<Id>()
+  const replay = new StatementReplay()
   let prior = 0
   for (const op of roots) {
     check()
@@ -539,7 +481,8 @@ export async function verifyStatementSessions(
       revision = op.revision!,
       saved = byRevision.get(revision) ?? [],
       session = c.type === 'statement-session'
-    need(revision > prior, 'Two commands were recorded as the same top-level statement revision.')
+    // Every save, whatever it holds, is one top-level command and one revision.
+    need(revision === prior + 1, 'A saved change is missing from the history, or two share one revision.')
     prior = revision
     byRevision.delete(revision)
     if (session || c.type === 'statement-review' || (c.type === 'batch' && c.expectedRevision !== undefined))
@@ -558,46 +501,9 @@ export async function verifyStatementSessions(
       patch = planned.patch
       steps = planned.steps
     } else {
-      const staged =
-        c.type === 'statement-review' &&
-        c.action.type === 'post' &&
-        c.action.posting.kind === 'purchase' &&
-        saved.length === 1
-          ? await replay.document<StatementImport>(c.importId)
-          : undefined
-      const savedCommand = saved[0]?.command
-      const previous = staged ? await replay.document<StatementReconciliation>(reviewId(staged.id)) : undefined
-      if (
-        staged &&
-        previous &&
-        !staged.discarded &&
-        c.type === 'statement-review' &&
-        c.action.type === 'post' &&
-        savedCommand &&
-        historicalCounterMovement(staged, c, savedCommand)
-      ) {
-        validateReviewCommand(c, staged, previous)
-        const rows = new Set(c.action.rows.map((x) => x.row))
-        need(
-          !previous.decisions.some((d) => isReviewLink(d) && d.rows.some((ref) => rows.has(ref.row))),
-          'An archived counter-movement would replace a prior live decision.',
-        )
-        for (const origin of previous.origins)
-          if (origin.rows.some((row) => rows.has(row)))
-            need(
-              !(await reviewLineage(replay, origin.entry)).current,
-              'An archived counter-movement duplicated an existing posting.',
-            )
-        patch = await planWrite(replay, savedCommand)
-        must(patch.entry, 'Book integrity: A historical purchase has no actual posting. Nothing was replaced.')
-        validateMovement(staged, c.action.rows, c.action.posting.kind, patch.entry)
-        patch.docs.push(reduceReview(staged, previous, c, movementEvidence(patch.entry, staged.card)))
-        steps = [{ command: savedCommand, parent: c.id }]
-      } else {
-        const expanded = await expandedCommands(replay, c)
-        patch = await planOperation(replay, c, expanded)
-        steps = expanded.map((command) => ({ command, parent: c.id }))
-      }
+      const expanded = await expandedCommands(replay, c)
+      patch = await planOperation(replay, c, expanded)
+      steps = expanded.map((command) => ({ command, parent: c.id }))
     }
     const savedById = new Map(saved.map((s) => [s.command!.id, s]))
     need(
@@ -610,16 +516,12 @@ export async function verifyStatementSessions(
         }),
       'An atomic statement step is missing, altered or routed to the wrong parent.',
     )
-    if (c.receipt && op.attachmentHash) {
-      const id = 'receipt-link:' + c.receipt,
-        final = currentDoc(id)
+    if (c.receipt && op.attachment) {
+      const id = 'receipt-link:' + c.receipt
       const posting = (patch.entries ?? (patch.entry ? [patch.entry] : [])).find(
         (e) => e.receipt === c.receipt || e.receipts?.includes(c.receipt!),
       )
-      must(
-        final?.type === 'receipt-link' && posting,
-        'Book integrity: An archived attachment has no owner in the replay. Nothing was replaced.',
-      )
+      must(posting, 'Book integrity: An archived attachment has no owner in the replay. Nothing was replaced.')
       patch.docs = [
         ...patch.docs.filter((d) => d.id !== id),
         {
@@ -628,54 +530,32 @@ export async function verifyStatementSessions(
           receipt: c.receipt,
           entry: posting.id,
           added: c.day,
-          name: final.name,
-          mime: final.mime,
-          size: final.size,
+          ...op.attachment,
         },
       ]
-    }
-    if (
-      session ||
-      c.type === 'statement-review' ||
-      c.type === 'statement-preferences' ||
-      c.type === 'card-closing-preference'
-    ) {
-      for (const d of patch.docs) affectedDocs.add(d.id)
-      for (const id of patch.removeDocs ?? []) affectedDocs.add(id)
-      for (const e of patch.entries ?? (patch.entry ? [patch.entry] : [])) affectedEntries.add(e.id)
     }
     replay.apply(patch, [op, ...saved])
   }
   need(!byRevision.size, 'A statement audit child has no root revision.')
-  for (const id of affectedDocs) {
-    check()
-    need(
-      canonical(replay.docs.get(id)) === canonical(currentDoc(id)),
-      'A statement effect differs from its audited state.',
-    )
-  }
-  for (const d of replay.docs.values()) {
-    if (d.type !== 'statement' || affectedDocs.has(d.id)) continue
-    check()
-    need(
-      canonical(currentDoc(d.id)) === canonical(d),
-      'A saved closing-payment snapshot differs from its audited state.',
-    )
-  }
-  // Totals that agree with each other can still contradict the payments and
-  // credits as they were recorded, so every entry is compared with its replay.
+  // Totals that agree with each other can still contradict what was recorded, so
+  // every record and posting is compared with its replay, and none may be extra.
   const replayed = [...replay.entries.values()]
+  need(replayed.length === book.entries, 'A posting is missing or has no command that made it.')
   for (let i = 0; i < replayed.length; i += 512) {
     check()
     const rows = replayed.slice(i, i + 512),
-      current = await Promise.all(rows.map((e) => currentEntry(e.id)))
-    for (const [n, e] of rows.entries()) {
-      const saved = current[n],
-        part = affectedEntries.has(e.id) ? (x: Entry) => x : effect
-      need(
-        saved && canonical(part(e)) === canonical(part(saved)),
-        'A statement posting differs from its audited state.',
-      )
-    }
+      saved = await Promise.all(rows.map((e) => book.entry(e.id)))
+    for (const [n, e] of rows.entries())
+      need(canonical(e) === canonical(saved[n]), 'A statement posting differs from its audited state.')
   }
+  for (const d of replay.docs.values()) {
+    check()
+    need(
+      canonical(book.document(d.id)) === canonical(d),
+      d.type === 'statement'
+        ? 'A saved closing-payment snapshot differs from its audited state.'
+        : 'A saved record differs from its audited state.',
+    )
+  }
+  for (const id of book.documentIds) need(replay.docs.has(id), 'A saved record has no command that made it.')
 }

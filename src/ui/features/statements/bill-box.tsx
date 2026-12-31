@@ -4,6 +4,8 @@ import type { ReviewView } from '../../../domain/statement-reconciliation-work'
 import { entryNames } from '../../shared/labels'
 import { flags, format, signed, day } from './review-labels'
 import type { Save } from './review-labels'
+import { Button } from '../../shared/components/button'
+import { Tick } from '../../shared/components/inputs'
 
 export function BillBox({ view, disabled, save }: { view: ReviewView; disabled: boolean; save: Save }) {
   const [checked, setChecked] = useState(false),
@@ -20,10 +22,10 @@ export function BillBox({ view, disabled, save }: { view: ReviewView; disabled: 
   ]
   const attach = option?.state === 'attach'
   const adjust = option?.rounding
-  const action = () => {
+  const action = async () => {
     if (disabled || !checked || !can) return
     const round = rounding && adjust !== undefined ? { rounding: adjust } : {}
-    void save(
+    await save(
       attach ? { type: 'attach-bill', bill: option.id!, ...round } : { type: 'record-bill', ...round },
       attach
         ? 'Existing bill attached. No journal changes.'
@@ -112,19 +114,16 @@ export function BillBox({ view, disabled, save }: { view: ReviewView; disabled: 
               ? 'This review is attached to the saved bill. The paid amount and amount left reflect the live ledger.'
               : 'Remove this stale association before attaching a different bill.'}
           </p>
-          <label className="check">
-            <input type="checkbox" checked={unlink} disabled={disabled} onChange={(e) => setUnlink(e.target.checked)} />{' '}
+          <Tick checked={unlink} disabled={disabled} onChange={(e) => setUnlink(e.target.checked)}>
             Remove only the association. Keep the bill, postings and rounding in the ledger.
-          </label>
-          <button
-            className="button small secondary"
+          </Tick>
+          <Button
+            size="compact"
             disabled={!unlink || disabled}
-            onClick={() =>
-              void save({ type: 'detach-bill' }, 'Bill association removed. The saved bill was not changed.')
-            }
+            onClick={() => save({ type: 'detach-bill' }, 'Bill association removed. The saved bill was not changed.')}
           >
             Detach bill
-          </button>
+          </Button>
         </div>
       ) : can ? (
         <div className="review-bill-action">
@@ -134,38 +133,30 @@ export function BillBox({ view, disabled, save }: { view: ReviewView; disabled: 
               : 'Save the printed bill once. Existing rows stay as they are; any subsequent payments remain separate.'}
           </p>
           {adjust !== undefined && (
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={rounding}
-                disabled={disabled}
-                onChange={(e) => {
-                  setRounding(e.target.checked)
-                  setChecked(false)
-                }}
-              />{' '}
+            <Tick
+              checked={rounding}
+              disabled={disabled}
+              onChange={(e) => {
+                setRounding(e.target.checked)
+                setChecked(false)
+              }}
+            >
               I verified that {signed(adjust)} is issuer rounding{' '}
               {attach ? 'already posted on this bill.' : 'and want one separate adjustment on the closing date.'}
-            </label>
+            </Tick>
           )}
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={checked}
-              disabled={disabled}
-              onChange={(e) => setChecked(e.target.checked)}
-            />{' '}
+          <Tick checked={checked} disabled={disabled} onChange={(e) => setChecked(e.target.checked)}>
             {attach
               ? 'Attach this existing bill without changing its amounts or payments.'
               : 'I checked the original figures and want to record this bill.'}
-          </label>
-          <button
-            className="button primary"
+          </Tick>
+          <Button
+            tone="primary"
             disabled={disabled || !checked || (!attach && adjust !== undefined && !rounding)}
             onClick={action}
           >
             {attach ? 'Attach existing bill' : 'Record statement bill'}
-          </button>
+          </Button>
         </div>
       ) : (
         <p className="caption">

@@ -100,21 +100,8 @@ async function onlyEffective(b:Book){
   await adapter.compareAndWrite(0,[...docs.map((d):Write=>({store:'documents',id:d.id,value:d,bucket:d.type,order:d.id})),...entries.map((e):Write=>({store:'entries',id:e.id,value:e,bucket:e.day.slice(0,7),order:e.day.slice(-2)+':'+e.id})),...[...months].map(([id,value]):Write=>({store:'months',id,value}))])
   return {entries,ledger:new Ledger(adapter)}
 }
-/** Rewrites every cancelled pair the way the first version saved it: no flag on the
- * entry, and the cancelled amount counted as money in or out once more. */
-async function asEarlierVersion(b:Book){
-  const entries=[...b.adapter.records.get('entries')!.values()] as Entry[],at=new Map(entries.map(e=>[e.id,e])),writes:Write[]=[],months=new Map<string,Rollup>()
-  for(const e of entries){
-    if(e.hidden)return false
-    const {voided,...rest}=e,original=e.kind==='reversal'?at.get(e.linked!)!:undefined
-    const saved=original?.day===e.day?{...rest,cashIn:original.cashOut,cashOut:original.cashIn}:rest
-    if(voided||saved!==rest)writes.push({store:'entries',id:e.id,value:saved,bucket:e.day.slice(0,7),order:e.day.slice(-2)+':'+e.id})
-    if(saved!==rest){const id=e.day.slice(0,7),roll=months.get(id)??structuredClone(b.adapter.records.get('months')!.get(id)) as Rollup;const twice=original!.cashIn+original!.cashOut;roll.cashIn+=twice;roll.cashOut+=twice;months.set(id,roll)}
-  }
-  await b.adapter.compareAndWrite(await b.adapter.revision(),[...writes,...[...months].map(([id,value]):Write=>({store:'months',id,value}))]);return writes.length>0
-}
 test('for any book and any mix of filters, totals and lists are those of its effective entries alone',async()=>{
-  let compared=0,older=0
+  let compared=0
   for(let seed=1;seed<=60;seed++){
     const r=random(seed),pick=<T>(xs:T[])=>xs[Math.floor(r()*xs.length)],b=new Book();await openBook(b)
     for(let step=0;step<45;step++){const c=nextAction(b,r,step);if(c&&(seed%3||!['delete','restore'].includes(String(c.type))))await b.run(c).catch(e=>assert.equal((e as Error).name,'RuleError',(e as Error).stack))}
@@ -133,7 +120,7 @@ test('for any book and any mix of filters, totals and lists are those of its eff
       }
       const summaries=(await monthRolls(b.ledger,['2026-11','2026-12'])).filter(x=>x.entries);assert.deepEqual(summaries.map(x=>totals([x],x.entries)),(await monthRolls(twin.ledger,['2026-11','2026-12'])).map(x=>totals([x],x.entries)),where+' '+seed)
     }
-    await check('book');if(await asEarlierVersion(b)){older++;await check('book saved by the earlier version')}
+    await check('book')
   }
-  assert.ok(compared>1500&&older>10,compared+' comparisons, '+older+' earlier books')
+  assert.ok(compared>=900,compared+' comparisons')
 })

@@ -6,6 +6,7 @@ import { dateName, dayInRange, FIRST_DAY, fmt, installmentDue, LAST_DAY } from '
 import { loanPaymentGuess, nextLoanDue } from '../../../domain/loans'
 import { Field } from '../../shared/components/panels'
 import { typedMoney } from './entry-amount'
+import { DateInput, RadioInput } from '../../shared/components/inputs'
 
 type Amounts = Record<'principal' | 'interest', string>
 /** The dates of a loan payment. One made before the next instalment is due either
@@ -49,9 +50,8 @@ export function LoanPaymentDates({
   return (
     <>
       <Field label="Actual date">
-        <input
+        <DateInput
           name={entryField.day}
-          type="date"
           min={FIRST_DAY}
           max={LAST_DAY}
           defaultValue={opened}
@@ -67,8 +67,7 @@ export function LoanPaymentDates({
         <fieldset className="wide check-grid">
           <legend>What does this payment cover?</legend>
           <label className="check">
-            <input
-              type="radio"
+            <RadioInput
               name={entryField.covers}
               required={typed === undefined}
               checked={covers === 'instalment'}
@@ -77,8 +76,8 @@ export function LoanPaymentDates({
             The instalment of {fmt(installmentDue(row!))} due {dateName(upcoming, true)}, paid early
           </label>
           <label className="check">
-            <input type="radio" name={entryField.covers} checked={covers === 'extra'} onChange={() => pick('extra')} />{' '}
-            An extra payment. The {dateName(upcoming)} instalment is still to come
+            <RadioInput name={entryField.covers} checked={covers === 'extra'} onChange={() => pick('extra')} /> An extra
+            payment. The {dateName(upcoming)} instalment is still to come
           </label>
         </fieldset>
       )}
@@ -86,9 +85,8 @@ export function LoanPaymentDates({
         label="Next forecast due date"
         hint="From the loan’s schedule. Change it if your lender gave another date."
       >
-        <input
+        <DateInput
           name={entryField.first}
-          type="date"
           min={FIRST_DAY}
           max={LAST_DAY}
           value={next}

@@ -4,19 +4,32 @@ import { reviewPosting } from '../src/ui/features/statements/commands/posting'
 import { readStatementCycle } from '../src/ui/features/statements/field-contract'
 import { validIssuerTerms } from '../src/domain/statement-emi'
 import type { ReviewPosting } from '../src/domain/statement-reconciliation'
+import { submittedControls } from './support/rendered-form'
 
 const postingMeta = { day: '2026-12-01', time: '09:10', label: 'Shop', timeFilled: true }
-const options = { availableDate: postingMeta.day, timeFilled: true, paidSources: 1, grouped: true, plan: 'plan' }
-const form = (fields: Record<string, string>) => {
-  const data = new FormData()
-  for (const [key, value] of Object.entries({ label: postingMeta.label, time: postingMeta.time, ...fields }))
-    data.set(key, value)
-  return data
+const options = {
+  availableDate: postingMeta.day,
+  timeFilled: true,
+  paidSources: 1,
+  hasProjects: true,
+  grouped: true,
+  plan: 'plan',
 }
+const picked = (id: string) => ({ claim: { id, shares: [] } })
+/** The form draws these fields, and `blank` names others that it draws with nothing in them. */
+const form = (fields: Record<string, string>, blank: string[] = []) =>
+  submittedControls([
+    ...blank.map((name) => [name, null] as const),
+    ...Object.entries({ label: postingMeta.label, time: postingMeta.time, 'confirm-post': 'on', ...fields }),
+  ])
 
 test('review posting keeps the fields for each kind of statement movement', () => {
   const posting = (kind: ReviewPosting['kind'], fields: Record<string, string> = {}) =>
-    reviewPosting(form(fields), { ...options, kind })
+    reviewPosting(form(fields), {
+      ...options,
+      kind,
+      ...(fields.purchase ? { pickedPurchase: picked(fields.purchase) } : {}),
+    })
   assert.deepEqual(posting('purchase', { category: 'food', project: 'trip' }), {
     ...postingMeta,
     kind: 'purchase',
@@ -49,36 +62,66 @@ test('review posting keeps the fields for each kind of statement movement', () =
 
 test('statement postings reject mismatched payment columns and duplicate fields', () => {
   const payment = { ...options, kind: 'payment' as const }
-  const data = form({ 'fund-account-0': 'wallet' })
-  assert.throws(() => reviewPosting(data, payment), /required posting fields/)
+  const submitted = form({ 'fund-account-0': 'wallet' }, ['fund-amount-0', 'purchase'])
+  const { data } = submitted
+  assert.throws(() => reviewPosting(submitted, payment), /required posting fields/)
   data.set('fund-amount-0', '14.25')
   data.append('fund-account-0', 'another')
-  assert.throws(() => reviewPosting(data, payment), /do not match/)
+  assert.throws(() => reviewPosting(submitted, payment), /do not match/)
   data.set('fund-account-0', 'wallet')
   data.set('fund-amount-1', '5')
-  assert.throws(() => reviewPosting(data, payment), /do not match/)
+  assert.throws(() => reviewPosting(submitted, payment), /do not match/)
 })
 
 test('a statement refund preserves zero and requires every distinct share field', () => {
   const refund = {
     ...options,
     kind: 'refund' as const,
-    pickedPurchase: { claim: { shares: [{ person: 'own', amount: 800, refunded: 0, settled: 0 }] } },
+    pickedPurchase: { claim: { id: 'tea', shares: [{ person: 'own', amount: 800, refunded: 0, settled: 0 }] } },
   }
-  const data = form({ purchase: 'tea', own: '0', 'refund-share:own': '8' })
-  assert.deepEqual(reviewPosting(data, refund), {
+  const submitted = form({ purchase: 'tea', own: '0', 'refund-share:own': '8' })
+  assert.deepEqual(reviewPosting(submitted, refund), {
     ...postingMeta,
     kind: 'refund',
     purchase: 'tea',
     allocation: { own: 0, shares: [{ person: 'own', amount: 800 }] },
   })
-  data.delete('refund-share:own')
-  assert.throws(() => reviewPosting(data, refund), /required posting fields/)
+  submitted.data.delete('refund-share:own')
+  assert.throws(() => reviewPosting(submitted, refund), /required posting fields/)
+})
+
+test('a statement movement is posted only against the purchase that the form showed', () => {
+  for (const kind of ['payment', 'refund', 'cashback'] as const) {
+    const funding: Record<string, string> =
+      kind === 'payment' ? { 'fund-account-0': 'wallet', 'fund-amount-0': '14.25' } : {}
+    const post = (purchase: string, shown?: string) =>
+      reviewPosting(form({ ...funding, purchase }), {
+        ...options,
+        kind,
+        ...(shown ? { pickedPurchase: picked(shown) } : {}),
+      })
+    assert.throws(() => post('coffee', 'tea'), /original purchase/)
+    assert.throws(() => post('tea'), /original purchase/)
+    assert.throws(() => post('', 'tea'), kind === 'refund' ? /required posting fields/ : /original purchase/)
+    assert.equal((post('tea', 'tea') as { purchase?: string }).purchase, 'tea')
+  }
+})
+
+test('a statement movement needs its confirmation drawn and ticked', () => {
+  const fees = { ...options, kind: 'fees' as const }
+  const submitted = form({})
+  submitted.data.delete('confirm-post')
+  assert.throws(() => reviewPosting(submitted, fees), /Confirm the movement/)
+  const lost = submittedControls([
+    ['label', postingMeta.label],
+    ['time', postingMeta.time],
+  ])
+  assert.throws(() => reviewPosting(lost, fees), /missing from this form/)
 })
 
 test('a statement EMI distinguishes a missing component from blank or explicit zero', () => {
   const emi = { ...options, kind: 'emi' as const, grouped: false }
-  const data = form({
+  const submitted = form({
     installment: 'one',
     principal: '10.20',
     interest: '2.34',
@@ -88,7 +131,7 @@ test('a statement EMI distinguishes a missing component from blank or explicit z
     adjustment: '-0.01',
     remaining: '0',
   })
-  assert.deepEqual(reviewPosting(data, emi), {
+  assert.deepEqual(reviewPosting(submitted, emi), {
     ...postingMeta,
     kind: 'emi',
     plan: 'plan',
@@ -96,20 +139,22 @@ test('a statement EMI distinguishes a missing component from blank or explicit z
     remaining: 0,
     components: { principal: 1020, interest: 234, interestGst: 0, fee: 0, feeGst: 0, adjustment: -1 },
   })
-  data.delete('feeGst')
-  assert.throws(() => reviewPosting(data, emi), /installment component/)
+  submitted.data.delete('feeGst')
+  assert.throws(() => reviewPosting(submitted, emi), /installment component/)
 })
 
 test('a statement cycle cannot submit an absent or renamed date', () => {
-  const data = new FormData()
-  data.set('start', '2026-11-19')
-  data.set('close', '2026-12-18')
-  data.set('due', '2027-01-05')
-  assert.deepEqual(readStatementCycle(data), { start: '2026-11-19', close: '2026-12-18', due: '2027-01-05' })
+  const submitted = submittedControls([
+    ['start', '2026-11-19'],
+    ['close', '2026-12-18'],
+    ['due', '2027-01-05'],
+  ])
+  const { data } = submitted
+  assert.deepEqual(readStatementCycle(submitted), { start: '2026-11-19', close: '2026-12-18', due: '2027-01-05' })
   data.delete('due')
-  assert.throws(() => readStatementCycle(data), /billing dates/)
+  assert.throws(() => readStatementCycle(submitted), /billing dates/)
   data.set('deadline', '2027-01-05')
-  assert.throws(() => readStatementCycle(data), /do not match/)
+  assert.throws(() => readStatementCycle(submitted), /do not match/)
 })
 
 test('issuer terms keep the bounds for installments, interest and tax', () => {
@@ -124,4 +169,12 @@ test('issuer terms keep the bounds for installments, interest and tax', () => {
     { taxBps: 10001 },
   ])
     assert.equal(validIssuerTerms({ ...terms, ...change }), false)
+})
+
+test('the remaining principal of a posted EMI follows the same rules as on its own form', () => {
+  const emi = { ...options, kind: 'emi' as const }
+  const posted = (remaining: string) => reviewPosting(form({ installment: 'one', remaining }), emi)
+  assert.equal((posted('0') as { remaining?: number }).remaining, 0)
+  assert.equal('remaining' in posted('  ')!, false)
+  assert.throws(() => posted('-0.01'), /remaining principal cannot be negative/)
 })

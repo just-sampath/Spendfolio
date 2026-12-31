@@ -112,6 +112,20 @@ export interface StatementReconciliation {
   operation: Id
   updatedOn: Day
 }
+/** Whether a review has done anything that Undo this import can take back. */
+export const hasReviewChanges = (review: StatementReconciliation | undefined) =>
+  Boolean(
+    review &&
+    !review.undone &&
+    (review.decisions.length ||
+      review.origins.length ||
+      review.relatedEntries?.length ||
+      review.corrections?.length ||
+      review.movedCharges?.length ||
+      review.allocatedPayments?.length ||
+      review.provenLinks?.length ||
+      review.bill),
+  )
 /** A cycle confirmation and an explicit clear are no-impact audit steps.
  * Decisions must all be cleared; source-created postings (even cancelled
  * ones) remain in origins, and recorded bills are checked separately. */
@@ -530,24 +544,8 @@ export function reviewChild(
   previous: StatementReconciliation | undefined,
   cmd: StatementReviewCommand,
 ): Command | undefined {
-  if (cmd.action.type === 'post') requireSupportedRows(source, cmd.action.rows, cmd.action.posting.kind)
-  return deriveReviewChild(source, previous, cmd)
-}
-/** Reproduce an already recorded child exactly. This is only for authenticated
- * audit replay, not permission to create or trust a new live match. */
-export function replayRecordedReviewChild(
-  source: StatementImport,
-  previous: StatementReconciliation | undefined,
-  cmd: StatementReviewCommand,
-): Command | undefined {
-  return deriveReviewChild(source, previous, cmd)
-}
-function deriveReviewChild(
-  source: StatementImport,
-  previous: StatementReconciliation | undefined,
-  cmd: StatementReviewCommand,
-): Command | undefined {
   const a = cmd.action
+  if (a.type === 'post') requireSupportedRows(source, a.rows, a.posting.kind)
   if (a.type === 'record-bill') {
     const id = targetBill(cmd)!,
       name = issuerNames[source.data.issuer] + ' · ' + previous!.cycle.close

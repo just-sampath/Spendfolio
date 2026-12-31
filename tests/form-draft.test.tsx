@@ -10,7 +10,7 @@ import type { Draft } from '../src/ui/features/entries/form-draft'
 import { FundingRows } from '../src/ui/features/entries/form-fields'
 import { entryCommand } from '../src/ui/features/entries/commands/entry'
 import { entryDefaults, oneNoteEntry } from '../src/ui/features/entries/commands/entry-defaults'
-import { renderedForm } from './support/rendered-form'
+import { drawnNames, renderedForm } from './support/rendered-form'
 
 /** Minimal native-control stand-ins for the synchronous draft helpers. Control
  * identities for the accounting regression come from real rendered FundingRows. */
@@ -112,10 +112,10 @@ test('a draft moved between entry types and card closing dates cannot move the w
     assert.equal(same[0].checked, true)
     return current
   })
-  const submitted = renderedForm(after)
-  submitted.delete(entryField.nextCycle)
-  for (const control of carried) if (control.checked) submitted.append(control.name, control.value)
-  for (const [name, value] of [
+  const rows = renderedForm(after)
+  rows.data.delete(entryField.nextCycle)
+  for (const control of carried) if (control.checked) rows.data.append(control.name, control.value)
+  const typed = [
     [entryField.day, '2026-12-17'],
     [entryField.time, '12:08'],
     [entryField.title, 'Synthetic split'],
@@ -123,8 +123,11 @@ test('a draft moved between entry types and card closing dates cannot move the w
     [entryField.amount, '1000.00'],
     [entryField.category, 'food'],
     [entryField.shareCount, '0'],
-  ])
-    submitted.set(name, value)
+  ]
+  for (const [name, value] of typed) rows.data.set(name, value)
+  // The rest of the editor draws these too, and they stay blank.
+  const blank = [entryField.project, entryField.merchant, entryField.tags, entryField.receipt]
+  const submitted = { data: rows.data, drawn: drawnNames([...typed.map(([name]) => name), ...blank], rows.drawn) }
   const req = { kind: 'entry', entryKind: 'purchase', account: 'card' } as const
   const { command, attachment } = await entryCommand(
     submitted,
@@ -134,12 +137,12 @@ test('a draft moved between entry types and card closing dates cannot move the w
       day: DEMO_DATE,
       label: 'Synthetic split',
     },
-    ledger,
     {
       ...entryDefaults(req, data),
       mode: req.entryKind,
       correct: false,
       automaticLabel: oneNoteEntry(req, req.entryKind), // The explicit title in submitted still wins.
+      accounts: data.accounts,
       statements: data.statements,
       refundReady: false,
       manualRefund: false,

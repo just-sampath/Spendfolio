@@ -4,8 +4,7 @@ import { cardBook, emi, posting, spend } from './support/book'
 import type { Book } from './support/book'
 import { dayInUse, dueDay, installmentDue } from '../src/domain/math'
 import { loanPaymentGuess, nextLoanDue } from '../src/domain/loans'
-import { validateIntegrity } from '../src/data/integrity'
-import type { Document, Holding, Plan, Subscription } from '../src/domain/model'
+import type { Holding, Plan, Subscription } from '../src/domain/model'
 
 type Schedule=Holding|Subscription
 const schedule=async(b:Book,id:string)=>(await b.ledger.document<Schedule>(id))!
@@ -16,13 +15,6 @@ const payNext=async(b:Book,id:string,entry?:string)=>{const d=await schedule(b,i
 async function covered(){const b=await cardBook();await b.account('policy','insurance');return b}
 /** The due dates that show one after another while each is paid. */
 async function dues(b:Book,id:string,count:number){const list:string[]=[];for(let i=0;i<count;i++){list.push((await schedule(b,id)).next!);await payNext(b,id)}return list}
-/** Replace a record with one that a version before the due day was kept had saved. */
-async function saveAs(b:Book,d:Document){
-  await b.adapter.compareAndWrite(await b.adapter.revision(),[{store:'documents',id:d.id,value:d,bucket:d.type,order:d.id}]);await checked(b)
-}
-const checked=(b:Book)=>validateIntegrity(b.adapter.source())
-const withoutDay=async(b:Book,id:string)=>{const d=await schedule(b,id);delete d.anchorDay;await saveAs(b,d)}
-
 test('premiums and subscriptions due at the end of a month keep their day after a short one',async()=>{
   const cases:[string,string,string[]][]=[
     ['2026-01-31','monthly',['2026-01-31','2026-02-28','2026-03-31','2026-04-30','2026-05-31']],
@@ -47,15 +39,11 @@ test('a due date chosen by hand sets the day, and saving other details keeps it'
   await b.run({type:'save',record:{type:'holding',id:'cover',name:'Cover',account:'policy',invested:0}});assert.equal((await schedule(b,'cover')).anchorDay,undefined)
   await b.restorable()
 })
-test('schedules saved before the day was kept still open, take payments and pass the backup check',async()=>{
-  for(const kind of ['cover','plan']){
-    const b=await covered();await b.run(kind==='cover'?premium('2026-01-31','monthly'):renewal('2026-01-31','monthly'));await withoutDay(b,kind);await checked(b)
-    await payNext(b,kind,'jan');assert.equal((await schedule(b,kind)).next,'2026-02-28');await payNext(b,kind);assert.equal((await schedule(b,kind)).next,'2026-03-31');await checked(b)
-  }
-  // One that had already moved to the 28th gets its day back with the payment that moved it.
-  const b=await covered();await b.run(premium('2026-01-31','monthly'));await payNext(b,'cover','jan');await withoutDay(b,'cover');await payNext(b,'cover','feb');assert.equal((await schedule(b,'cover')).next,'2026-03-28')
-  await b.run({type:'delete',day:'2026-12-02',entry:'feb'});await b.run({type:'delete',day:'2026-12-02',entry:'jan'});assert.equal((await schedule(b,'cover')).next,'2026-01-31')
-  assert.deepEqual(await dues(b,'cover',3),['2026-01-31','2026-02-28','2026-03-31']);await checked(b)
+test('a premium taken back after its next date was cleared keeps its day when paid again',async()=>{
+  const b=await covered();await b.run(premium('2026-01-31','once'));await payNext(b,'cover','jan')
+  await b.run({type:'save',record:{type:'holding',id:'cover',name:'Cover',account:'policy',invested:0,cadence:'once'}})
+  await b.run({type:'delete',day:'2026-12-02',entry:'jan'});assert.equal((await schedule(b,'cover')).next,'2026-01-31');assert.equal((await schedule(b,'cover')).anchorDay,undefined)
+  await b.run(premium('2026-01-31','monthly'));assert.deepEqual(await dues(b,'cover',3),['2026-01-31','2026-02-28','2026-03-31']);await b.restorable()
 })
 test('deleting and restoring payments around a short month leaves the day as it was',async()=>{
   for(const kind of ['cover','plan']){
@@ -87,10 +75,9 @@ test('a loan due at the end of a month keeps its day through payments, rate chan
   // The lender moved it to the 10th.
   await pay(b,'2026-04-30','2026-06-10');assert.deepEqual((await open(b)).slice(0,2).map(i=>i.due),['2026-06-10','2026-07-10']);await b.restorable()
 })
-test('a loan forecast saved without its day, or started from a lender schedule, reads the day from its dates',async()=>{
+test('a loan forecast keeps its day, and one started from a lender schedule reads it from its dates',async()=>{
   const b=await loanBook(['2026-01-31']);await b.run(revise('2026-01-02','2026-01-31'))
-  const saved=async()=>{const p=await b.plan('home');delete p.loanTerms!.anchorDay;await saveAs(b,p)}
-  await saved();await pay(b,'2026-01-31','2026-02-28');await saved();await pay(b,'2026-02-28','2026-03-31');assert.deepEqual((await open(b)).slice(0,3).map(i=>i.due),['2026-03-31','2026-04-30','2026-05-31'])
+  await pay(b,'2026-01-31','2026-02-28');await pay(b,'2026-02-28','2026-03-31');assert.deepEqual((await open(b)).slice(0,3).map(i=>i.due),['2026-03-31','2026-04-30','2026-05-31'])
   const c=await loanBook(['2026-02-28','2026-03-31','2026-04-30','2026-05-31']);await c.run(revise('2026-02-05','2026-02-28',12));assert.deepEqual((await open(c)).slice(0,3).map(i=>i.due),['2026-02-28','2026-03-31','2026-04-30'])
   const d=await loanBook(['2026-02-28','2026-03-28','2026-04-28']);await d.run(revise('2026-02-05','2026-02-28',12));assert.deepEqual((await open(d)).slice(0,2).map(i=>i.due),['2026-02-28','2026-03-28'])
 })

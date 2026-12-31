@@ -1,13 +1,25 @@
-import { hasFormRowCount } from '../../../shared/form-data'
-import { archiveCategoryField, checkEditorSubmission, entryField } from '../field-contract'
-import type { Account, Command, Kind, Project, Subscription, Budget } from '../../../../domain/model'
+import { asks, choice, hasFormRowCount, ticked } from '../../../shared/form-data'
+import type { SubmittedForm } from '../../../shared/form-data'
+import {
+  archiveCategoryField,
+  checkEditorSubmission,
+  entryField,
+  holdingCadenceNames,
+  listed,
+  projectKindNames,
+  projectStatusNames,
+  subscriptionCadenceNames,
+  subscriptionStatusNames,
+} from '../field-contract'
+import type { Account, Command, Kind, Project, Budget } from '../../../../domain/model'
 import { must } from '../../../../domain/math'
 import type { FormBase } from './meta'
 import { formMeta, datedFormMeta } from './meta'
 import { value, values, optional, amount, number } from './read'
 
-export function accountCommand(f: FormData, base: FormBase, accountKind: Kind, a?: Account): Command {
-  const meta = a ? formMeta(f, base) : datedFormMeta(f, base, true)
+export function accountCommand(f: SubmittedForm, base: FormBase, accountKind: Kind, a?: Account): Command {
+  const meta = a ? formMeta(f, base, ['title']) : datedFormMeta(f, base, ['title'], true)
+  const card = accountKind === 'card'
   const account: Account = {
     type: 'account',
     id: base.record,
@@ -16,10 +28,11 @@ export function accountCommand(f: FormData, base: FormBase, accountKind: Kind, a
     balance: 0,
     institution: optional(f, entryField.institution),
     lastFour: optional(f, entryField.lastfour),
-    limit: accountKind === 'card' ? amount(f, entryField.limit) : undefined,
-    cycleDay: optional(f, entryField.cycle) ? number(f, entryField.cycle) : undefined,
-    dueDay: optional(f, entryField.due) ? number(f, entryField.due) : undefined,
-    archived: f.has(entryField.archived),
+    limit: card ? amount(f, entryField.limit) : undefined,
+    cycleDay:
+      asks(f, entryField.cycle, card) && optional(f, entryField.cycle) ? number(f, entryField.cycle) : undefined,
+    dueDay: asks(f, entryField.due, card) && optional(f, entryField.due) ? number(f, entryField.due) : undefined,
+    archived: asks(f, entryField.archived, Boolean(a)) && ticked(f, entryField.archived),
     ...(a?.closingDayNextBill === undefined ? {} : { closingDayNextBill: a.closingDayNextBill }),
   }
   return {
@@ -29,25 +42,25 @@ export function accountCommand(f: FormData, base: FormBase, accountKind: Kind, a
     opening: a ? 0 : amount(f, entryField.opening),
   }
 }
-export function projectCommand(f: FormData, base: FormBase): Command {
-  const meta = formMeta(f, base)
+export function projectCommand(f: SubmittedForm, base: FormBase, people: Account[]): Command {
+  const meta = formMeta(f, base, ['title', 'note'])
   const record: Project = {
     type: 'project',
     id: base.record,
     name: value(f, entryField.title),
-    kind: value(f, entryField.projectKind) as Project['kind'],
+    kind: choice(f, entryField.projectKind, listed(projectKindNames)),
     start: value(f, entryField.start),
     end: optional(f, entryField.end),
     goal: optional(f, entryField.goal) ? amount(f, entryField.goal) : undefined,
     color: value(f, entryField.color),
     notes: optional(f, entryField.note),
-    people: values(f, entryField.people),
-    status: value(f, entryField.status) as Project['status'],
+    people: asks(f, entryField.people, people.length) ? values(f, entryField.people) : [],
+    status: choice(f, entryField.status, listed(projectStatusNames)),
   }
   return { ...meta, type: 'save', record }
 }
-export function statementCommand(f: FormData, base: FormBase, selectedCard: string): Command {
-  const meta = formMeta(f, base)
+export function statementCommand(f: SubmittedForm, base: FormBase, selectedCard: string): Command {
+  const meta = formMeta(f, base, ['title'])
   return {
     ...meta,
     type: 'statement',
@@ -60,12 +73,12 @@ export function statementCommand(f: FormData, base: FormBase, selectedCard: stri
       due: value(f, entryField.due),
       total: amount(f, entryField.amount),
       minimum: amount(f, entryField.minimum),
-      rounding: f.has(entryField.rounding),
+      rounding: ticked(f, entryField.rounding),
     },
   }
 }
-export function pointsCommand(f: FormData, base: FormBase): Command {
-  const meta = datedFormMeta(f, base)
+export function pointsCommand(f: SubmittedForm, base: FormBase): Command {
+  const meta = datedFormMeta(f, base, ['title'])
   const kind = value(f, entryField.rewardKind)
   must(kind === 'earn' || kind === 'adjust' || kind === 'expire', 'Choose the points activity type.')
   return {
@@ -76,8 +89,8 @@ export function pointsCommand(f: FormData, base: FormBase): Command {
     kind,
   }
 }
-export function subscriptionCommand(f: FormData, base: FormBase): Command {
-  const meta = formMeta(f, base)
+export function subscriptionCommand(f: SubmittedForm, base: FormBase): Command {
+  const meta = formMeta(f, base, ['title'])
   return {
     ...meta,
     type: 'save',
@@ -89,14 +102,14 @@ export function subscriptionCommand(f: FormData, base: FormBase): Command {
       category: value(f, entryField.category),
       account: value(f, entryField.account),
       next: value(f, entryField.next),
-      cadence: value(f, entryField.cadence) as Subscription['cadence'],
-      status: value(f, entryField.status) as Subscription['status'],
-      reminder: f.has(entryField.reminder),
+      cadence: choice(f, entryField.cadence, listed(subscriptionCadenceNames)),
+      status: choice(f, entryField.status, listed(subscriptionStatusNames)),
+      reminder: ticked(f, entryField.reminder),
     },
   }
 }
-export function holdingCommand(f: FormData, base: FormBase): Command {
-  const meta = formMeta(f, base)
+export function holdingCommand(f: SubmittedForm, base: FormBase): Command {
+  const meta = formMeta(f, base, ['title', 'note'])
   return {
     ...meta,
     type: 'save',
@@ -108,14 +121,14 @@ export function holdingCommand(f: FormData, base: FormBase): Command {
       invested: amount(f, entryField.invested),
       next: optional(f, entryField.next),
       expected: optional(f, entryField.expected) ? amount(f, entryField.expected) : undefined,
-      cadence: value(f, entryField.cadence) as 'once' | 'monthly' | 'yearly',
+      cadence: choice(f, entryField.cadence, listed(holdingCadenceNames)),
       note: optional(f, entryField.note),
       entry: optional(f, entryField.purchaseId),
     },
   }
 }
-export function budgetCommand(f: FormData, base: FormBase, budget?: Budget): Command {
-  const meta = formMeta(f, base)
+export function budgetCommand(f: SubmittedForm, base: FormBase, budget?: Budget): Command {
+  const meta = formMeta(f, base, [])
   const id = 'budget:' + value(f, entryField.month) + ':' + value(f, entryField.category)
   return {
     ...meta,
@@ -130,8 +143,8 @@ export function budgetCommand(f: FormData, base: FormBase, budget?: Budget): Com
     ...(budget && budget.id !== id ? { replaces: budget.id } : {}),
   }
 }
-export function reserveCommand(f: FormData, base: FormBase): Command {
-  const meta = formMeta(f, base)
+export function reserveCommand(f: SubmittedForm, base: FormBase): Command {
+  const meta = formMeta(f, base, ['title'])
   return {
     ...meta,
     type: 'save',
@@ -145,10 +158,9 @@ export function reserveCommand(f: FormData, base: FormBase): Command {
     },
   }
 }
-export function categoriesCommand(f: FormData, base: FormBase): Command {
-  const meta = formMeta(f, base)
+export function categoriesCommand(f: SubmittedForm, base: FormBase): Command {
+  const meta = formMeta(f, base, ['merchant'])
   const ids = values(f, entryField.catId)
-  checkEditorSubmission(f, 'catalog', undefined, ids.map(archiveCategoryField))
   const names = values(f, entryField.catName)
   const colors = values(f, entryField.catColor)
   const icons = values(f, entryField.catIcon)
@@ -157,6 +169,7 @@ export function categoriesCommand(f: FormData, base: FormBase): Command {
       [names, colors, icons].every((column) => column.length === ids.length),
     'Complete every category row.',
   )
+  checkEditorSubmission(f, 'catalog', undefined, ids.map(archiveCategoryField))
   return {
     ...meta,
     type: 'catalog',
@@ -165,14 +178,14 @@ export function categoriesCommand(f: FormData, base: FormBase): Command {
       name: names[i],
       icon: icons[i],
       tint: colors[i],
-      archived: f.has(archiveCategoryField(id)),
+      archived: ticked(f, archiveCategoryField(id)),
     })),
     merchant: optional(f, entryField.merchant),
     tag: optional(f, entryField.tag),
   }
 }
-export function templateCommand(f: FormData, base: FormBase): Command {
-  const meta = formMeta(f, base)
+export function templateCommand(f: SubmittedForm, base: FormBase): Command {
+  const meta = formMeta(f, base, ['title', 'merchant', 'tags', 'note'])
   return {
     ...meta,
     type: 'save',

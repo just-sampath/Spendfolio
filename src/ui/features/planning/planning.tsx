@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { Section, Panel } from '../../shared/components/panels'
 import type { Route, ScreenProps } from '../../shared/types'
+import { Button } from '../../shared/components/button'
 
 export function Planning({ navigate }: Pick<ScreenProps, 'navigate'>) {
   const sections = [
@@ -72,7 +73,7 @@ export function Planning({ navigate }: Pick<ScreenProps, 'navigate'>) {
             <ul className="plan-links">
               {section.items.map(({ label, detail, route, Icon }) => (
                 <li key={label}>
-                  <button onClick={() => navigate(route as Route)}>
+                  <Button tone="bare" onClick={() => navigate(route as Route)}>
                     <span className="squared">
                       <Icon size={19} />
                     </span>
@@ -81,7 +82,7 @@ export function Planning({ navigate }: Pick<ScreenProps, 'navigate'>) {
                       <small>{detail}</small>
                     </span>
                     <ChevronRight size={16} />
-                  </button>
+                  </Button>
                 </li>
               ))}
             </ul>

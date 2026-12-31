@@ -51,8 +51,9 @@ import {
 } from '../src/ui/features/entries/commands/rewards'
 import { batchCommand, receiptCommand, reconcileCommand } from '../src/ui/features/entries/commands/tools'
 import { loadWorkspace } from '../src/ui/shell/load-workspace'
+import type { SubmittedForm } from '../src/ui/shared/form-data'
 import type { EntryMode, EntryRequest, FormMode, FormRequest, ScreenProps } from '../src/ui/shared/types'
-import { renderedForm } from './support/rendered-form'
+import { drawnNames, renderedForm, submittedControls } from './support/rendered-form'
 import type { FilledFields } from './support/rendered-form'
 
 const noop = () => {}
@@ -121,6 +122,7 @@ const entryOptions = (p: ScreenProps, req: EntryRequest, claim?: Claim) => ({
   correct: req.action === 'correct',
   purchase: req.purchase,
   obligation: req.obligation,
+  accounts: p.data.accounts,
   statements: p.data.statements,
   useReward: false,
   rewardCard: '',
@@ -144,7 +146,7 @@ test('rendered purchase saves ₹600 own, ₹400 owed and the note from a ₹1,0
     'share-value': '400.00',
   })
   const before = (await p.ledger.document<Account>('mira'))!.balance
-  const entry = await save(p, await entryCommand(data, base, p.ledger, entryOptions(p, req)), {
+  const entry = await save(p, await entryCommand(data, base, entryOptions(p, req)), {
     type: 'purchase',
     day: '2026-11-30',
     time,
@@ -165,8 +167,8 @@ test('one everyday note supplies the journal label without losing complete detai
   const req: EntryRequest = { kind: 'entry', entryKind: 'purchase', account: 'main' }
   const note = 'A'.repeat(99) + '🪴 after a long first line\nSecond line of the actual note'
   const data = readControls(p, req, { amount: '91.37', category: 'food', time, note, merchant: 'Distinct merchant' })
-  assert.equal(data.get(entryField.title), '')
-  const entry = await save(p, await entryCommand(data, base, p.ledger, entryOptions(p, req)), {
+  assert.equal(data.data.get(entryField.title), '')
+  const entry = await save(p, await entryCommand(data, base, entryOptions(p, req)), {
     type: 'purchase',
     label: 'A'.repeat(99),
     note,
@@ -180,7 +182,7 @@ test('an intentionally blank everyday note is valid and falls back to the entry 
   const p = await workspace()
   const req: EntryRequest = { kind: 'entry', entryKind: 'income', account: 'main' }
   const data = readControls(p, req, { amount: '7.01', time })
-  const entry = await save(p, await entryCommand(data, base, p.ledger, entryOptions(p, req)), {
+  const entry = await save(p, await entryCommand(data, base, entryOptions(p, req)), {
     type: 'income', label: base.label, amount: 701, note: undefined,
   })
   assert.equal(entry?.amount, 701)
@@ -200,9 +202,9 @@ test('drifted note, missing or mismatched split fields cannot post a partial pur
   })
   const changed = (change: (draft: FormData) => void) => {
     const draft = new FormData()
-    for (const [name, value] of data) draft.append(name, value)
+    for (const [name, value] of data.data) draft.append(name, value)
     change(draft)
-    return draft
+    return { data: draft, drawn: data.drawn }
   }
   const changes = [
     changed((draft) => {
@@ -231,7 +233,7 @@ test('drifted note, missing or mismatched split fields cannot post a partial pur
   const revision = await p.ledger.adapter.revision()
   for (const malformed of changes) {
     await assert.rejects(async () => {
-      const { command, attachment } = await entryCommand(malformed, base, p.ledger, entryOptions(p, req))
+      const { command, attachment } = await entryCommand(malformed, base, entryOptions(p, req))
       await p.ledger.command(command, attachment)
     }, /fields do not match|matching share amount|Complete every funding/)
     assert.equal(await p.ledger.adapter.revision(), revision)
@@ -249,15 +251,15 @@ test('date-bearing editors reject lost, empty or impossible dates rather than us
   const cardRow = cardPlan.installments.find((x) => !x.actual)!
   const account = p.data.accounts.find((x) => x.id === 'main')!
   const req: EntryRequest = { kind: 'entry', entryKind: 'purchase', account: account.id }
-  const scenarios: { name: string; data: FormData; prepare: (data: FormData) => unknown; timed?: boolean; titled?: boolean }[] = [
+  const scenarios: { name: string; data: SubmittedForm; prepare: (data: SubmittedForm) => unknown; timed?: boolean; titled?: boolean }[] = [
     { name: 'entry', data: readControls(p, req, { title: 'Receipt', time, amount: '13.02', category: 'food' }),
-      prepare: (data) => entryCommand(data, base, p.ledger, entryOptions(p, req)), timed: true },
+      prepare: (data) => entryCommand(data, base, entryOptions(p, req)), timed: true },
     { name: 'account opening', data: readControls(p, { kind: 'account' }, { title: 'New account', time, opening: '123.07' }),
       prepare: (data) => accountCommand(data, base, 'bank'), timed: true },
     { name: 'reward points', data: readControls(p, { kind: 'rewards', account: 'card' }, {points:'2'}),
       prepare: (data) => pointsCommand(data, base) },
-    { name: 'statement reward credit', data: readControls(p, { kind: 'reward-credit', account: 'card' }, {points:'10', 'actual-credit':'12.00', time}),
-      prepare: (data) => rewardCreditCommand(data, base), timed: true },
+    { name: 'statement reward credit', data: readControls(p, { kind: 'reward-credit', account: 'card' }, {points:'10', 'actual-credit':'12.00', confirmed:'on', time}),
+      prepare: (data) => rewardCreditCommand(data, base, p.data.statements), timed: true },
     { name: 'loan revised on selected day', data: readControls(p, { kind: 'loan-revise', id:loan.id }, {apr:'8.25', emi:'10000.77', first:'2027-01-07'}),
       prepare: (data) => loanReviseCommand(data, base, loan) },
     { name: 'loan contribution', data: readControls(p, { kind: 'loan-contribution', id:loan.id }, {account:'main', amount:'34.12', time}),
@@ -270,39 +272,39 @@ test('date-bearing editors reject lost, empty or impossible dates rather than us
       prepare: (data) => reconcileCommand(data, base, account), timed: true },
     ...(['convert','bill','offset','close'] as const).map(mode => ({
       name: 'issuer ' + mode,
-      data: readControls(p, {kind:'card-emi-post' as const, id:cardPlan.id, entryKind:mode, schedule:cardRow.id}, {time}),
-      prepare: (data:FormData) => emiPostingCommand(data, base, mode, cardPlan, cardRow), timed: true, titled: true,
+      data: readControls(p, {kind:'card-emi-post' as const, id:cardPlan.id, entryKind:mode, schedule:cardRow.id}, {time, confirmed:'on'}),
+      prepare: (data:SubmittedForm) => emiPostingCommand(data, base, mode, cardPlan, cardRow), timed: true, titled: true,
     })),
   ]
   const revision = await p.ledger.adapter.revision()
   for (const scenario of scenarios) {
     const { data, prepare, name } = scenario
-    assert.ok(data.has(entryField.day), name + ' actually renders Date')
+    assert.ok(data.data.has(entryField.day), name + ' actually renders Date')
     for (const bad of [undefined, '', '2026-11-31']) {
       const next = new FormData()
-      for (const [field, value] of data) next.append(field, value)
+      for (const [field, value] of data.data) next.append(field, value)
       if (bad === undefined) next.delete(entryField.day)
       else next.set(entryField.day, bad)
-      await assert.rejects(async () => prepare(next), /Choose a valid date/, name)
+      await assert.rejects(async () => prepare({ data: next, drawn: data.drawn }), /Choose a valid date/, name)
     }
     if (scenario.timed) {
-      assert.ok(data.has(entryField.time), name + ' actually renders Time')
-      const original = data.get(entryField.time)!
-      data.delete(entryField.time)
+      assert.ok(data.data.has(entryField.time), name + ' actually renders Time')
+      const original = data.data.get(entryField.time)!
+      data.data.delete(entryField.time)
       await assert.rejects(async () => prepare(data), /valid local time/, name)
-      data.set(entryField.time, original)
+      data.data.set(entryField.time, original)
     }
     if (scenario.titled) {
-      assert.ok(data.has(entryField.title), name + ' actually renders Description')
-      data.delete(entryField.title)
+      assert.ok(data.data.has(entryField.title), name + ' actually renders Description')
+      data.data.delete(entryField.title)
       await assert.rejects(async () => prepare(data), /Complete the ledger description/, name)
-      data.set(entryField.title, '')
+      data.data.set(entryField.title, '')
       await assert.rejects(async () => prepare(data), /Complete the ledger description/, name)
     }
   }
   assert.equal(await p.ledger.adapter.revision(), revision)
   const edited = readControls(p, {kind:'account', id:account.id})
-  assert.equal(edited.has(entryField.day), false)
+  assert.equal(edited.data.has(entryField.day), false)
   assert.equal(accountCommand(edited, base, account.kind, account).day, base.day)
 })
 
@@ -312,15 +314,15 @@ test('required numeric or text controls cannot silently become zero or a generic
   const open = accountCommand(opening, base, 'bank')
   assert.equal(open.type === 'account' && open.opening, 0)
   for (const bad of [undefined, '']) {
-    if (bad === undefined) opening.delete(entryField.opening)
-    else opening.set(entryField.opening, bad)
+    if (bad === undefined) opening.data.delete(entryField.opening)
+    else opening.data.set(entryField.opening, bad)
     assert.throws(() => accountCommand(opening, base, 'bank'), /rupees/)
   }
   const loan = p.data.plans.find((x) => x.id === 'edu-emi')!
   const revised = readControls(p, {kind:'loan-revise',id:loan.id}, {apr:'0', emi:'10000.00', first:'2027-01-07'})
   const zero = loanReviseCommand(revised, base, loan)
   assert.equal(zero.type === 'loan-revise' && zero.terms.aprBps, 0)
-  revised.delete(entryField.apr)
+  revised.data.delete(entryField.apr)
   assert.throws(() => loanReviseCommand(revised, base, loan), /numeric field/)
   const fields = renderedForm(renderToStaticMarkup(<form><CardFields day={date} /></form>),
     {checkout:'1000.00', alternate:'1000.00', apr:'0.00', gst:'0.00'})
@@ -328,22 +330,22 @@ test('required numeric or text controls cannot silently become zero or a generic
   assert.equal(offer.aprBps, 0)
   assert.equal(offer.gstBps, 0)
   for (const field of [entryField.checkout, entryField.alternate, entryField.apr, entryField.gst]) {
-    const original = fields.get(field)!
-    fields.delete(field)
+    const original = fields.data.get(field)!
+    fields.data.delete(field)
     assert.throws(() => readTerms(fields), /rupees/)
-    fields.set(field, original)
+    fields.data.set(field, original)
   }
   const req: EntryRequest = {kind:'entry',entryKind:'income',account:'main'}
   const data = readControls(p, req, {amount:'7.32',time,note:'Saved exact note'})
-  data.delete(entryField.note)
-  await assert.rejects(entryCommand(data, base, p.ledger, entryOptions(p, req)), /note field is missing/)
-  data.set(entryField.note,'Saved exact note')
-  data.delete(entryField.title)
-  await assert.rejects(entryCommand(data, base, p.ledger, entryOptions(p, req)), /entry description/)
+  data.data.delete(entryField.note)
+  await assert.rejects(entryCommand(data, base, entryOptions(p, req)), /note field is missing/)
+  data.data.set(entryField.note,'Saved exact note')
+  data.data.delete(entryField.title)
+  await assert.rejects(entryCommand(data, base, entryOptions(p, req)), /entry description/)
   const cardPlan = p.data.plans.find((x) => x.id === 'display-emi')!
   const rows = cardPlan.installments.filter((x) => !x.actual)
   const requote = readControls(p,{kind:'requote',id:cardPlan.id})
-  requote.delete(entryField.certainty)
+  requote.data.delete(entryField.certainty)
   assert.throws(() => requoteCommand(requote, base, rows, cardPlan), /schedule source/)
 })
 
@@ -365,12 +367,12 @@ test('explicit zero survives complete schedule and category columns', async () =
     [command.plan.installments[0].principal, command.plan.installments[0].interest, command.plan.installments[0].fee],
     [20000, 0, 0],
   )
-  schedule.delete(entryField.instFee)
+  schedule.data.delete(entryField.instFee)
   assert.throws(() => planCommand(schedule, base, false, 'exact', 'stand'), /Complete every lender schedule row/)
   const catalog = readControls(p, { kind: 'catalog' })
-  catalog.delete(entryField.catIcon)
+  catalog.data.delete(entryField.catIcon)
   assert.throws(() => categoriesCommand(catalog, base), /Complete every category row/)
-  for (const field of [entryField.catId, entryField.catName, entryField.catColor]) catalog.delete(field)
+  for (const field of [entryField.catId, entryField.catName, entryField.catColor]) catalog.data.delete(field)
   assert.throws(() => categoriesCommand(catalog, base), /Complete every category row/)
 })
 
@@ -477,16 +479,19 @@ for (const [mode, entryCase] of Object.entries(entryCases) as [EntryMode, EntryC
       req.source = await ledger.entry('form-source')
     }
     const p = await workspace(ledger)
-    const data = readControls(p, req, { title: 'Test ' + mode, time, ...entryCase.fill })
+    const rendered = readControls(p, req, { title: 'Test ' + mode, time, ...entryCase.fill })
+    // The category list appears once the purchase is read, which a still drawing cannot do.
+    const listed = mode === 'refund' ? [entryField.refundCategory] : []
+    const data = { data: rendered.data, drawn: drawnNames(listed, rendered.drawn) }
     const claim = mode === 'refund' ? await ledger.document<Claim>(req.purchase!) : undefined
-    const amountField = [entryField.amount, entryField.fundValue].find((field) => data.get(field))
+    const amountField = [entryField.amount, entryField.fundValue].find((field) => data.data.get(field))
     if (amountField) {
-      const typed = data.get(amountField)!
-      data.set(amountField, '')
-      await assert.rejects(entryCommand(data, base, ledger, entryOptions(p, req, claim)), /rupees/)
-      data.set(amountField, typed)
+      const typed = data.data.get(amountField)!
+      data.data.set(amountField, '')
+      await assert.rejects(entryCommand(data, base, entryOptions(p, req, claim)), /rupees/)
+      data.data.set(amountField, typed)
     } else assert.ok(mode === 'reversal' || mode === 'amend', mode + ' needs an amount')
-    const entry = await save(p, await entryCommand(data, base, ledger, entryOptions(p, req, claim)), {
+    const entry = await save(p, await entryCommand(data, base, entryOptions(p, req, claim)), {
       type: mode,
       time,
       ...entryCase.expected,
@@ -541,7 +546,7 @@ const forms: Record<Exclude<FormMode, 'entry'>, FormCase> = {
       { kind: 'project', id: 'coorg' },
       { goal: '35000.41', note: 'Shared trip & transport' },
     )
-    return save(p, projectCommand(data, { ...base, record: 'coorg' }), {
+    return save(p, projectCommand(data, { ...base, record: 'coorg' }, p.data.accounts.filter((account) => account.kind === 'person')), {
       type: 'save',
       record: {
         type: 'project',
@@ -665,7 +670,7 @@ const forms: Record<Exclude<FormMode, 'entry'>, FormCase> = {
     const data = readControls(
       p,
       { kind: 'card-emi-post', id: plan.id, entryKind: 'bill', schedule: installment.id },
-      { time },
+      { time, confirmed: 'on' },
     )
     return save(p, emiPostingCommand(data, base, 'bill', plan, installment), {
       type: 'emi-bill',
@@ -758,9 +763,9 @@ const forms: Record<Exclude<FormMode, 'entry'>, FormCase> = {
     const data = readControls(
       p,
       { kind: 'reward-credit', account: 'card' },
-      { 'actual-credit': '12.00', points: '10', time },
+      { 'actual-credit': '12.00', points: '10', time, confirmed: 'on' },
     )
-    return save(p, rewardCreditCommand(data, base), {
+    return save(p, rewardCreditCommand(data, base, p.data.statements), {
       type: 'reward-credit',
       points: 10,
       amount: 1200,
@@ -873,8 +878,8 @@ test('a purchase with no saved friends submits an explicit zero share count', as
   const solo = { ...p, data: { ...p.data, accounts: p.data.accounts.filter((account) => account.kind !== 'person') } }
   const req: EntryRequest = { kind: 'entry', entryKind: 'purchase', account: 'main' }
   const data = readControls(solo, req, { title: 'Coffee', amount: '172.09', time, category: 'food' })
-  assert.equal(data.get(entryField.shareCount), '0')
-  const entry = await save(p, await entryCommand(data, base, p.ledger, entryOptions(p, req)), {
+  assert.equal(data.data.get(entryField.shareCount), '0')
+  const entry = await save(p, await entryCommand(data, base, entryOptions(p, req)), {
     type: 'purchase',
     shares: [],
     funding: [{ account: 'main', amount: 17209 }],
@@ -887,18 +892,18 @@ test('a card payment cannot silently lose both fields of an entire funding row',
   const req: EntryRequest = { kind: 'entry', entryKind: 'card-payment', account: 'card' }
   const data = readControls(p, req, { title: 'Split payment', 'fund-account': 'main', 'fund-value': '900.51', time })
   const split = new FormData()
-  for (const [key, value] of data) split.append(key, value)
+  for (const [key, value] of data.data) split.append(key, value)
   split.set(entryField.fundCount, '2')
   split.append(entryField.fundAccount, 'cash')
   split.append(entryField.fundValue, '122.09')
-  const { command } = await entryCommand(split, base, p.ledger, entryOptions(p, req))
+  const { command } = await entryCommand({ data: split, drawn: data.drawn }, base, entryOptions(p, req))
   assert.equal(command.type, 'card-payment')
   assert.deepEqual(command.funding, [
     { account: 'main', amount: 90051 },
     { account: 'cash', amount: 12209 },
   ])
-  data.set(entryField.fundCount, '2')
-  await assert.rejects(entryCommand(data, base, p.ledger, entryOptions(p, req)), /Complete every funding/)
+  data.data.set(entryField.fundCount, '2')
+  await assert.rejects(entryCommand(data, base, entryOptions(p, req)), /Complete every funding/)
 })
 
 test('manual EMI bill and close distinguish missing components from confirmed blank and zero', async () => {
@@ -917,7 +922,7 @@ test('manual EMI bill and close distinguish missing components from confirmed bl
     const data = readControls(
       p,
       { kind: 'card-emi-post', id: plan.id, entryKind: mode, schedule: row.id },
-      { ...amounts, [entryField.remaining]: '0.00', time },
+      { ...amounts, [entryField.remaining]: '0.00', time, confirmed: 'on' },
     )
     const command = emiPostingCommand(data, base, mode, plan, row)
     assert.ok(command.type === 'emi-bill' || command.type === 'emi-close')
@@ -933,12 +938,12 @@ test('manual EMI bill and close distinguish missing components from confirmed bl
       statement: undefined,
     })
     for (const [field, value] of Object.entries(amounts)) {
-      data.delete(field)
+      data.data.delete(field)
       assert.throws(() => emiPostingCommand(data, base, mode, plan, row), /every actual installment component/)
-      data.set(field, value)
+      data.data.set(field, value)
     }
   }
-  const convert = readControls(p, { kind: 'card-emi-post', id: plan.id, entryKind: 'convert' }, { time })
+  const convert = readControls(p, { kind: 'card-emi-post', id: plan.id, entryKind: 'convert' }, { time, confirmed: 'on' })
   assert.equal(emiPostingCommand(convert, base, 'convert', plan).type, 'emi-convert')
   const offset = readControls(
     p,
@@ -947,6 +952,7 @@ test('manual EMI bill and close distinguish missing components from confirmed bl
       [entryField.offsetAccount]: 'main',
       [entryField.offsetAmount]: '3.01',
       time,
+      confirmed: 'on',
     },
   )
   assert.equal(emiPostingCommand(offset, base, 'offset', plan).type, 'emi-offset')
@@ -968,38 +974,40 @@ test('only actual batch row IDs are accepted and every rendered type is explicit
       'time-1': time,
     },
   )
-  const second = new Map(batchRowFields(1).map((field) => [field, data.get(field)]))
-  for (const [field, value] of second) if (value !== null) data.set(field.replace(/-1$/, '-2'), value)
+  const second = new Map(batchRowFields(1).map((field) => [field, data.data.get(field)]))
+  for (const [field, value] of second) if (value !== null) data.data.set(field.replace(/-1$/, '-2'), value)
   assert.throws(() => batchCommand(data, base, [0, 1]), /fields do not match/)
-  for (const field of second.keys()) data.delete(field)
-  const command = batchCommand(data, base, [0, 2])
+  for (const field of second.keys()) data.data.delete(field)
+  // The second row is now the one numbered 2.
+  const renumbered = { data: data.data, drawn: drawnNames([...data.drawn.keys()].map((name) => name.replace(/-1$/, '-2'))) }
+  const command = batchCommand(renumbered, base, [0, 2])
   assert.equal(command.type, 'batch')
   assert.equal(command.postings.length, 2)
   assert.equal(command.postings[1].label, 'Transport')
   assertSubset(command.postings[1], { type: 'purchase', funding: [{ account: 'main', amount: 56789 }] })
-  data.delete(batchField('kind', 0))
-  assert.throws(() => batchCommand(data, base, [0, 2]), /type for each batch row/)
+  renumbered.data.delete(batchField('kind', 0))
+  assert.throws(() => batchCommand(renumbered, base, [0, 2]), /type for each batch row/)
 })
 
 test('unused category, schedule and refund row keys are rejected rather than ignored', async () => {
   const p = await workspace()
   const catalog = readControls(p, { kind: 'catalog' })
-  catalog.set(archiveCategoryField('food'), 'on')
+  catalog.data.set(archiveCategoryField('food'), 'on')
   const accepted = categoriesCommand(catalog, base)
   assert.equal(accepted.type, 'catalog')
   assert.equal(accepted.categories?.find((category) => category.id === 'food')?.archived, true)
-  catalog.set(archiveCategoryField('not-a-rendered-category'), 'on')
+  catalog.data.set(archiveCategoryField('not-a-rendered-category'), 'on')
   assert.throws(() => categoriesCommand(catalog, base), /fields do not match/)
   const plan = p.data.plans.find((plan) => plan.id === 'display-emi')!
   const rows = plan.installments.filter((item) => !item.actual)
   const schedule = readControls(p, { kind: 'requote', id: plan.id })
-  schedule.set(scheduleField('fee-tax', 'not-a-pending-installment'), '18.23')
+  schedule.data.set(scheduleField('fee-tax', 'not-a-pending-installment'), '18.23')
   assert.throws(() => requoteCommand(schedule, base, rows, plan), /fields do not match/)
   const req: EntryRequest = { kind: 'entry', entryKind: 'refund', account: 'card', purchase: 'stand' }
   const refund = readControls(p, req, { title: 'Refund', amount: '10', time })
   const claim = await p.ledger.document<Claim>('stand')
-  refund.set(refundShareField('not-a-purchase-share'), '5.50')
-  await assert.rejects(entryCommand(refund, base, p.ledger, entryOptions(p, req, claim)), /fields do not match/)
+  refund.data.set(refundShareField('not-a-purchase-share'), '5.50')
+  await assert.rejects(entryCommand(refund, base, entryOptions(p, req, claim)), /fields do not match/)
 })
 
 test('entry editor amount feedback preserves normal, signed, and absolute-zero input rules', () => {
@@ -1011,4 +1019,13 @@ test('entry editor amount feedback preserves normal, signed, and absolute-zero i
   assert.match(entryAmountError('0', 'adjustment'), /non-zero/)
   assert.equal(entryAmountError('0', 'valuation'), '')
   assert.match(entryAmountError('-1', 'valuation'), /zero or a positive value/)
+})
+
+test('a repayment form without its plan asks for the plan, not for a lost field', () => {
+  // Without a plan these forms draw only their notice.
+  const blank = submittedControls([])
+  assert.throws(() => emiPostingCommand(blank, base, 'bill'), /Choose an Indian credit card EMI plan/)
+  for (const command of [loanReviseCommand, loanContributionCommand, loanPaymentCommand])
+    assert.throws(() => command(blank, base), /Choose a loan plan/)
+  assert.throws(() => installmentCommand(blank, base, []), /Choose an installment first/)
 })

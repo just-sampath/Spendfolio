@@ -1,5 +1,7 @@
 import type { Account } from '../../../domain/model'
 import { fmt, rupees } from '../../../domain/math'
+import { Button } from '../../shared/components/button'
+import { Tick } from '../../shared/components/inputs'
 
 export const owes = (kind: Account['kind'] | undefined) => kind === 'card' || kind === 'loan'
 export const signHint = 'Money you owe needs a minus sign: -5000 means you owe ₹5,000.00.'
@@ -36,13 +38,13 @@ export function OwedCheck({
         Without a minus sign, this says {lender} owes you {fmt(value)}.
       </p>
       {flip && (
-        <button type="button" className="button small secondary" onClick={() => flip(rupees(-value))}>
+        <Button size="compact" onClick={() => flip(rupees(-value))}>
           I owe {fmt(value)}
-        </button>
+        </Button>
       )}
-      <label className="check">
-        <input type="checkbox" data-live="" required /> Yes, {lender} owes me {fmt(value)}
-      </label>
+      <Tick data-live="" required>
+        Yes, {lender} owes me {fmt(value)}
+      </Tick>
     </div>
   )
 }
@@ -66,9 +68,9 @@ export function OwedAfter({ kind, before, change }: { kind: Account['kind']; bef
       <p role="status">
         After this change, {lender} owes you {fmt(after)}. To add to what you owe, use a minus sign.
       </p>
-      <label className="check">
-        <input type="checkbox" data-live="" required /> Yes, {lender} owes me {fmt(after)}
-      </label>
+      <Tick data-live="" required>
+        Yes, {lender} owes me {fmt(after)}
+      </Tick>
     </div>
   )
 }

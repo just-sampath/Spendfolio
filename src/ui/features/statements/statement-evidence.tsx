@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { dateName, fmt } from '../../../domain/math'
+import { fmt } from '../../../domain/math'
 import {
   assessStatementImport,
   displayedStatementKind,
@@ -8,6 +8,8 @@ import {
 } from '../../../domain/statement-import'
 import type { ImportIssueCode, ParsedStatement, StatementRowKind } from '../../../domain/statement-import'
 import { Badge } from '../../shared/components/panels'
+import { Button } from '../../shared/components/button'
+import { day as reviewDate, signed } from './review-labels'
 
 const issueLabels: Record<ImportIssueCode, string> = {
   'unreadable-page': 'No text could be read on this page.',
@@ -31,8 +33,6 @@ const kinds: Record<StatementRowKind, string> = {
   'other-credit': 'Credit · type unconfirmed',
   'other-charge': 'Charge · type unconfirmed',
 }
-const reviewDate = (day?: string) => (day ? dateName(day, true) : 'Not read')
-const signed = (paise: number) => (paise > 0 ? '+' + fmt(paise) : fmt(paise))
 
 export function StatementEvidence({ data }: { data: ParsedStatement }) {
   const [limit, setLimit] = useState(30)
@@ -194,9 +194,9 @@ export function StatementEvidence({ data }: { data: ParsedStatement }) {
         </table>
       </div>
       {limit < data.rows.length && (
-        <button type="button" className="button secondary small" onClick={() => setLimit((x) => x + 30)}>
+        <Button size="compact" onClick={() => setLimit((x) => x + 30)}>
           Show next rows
-        </button>
+        </Button>
       )}
     </div>
   )

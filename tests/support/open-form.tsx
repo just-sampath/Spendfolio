@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url'
+import * as React from 'react'
 import { Children, isValidElement, useState } from 'react'
 import type { ReactElement, ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -8,6 +9,7 @@ import * as reading from '../../src/ui/shared/components/reading'
 import Forms from '../../src/ui/features/entries/forms'
 import { Modal } from '../../src/ui/shared/components/dialog'
 import type { FormRequest, ScreenProps } from '../../src/ui/shared/types'
+import type { SubmittedForm } from '../../src/ui/shared/form-data'
 import { submitWith } from './entry-steps'
 import type { EntryState } from './entry-steps'
 
@@ -38,12 +40,35 @@ export type Props = Record<string, unknown> & { children?: ReactNode }
 export type Drawn = ReactElement<Props>
 export type Component = (props: Props) => ReactNode
 
-/** Every element that a component draws itself. What its child components draw is not opened. */
+const { __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: internals } = React as unknown as {
+  __CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: { H: unknown }
+}
+const keepsState = new Error('This component uses a hook.')
+const refuseHooks = new Proxy({}, {
+  get() {
+    throw keepsState
+  },
+})
+/** What a child component draws. A child with a hook has state of its own, so it stays closed. */
+function opened({ type, props }: Drawn): ReactNode {
+  if (typeof type !== 'function') return props.children
+  const hooks = internals.H
+  internals.H = refuseHooks
+  try {
+    return (type as Component)(props)
+  } catch (error) {
+    if (error !== keepsState) throw error
+    return props.children
+  } finally {
+    internals.H = hooks
+  }
+}
+/** Every element that a component draws, with those of its children that keep no state. */
 export function* elements(tree: ReactNode): Generator<Drawn> {
   for (const node of Children.toArray(tree)) {
     if (!isValidElement<Props>(node)) continue
     yield node
-    yield* elements(node.props.children)
+    yield* elements(opened(node))
   }
 }
 export function find(tree: ReactNode, matches: (props: Props, type: unknown) => boolean) {
@@ -89,7 +114,7 @@ export async function settled(draw: () => ReactNode, steps: Step[] = []) {
 }
 
 /** Presses Save on a drawn form, with these fields as its controls. */
-export const submitForm = (tree: ReactNode, fields: FormData) =>
+export const submitForm = (tree: ReactNode, fields: SubmittedForm) =>
   submitWith(find(tree, (_, type) => type === 'form').props.onSubmit as EntryState['submit'], fields)
 
 /** Draws a form over a ledger that follows every rule but does not store the result, so the
@@ -119,7 +144,7 @@ export async function openForm(p: ScreenProps, draw: (p: ScreenProps) => ReactNo
     return posted
   }
   const { html, tree } = await settled(() => draw({ ...p, ledger }), steps)
-  const submit = async (fields: FormData) => {
+  const submit = async (fields: SubmittedForm) => {
     stored = undefined
     saving = Promise.resolve()
     await submitForm(tree, fields)

@@ -26,5 +26,7 @@ if (mount)
     </RecoveryBoundary>,
   )
 window.addEventListener('load', () => {
-  void startOffline()
+  startOffline().catch(() => {
+    /* It reports its own failures, and Settings shows them. */
+  })
 })

@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { newId } from '../../../../domain/math'
-import { Confirm } from '../entry-parts'
+import { Confirm } from '../../../shared/components/confirm'
 import type { BeginEditorSave, ScreenProps } from '../../../shared/types'
 import type { FormProps } from './form-shell'
+import { removeBudgetCommand } from '../commands/journal'
+import { Button } from '../../../shared/components/button'
 
 export function RemoveBudget({
   ledger,
@@ -22,9 +24,9 @@ export function RemoveBudget({
     [id] = useState(newId)
   return (
     <div className="wide withdraw-statement">
-      <button type="button" className="text-button" onClick={() => setAsking(true)}>
+      <Button tone="text" onClick={() => setAsking(true)}>
         <Trash2 size={15} /> Remove this budget
-      </button>
+      </Button>
       {asking && (
         <Confirm
           title="Remove this budget?"
@@ -33,7 +35,7 @@ export function RemoveBudget({
           beginSave={beginSave}
           close={() => setAsking(false)}
           run={async () => {
-            await ledger.command({ id, type: 'remove-budget', budget: budget.id, day: day, label: 'Remove budget' })
+            await ledger.command(removeBudgetCommand(id, budget.id, day))
             after('Budget removed')
           }}
         >
