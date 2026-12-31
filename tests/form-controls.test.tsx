@@ -969,3 +969,33 @@ for (const [mode, cases] of Object.entries(entries) as [EntryMode, Cases][])
   test('the ' + mode + ' entry notices any lost box', () => checkForm(mode, cases(), acceptedFields('entry', mode)))
 for (const [kind, cases] of Object.entries({ ...posted, ...others }))
   test('the statement and bill form for ' + kind + ' notices any lost box', () => checkForm(kind, cases()))
+
+test('another bill starts with blank amounts, so none typed for the first bill is saved for it', async () => {
+  const { ledger, day, saved, data } = p
+  const statements = data.statements.map((bill) => ({ ...bill, minimum: bill.total }))
+  const forms = [
+    {
+      draw: () => CreditApplication({ statements, card: 'card' }),
+      amounts: [entryField.creditApplied, entryField.creditMinimum],
+    },
+    {
+      draw: () =>
+        BillPosition({
+          ...{ ledger, day, saved, statements, accounts: data.accounts },
+          ...{ entry: cashback, beginSave: () => () => {} },
+        }),
+      amounts: [entryField.billAmount, entryField.billMinimum],
+    },
+  ]
+  // A browser keeps what was typed in a box until a key above that box changes.
+  for (const { draw, amounts } of forms)
+    for (const id of ['dec-hdfc', 'nov-hdfc']) {
+      const { tree } = await settled(draw, [pick(id)])
+      const own = [...elements(tree)].filter(({ key }) => key?.includes(id)).flatMap((part) => [...elements(part)])
+      for (const amount of amounts)
+        assert.ok(
+          own.some(({ props }) => props.name === amount),
+          amount + ' belongs to ' + id,
+        )
+    }
+})

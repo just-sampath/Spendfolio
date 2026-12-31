@@ -1,7 +1,7 @@
 import type { EntryField } from './field-contract'
 import { entryField, rewardRateFields } from './field-contract'
 import { openBills } from './commands/read'
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import type { RewardRate } from '../../../domain/model'
 import { fmt, rupees, dateName, remainingBill } from '../../../domain/math'
 import { Field } from '../../shared/components/panels'
@@ -46,13 +46,13 @@ export function CreditApplication({
         </Select>
       </Field>
       {id && (
-        <>
+        <Fragment key={id}>
           <div className="form-grid">
             {moneyInput('Amount issuer applied (₹)', entryField.creditApplied, undefined, true)}
             {moneyInput('Of that, confirmed minimum-due reduction (₹)', entryField.creditMinimum)}
           </div>
           <p className="caption">Leave minimum-due reduction blank unless the issuer separately confirms it.</p>
-        </>
+        </Fragment>
       )}
     </fieldset>
   )

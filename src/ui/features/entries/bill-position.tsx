@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { Fragment, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { billPosition } from '../../../domain/bill-position'
 import type { Entry, Statement } from '../../../domain/model'
@@ -87,10 +87,9 @@ function CreditPart({
         </Select>
       </Field>
       {chosen && (
-        <>
+        <Fragment key={chosen.id}>
           <Field label="Amount taken off (₹)">
             <DecimalInput
-              key={chosen.id}
               name={entryField.billAmount}
               required
               defaultValue={(Math.min(entry.amount, remainingBill(chosen)) / 100).toFixed(2)}
@@ -101,7 +100,7 @@ function CreditPart({
               <DecimalInput name={entryField.billMinimum} />
             </Field>
           )}
-        </>
+        </Fragment>
       )}
       <Button type="submit" size="compact" disabled={busy || !chosen}>
         Apply to this bill
