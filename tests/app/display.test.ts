@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { defaultCatalog, type Entry } from '../../src/domain/core/model'
-import { fmt } from '../../src/domain/core/math'
+import { fmt, parseMoney, rupees } from '../../src/domain/core/math'
 import { arrange } from '../../src/ui/shared/core/arrange'
 import { chartAxis, shortRupees } from '../../src/ui/shared/components/chart'
 import { IDLE_LIMIT, idleGuard } from '../../src/ui/shell/lock/idle'
@@ -12,7 +12,12 @@ import type { Workspace } from '../../src/ui/shared/core/types'
 
 const plain=(s:string)=>s.replace(/\s/g,'')
 test('amounts always show paise',()=>{
-  assert.deepEqual([10050,12000,0,-0,-5,1_00_000_00].map(n=>plain(fmt(n))),['₹100.50','₹120.00','₹0.00','₹0.00','-₹0.05','₹1,00,000.00'])
+  assert.deepEqual([10050,12000,0,-0,-5,1_00_000_00].map(n=>plain(fmt(n))),['₹100.50','₹120.00','₹0.00','₹0.00','−₹0.05','₹1,00,000.00'])
+})
+test('the display minus does not change signed numeric input or export text',()=>{
+  assert.equal(parseMoney('-10432.87'), -1043287)
+  assert.equal(rupees(-1043287), '-10432.87')
+  assert.equal(plain(fmt(-1043287)), '−₹10,432.87')
 })
 test('chart marks are round rupees that grow evenly, never ₹0k',()=>{
   assert.deepEqual(chartAxis(500_00).marks.map(m=>m.label),['₹600','₹400','₹200','₹0'])

@@ -14,9 +14,21 @@ input,select,textarea {
   border-radius:var(--corner-control);padding:9px 12px;
 }
 input::placeholder,textarea::placeholder {color:var(--muted)}
-:where(input,select,textarea):enabled:hover {border-color:var(--muted)}
+@media (hover: hover) and (pointer: fine) {
+  :where(input,select,textarea):enabled:hover {border-color:var(--muted)}
+}
 input:is([type=date],[type=time],[type=month]) {color-scheme:inherit;font-variant-numeric:tabular-nums}
 textarea {resize:vertical;line-height:1.45}
+input[type=file] {padding:3px;color:var(--soft-ink)}
+input[type=file]:enabled {cursor:pointer}
+input[type=file]::file-selector-button {
+  min-height:var(--touch-size);padding:7px 12px;margin-inline-end:8px;
+  font:inherit;font-weight:var(--weight-semibold);color:var(--ink);cursor:inherit;
+  border:1px solid var(--line-2);border-radius:var(--corner-small);background:var(--key)
+}
+@media (hover: hover) and (pointer: fine) {
+  input[type=file]:enabled::file-selector-button:hover {background:var(--well);border-color:var(--muted)}
+}
 input[type=color] {min-width:45px;padding:5px;cursor:pointer}
 input[type=radio] {width:20px;height:20px;min-height:0;accent-color:var(--link);margin:0;flex:none;cursor:pointer}
 
@@ -29,16 +41,24 @@ input[type=radio] {width:20px;height:20px;min-height:0;accent-color:var(--link);
 .button {padding:9px 15px;white-space:normal}
 .icon-button {min-width:var(--touch-size);padding:0;gap:0}
 .button.small {padding:6px 11px;font-size:var(--type-caption)}
-.button:not(.plain,[aria-pressed=true]):enabled:hover,.icon-button:not(.plain,[aria-pressed=true]):enabled:hover {background:var(--well);border-color:var(--muted)}
+@media (hover: hover) and (pointer: fine) {
+  .button:not(.plain,[aria-pressed=true]):enabled:hover,.icon-button:not(.plain,[aria-pressed=true]):enabled:hover {background:var(--well);border-color:var(--muted)}
+}
 .button:not(.plain):enabled:active,.icon-button:not(.plain):enabled:active {transform:translateY(1px)}
 .button.primary,.button.card-pay,.button.mobile-add {
   background:var(--action);border-color:var(--action-edge);color:var(--action-ink);font-weight:var(--weight-semibold)
 }
-.button:is(.primary,.card-pay,.mobile-add):enabled:hover {background:var(--action-hover);border-color:var(--action-edge)}
+@media (hover: hover) and (pointer: fine) {
+  .button:is(.primary,.card-pay,.mobile-add):enabled:hover {background:var(--action-hover);border-color:var(--action-edge)}
+}
 .button.danger {background:var(--error-bg);border-color:var(--error);color:var(--error)}
-.button.danger:enabled:hover {background:var(--error);border-color:var(--error);color:var(--panel)}
+@media (hover: hover) and (pointer: fine) {
+  .button.danger:enabled:hover {background:var(--error);border-color:var(--error);color:var(--panel)}
+}
 .button.plain,.icon-button.plain {background:transparent;border-color:transparent}
-.button.plain:enabled:hover,.icon-button.plain:enabled:hover {background:var(--well)}
+@media (hover: hover) and (pointer: fine) {
+  .button.plain:enabled:hover,.icon-button.plain:enabled:hover {background:var(--well)}
+}
 .button:disabled,.icon-button:disabled {opacity:.65}
 .button:is(.primary,.card-pay,.mobile-add):disabled {
   background:var(--key);border-color:var(--line-2);color:var(--muted);
@@ -47,7 +67,9 @@ input[type=radio] {width:20px;height:20px;min-height:0;accent-color:var(--link);
   display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:var(--touch-size);
   padding:6px 3px;background:transparent;color:var(--link);font-size:var(--type-secondary);font-weight:var(--weight-semibold);text-align:left;
 }
-.text-button:enabled:hover {text-decoration:underline;text-underline-offset:3px}
+@media (hover: hover) and (pointer: fine) {
+  .text-button:enabled:hover {text-decoration:underline;text-underline-offset:3px}
+}
 .segmented {
   display:flex;align-items:center;gap:3px;width:fit-content;max-width:100%;overflow:auto;
   border:1px solid var(--line);background:var(--well);padding:3px;border-radius:var(--corner-control);margin-bottom:12px;scrollbar-width:thin;
@@ -61,7 +83,9 @@ input[type=radio] {width:20px;height:20px;min-height:0;accent-color:var(--link);
 :is(.segmented,.ca-tabs,.editor-options,.review-data-nav,.validate-filters,.switch-list) button[aria-pressed=true] {
   border-color:var(--selection-edge);background:var(--selection-fill);color:var(--selection-ink)
 }
-.segmented button[aria-pressed=false]:enabled:hover {background:var(--panel)}
+@media (hover: hover) and (pointer: fine) {
+  .segmented button[aria-pressed=false]:enabled:hover {background:var(--panel)}
+}
 .field {display:flex;flex-direction:column;gap:5px;min-width:0;font-size:var(--type-secondary)}
 .field>span {font-weight:var(--weight-semibold);color:var(--soft-ink)}
 .field small {line-height:1.38;font-size:var(--type-caption)}
@@ -72,7 +96,9 @@ input[type=radio] {width:20px;height:20px;min-height:0;accent-color:var(--link);
 .form-details {min-width:0;border:1px solid var(--line);border-radius:var(--corner-control);padding:0 10px;background:var(--well)}
 .form-details>summary {display:flex;align-items:center;justify-content:space-between;gap:8px;list-style:none;cursor:pointer;min-height:var(--touch-size);font-size:var(--type-secondary);font-weight:var(--weight-semibold);color:var(--soft-ink)}
 .form-details>summary::-webkit-details-marker {display:none}
-.form-details>summary:hover {color:var(--ink)}
+@media (hover: hover) and (pointer: fine) {
+  .form-details>summary:hover {color:var(--ink)}
+}
 .form-details .form-grid,.form-details .field {padding-bottom:8px}
 .form-details .form-grid .field {padding-bottom:0}
 .form-details>summary>svg:last-child {transition:transform var(--key-time) ease-out}
@@ -94,8 +120,10 @@ input[type=checkbox]::after {
   content:"";inline-size:13px;block-size:13px;clip-path:polygon(13% 43%,0 59%,39% 96%,100% 19%,83% 4%,37% 64%);
   background:var(--action-ink);visibility:hidden;
 }
-input[type=checkbox]:enabled:hover,.check:hover input[type=checkbox]:enabled {background:var(--well);border-color:var(--focus)}
-input[type=checkbox]:checked,input[type=checkbox]:checked:enabled:is(:hover,.check:hover input) {background:var(--action);border-color:var(--action-edge)}
+@media (hover: hover) and (pointer: fine) {
+  input[type=checkbox]:enabled:not(:checked,:indeterminate):hover,.check:hover input[type=checkbox]:enabled:not(:checked,:indeterminate) {background:var(--well);border-color:var(--focus)}
+}
+input[type=checkbox]:checked {background:var(--action);border-color:var(--action-edge)}
 input[type=checkbox]:checked::after,input[type=checkbox]:indeterminate::after {visibility:visible}
 input[type=checkbox]:indeterminate {background:var(--action);border-color:var(--action-edge)}
 input[type=checkbox]:indeterminate::after {clip-path:inset(42% 0)}
@@ -117,7 +145,10 @@ input[type=checkbox]:disabled {opacity:.55;cursor:not-allowed}
   :is(.account-kind-select,.native-picker) optgroup {color:var(--muted);font-weight:var(--weight-semibold);font-size:var(--type-caption)}
   :is(.account-kind-select,.native-picker) option {color:var(--ink);min-block-size:44px;font-size:max(var(--type-body),var(--field-text-min));padding-inline:9px;border-radius:var(--corner-small)}
   :is(.account-kind-select,.native-picker) option:checked {background:var(--well);font-weight:var(--weight-semibold)}
-  :is(.account-kind-select,.native-picker) option:is(:hover,:focus-visible) {background:var(--accent-bg)}
+  :is(.account-kind-select,.native-picker) option:focus-visible {background:var(--accent-bg)}
+  @media (hover: hover) and (pointer: fine) {
+    :is(.account-kind-select,.native-picker) option:hover {background:var(--accent-bg)}
+  }
   :is(.account-kind-select,.native-picker) option::checkmark {color:var(--link)}
 }
 

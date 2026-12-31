@@ -1,3 +1,5 @@
+import { useRef } from 'react'
+import type { MouseEvent } from 'react'
 import { ChevronDown } from 'lucide-react'
 import type { Filters } from '../../../data/core/queries'
 import type { Entry } from '../../../domain/core/model'
@@ -14,6 +16,7 @@ import './activity.css'
 
 export function Activity(p: ScreenProps) {
   const init = p.initialFilters ?? {}
+  const searchInput = useRef<HTMLInputElement>(null)
   const [q, setQ] = useScreenState('search', init.search ?? ''),
     [kind, setKind] = useScreenState<string>('entry-kind', init.kind ?? ''),
     [acc, setAcc] = useScreenState('account', init.account ?? ''),
@@ -42,15 +45,35 @@ export function Activity(p: ScreenProps) {
   const { all, range } = period
   const [totals, setTotals] = useScreenState('totals', Boolean(p.initialFilters))
   const [optionsOpen, setOptionsOpen] = useScreenState('filter-options', false)
+  // An account, category or merchant opened from another screen is the
+  // starting view. Reset refinements, never silently broaden that view's dates or links.
+  const refined =
+    q !== (init.search ?? '') ||
+    kind !== (init.kind ?? '') ||
+    acc !== (init.account ?? '') ||
+    category !== (init.category ?? '') ||
+    merchant !== (init.merchant ?? '') ||
+    tag !== (init.tag ?? '')
+  function clearFilters(event: MouseEvent<HTMLButtonElement>) {
+    setQ(init.search ?? '')
+    setKind(init.kind ?? '')
+    if (acc !== (init.account ?? '')) {
+      setAcc(init.account ?? '')
+      setInitialAccounts(init.accounts ?? [])
+    }
+    setCategory(init.category ?? '')
+    setMerchant(init.merchant ?? '')
+    setTag(init.tag ?? '')
+    // Return keyboard users to the controls without raising a phone keyboard on a tap.
+    if (event.detail === 0) searchInput.current?.focus({ preventScroll: true })
+  }
   return (
     <>
-      <Section
-        title="Activity."
-        action={<Button onClick={() => p.open({ kind: 'batch' })}>Batch entry</Button>}
-      />
+      <Section title="Activity." action={<Button onClick={() => p.open({ kind: 'batch' })}>Batch entry</Button>} />
       <Panel className="flush filter-panel">
         <ActivityFilters
           search={q}
+          searchRef={searchInput}
           setSearch={setQ}
           kind={kind}
           setKind={setKind}
@@ -143,6 +166,7 @@ export function Activity(p: ScreenProps) {
           categories={p.data.catalog.categories}
           inspect={p.inspect}
           totals={totals}
+          onClearFilters={refined ? clearFilters : undefined}
           filters={{
             search: q,
             kind: (kind as Entry['kind']) || undefined,

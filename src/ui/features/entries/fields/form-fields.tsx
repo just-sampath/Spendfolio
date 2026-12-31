@@ -9,6 +9,7 @@ import { nextBillCards } from '../commands/read'
 import { ownAccounts } from '../../../shared/core/arrange'
 import { accountLabels } from '../../../shared/core/labels'
 import { Field } from '../../../shared/components/panels'
+import { FeedbackField } from '../../../shared/components/inline-validation'
 import { amountInputProps, NativeAmount, NativePicker } from '../../../shared/components/form-controls'
 import type { ScreenProps } from '../../../shared/core/types'
 import { IconPicker, TintPicker } from './editor-controls'
@@ -113,22 +114,26 @@ export function FundingRows({
       </div>
       {rows.map((id, i) => (
         <div className={'repeat-row ' + (!showAmounts ? 'single-fund' : '')} key={id}>
-          <Picker
-            name={entryField.fundAccount}
-            aria-label={'Funding account ' + (i + 1)}
-            initial={prefill?.[id]?.account ?? (i === 0 ? initial : '')}
-            items={accOpts(ownAccounts(data).filter((a) => permitted.includes(a.kind)))}
-            onPick={(account) => setSources((s) => ({ ...s, [id]: account }))}
-          />
-          {showAmounts ? (
-            <DecimalInput
-              aria-label={'Funding amount ' + (i + 1)}
-              name={entryField.fundValue}
-              {...amountInputProps}
-              value={amounts[id] ?? ''}
-              onChange={(e) => setAmounts((a) => ({ ...a, [id]: e.target.value }))}
-              required
+          <FeedbackField className="repeat-field">
+            <Picker
+              name={entryField.fundAccount}
+              aria-label={'Funding account ' + (i + 1)}
+              initial={prefill?.[id]?.account ?? (i === 0 ? initial : '')}
+              items={accOpts(ownAccounts(data).filter((a) => permitted.includes(a.kind)))}
+              onPick={(account) => setSources((s) => ({ ...s, [id]: account }))}
             />
+          </FeedbackField>
+          {showAmounts ? (
+            <FeedbackField className="repeat-field">
+              <DecimalInput
+                aria-label={'Funding amount ' + (i + 1)}
+                name={entryField.fundValue}
+                {...amountInputProps}
+                value={amounts[id] ?? ''}
+                onChange={(e) => setAmounts((a) => ({ ...a, [id]: e.target.value }))}
+                required
+              />
+            </FeedbackField>
           ) : (
             <input type="hidden" name={entryField.fundValue} value="" />
           )}
@@ -223,20 +228,24 @@ export function ShareRows({
       <input type="hidden" name={entryField.shareCount} value={rows.length} />
       {rows.map((id, i) => (
         <div className="repeat-row" key={id}>
-          <Picker
-            name={entryField.sharePerson}
-            aria-label={'Friend ' + (i + 1)}
-            initial={prefill?.[id]?.account ?? (i === 0 ? person : '')}
-            items={peopleOpts(accounts)}
-          />
-          <DecimalInput
-            aria-label={'Friend share ' + (i + 1)}
-            name={entryField.shareValue}
-            value={amounts[id] ?? ''}
-            onChange={(e) => setAmounts((a) => ({ ...a, [id]: e.target.value }))}
-            required
-            {...amountInputProps}
-          />
+          <FeedbackField className="repeat-field">
+            <Picker
+              name={entryField.sharePerson}
+              aria-label={'Friend ' + (i + 1)}
+              initial={prefill?.[id]?.account ?? (i === 0 ? person : '')}
+              items={peopleOpts(accounts)}
+            />
+          </FeedbackField>
+          <FeedbackField className="repeat-field">
+            <DecimalInput
+              aria-label={'Friend share ' + (i + 1)}
+              name={entryField.shareValue}
+              value={amounts[id] ?? ''}
+              onChange={(e) => setAmounts((a) => ({ ...a, [id]: e.target.value }))}
+              required
+              {...amountInputProps}
+            />
+          </FeedbackField>
           <Button
             aria-label={'Remove friend ' + (i + 1)}
             tone="icon"

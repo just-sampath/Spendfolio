@@ -5,4 +5,7 @@
   min-height:var(--touch-size);padding:0;
 }
 .account-name strong {color:var(--link)}
-.account-name:is(:hover,:focus-visible) strong {text-decoration:underline;text-underline-offset:3px}
+.account-name:focus-visible strong {text-decoration:underline;text-underline-offset:3px}
+@media (hover: hover) and (pointer: fine) {
+  .account-name:hover strong {text-decoration:underline;text-underline-offset:3px}
+}

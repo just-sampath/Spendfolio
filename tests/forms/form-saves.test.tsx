@@ -135,6 +135,13 @@ const entryOptions = (p: ScreenProps, req: EntryRequest, claim?: Claim) => ({
 test('rendered purchase saves ₹600 own, ₹400 owed and the note from a ₹1,000 checkout', async () => {
   const p = await workspace()
   const req: EntryRequest = { kind: 'entry', entryKind: 'purchase', account: 'main', person: 'mira' }
+  const markup = renderToStaticMarkup(
+    <Forms p={p} req={req} after={noop} close={noop} saving={false} beginSave={() => noop} />,
+  )
+  assert.doesNotMatch(markup, /<form[^>]+novalidate/i, 'Themed feedback does not bypass native validation')
+  const nativeControls = markup.match(/<(?:input|select) [^>]+>/g) ?? []
+  for (const name of [entryField.amount, entryField.category, entryField.fundAccount, entryField.day, entryField.time])
+    assert.ok(nativeControls.some((tag) => tag.includes('name="' + name + '"') && tag.includes(' required=""')), name)
   const data = readControls(p, req, {
     title: 'Shared lunch',
     amount: '1000.00',

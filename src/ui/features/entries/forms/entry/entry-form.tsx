@@ -1,3 +1,5 @@
+import { useMemo } from 'react'
+import { InlineValidation, useInvalidFocus } from '../../../../shared/components/inline-validation'
 import { entryField, entryHasField } from '../../field-contract'
 import { everydayKind } from '../../commands/entry-defaults'
 import { Modal } from '../../../../shared/components/dialog'
@@ -34,6 +36,8 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
     formRef,
     selectMode,
   } = state
+  const feedbackScope = useMemo(() => ({ mode }), [mode])
+  const { focusInvalid, attempt } = useInvalidFocus()
   const { dup, template, spent, samePoints, settlement } = defaults
   const fields = { data, req, state }
   const fast = req.kind === 'entry'
@@ -153,30 +157,22 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
           )
             setKeypadOpen(false)
         }}
-        onInvalidCapture={(e) => {
+        onInvalidCapture={(event) => {
           const input = amountInput.current
-          if (fast && input && !input.validity.valid) {
-            e.preventDefault()
-            if ((e.target as EventTarget) === input) {
-              setAmountProblem(input.validationMessage)
-              requestAnimationFrame(() => {
-                if (input.isConnected) input.focus()
-              })
-            }
-            return
-          }
-          let parent = (e.target as HTMLElement).parentElement
-          while (parent) {
-            if (parent instanceof HTMLDetailsElement) parent.open = true
-            parent = parent.parentElement
-          }
+          if (input && event.target === input) setAmountProblem(input.validationMessage)
+          focusInvalid(event)
         }}
         className={'entry-form ' + (fast ? 'fast-entry' : '')}
       >
         <div className={fast ? 'entry-tape' : ''}>
           <fieldset className="form-grid editor-fields" disabled={saving}>
-            {body}
+            <InlineValidation value={feedbackScope}>{body}</InlineValidation>
           </fieldset>
+          {attempt > 0 && (
+            <span className="constraint-announcement" role="alert" key={attempt}>
+              Review the highlighted fields before saving.
+            </span>
+          )}
         </div>
         {fast && problem && (
           <p className="notice error" role="alert">

@@ -2,6 +2,7 @@ import type { Account } from '../../../../domain/core/model'
 import { fmt, rupees } from '../../../../domain/core/math'
 import { Button } from '../../../shared/components/button'
 import { Tick } from '../../../shared/components/inputs'
+import { FeedbackField } from '../../../shared/components/inline-validation'
 
 export const owes = (kind: Account['kind'] | undefined) => kind === 'card' || kind === 'loan'
 export const signHint = 'Money you owe needs a minus sign: -5000 means you owe ₹5,000.00.'
@@ -68,9 +69,11 @@ export function OwedAfter({ kind, before, change }: { kind: Account['kind']; bef
       <p role="status">
         After this change, {lender} owes you {fmt(after)}. To add to what you owe, use a minus sign.
       </p>
-      <Tick data-live="" required>
-        Yes, {lender} owes me {fmt(after)}
-      </Tick>
+      <FeedbackField>
+        <Tick data-live="" required>
+          Yes, {lender} owes me {fmt(after)}
+        </Tick>
+      </FeedbackField>
     </div>
   )
 }

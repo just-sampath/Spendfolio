@@ -5,7 +5,9 @@
   list-style:none;cursor:pointer;font-size:var(--type-secondary);font-weight:var(--weight-semibold);color:var(--ink);
 }
 .editor-disclosure>summary::-webkit-details-marker {display:none}
-.editor-disclosure>summary:hover {background:var(--well)}
+@media (hover: hover) and (pointer: fine) {
+  .editor-disclosure>summary:hover {background:var(--well)}
+}
 .editor-disclosure>summary>svg {flex:none}
 .editor-disclosure>summary>svg:last-child {margin-inline-start:auto;color:var(--muted)}
 .editor-disclosure[open]>summary>svg:last-child {transform:rotate(180deg)}
@@ -13,7 +15,9 @@
 .editor-disclosure[open]>summary {border-radius:var(--corner-small) var(--corner-small) 0 0;background:var(--well)}
 .editor-options {padding:8px;border-top:1px solid var(--line);background:var(--panel);border-radius:0 0 var(--corner-small) var(--corner-small)}
 .editor-options button {min-height:44px;padding:5px 7px;background:var(--key);color:var(--ink);border:1px solid var(--line-2);border-radius:var(--corner-small);font-size:var(--type-caption)}
-.editor-options button:not([aria-pressed=true]):hover {background:var(--well);border-color:var(--muted)}
+@media (hover: hover) and (pointer: fine) {
+  .editor-options button:not([aria-pressed=true]):hover {background:var(--well);border-color:var(--muted)}
+}
 .tint-preview {inline-size:23px;block-size:23px;flex:none;border-radius:var(--corner-small);border:1px solid var(--muted)}
 .swatches {display:flex;flex-wrap:wrap;gap:4px}
 .swatches .swatch {display:grid;place-items:center;min-width:44px;min-height:44px;padding:4px}
@@ -87,13 +91,14 @@
   .review-detail-grid .schedule-cols .button.small {min-height:44px}
 }
 .month-control .month-short {display:none}
+@media(max-width:439px){
+  .month-control .month-short {display:inline}
+  .month-control .month-long,.month-control label svg {display:none}
+}
 @media(max-width:365px){
   .topbar {gap:4px}
   .top-identity {flex:none}
   .top-actions,.mobile-tools {gap:3px}
-  .month-control .month-short {display:inline}
-  .month-control .month-long,.month-control label svg {display:none}
-  .month-control .icon-button {padding-inline:0}
   .review-detail-grid .switch-list button {grid-template-columns:27px minmax(0,1fr)}
   .review-detail-grid .switch-list button .money {grid-column:2}
 }

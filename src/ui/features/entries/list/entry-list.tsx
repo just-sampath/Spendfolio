@@ -1,4 +1,5 @@
 import { useContext, useEffect, useLayoutEffect, useState } from 'react'
+import type { MouseEventHandler } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { afterClose } from '../../../../data/cards/card-activity'
 import { onNextBill } from '../../../../domain/statements/bill-position'
@@ -24,6 +25,7 @@ type QueryProps = {
   inspect: (entry: Entry) => void
   filters: Filters
   empty?: string
+  onClearFilters?: MouseEventHandler<HTMLButtonElement>
   totals?: boolean
   movementAccount?: string
   movementCycle?: MovementCycle
@@ -141,6 +143,7 @@ function QueryPage({
   queryKey,
   waiting,
   empty = 'No matching entries',
+  onClearFilters,
   movementAccount,
   movementCycle,
 }: QueryProps & { scope: string; queryKey: string; waiting: boolean }) {
@@ -281,7 +284,13 @@ function QueryPage({
         </div>
       )}
       {!rows.length && !loading && !error && (
-        <Empty title={empty} description="Try adjusting the filters or date range." />
+        <Empty
+          title={empty}
+          description={
+            onClearFilters ? 'None match the filters in this view.' : 'Try adjusting the filters or date range.'
+          }
+          action={onClearFilters && <Button onClick={onClearFilters}>Clear filters</Button>}
+        />
       )}
       <div className="query-foot" aria-live="polite">
         {updating

@@ -226,17 +226,27 @@ function MoneyBook({
           </div>
           <div className="top-actions">
             {route !== 'reports' && <MonthControl month={month} onMonthChange={setMonth} />}
-            <div className="mobile-tools">
-              <Button tone="icon" aria-label="Insights" onClick={() => navigate('reports')}>
+            <nav className="mobile-tools" aria-label="More book navigation">
+              <Button
+                tone="icon"
+                aria-label="Insights"
+                aria-current={route === 'reports' ? 'page' : undefined}
+                onClick={() => navigate('reports')}
+              >
                 <BarChart3 size={18} />
               </Button>
-              <Button tone="icon" aria-label="Vault" onClick={() => navigate('settings')}>
+              <Button
+                tone="icon"
+                aria-label="Vault"
+                aria-current={route === 'settings' ? 'page' : undefined}
+                onClick={() => navigate('settings')}
+              >
                 <LockKeyhole size={18} />
               </Button>
-              <Button tone="icon" aria-label="More sections" onClick={auxiliary}>
+              <Button tone="icon" aria-label="More sections" aria-haspopup="dialog" onClick={auxiliary}>
                 <Menu size={19} />
               </Button>
-            </div>
+            </nav>
             <Button tone="primary" className="header-add" onClick={() => open({ kind: 'entry' })}>
               <Plus size={18} /> New entry
             </Button>

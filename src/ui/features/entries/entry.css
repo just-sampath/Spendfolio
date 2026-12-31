@@ -61,21 +61,29 @@
 .entry-switches>button {flex:none;min-height:var(--touch-size)}
 .fast-entry .pick-template {display:flex;gap:6px;flex-wrap:nowrap;overflow:auto;min-width:0;scrollbar-width:thin;padding:0 0 4px}
 .fast-entry .pick-template .badge {flex:none;min-height:44px;border:1px solid var(--line-2);background:var(--key);color:var(--ink);border-radius:var(--corner-control);padding-inline:12px;font-size:var(--type-caption)}
-.fast-entry .pick-template .badge:enabled:hover {background:var(--well)}
+@media (hover: hover) and (pointer: fine) {
+  .fast-entry .pick-template .badge:enabled:hover {background:var(--well)}
+}
 .fast-entry .form-details {background:var(--panel);border-color:var(--line);border-radius:var(--corner-control)}
 .fast-entry .form-details>summary {min-height:44px;line-height:1.35}
 .fast-entry .form-details>.form-grid {padding:5px 0 12px}
 .fast-entry .fast-details .form-set {border:0;background:transparent;padding:0}
 .allocation-hint {font-size:var(--type-caption);color:var(--sage-deep);padding-top:4px;font-weight:var(--weight-semibold);overflow-wrap:anywhere;line-height:1.45}
 .allocation-warn {color:var(--error)}
-.field-error {margin:5px 0 1px;color:var(--error);font-size:var(--type-body);font-weight:var(--weight-semibold)}
+.field .field-error,.field-error {display:block;margin:5px 0 1px;color:var(--error);font-size:var(--type-body);font-weight:var(--weight-semibold);line-height:1.4}
+.entry-form :is(input,select,textarea)[aria-invalid=true] {border-color:var(--error);background-color:var(--error-bg)}
+.fast-entry .purchase-basics>.field:first-child>.field-error {grid-column:2}
+.repeat-row>.repeat-field {display:grid;gap:3px;align-self:start;min-width:0}
+.constraint-announcement {position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .fast-entry>.notice {margin:0 12px 6px;align-self:stretch;flex:none}
 
 .temporal-heading {display:flex;align-items:center;justify-content:space-between;min-block-size:44px;gap:3px}
 .temporal-heading label {display:inline-flex;gap:5px;align-items:center;font-weight:var(--weight-semibold);color:var(--soft-ink)}
 .temporal-heading label svg {flex:none;color:var(--muted)}
 .temporal-shortcut {min-inline-size:44px;min-block-size:44px;color:var(--link);font-weight:var(--weight-semibold);background:transparent;border-radius:var(--corner-small);padding:4px}
-.temporal-shortcut:hover {background:var(--well)}
+@media (hover: hover) and (pointer: fine) {
+  .temporal-shortcut:hover {background:var(--well)}
+}
 .temporal-field {gap:1px}
 .temporal-field input {width:100%;font-variant-numeric:tabular-nums}
 .temporal-field small {padding-top:4px}

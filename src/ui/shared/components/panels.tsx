@@ -1,5 +1,5 @@
 import { cloneElement, isValidElement, useId } from 'react'
-import type { ReactNode } from 'react'
+import type { AriaAttributes, ReactNode } from 'react'
 import {
   Banknote,
   BriefcaseBusiness,
@@ -15,6 +15,7 @@ import {
 import type { Account } from '../../../domain/core/model'
 import { fmt } from '../../../domain/core/math'
 import { Button } from './button'
+import { useConstraintFeedback } from './inline-validation'
 
 export function Mark({ className = '' }: { className?: string }) {
   return (
@@ -102,19 +103,29 @@ export function Field({
   wide?: boolean
 }) {
   const id = useId()
-  const controlled = isValidElement<{ id?: string; 'aria-labelledby'?: string; 'aria-describedby'?: string }>(children)
-    ? cloneElement(children, {
+  const child = isValidElement<
+    Pick<AriaAttributes, 'aria-labelledby' | 'aria-describedby' | 'aria-invalid'> & { id?: string; required?: boolean }
+  >(children)
+    ? children
+    : undefined
+  const describedBy = [child?.props['aria-describedby'], hint && id + '-hint'].filter(Boolean).join(' ') || undefined
+  const { attrs, events, feedback } = useConstraintFeedback({
+    ...child?.props,
+    'aria-describedby': describedBy,
+  })
+  const controlled = child
+    ? cloneElement(child, {
         id: id + '-control',
         'aria-labelledby': id + '-caption',
-        ...(hint
-          ? { 'aria-describedby': [children.props['aria-describedby'], id + '-hint'].filter(Boolean).join(' ') }
-          : {}),
+        'aria-describedby': describedBy,
+        ...attrs,
       })
     : children
   return (
-    <label className={'field ' + (wide ? 'wide' : '')} htmlFor={id + '-control'}>
+    <label className={'field ' + (wide ? 'wide' : '')} htmlFor={id + '-control'} {...events}>
       <span id={id + '-caption'}>{label}</span>
       {controlled}
+      {feedback}
       {hint && <small id={id + '-hint'}>{hint}</small>}
     </label>
   )

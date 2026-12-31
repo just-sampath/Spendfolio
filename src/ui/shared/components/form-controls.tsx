@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import type { ReactNode, Ref } from 'react'
+import type { AriaAttributes, ReactNode, Ref } from 'react'
 import { rupees } from '../../../domain/core/math'
 import { Field } from './panels'
 import { DecimalInput, Select } from './inputs'
@@ -31,6 +31,7 @@ export function NativePicker<Name extends string>({
   'aria-labelledby'?: string
   'aria-describedby'?: string
   'aria-label'?: string
+  'aria-invalid'?: AriaAttributes['aria-invalid']
 }) {
   return (
     <Select

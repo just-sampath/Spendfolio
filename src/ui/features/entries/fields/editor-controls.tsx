@@ -7,6 +7,7 @@ import { localTime } from '../../../../domain/core/math'
 import { CategoryIcon } from '../../../shared/components/category-icon'
 import { categoryIconCount, iconGroups, iconName, searchIcons } from './category-icon-search'
 import { Button } from '../../../shared/components/button'
+import { useConstraintFeedback } from '../../../shared/components/inline-validation'
 import { DateInput, Select, TextInput, TimeInput } from '../../../shared/components/inputs'
 
 const colors = [
@@ -320,6 +321,8 @@ export function EntryWhen({
     ref = useRef<HTMLInputElement>(null)
   const Icon = type === 'date' ? CalendarDays : Clock3
   const Control = type === 'date' ? DateInput : TimeInput
+  const describedBy = hint ? id + '-hint' : undefined
+  const { attrs, events, feedback } = useConstraintFeedback({ 'aria-describedby': describedBy, required })
   function choose(value: string, updateMax = false) {
     const input = ref.current
     if (!input) return
@@ -329,7 +332,7 @@ export function EntryWhen({
     input.dispatchEvent(new Event('input', { bubbles: true }))
   }
   return (
-    <div className="field temporal-field">
+    <div className="field temporal-field" {...events}>
       <div className="temporal-heading">
         <label htmlFor={id}>
           <Icon size={16} aria-hidden="true" />
@@ -354,9 +357,11 @@ export function EntryWhen({
         defaultValue={initial}
         max={max}
         required={required}
-        aria-describedby={hint ? id + '-hint' : undefined}
+        aria-describedby={describedBy}
+        {...attrs}
         onInput={(e) => onValue?.(e.currentTarget.value)}
       />
+      {feedback}
       {hint && <small id={id + '-hint'}>{hint}</small>}
     </div>
   )
