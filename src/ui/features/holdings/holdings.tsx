@@ -5,7 +5,7 @@ import { dateName, fmt, sum } from '../../../domain/math'
 import { Add, AccountIcon, Badge, Empty, Money, Panel, Section } from '../../shared/components/panels'
 import { accountLabels } from '../../shared/labels'
 import { ReadNotice, useRead } from '../../shared/components/reading'
-import { CheckRecord } from '../entries/entry-parts'
+import { CheckRecord } from '../entries/check-record'
 import type { ScreenProps } from '../../shared/types'
 import { useScreenState } from '../../shared/screen-history'
 

@@ -94,7 +94,7 @@ test('screens stay apart: only entries and statements are shared between feature
   assert.equal(await count(accounts, '../../shell/app'), 1)
   assert.equal(await count('src/ui/features/entries/entry-list.tsx', '../statements/statement-settings'), 1)
   assert.equal(await count('src/ui/shared/chart.ts', '../features/overview/overview'), 1)
-  assert.equal(await count(accounts, '../entries/entry-parts'), 0)
+  assert.equal(await count(accounts, '../entries/check-record'), 0)
   assert.equal(await count(cards, '../statements/statement-import'), 0)
   assert.equal(await count(cards, '../../shared/chart'), 0)
   assert.equal(await count('src/ui/shell/app.tsx', '../features/accounts/accounts'), 0)

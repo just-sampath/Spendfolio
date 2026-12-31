@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { newId } from '../../../../domain/math'
-import { Confirm } from '../entry-parts'
+import { Confirm } from '../../../shared/components/confirm'
 import type { BeginEditorSave, ScreenProps } from '../../../shared/types'
 import type { FormProps } from './form-shell'
 

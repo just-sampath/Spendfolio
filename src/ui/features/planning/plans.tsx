@@ -6,7 +6,7 @@ import { billTotal, cardQuote, expectedRow, offerNames } from '../../../domain/c
 import { openShare } from '../../../domain/obligations'
 import { Add, Badge, Empty, LedgerSum, Money, Panel, Section } from '../../shared/components/panels'
 import { ReadNotice, useRead } from '../../shared/components/reading'
-import { Confirm } from '../entries/entry-parts'
+import { Confirm } from '../../shared/components/confirm'
 import type { ScreenProps } from '../../shared/types'
 import { useScreenState } from '../../shared/screen-history'
 

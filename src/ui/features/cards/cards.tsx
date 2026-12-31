@@ -21,7 +21,7 @@ import {
 } from '../../../domain/math'
 import { Add, Badge, Empty, Field, LedgerSum, Money, Panel, Section } from '../../shared/components/panels'
 import { ReadNotice, useRead } from '../../shared/components/reading'
-import { ClosingDayPayments, ReleasedFromBill } from '../entries/entry-parts'
+import { ClosingDayPayments, ReleasedFromBill } from '../entries/bill-date-effects'
 import type { ScreenProps } from '../../shared/types'
 import { MonthInput } from '../../shared/components/month-control'
 import { QueryRows } from '../entries/entry-list'

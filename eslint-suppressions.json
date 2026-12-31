@@ -37,6 +37,14 @@
       "count": 1
     }
   },
+  "src/ui/features/entries/bill-position.tsx": {
+    "@typescript-eslint/no-floating-promises": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
   "src/ui/features/entries/editor-controls.tsx": {
     "max-lines-per-function": {
       "count": 1
@@ -48,14 +56,6 @@
     }
   },
   "src/ui/features/entries/entry-list.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/ui/features/entries/entry-parts.tsx": {
-    "@typescript-eslint/no-floating-promises": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }

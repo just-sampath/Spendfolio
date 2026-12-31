@@ -1,7 +1,7 @@
 import { entryField } from '../field-contract'
 import { useState } from 'react'
 import { Field } from '../../../shared/components/panels'
-import { ClosingDateEffect, ReleasedFromBill } from '../entry-parts'
+import { ClosingDateEffect, ReleasedFromBill } from '../bill-date-effects'
 import type { FormRequest, ScreenProps } from '../../../shared/types'
 import { accOpts, Amount, optionBlank } from '../form-fields'
 import { NameField } from './fields'
