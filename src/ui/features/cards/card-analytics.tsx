@@ -1,6 +1,6 @@
 import { ReadNotice, useRead } from '../../shared/components/reading'
 import { useEffect, useMemo, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import {
   ArrowLeft,
   ArrowDownRight,
@@ -77,8 +77,14 @@ const dateRange = (start: string, end: string) =>
   dateName(start, start.slice(0, 4) !== end.slice(0, 4)) + ' to ' + dateName(end, true)
 const signedMoney = (n: number) => (n > 0 ? '+' + analyticsMoney(n) : analyticsMoney(n))
 const monthDays = (w?: ActivityWindow) => (w?.through ? dayOffset(w.start, w.through) + 1 : 0)
-function Amount({ n }: { n?: number }) {
-  return <span className="money">{n === undefined ? '—' : analyticsMoney(n)}</span>
+function Amount({ n, large }: { n?: number; large?: boolean }) {
+  const text = n === undefined ? '—' : analyticsMoney(n)
+  if (!large) return <span className="money">{text}</span>
+  return (
+    <span className="money large" style={{ '--length': text.length } as CSSProperties}>
+      {text}
+    </span>
+  )
 }
 function AmountRows({
   rows,
@@ -885,7 +891,7 @@ function AnalyticsResult({
             <CreditCard size={17} /> Your net card spending
           </p>
           <p className="ca-anchor-num">
-            <Amount n={now.counts.records ? t.ownSpend : undefined} />
+            <Amount n={now.counts.records ? t.ownSpend : undefined} large />
           </p>
           <p className="ca-anchor-caption">Your funded share, less your refunds, plus posted finance costs.</p>
           <div className="ca-delta">

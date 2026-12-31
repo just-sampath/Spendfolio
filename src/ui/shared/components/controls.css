@@ -2,8 +2,8 @@
    these are the only definitions of the core control treatment. */
 button,input,select,textarea {font:inherit;color:inherit}
 /* iPhone zooms the page into a field with text smaller than 16px. */
-input,select,textarea {font-size:16px}
-@media(min-width:768px) {input,select,textarea {font-size:.875rem}}
+input,select,textarea {font-size:var(--text-16)}
+@media(min-width:768px) {input,select,textarea {font-size:var(--text-14)}}
 button {border:0;cursor:pointer}
 button:disabled {opacity:.55;cursor:not-allowed}
 button,summary,input,select,textarea {touch-action:manipulation}
@@ -26,16 +26,16 @@ input[type=radio] {width:20px;height:20px;min-height:0;accent-color:var(--link);
 .button,.icon-button {
   display:inline-flex;align-items:center;justify-content:center;gap:8px;
   min-height:var(--touch-size);border:1px solid var(--line-2);border-radius:var(--corner-control);
-  background:var(--key);color:var(--ink);font-size:.86rem;font-weight:720;line-height:1.22;
+  background:var(--key);color:var(--ink);font-size:var(--text-14);font-weight:600;line-height:1.22;
   text-align:center;text-wrap:pretty;transition:background-color .14s ease,border-color .14s ease,transform var(--key-time) ease;
 }
 .button {padding:9px 15px;white-space:normal}
 .icon-button {min-width:var(--touch-size);padding:0;gap:0}
-.button.small {padding:6px 11px;font-size:.78rem}
+.button.small {padding:6px 11px;font-size:var(--text-12)}
 .button:not(.plain):enabled:hover,.icon-button:not(.plain):enabled:hover {background:var(--well);border-color:var(--muted)}
 .button:not(.plain):enabled:active,.icon-button:not(.plain):enabled:active {transform:translateY(1px)}
 .button.primary,.button.card-pay,.button.mobile-add {
-  background:var(--action);border-color:var(--action-edge);color:var(--action-ink);font-weight:770
+  background:var(--action);border-color:var(--action-edge);color:var(--action-ink);font-weight:600
 }
 .button:is(.primary,.card-pay,.mobile-add):enabled:hover {background:var(--action-hover);border-color:var(--action-edge)}
 .button.danger {background:var(--error-bg);border-color:var(--error);color:var(--error)}
@@ -45,46 +45,46 @@ input[type=radio] {width:20px;height:20px;min-height:0;accent-color:var(--link);
 .button:disabled,.icon-button:disabled {opacity:.65}
 .text-button {
   display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:var(--touch-size);
-  padding:6px 3px;background:transparent;color:var(--link);font-size:.82rem;font-weight:730;text-align:left;
+  padding:6px 3px;background:transparent;color:var(--link);font-size:var(--text-13);font-weight:600;text-align:left;
 }
 .text-button:enabled:hover {text-decoration:underline;text-underline-offset:3px}
 .segmented {
   display:flex;align-items:center;gap:3px;width:fit-content;max-width:100%;overflow:auto;
-  border:1px solid var(--line);background:var(--well);padding:3px;border-radius:calc(var(--corner-control) + 2px);margin-bottom:12px;scrollbar-width:thin;
+  border:1px solid var(--line);background:var(--well);padding:3px;border-radius:var(--corner-control);margin-bottom:12px;scrollbar-width:thin;
 }
 .segmented button {
   display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:var(--touch-size);
   background:transparent;border:1px solid transparent;border-radius:var(--corner-small);
-  padding:7px 12px;white-space:nowrap;font-size:.83rem;font-weight:690;color:var(--soft-ink);
+  padding:7px 12px;white-space:nowrap;font-size:var(--text-13);font-weight:600;color:var(--soft-ink);
 }
-.segmented button[aria-pressed=true] {background:var(--ink);color:var(--panel);border-color:var(--ink);font-weight:760}
+.segmented button[aria-pressed=true] {background:var(--ink);color:var(--panel);border-color:var(--ink)}
 .segmented button[aria-pressed=false]:enabled:hover {background:var(--panel)}
-.field {display:flex;flex-direction:column;gap:5px;min-width:0;font-size:.81rem}
-.field>span {font-weight:720;color:var(--soft-ink)}
-.field small {line-height:1.38;font-size:.75rem}
+.field {display:flex;flex-direction:column;gap:5px;min-width:0;font-size:var(--text-13)}
+.field>span {font-weight:600;color:var(--soft-ink)}
+.field small {line-height:1.38;font-size:var(--text-12)}
 .form-set {min-width:0;display:grid;gap:5px;border:1px solid var(--line);border-radius:var(--corner-control);padding:8px 10px;background:var(--well)}
-.form-set-head {display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--soft-ink);font-weight:720;font-size:.81rem}
+.form-set-head {display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--soft-ink);font-weight:600;font-size:var(--text-13)}
 .form-set-head>span {display:flex;align-items:center;gap:5px}
 .form-set small {display:block;margin-top:2px}
 .form-details {min-width:0;border:1px solid var(--line);border-radius:var(--corner-control);padding:0 10px;background:var(--well)}
-.form-details>summary {display:flex;align-items:center;justify-content:space-between;gap:8px;list-style:none;cursor:pointer;min-height:var(--touch-size);font-size:.82rem;font-weight:720;color:var(--soft-ink)}
+.form-details>summary {display:flex;align-items:center;justify-content:space-between;gap:8px;list-style:none;cursor:pointer;min-height:var(--touch-size);font-size:var(--text-13);font-weight:600;color:var(--soft-ink)}
 .form-details>summary::-webkit-details-marker {display:none}
 .form-details>summary:hover {color:var(--ink)}
 .form-details .form-grid,.form-details .field {padding-bottom:8px}
 .form-details .form-grid .field {padding-bottom:0}
 .form-details>summary>svg:last-child {transition:transform var(--key-time) ease-out}
 .form-details[open]>summary>svg:last-child {transform:rotate(180deg)}
-.check {display:flex;align-items:center;font-size:.82rem;font-weight:610}
+.check {display:flex;align-items:center;font-size:var(--text-13);font-weight:500}
 .check input {flex-shrink:0}
 .check-grid {border:1px solid var(--line-2);border-radius:var(--corner-control);display:flex;align-items:center;flex-wrap:wrap}
-.check-grid legend {font-size:.78rem;font-weight:730}
+.check-grid legend {font-size:var(--text-12);font-weight:600}
 
 .check {min-height:44px;gap:9px;line-height:1.35;cursor:pointer}
 .check:has(input:disabled) {cursor:default;color:var(--muted)}
 .check-grid {gap:2px 16px;padding:3px 9px}
 input[type=checkbox] {
   appearance:none;display:inline-grid;place-content:center;inline-size:22px;block-size:22px;min-height:22px;
-  padding:0;margin:0;border:1px solid var(--muted);border-radius:5px;background:var(--panel);
+  padding:0;margin:0;border:1px solid var(--muted);border-radius:var(--corner-small);background:var(--panel);
   vertical-align:middle;flex:none;cursor:pointer;
 }
 input[type=checkbox]::after {
@@ -104,16 +104,16 @@ input[type=checkbox]:disabled {opacity:.55;cursor:not-allowed}
 }
 
 
-:is(.account-kind-select,.native-picker) {background:var(--key);font-weight:650;cursor:pointer}
+:is(.account-kind-select,.native-picker) {background:var(--key);cursor:pointer}
 @supports(appearance:base-select) {
   :is(.account-kind-select,.native-picker),:is(.account-kind-select,.native-picker)::picker(select) {appearance:base-select}
   :is(.account-kind-select,.native-picker)::picker(select) {
-    background:var(--panel);color:var(--ink);border:1px solid var(--line-2);border-radius:9px;
+    background:var(--panel);color:var(--ink);border:1px solid var(--line-2);border-radius:var(--corner-control);
     box-shadow:0 8px 28px var(--shadow);padding:5px;margin-block-start:3px;
   }
-  :is(.account-kind-select,.native-picker) optgroup {color:var(--muted);font-weight:730;font-size:.75rem}
-  :is(.account-kind-select,.native-picker) option {color:var(--ink);min-block-size:44px;font-size:.88rem;padding-inline:9px;border-radius:6px}
-  :is(.account-kind-select,.native-picker) option:checked {background:var(--well);font-weight:750}
+  :is(.account-kind-select,.native-picker) optgroup {color:var(--muted);font-weight:600;font-size:var(--text-12)}
+  :is(.account-kind-select,.native-picker) option {color:var(--ink);min-block-size:44px;font-size:var(--text-14);padding-inline:9px;border-radius:var(--corner-small)}
+  :is(.account-kind-select,.native-picker) option:checked {background:var(--well)}
   :is(.account-kind-select,.native-picker) option:is(:hover,:focus-visible) {background:var(--accent-bg)}
   :is(.account-kind-select,.native-picker) option::checkmark {color:var(--link)}
 }

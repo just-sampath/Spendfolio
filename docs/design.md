@@ -8,6 +8,14 @@ Spendfolio uses one visual language across the private book: a quiet reading sur
 - **Putting things right:** a corrected or reversed entry stays in the journal, struck through and marked. A deleted entry leaves every balance, bill and total at once, waits under Recently deleted at the end of Activity, and can be restored for 30 days. It comes back as it was: on the same side of a bill’s close, against the same bill, debts and renewal date. An entry whose purchase is also deleted waits until that purchase is back. Totals leave out an entry that was corrected or taken back on its own date, together with the posting that cancels it, under every filter. A refund counts under its purchase’s merchant and tags unless it was given a merchant of its own, and so does an entry reversed on a later day. Before a new closing date is saved, the form names what it takes off the bill, and the right date puts that back. A saved valuation or balance check is marked when its posting is deleted, corrected or reversed. Its record stays sealed in the vault after that, for the book's own history. A statement can be corrected, dates included, or withdrawn.
 - **Privacy:** the vault, backup, restore and Quick Unlock keep all data on the device. No simulated balances, automatic postings or sync. The only new localStorage entry is a non-financial appearance preference. The two Reddit Sans variable families are OFL-1.1, bundled as local WOFF2 assets and included in the existing offline precache.
 
+## Type, corners and selection
+
+- `tokens.css` holds the only text sizes: 12, 13, 14, 16, 20 and 28px. A large figure uses `<Money large>`, which sizes itself to its card. Weights are 400, 500 and 600, with 700 only for large figures. Selecting something never changes its weight.
+- Nothing is smaller than 12px, and text does not shrink on a phone. Phone fields use 16px so that the page does not zoom.
+- An amount never breaks across lines. The label or button beside it wraps.
+- Corners are 7, 10 or 15px, or a full pill. An inner corner is the outer one less the padding between them.
+- Every panel heading row has the same minimum height, with or without a button.
+
 ## Verification
 
 Use the fast type/lint/format, rendered form saves and financial checks during iteration. Do not rerun a complete suite per edit. Tests exercise rendered form saves, corrections, statement and loan flows, encrypted backup and restore, and Quick Unlock with a simulated authenticator. No automated test covers layout, touch, pen or the on-screen keyboard, so look at a visible change in a browser. Representative screenshots are from the synthetic book, not an artwork or a prototype.

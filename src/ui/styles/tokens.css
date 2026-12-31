@@ -14,7 +14,12 @@
   --figures:"Reddit Sans Condensed Variable",var(--text);
   --display:var(--text);
   --key-time:100ms;
-  --touch-size:44px; --corner-small:7px; --corner-control:10px; --corner-panel:15px;
+  --touch-size:44px;
+  /* The only corners. An inner corner is the outer one less the padding between them. */
+  --corner-small:7px; --corner-control:10px; --corner-panel:15px; --corner-pill:99px;
+  /* The only text sizes: labels, notes, body, headings, totals and page titles. Large figures
+     use .money.large. Weights are 400, 500 and 600, and 700 only for large figures. */
+  --text-12:.75rem; --text-13:.8125rem; --text-14:.875rem; --text-16:1rem; --text-20:1.25rem; --text-28:1.75rem;
   --space-xs:4px; --space-sm:8px; --space-md:12px; --space-lg:16px; --space-xl:24px;
   --feature-surface:#23443b; --feature-ink:#f5fbf7; --feature-muted:#c5dfd1; --feature-line:#628276; --feature-well:#31584d; --feature-link:#f7d77c;
 }
