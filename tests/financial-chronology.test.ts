@@ -57,6 +57,59 @@ for (const type of ['reconcile', 'adjustment', 'valuation'] as const) {
   }
 }
 
+for (const type of ['reconcile', 'adjustment', 'valuation'] as const) {
+  const later = { id: 'later', type: 'transfer', day: latestDay, from: 'other', to: 'checked', amount: 200_00 }
+  const early = { ...balanceCheck(type, olderDay), id: 'early' }
+  const kind = type === 'valuation' ? 'investment' : 'bank'
+  for (const [how, cancel] of [
+    ['deleted', { type: 'delete', day: '2026-12-12' }],
+    ['taken back on its own date', { type: 'reversal', day: latestDay }],
+    ['corrected to an earlier date', { type: 'correct', day: '2026-12-12' }],
+  ] as const) {
+    test(`${type}: a later movement that was ${how} no longer blocks a balance check`, async () => {
+      const book = await checkedBook(kind)
+      await book.run(later)
+      await assert.rejects(book.run(early), /latest movement/)
+      const replacement =
+        cancel.type === 'correct'
+          ? { ...later, id: 'cancel:corrected', day: olderDay, label: 'Right date', amount: 50_00 }
+          : undefined
+      await book.run({ ...cancel, id: 'cancel', entry: 'later', ...(replacement ? { replacement } : {}) })
+      const before = initialBalance + (replacement?.amount ?? 0)
+      assert.equal(await book.balance('checked'), before)
+      await book.run(early)
+      const check = await book.ledger.document<Reconciliation>('early')
+      assert.deepEqual([check?.before, check?.change, check?.reported], [before, newBalance - before, newBalance])
+      assert.equal(await book.balance('checked'), newBalance)
+      await book.restorable()
+      if (cancel.type !== 'delete') return
+      // Bringing the movement back adds it after the check, on its own date.
+      await book.run({ type: 'restore', day: '2026-12-12', entry: 'later' })
+      assert.equal(await book.balance('checked'), newBalance + 200_00)
+      await assert.rejects(book.run({ ...early, id: 'again' }), /latest movement/)
+      await book.restorable()
+    })
+  }
+
+  test(`${type}: a later movement still blocks when another was deleted, or when its money came back on another day`, async () => {
+    const mixed = await checkedBook(kind)
+    await mixed.run(later)
+    await mixed.run({ ...later, id: 'kept', day: laterDay, amount: 1 })
+    await mixed.run({ type: 'delete', day: '2026-12-12', entry: 'later' })
+    await assert.rejects(mixed.run(early), /latest movement/)
+
+    const returned = await checkedBook(kind)
+    await returned.run({ ...later, day: laterDay })
+    await returned.run({ type: 'reversal', day: latestDay, entry: 'later' })
+    assert.equal(await returned.balance('checked'), initialBalance)
+    await assert.rejects(returned.run(early), /latest movement/)
+    // On the day the money came back, nothing is later any more.
+    await returned.run({ ...early, day: latestDay })
+    assert.equal(await returned.balance('checked'), newBalance)
+    await returned.restorable()
+  })
+}
+
 test('a zero-difference check cannot establish an older checkpoint across a month boundary', async () => {
   const book = await checkedBook('bank')
   await book.run({ type: 'transfer', day: laterDay, from: 'checked', to: 'other', amount: 200_00 })

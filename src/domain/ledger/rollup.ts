@@ -1,5 +1,5 @@
 import type { Entry, Id, Reader, Rollup } from '../model'
-import { sum } from '../math'
+import { addDays, LAST_DAY, sum } from '../math'
 import { baseKind, cardDelta, direction, isPayment, paidCard } from '../statements'
 import { statementEmiUndoKinds } from './kinds'
 
@@ -76,9 +76,19 @@ export async function balanceAt(reader: Reader, months: string[], account: Id, c
   return sum(days.filter(([day]) => day <= close).map(([, delta]) => delta))
 }
 
+/** Leaves out an entry that was taken back on its own date, with the posting that
+ * cancels it: neither moved the balance. Money that came back on another day did. */
+function realMovements(entries: readonly Entry[]) {
+  const days = new Map(entries.map((e) => [e.id, e.day]))
+  return entries.filter((e) => days.get((e.kind === 'reversal' ? e.linked : e.voided?.by) ?? '') !== e.day)
+}
 export async function balanceAtOrAfterLastMovement(reader: Reader, months: string[], account: Id, date: string) {
   const days = await accountDays(reader, months, account)
   // The rollup keeps a date key even when several movements on that day net to zero.
-  if (days.some(([day]) => day > date)) return undefined
+  if (
+    days.some(([day]) => day > date) &&
+    realMovements(await reader.movements(account, addDays(date), LAST_DAY)).length
+  )
+    return undefined
   return sum(days.map(([, delta]) => delta))
 }
