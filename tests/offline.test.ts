@@ -181,7 +181,7 @@ test('activation after worker restart only cleans predecessors, not a newer inst
   const waiting=start(second,origin,storage);await waiting.run('install')
   let release!:()=>void,started!:()=>void
   const gate=new Promise<void>(done=>{release=done}),pendingFetch=new Promise<void>(done=>{started=done})
-  const next=start(third,origin,storage,{gate,started})
+  const next=start(third,origin,storage,{gate,started,waiting:true})
   const installing=next.run('install')
   await pendingFetch
   assert.equal(storage.has(cacheName(third.source)),true)
@@ -265,6 +265,31 @@ test('an activating release takes back its lost files only from exact copies, an
   assert.equal(await part.next.message('offline-files'),false)
   assert.equal(await body((await part.next.fetch(origin+'assets/app.js'))!),'second')
   assert.equal(await part.next.message('offline-files'),true)
+})
+test('an older release that was kept goes once the new one is whole again, so a later release fits',async()=>{
+  const release=(name:string)=>build({'index.html':name,['assets/app-'+name+'.js']:name,'assets/same.js':'same'})
+  const first=await release('one'),second=await release('two'),third=await release('three')
+  // Room for two releases, and for one more file.
+  const options={quota:2*(first.assets.length+1)+1},lost=origin+'assets/app-two.js'
+  for(const how of ['repair','use'] as const){
+    const storage=new Map<string,Map<string,Stored>>(),live=start(first,origin,storage,options)
+    await live.run('install');await live.run('activate')
+    const next=start(second,origin,storage,options);await next.run('install')
+    storage.get(cacheName(second.source))!.delete(lost);await next.run('activate')
+    assert.equal(await next.message('offline-files'),false);assert.equal(storage.has(cacheName(first.source)),true,'the older release stays')
+    if(how==='repair'){
+      // Another release may be about to use one of the stored caches.
+      const busy=start(second,origin,storage,{...options,waiting:true})
+      assert.equal(await busy.message('repair-offline-files'),true);assert.equal(storage.has(cacheName(first.source)),true)
+      assert.equal(await next.message('repair-offline-files'),true)
+    }else{
+      assert.equal(await body((await next.fetch(lost))!),'two')
+      assert.equal(await next.message('offline-files'),true)
+    }
+    assert.deepEqual([...storage.keys()],[cacheName(second.source)]);assert.equal(await next.message('offline-files'),true)
+    const later=start(third,origin,storage,{...options,active:true})
+    await later.run('install');await later.run('activate');assert.equal(await later.message('offline-files'),true)
+  }
 })
 test('failed new installation releases only its own staging space; a valid later release fits',async()=>{
   const first=await build({'index.html':'first','assets/app.js':'first','assets/extra.js':'extra'})
