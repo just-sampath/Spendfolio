@@ -1,21 +1,19 @@
 import { useId } from 'react'
-import { FileText, ListChecks, RefreshCw, Undo2 } from 'lucide-react'
-import { dateName, fmt } from '../../../domain/math'
-import { cycleKeys } from '../../../domain/statement-reconciliation'
-import { issuerNames } from '../../../domain/statement-import'
-import { Badge } from '../../shared/components/panels'
+import { FileText, RefreshCw, Undo2 } from 'lucide-react'
 import { Modal } from '../../shared/components/dialog'
 import { ReadNotice } from '../../shared/components/reading'
 import { StatementEvidence } from './statement-evidence'
 import { StatementValidate } from './statement-validate'
 import { DiscardDraft } from '../../shared/components/discard-dialog'
 import { StatementDraftContext } from './statement-drafts'
-import { statusNames, format, signed, day } from './review-labels'
+import { signed, day } from './review-labels'
 import type { StatementReviewProps } from './use-statement-review'
 import { useStatementReview } from './use-statement-review'
 import { UndoImport } from './undo-import'
 import { OpeningBox } from './opening-box'
 import { CycleForm } from './cycle-form'
+import { ReviewSummary } from './review-summary'
+import { ConfirmedCycle } from './confirmed-cycle'
 import { RowEditor } from './row-editor'
 import { MoveNext } from './move-next'
 import { BillBox } from './bill-box'
@@ -114,49 +112,14 @@ function StatementReview({
         }
       >
         <div className="entry-form statement-review">
-          <header className="review-deck">
-            <div className="review-deck-context">
-              <span className="eyebrow">
-                <ListChecks size={15} /> STATEMENT REVIEW
-              </span>
-              <Badge tone={r?.status === 'reconciled' ? 'green' : 'amber'}>
-                {reviewed?.undone
-                  ? 'Undone'
-                  : view?.provisionalCycle
-                    ? 'Validate'
-                    : r
-                      ? statusNames[r.status]
-                      : 'Staged only'}
-              </Badge>
-            </div>
-            <h3>{issuerNames[item.data.issuer]}</h3>
-            <p>
-              {cardName} <span aria-hidden="true">·</span>{' '}
-              {cycle
-                ? dateName(cycle.start) + ' – ' + dateName(cycle.close, true)
-                : item.data.rows.length + ' source rows'}
-            </p>
-            <dl className="review-meters">
-              <div>
-                <dt>Printed total due</dt>
-                <dd>{format(item.data.printed.totalDue)}</dd>
-              </div>
-              <div>
-                <dt>Ledger due at close</dt>
-                <dd>{r?.ledger ? fmt(Math.max(0, -r.ledger.closingSigned)) : 'Not checked'}</dd>
-              </div>
-              <div>
-                <dt>Closing difference</dt>
-                <dd>
-                  {r?.ledger?.closingDifference !== undefined ? signed(r.ledger.closingDifference) : 'Not checked'}
-                </dd>
-              </div>
-              <div>
-                <dt>Left to pay</dt>
-                <dd>{r?.bill?.remaining !== undefined ? fmt(r.bill.remaining) : 'Bill not attached'}</dd>
-              </div>
-            </dl>
-          </header>
+          <ReviewSummary
+            statement={item}
+            cardName={cardName}
+            report={r}
+            cycle={cycle}
+            undone={reviewed?.undone}
+            provisional={view?.provisionalCycle}
+          />
           <div className="review-data-nav" aria-label="Statement review view">
             <Button
               tone={!showSource ? 'primary' : 'secondary'}
@@ -243,30 +206,14 @@ function StatementReview({
                     cancel={editCycle ? () => setEditCycle(false) : undefined}
                   />
                 ) : (
-                  <section className="review-cycle" aria-label="Confirmed cycle">
-                    <span className="review-step">01</span>
-                    <div>
-                      <strong>
-                        {view.provisionalCycle ? 'Billing dates from the statement' : 'Billing cycle confirmed'}
-                      </strong>
-                      <p>
-                        {day(cycle.start)} to {day(cycle.close)} · Due {day(cycle.due)}
-                      </p>
-                    </div>
-                    {view.provisionalCycle && (
-                      <Button size="compact" disabled={reviewDisabled} onClick={() => setEditCycle(true)}>
-                        Review billing dates
-                      </Button>
-                    )}
-                    {view.review &&
-                      !view.review.bill &&
-                      !view.review.decisions.length &&
-                      cycleKeys.some((k) => !item.data.period[k]) && (
-                        <Button size="compact" onClick={() => setEditCycle(true)} disabled={reviewDisabled}>
-                          Edit dates
-                        </Button>
-                      )}
-                  </section>
+                  <ConfirmedCycle
+                    cycle={cycle}
+                    provisional={view.provisionalCycle}
+                    review={view.review}
+                    period={item.data.period}
+                    disabled={reviewDisabled}
+                    edit={() => setEditCycle(true)}
+                  />
                 )}
                 {cycle && !editCycle && (
                   <>

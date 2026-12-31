@@ -7,6 +7,7 @@ import { readStatementTaxChoices } from '../../../domain/statement-reconciliatio
 import { statementTime } from '../../../domain/statement-validation'
 import { Field } from '../../shared/components/panels'
 import { useStatementDraft } from './statement-drafts'
+import { taxAction } from './commands/issuer'
 import { date, rowTime, choiceId, DateTime } from './statement-issuer'
 import type { Props } from './statement-issuer'
 import { Button } from '../../shared/components/button'
@@ -38,21 +39,7 @@ export function IssuerTax({ ledger, view, row, disabled, act }: Props & { ledger
     setBusy(true)
     try {
       await act(
-        {
-          type: 'review',
-          action: {
-            type: 'post',
-            rows: [{ row: row.id }],
-            posting: {
-              kind: 'emi-tax',
-              day: row.day,
-              time,
-              ...(filled ? { timeFilled: true as const } : {}),
-              label: 'Issuer GST on EMI interest',
-              ...(choice ? { plan: choice.plan.id, installment: choice.installment.id } : {}),
-            },
-          },
-        },
+        taxAction({ row: row.id, day: row.day, time, filled, earlier: choice }),
         'GST verified on its printed date and kept on this statement.',
       )
     } finally {

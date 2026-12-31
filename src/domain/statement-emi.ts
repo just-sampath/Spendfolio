@@ -2,7 +2,7 @@ import type { ActualBill, CardComponents, Claim, Day, Entry, Id, Installment, Pa
 import { billTotal, estimateCardEmi, expectedRow, taxOn } from './card-emi'
 import { addMonths, integer, key, label, money, must, validDay } from './math'
 import { canonicalIssuerReference, unsupportedStatementType, emiEligibilityText } from './statement-import'
-import type { ParsedStatement, StatementImport, StatementImportRow } from './statement-import'
+import type { ParsedStatement, StatementImport, StatementImportRow, StatementIssuer } from './statement-import'
 import type { ReviewRowRef } from './statement-reconciliation'
 import { cardDelta } from './statements'
 
@@ -32,6 +32,13 @@ export function validIssuerTerms(terms: IssuerPlanInput) {
     terms.taxBps <= 10000 &&
     terms.fee >= 0,
   )
+}
+/** Issuers whose purchase can be confirmed as turned into an EMI from the statement. */
+export const convertsToEmi = (issuer: StatementIssuer) => ['hdfc', 'scapia', 'slice'].includes(issuer)
+/** A split can be recorded only when it bills principal and adds up to the printed amount.
+ * The limit is the most principal that can be billed. */
+export function splitsPrintedAmount(actual: CardComponents | undefined, amount: number, limit = Infinity) {
+  return Boolean(actual && actual.principal > 0 && billTotal(actual) === amount && actual.principal <= limit)
 }
 type IssuerSource = StatementImport | ParsedStatement
 type Issuer = 'hdfc' | 'scapia' | 'slice'
@@ -759,7 +766,7 @@ export function confirmedIssuerPlan(
 export function statementConversionEvidence(source: IssuerSource, row: StatementImportRow) {
   if (
     row.direction !== 'credit' ||
-    !['hdfc', 'scapia', 'slice'].includes(dataOf(source).issuer) ||
+    !convertsToEmi(dataOf(source).issuer) ||
     emiEligibilityText(row.description) ||
     unsupportedStatementType(row) ||
     row.kind === 'cashback' ||
@@ -855,7 +862,7 @@ export function conversionCandidates(
     card = cardOf(source)
   if (
     !card ||
-    !['hdfc', 'scapia', 'slice'].includes(issuer) ||
+    !convertsToEmi(issuer) ||
     row.direction !== 'credit' ||
     unsupportedStatementType(row) ||
     row.kind === 'cashback' ||

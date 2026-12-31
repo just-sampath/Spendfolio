@@ -3,7 +3,6 @@ import { ReadNotice, useRead } from '../../shared/components/reading'
 import { importStatus } from '../../../data/statement-import-status'
 import { useState } from 'react'
 import { ArrowUpFromLine } from 'lucide-react'
-import { dateName } from '../../../domain/math'
 import { issuerNames, newestImports } from '../../../domain/statement-import'
 import type { StatementImport } from '../../../domain/statement-import'
 import { Badge, Panel } from '../../shared/components/panels'
@@ -14,8 +13,9 @@ import type { Statement } from '../../../domain/model'
 import { SavedReview } from './saved-review'
 import { ImportDialog } from './import-dialog'
 import { Button } from '../../shared/components/button'
+import { day as reviewDate } from './review-labels'
+import { discardImportCommand } from './commands/staging'
 
-const reviewDate = (day?: string) => (day ? dateName(day, true) : 'Not read')
 const pageSize = 6
 
 function StagedImport({
@@ -100,13 +100,7 @@ export function CardStatementImports({
   async function discardImport() {
     if (!discard) return
     await save(
-      () =>
-        ledger.command({
-          ...operation(discard.id),
-          type: 'statement-import-discard',
-          label: 'Discard staged credit card PDF',
-          importId: discard.id,
-        }),
+      () => ledger.command(discardImportCommand(operation(discard.id), discard.id)),
       () => {
         setDiscard(undefined)
         read.again()

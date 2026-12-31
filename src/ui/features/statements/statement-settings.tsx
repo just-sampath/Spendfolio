@@ -11,6 +11,7 @@ import { ReadNotice, useRead } from '../../shared/components/reading'
 import type { ScreenProps } from '../../shared/types'
 import { Button } from '../../shared/components/button'
 import { NumberInput, Select, TimeInput } from '../../shared/components/inputs'
+import { closingPreferenceCommand, importPreferencesCommand } from './commands/staging'
 
 export function StatementImportPreferences({
   ledger,
@@ -50,13 +51,7 @@ export function StatementImportPreferences({
       tolerance: minutes,
     }
     await submit(
-      () =>
-        ledger.command({
-          ...operation(preferences),
-          type: 'statement-preferences',
-          label: 'Statement import settings',
-          preferences,
-        }),
+      () => ledger.command(importPreferencesCommand(operation(preferences), preferences)),
       () => {
         setStored(preferences)
         saved('Statement import defaults saved to this book.')
@@ -140,14 +135,7 @@ export function CardClosingPreference({
     e.preventDefault()
     if (pending || needsIssuer || value === recorded) return
     await submit(
-      () =>
-        ledger.command({
-          ...operation([card.id, value]),
-          type: 'card-closing-preference',
-          label: 'Update closing date preference',
-          card: card.id,
-          ...(value === 'default' ? {} : { nextBill: value === 'next' }),
-        }),
+      () => ledger.command(closingPreferenceCommand(operation([card.id, value]), card.id, value)),
       () => {
         saved('Closing date preference saved. Recorded bills are unchanged.')
       },

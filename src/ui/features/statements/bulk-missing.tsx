@@ -1,20 +1,21 @@
 import { bulkDefaults, sameShop } from '../../../domain/statement-choices'
-import { isTime, dateName, fmt } from '../../../domain/math'
+import { fmt } from '../../../domain/math'
 import { useState } from 'react'
 import type { Catalog } from '../../../domain/model'
 import type { StatementImport } from '../../../domain/statement-import'
 import { normalizeMerchant } from '../../../domain/statement-validation'
 import type { BulkStatementRow } from '../../../domain/statement-session'
 import type { StatementValidation } from '../../../domain/statement-validation'
-import { Field } from '../../shared/components/panels'
 import { Modal } from '../../shared/components/dialog'
 import { useStatementDraft } from './statement-drafts'
-import { pageSize, rowNumber, displayTime, printedTime } from './review-labels'
+import { pageSize, rowNumber } from './review-labels'
 import type { ValidatedRow } from './review-labels'
 import { Button } from '../../shared/components/button'
-import { Select, TextInput, Tick, TimeInput } from '../../shared/components/inputs'
+import { Tick } from '../../shared/components/inputs'
+import { BulkRow } from './bulk-row'
+import { bulkRows } from './commands/bulk'
+import type { BulkDraft } from './commands/bulk'
 
-type Draft = { checked: boolean; time: string; name: string; category: string; timeFilled: boolean }
 export function BulkMissing({
   items,
   statement,
@@ -51,7 +52,7 @@ export function BulkMissing({
     preferences,
     defaultTime,
   )
-  const [overrides, setOverrides] = useStatementDraft<Record<string, Partial<Draft>>>('bulk', 'rows', {})
+  const [overrides, setOverrides] = useStatementDraft<Record<string, Partial<BulkDraft>>>('bulk', 'rows', {})
   const drafts = Object.fromEntries(rows.map(({ row }) => [row.id, { ...defaults[row.id], ...overrides[row.id] }]))
   const [ticked, setLink] = useStatementDraft('bulk', 'link', unlinked > 0 && !warning, false)
   const link = unlinked > 0 && ticked
@@ -63,12 +64,12 @@ export function BulkMissing({
   const selected = rows.filter((x) => drafts[x.row.id].checked)
   const currentSum = selected.reduce((n, x) => n + (x.row.direction === 'credit' ? -x.row.amount : x.row.amount), 0)
   const enabled = !busy && !disabled
-  function editRows(ids: string[], edit: Partial<Draft>) {
+  function editRows(ids: string[], edit: Partial<BulkDraft>) {
     setOverrides((previous) => {
       const next = { ...previous }
       for (const row of ids) {
         const changes = { ...previous[row], ...edit }
-        for (const field of Object.keys(changes) as (keyof Draft)[])
+        for (const field of Object.keys(changes) as (keyof BulkDraft)[])
           if (changes[field] === defaults[row][field]) delete changes[field]
         if (Object.keys(changes).length) next[row] = changes
         else delete next[row]
@@ -76,21 +77,18 @@ export function BulkMissing({
       return next
     })
   }
-  const update = (id: string, edit: Partial<Draft>) => editRows([id], edit)
+  const update = (id: string, edit: Partial<BulkDraft>) => editRows([id], edit)
   const applyCategory = (item: (typeof rows)[number], category: string) => {
     editRows(sameShop(rows, item.row), { category })
   }
   const submit = async () => {
     if (!enabled || (!selected.length && !link)) return
-    const invalid = selected.find((x) => {
-      const d = drafts[x.row.id]
-      return !isTime(d.time) || !d.name.trim() || (x.autoKind === 'purchase' && !d.category)
-    })
-    if (invalid) {
-      setPage(Math.floor(rows.findIndex((x) => x.row.id === invalid.row.id) / pageSize))
+    const built = bulkRows(selected, drafts)
+    if ('invalid' in built) {
+      setPage(Math.floor(rows.findIndex((x) => x.row.id === built.invalid) / pageSize))
       setError(
         'Check row ' +
-          rowNumber(invalid.row.id) +
+          rowNumber(built.invalid) +
           '. Selected entries require a name and time; purchases also need a category.',
       )
       return
@@ -98,17 +96,7 @@ export function BulkMissing({
     setBusy(true)
     setError('')
     try {
-      const rowsToAdd = selected.map((x) => {
-        const d = drafts[x.row.id]
-        return {
-          row: x.row.id,
-          time: d.time,
-          name: d.name.trim(),
-          ...(x.autoKind === 'purchase' ? { category: d.category } : {}),
-          ...(d.timeFilled ? { timeFilled: true as const } : {}),
-        }
-      })
-      if (await add(rowsToAdd, link)) close()
+      if (await add(built.rows, link)) close()
       else setError('Nothing was added. Check the review message, then refresh if the book changed.')
     } finally {
       setBusy(false)
@@ -145,111 +133,28 @@ export function BulkMissing({
         )}
         {!!rows.length && (
           <div role="group" aria-label="Entries to add" className="validate-bulk-rows">
-            {rows.slice(start, start + pageSize).map((item) => {
-              const row = item.row,
-                d = drafts[row.id]
-              const sameShop =
-                item.autoKind === 'purchase' &&
-                rows.some(
-                  (x) =>
-                    x.row.id !== row.id &&
-                    x.autoKind === 'purchase' &&
-                    normalizeMerchant(x.row.description) === normalizeMerchant(row.description),
-                )
-              return (
-                <fieldset className="validate-draft" key={row.id}>
-                  <legend>
-                    {row.description} · Row {rowNumber(row.id)}
-                  </legend>
-                  <div className="validate-draft-top">
-                    <Tick
-                      checked={d.checked}
-                      disabled={!enabled}
-                      aria-label={'Add row ' + rowNumber(row.id) + ': ' + row.description}
-                      onChange={(e) => update(row.id, { checked: e.target.checked })}
-                    >
-                      Add row {rowNumber(row.id)}
-                    </Tick>
-                    <span>{dateName(row.day, true)}</span>
-                    <strong className={'validate-amount' + (row.direction === 'credit' ? ' is-credit' : '')}>
-                      {fmt(row.amount)}
-                      {row.direction === 'credit' && ' back'}
-                    </strong>
-                  </div>
-                  <div className="validate-draft-fields">
-                    <Field
-                      label="Time"
-                      hint={
-                        d.timeFilled
-                          ? d.time
-                            ? displayTime(d.time) + ', filled in'
-                            : 'Time is required'
-                          : printedTime(row, statement) === d.time
-                            ? 'Printed by the issuer'
-                            : 'Edited time'
-                      }
-                    >
-                      <TimeInput
-                        aria-label={'Time for ' + row.description + ' on row ' + rowNumber(row.id)}
-                        value={d.time}
-                        onChange={(e) => update(row.id, { time: e.target.value, timeFilled: false })}
-                        disabled={!enabled || !d.checked}
-                        required={d.checked}
-                      />
-                    </Field>
-                    <Field label="Name">
-                      <TextInput
-                        value={d.name}
-                        aria-label={'Name for ' + row.description + ' on row ' + rowNumber(row.id)}
-                        onChange={(e) => update(row.id, { name: e.target.value })}
-                        maxLength={100}
-                        disabled={!enabled || !d.checked}
-                        required={d.checked}
-                      />
-                    </Field>
-                    {item.autoKind === 'purchase' ? (
-                      <Field
-                        label="Category"
-                        hint={
-                          item.preset?.category && item.preset.category !== other
-                            ? 'Used last time for this merchant'
-                            : undefined
-                        }
-                      >
-                        <Select
-                          aria-label={'Category for ' + row.description + ' on row ' + rowNumber(row.id)}
-                          value={d.category}
-                          onChange={(e) => update(row.id, { category: e.target.value })}
-                          disabled={!enabled || !d.checked}
-                          required={d.checked}
-                        >
-                          <option value="">Choose a category</option>
-                          {activeCategories.map((x) => (
-                            <option key={x.id} value={x.id}>
-                              {x.name}
-                            </option>
-                          ))}
-                        </Select>
-                      </Field>
-                    ) : (
-                      <div className="validate-draft-kind">
-                        <span>Entry type</span>
-                        <strong>{item.autoKind === 'fees' ? 'Interest & fees' : 'Cashback'}</strong>
-                      </div>
-                    )}
-                  </div>
-                  {sameShop && d.category && (
-                    <Button
-                      size="compact"
-                      disabled={!enabled || !d.checked}
-                      onClick={() => applyCategory(item, d.category)}
-                    >
-                      Use this category on other rows from this shop
-                    </Button>
-                  )}
-                </fieldset>
-              )
-            })}
+            {rows.slice(start, start + pageSize).map((item) => (
+              <BulkRow
+                key={item.row.id}
+                item={item}
+                draft={drafts[item.row.id]}
+                statement={statement}
+                categories={activeCategories}
+                other={other}
+                enabled={enabled}
+                shared={
+                  item.autoKind === 'purchase' &&
+                  rows.some(
+                    (x) =>
+                      x.row.id !== item.row.id &&
+                      x.autoKind === 'purchase' &&
+                      normalizeMerchant(x.row.description) === normalizeMerchant(item.row.description),
+                  )
+                }
+                update={update}
+                applyCategory={applyCategory}
+              />
+            ))}
           </div>
         )}
         {rows.length > pageSize && (

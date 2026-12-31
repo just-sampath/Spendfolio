@@ -9,15 +9,15 @@ import {
   installmentEvidence,
   installmentParts,
   issuerLoanOpening,
-  statementInstallmentLabel,
+  splitsPrintedAmount,
 } from '../../../domain/statement-emi'
-import type { InstallmentAction } from '../../../domain/statement-session'
 import { statementTime } from '../../../domain/statement-validation'
 import { Field } from '../../shared/components/panels'
 import { errorText } from '../../shared/errors'
 import { useStatementDraft } from './statement-drafts'
 import type { CashText, DraftTerms } from './commands/issuer-terms'
 import { firstPayment, textOf, partValue, termsOf } from './commands/issuer-terms'
+import { adoptAction, installmentAction, installmentPosting } from './commands/issuer'
 import {
   date,
   rowTime,
@@ -87,12 +87,9 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
   const estimate = mode === 'running' ? forecast : match?.expected
   const values = split ?? textOf(estimate ?? emptyComponents()),
     actual = combined ? partValue(values) : parts
-  const validSplit = Boolean(
-    actual &&
-    actual.principal > 0 &&
-    billTotal(actual) === amount &&
-    (mode === 'choose' || (terms && actual.principal <= terms.booked)),
-  )
+  const validSplit =
+    (mode === 'choose' || Boolean(terms)) &&
+    splitsPrintedAmount(actual, amount, mode === 'choose' ? undefined : terms?.booked)
   const activeMode = mode === 'running' || (mode === 'choose' && Boolean(match))
   const enable =
     activeMode &&
@@ -126,44 +123,14 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
       setError(errorText(err))
       return
     }
-    const group = refs.some((x) => x.component !== undefined)
-    const posting: InstallmentAction = {
-      rows: refs,
-      time,
-      ...(filled ? { timeFilled: true as const } : {}),
-      ...(!group ? { components: actual } : {}),
-      ...(left !== undefined ? { remaining: left } : {}),
-    }
+    const posting = installmentPosting({ refs, actual, time, filled, remaining: left })
     if (!match && (mode !== 'running' || !terms)) return
     setBusy(true)
     try {
       if (mode === 'choose' && match)
-        await act(
-          {
-            type: 'review',
-            action: {
-              type: 'post',
-              rows: refs,
-              posting: {
-                kind: 'emi',
-                day: row.day,
-                label: statementInstallmentLabel(match.plan.name, match.index),
-                plan: match.plan.id,
-                installment: match.installment.id,
-                time,
-                ...(filled ? { timeFilled: true as const } : {}),
-                ...(!group ? { components: actual } : {}),
-                ...(left !== undefined ? { remaining: left } : {}),
-              },
-            },
-          },
-          'Actual installment recorded and verified.',
-        )
+        await act(installmentAction(match, row.day, posting), 'Actual installment recorded and verified.')
       else if (mode === 'running' && terms)
-        await act(
-          { type: 'adopt', terms, posting, openingChecked: true },
-          'Existing EMI debt and actual installment recorded.',
-        )
+        await act(adoptAction(terms, posting), 'Existing EMI debt and actual installment recorded.')
     } finally {
       setBusy(false)
     }
