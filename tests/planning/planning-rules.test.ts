@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Book, cardBook, emi, posting, spend } from '../support/book'
 import type { Budget } from '../../src/domain/core/model'
+import { budgetLeft } from '../../src/domain/planning/budgets'
 
 const unbilled=async(b:Book)=>(await b.plan('p')).emiAccount!
 async function converted(){
@@ -49,4 +50,15 @@ test('a budget can be moved to another category or removed',async()=>{
   await b.run({type:'remove-budget',budget:'2026-12:travel'});assert.deepEqual(await budgets(),[['home',5000_00]])
   await assert.rejects(b.run({type:'remove-budget',budget:'2026-12:travel'}),/no longer/);await b.run({type:'remove-budget',budget:'2026-12:home'})
   await b.run(save('food',10_00));assert.deepEqual(await budgets(),[['food',10_00]]);await b.restorable()
+})
+test('what is left of a budget goes below zero once the spending is over it',()=>{
+  const roll={spend:9275_50,categories:{food:3000_00,travel:-200_00}},left=(category:string,amount:number)=>budgetLeft({category,amount},roll)
+  assert.equal(left('food',8500_00),5500_00)
+  assert.equal(left('food',3000_00),0)
+  assert.equal(left('food',2999_99),-1)
+  assert.equal(left('all',8500_00),-775_50)
+  // Refunds larger than the spending leave more than the budget itself.
+  assert.equal(left('travel',1000_00),1200_00)
+  assert.equal(left('home',1000_00),1000_00)
+  assert.equal(budgetLeft({category:'food',amount:1000_00},undefined),1000_00)
 })

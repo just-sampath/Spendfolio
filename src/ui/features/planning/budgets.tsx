@@ -1,4 +1,4 @@
-import { budgetSpent, monthTarget } from '../../../domain/planning/budgets'
+import { budgetLeft, budgetSpent, monthTarget } from '../../../domain/planning/budgets'
 import { ChevronRight, Plus } from 'lucide-react'
 import { fmt, monthEnd, monthName, sum } from '../../../domain/core/math'
 import { Add, Badge, Empty, Money, Panel, Section } from '../../shared/components/panels'
@@ -41,7 +41,8 @@ export function Budgets(p: ScreenProps) {
             <ul className="budget-list">
               {budgets.map((b) => {
                 const c = p.data.catalog.categories.find((c) => c.id === b.category),
-                  spent = budgetSpent(b, roll)
+                  spent = budgetSpent(b, roll),
+                  left = budgetLeft(b, roll)
                 const progress = Math.max(0, Math.min(100, (spent / b.amount) * 100))
                 const label = b.category === 'all' ? 'Overall spending' : (c?.name ?? 'Category')
                 return (
@@ -57,17 +58,9 @@ export function Budgets(p: ScreenProps) {
                         </small>
                       </div>
                     </div>
-                    <div
-                      className={'progress ' + (spent > b.amount ? 'over' : '')}
-                      role="progressbar"
-                      aria-label={label}
-                      aria-valuenow={Math.round(progress)}
-                    >
-                      <span style={{ width: progress + '%' }} />
-                    </div>
                     <div className="budget-actions">
                       <Button
-                        size="compact"
+                        tone="text"
                         aria-label={'Edit ' + label + ' budget'}
                         onClick={() => p.open({ kind: 'budget', id: b.id })}
                       >
@@ -75,7 +68,7 @@ export function Budgets(p: ScreenProps) {
                       </Button>
                       <Button
                         tone="text"
-                        aria-label={'View transactions for ' + label}
+                        aria-label={'View entries for ' + label}
                         onClick={() =>
                           p.navigate('activity', {
                             from: b.month + '-01',
@@ -84,9 +77,20 @@ export function Budgets(p: ScreenProps) {
                           })
                         }
                       >
-                        View transactions <ChevronRight size={15} aria-hidden="true" />
+                        View <ChevronRight size={15} aria-hidden="true" />
                       </Button>
                     </div>
+                    <div
+                      className={'progress ' + (left < 0 ? 'over' : '')}
+                      role="progressbar"
+                      aria-label={label}
+                      aria-valuenow={Math.round(progress)}
+                    >
+                      <span style={{ width: progress + '%' }} />
+                    </div>
+                    <small className={'budget-left ' + (left < 0 ? 'over' : '')}>
+                      {left < 0 ? fmt(-left) + ' over' : fmt(left) + ' left'}
+                    </small>
                   </li>
                 )
               })}

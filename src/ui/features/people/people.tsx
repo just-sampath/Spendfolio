@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { balances } from '../../../data/core/queries'
 import type { Page } from '../../../data/core/repository'
-import type { Obligation } from '../../../domain/core/model'
+import type { Account, Obligation } from '../../../domain/core/model'
 import { dateName, fmt } from '../../../domain/core/math'
 import { Add, Empty, Money, Panel, Section } from '../../shared/components/panels'
 import { ReadNotice, useRead } from '../../shared/components/reading'
@@ -11,6 +11,8 @@ import { useScreenState } from '../../shared/core/screen-history'
 import { QueryRows } from '../entries/list/entry-list'
 import { Button } from '../../shared/components/button'
 
+const owedBy = (person: Account) => person.receivable ?? Math.max(0, person.balance)
+const owedTo = (person: Account) => person.payable ?? Math.max(0, -person.balance)
 const oldestFirst = (a: Obligation, b: Obligation) =>
   a.day.localeCompare(b.day) || a.label.localeCompare(b.label) || a.id.localeCompare(b.id)
 function OpenObligations({
@@ -57,7 +59,8 @@ function OpenObligations({
   return (
     <>
       <ReadNotice read={first} loading="Reading open obligations…" updating="Updating open obligations…" />
-      {current && (
+      {current && !current.items.length && <p className="muted">Nothing to settle.</p>}
+      {current && current.items.length > 0 && (
         <ul className="simple-list aligned" aria-busy={pending || undefined}>
           {current.items.toSorted(oldestFirst).map((obligation) => (
             <li key={obligation.id}>
@@ -142,11 +145,15 @@ export function People(p: ScreenProps) {
                     <span>
                       <strong>{a.name}</strong>
                       <small>
-                        {fmt(a.receivable ?? Math.max(0, a.balance))} to receive ·{' '}
-                        {fmt(a.payable ?? Math.max(0, -a.balance))} to repay
+                        {[
+                          owedBy(a) > 0 && fmt(owedBy(a)) + ' to receive',
+                          owedTo(a) > 0 && fmt(owedTo(a)) + ' to repay',
+                        ]
+                          .filter(Boolean)
+                          .join(', ') || 'Settled'}
                       </small>
                     </span>
-                    <Money value={Math.abs(a.balance)} />
+                    {owedBy(a) > 0 && owedTo(a) > 0 && <Money value={Math.abs(a.balance)} />}
                   </Button>
                 </li>
               ))}
@@ -182,9 +189,12 @@ export function People(p: ScreenProps) {
                   Borrow
                 </Button>
               </div>
-              <p className="caption">
-                What they owe you and what you owe them are listed separately. You can settle either one.
-              </p>
+              <h3 className="list-head">To settle</h3>
+              {owedBy(person) > 0 && owedTo(person) > 0 && (
+                <p className="caption">
+                  What they owe you and what you owe them are listed separately. You can settle either one.
+                </p>
+              )}
               <OpenObligations
                 key={person.id + ':' + p.rev}
                 ledger={p.ledger}
@@ -192,6 +202,7 @@ export function People(p: ScreenProps) {
                 open={p.open}
                 person={person.id}
               />
+              <h3 className="list-head">History</h3>
               <QueryRows
                 ledger={p.ledger}
                 rev={p.rev}

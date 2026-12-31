@@ -4,7 +4,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { DEMO_DATE, DEMO_MONTH, demoBook } from '../../src/data/demo/demo'
 import type { Filters } from '../../src/data/core/queries'
-import { monthEnd } from '../../src/domain/core/math'
+import { dateName, monthEnd, trailingSixMonths } from '../../src/domain/core/math'
 import type { Holding, Plan } from '../../src/domain/core/model'
 import { upcoming } from '../../src/domain/planning/upcoming'
 import { Accounts } from '../../src/ui/features/accounts/accounts'
@@ -124,19 +124,35 @@ test('a month of the report is narrowed only by an end that was entered', () => 
   assert.deepEqual(range('', '2028-02-20'), { from: '2028-02-01', through: '2028-02-20' })
 })
 
+const pressed = (label: string) => (tree: unknown) =>
+  (find(tree as Drawn, (props) => props.children === label).props.onClick as () => void)()
+const chosenDates = (which: 'From' | 'Through', value: string) => (tree: unknown) => {
+  const inputs = [...elements(tree as Drawn)].filter((element) => element.props.type === 'date')
+  ;(inputs[which === 'From' ? 0 : 1].props.onChange as (event: unknown) => void)({ target: { value } })
+}
+
+test('Insights opens on this month, and dates that were chosen reach every view', async () => {
+  const dates = async (steps: ((tree: unknown) => void)[]) =>
+    String(named((await settled(() => Reports(p), steps)).tree, 'Section')[0].props.description).split(',')[0]
+  const month = dateName(DEMO_MONTH + '-01', true) + ' – ' + dateName(monthEnd(DEMO_MONTH), true)
+  const half = dateName(trailingSixMonths(DEMO_MONTH)[0] + '-01', true) + ' – ' + dateName(monthEnd(DEMO_MONTH), true)
+  assert.equal(await dates([]), month)
+  assert.equal(await dates([pressed('Cash flow')]), half)
+  assert.equal(await dates([pressed('Report builder')]), half)
+  const chosen = [pressed('Report builder'), chosenDates('From', '2026-11-05')]
+  const own = dateName('2026-11-05', true) + ' – ' + dateName(monthEnd(DEMO_MONTH), true)
+  assert.equal(await dates([...chosen, pressed('Spending')]), own)
+  assert.equal(await dates([...chosen, pressed('Cash flow')]), own)
+  assert.equal(await dates([...chosen, pressed('Use the usual dates'), pressed('Spending')]), month)
+})
+
 test('a month journal keeps its own end when Through is blank', async () => {
   const opened: (Filters | undefined)[] = []
   const props: ScreenProps = { ...p, navigate: (_, filters) => opened.push(filters) }
-  const through = (value: string) => (tree: unknown) => {
-    const inputs = [...elements(tree as Drawn)].filter((element) => element.props.type === 'date')
-    ;(inputs[1].props.onChange as (event: unknown) => void)({ target: { value } })
-  }
-  const from = (value: string) => (tree: unknown) => {
-    const inputs = [...elements(tree as Drawn)].filter((element) => element.props.type === 'date')
-    ;(inputs[0].props.onChange as (event: unknown) => void)({ target: { value } })
-  }
+  const through = (value: string) => chosenDates('Through', value)
+  const from = (value: string) => chosenDates('From', value)
   const journal = async (steps: ((tree: unknown) => void)[]) => {
-    const { tree } = await settled(() => Reports(props), steps)
+    const { tree } = await settled(() => Reports(props), [pressed('Report builder'), ...steps])
     const buttons = [...elements(tree as Drawn)].filter(
       (element) => element.props.children === 'View entries',
     )

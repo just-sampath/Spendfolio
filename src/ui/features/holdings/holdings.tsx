@@ -23,7 +23,7 @@ export function Holdings(p: ScreenProps) {
   return (
     <>
       <Section
-        title="Holdings."
+        title="Holdings & insurance."
         description="You enter these values yourself."
         action={<Add label="New holding account" click={() => p.open({ kind: 'account', entryKind: 'investment' })} />}
       />

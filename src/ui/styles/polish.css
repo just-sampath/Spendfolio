@@ -54,17 +54,18 @@
 .review-detail-grid .switch-list small {font-size:var(--text-12);line-height:1.35;overflow-wrap:anywhere}
 .review-detail-grid .switch-list button:focus-visible {outline-offset:0}
 
-.budget-list .budget-row {padding:11px 0}
+.budget-list:has(>.budget-row) {display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px}
+.budget-list .budget-row {display:grid;grid-column:1/-1;grid-template-columns:subgrid;align-items:center;padding:8px 0 11px}
 .budget-record {display:grid;grid-template-columns:36px minmax(0,1fr);align-items:center;gap:8px}
 .budget-record small {display:block;margin-top:2px}
-.budget-list .budget-row .progress {margin:9px 0 3px}
-.budget-actions {display:flex;justify-content:flex-end;align-items:center;gap:12px;flex-wrap:wrap}
-.budget-actions .text-button {font-size:var(--text-13)}
+.budget-list .budget-row .progress {margin:4px 0}
+.budget-actions {display:flex;justify-content:flex-end;gap:14px}
+.budget-left {justify-self:end;font-variant-numeric:tabular-nums}
+.budget-left.over {color:var(--error);font-weight:600}
 
 @media(min-width:700px){
   .review-detail-grid .schedule-table {overflow-x:auto;scrollbar-width:thin}
   .review-detail-grid .schedule-cols {min-width:590px;padding-inline:8px}
-  .review-detail-grid .schedule-cols>span:last-child {text-align:end}
 }
 @media(max-width:1100px) {
   .review-detail-grid {grid-template-columns:minmax(0,1fr)}
@@ -76,14 +77,19 @@
   .review-detail-grid .switch-list button {grid-template-columns:29px minmax(0,1fr) auto;gap:6px}
   .review-detail-grid .switch-list button .money {grid-column:auto}
   .review-detail-grid .schedule-table .schedule-heading {display:grid;position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;padding:0;margin:0}
-  .review-detail-grid .schedule-table .schedule-cols:not(.schedule-heading) {
-    grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 12px;min-height:0;padding:12px 9px;
-    margin-top:6px;border:1px solid var(--line);border-radius:var(--corner-small);
-  }
-  .review-detail-grid .schedule-table .schedule-cols strong[role=cell] {grid-area:1/1}
-  .review-detail-grid .schedule-table .schedule-cols span[role=cell]:last-child {grid-area:1/2;justify-self:end;text-align:end}
-  .review-detail-grid .schedule-table .schedule-cols span[role=cell][data-label]::before {content:attr(data-label)}
-  .review-detail-grid .schedule-table .schedule-cols span[role=cell]:not(:last-child)::before {display:block;font-size:var(--text-12);color:var(--muted);font-weight:600}
+  /* One line for each instalment: its date, total and status. The date's button covers the row. */
+  .schedule-table .schedule-cols:not(.schedule-heading) {position:relative;grid-template-columns:minmax(0,1fr) auto 72px;gap:0 10px;min-height:56px;padding:4px}
+  .schedule-toggle {display:inline-flex;padding:0 0 0 5px;background:none;color:var(--muted);vertical-align:-2px}
+  .schedule-toggle::after {content:"";position:absolute;inset:0;border-radius:var(--corner-small)}
+  .schedule-toggle:focus-visible {outline:0}
+  .schedule-toggle:focus-visible::after {outline:3px solid var(--focus);outline-offset:-2px}
+  .is-open .schedule-toggle svg {transform:rotate(180deg)}
+  .schedule-cols>.schedule-total {font-weight:600}
+  .schedule-cols>span:last-child .button {position:relative}
+  .schedule-cols>[data-label] {display:none}
+  .is-open>[data-label] {display:grid;grid-template-columns:1fr auto;gap:0 10px;grid-column:1/-1;order:1;padding:7px 0;border-top:1px solid var(--line)}
+  .is-open>[data-label]::before {content:attr(data-label);text-align:left;color:var(--muted)}
+  .is-open>[data-label] small {grid-column:1/-1}
   .review-detail-grid .schedule-cols .button.small {min-height:44px}
 }
 .month-control .month-short {display:none}

@@ -12,14 +12,21 @@ import { useRollupRead } from '../../shared/components/rollup-read'
 import { useScreenState } from '../../shared/core/screen-history'
 import { Button } from '../../shared/components/button'
 import { BalanceBreakdown, MonthReport } from './report-breakdowns'
-import { CashFlow, CategorySpending, ReportFigures, RewardBenefits } from './report-figures'
+import { CashFlow, CategorySpending, OtherFigures, ReportFigures, RewardBenefits } from './report-figures'
 import { ReportScopeForm } from './report-scope-form'
 
 const reportDateLabel = (date: string, emptyLabel: string) =>
   date ? (dayInRange(date) ? dateName(date, true) : 'Date incomplete') : emptyLabel
 
+export type ReportRange = { from: string; through: string }
+/** The dates of a view that nobody has changed: this month, or the six months up to its end. */
+export const usualRange = (month: string, months: 1 | 6): ReportRange => ({
+  from: (months === 1 ? month : trailingSixMonths(month)[0]) + '-01',
+  through: monthEnd(month),
+})
+
 /** One month of the report range. A blank From or Through does not narrow the month. */
-export function journalRange(month: string, range: { from: string; through: string }) {
+export function journalRange(month: string, range: ReportRange) {
   const first = month + '-01',
     last = monthEnd(month)
   return {
@@ -29,11 +36,14 @@ export function journalRange(month: string, range: { from: string; through: stri
 }
 
 export function Reports(p: ScreenProps) {
-  const [view, setView] = useScreenState<'spending' | 'cash' | 'report'>('view', 'report')
-  const [range, setRange] = useScreenState('report-range', () => ({
-    from: trailingSixMonths(p.month)[0] + '-01',
-    through: monthEnd(p.month),
-  }))
+  const [view, setView] = useScreenState<'spending' | 'cash' | 'report'>('view', 'spending')
+  const [openedMonth] = useScreenState('report-month', p.month)
+  // Dates chosen in Report builder apply to every view. Until then each view has its own.
+  const [chosen, setChosen] = useScreenState<ReportRange | undefined>('report-range', undefined)
+  const range = useMemo(
+    () => chosen ?? usualRange(openedMonth, view === 'spending' ? 1 : 6),
+    [chosen, openedMonth, view],
+  )
   const throughValid = dayInRange(range.through)
   const incompleteDate = Boolean((range.from && !dayInRange(range.from)) || (range.through && !throughValid))
   const chartMonth = throughValid ? range.through.slice(0, 7) : p.month
@@ -55,30 +65,40 @@ export function Reports(p: ScreenProps) {
     <>
       <Section
         title="Insights"
+        description={
+          reportDateLabel(range.from, 'Start') +
+          ' – ' +
+          reportDateLabel(range.through, 'End') +
+          (accountIds.length
+            ? ', ' + accountIds.length + (accountIds.length === 1 ? ' account' : ' accounts')
+            : ', all accounts') +
+          (merchant ? ', ' + merchant : '')
+        }
         action={
           <Button disabled={!rolls?.length || read.updating} onClick={exportTotals}>
             <ArrowDownToLine size={17} /> Export totals CSV
           </Button>
         }
       />
-      <div className="segmented insights-tabs" role="group" aria-label="Insight view">
-        {(['spending', 'cash', 'report'] as const).map((v, i) => (
-          <Button tone="bare" key={v} aria-pressed={view === v} onClick={() => setView(v)}>
-            {['Spending', 'Cash flow', 'Report builder'][i]}
+      <div className="toolbar">
+        <div className="segmented insights-tabs" role="group" aria-label="Insight view">
+          {(['spending', 'cash', 'report'] as const).map((v, i) => (
+            <Button tone="bare" key={v} aria-pressed={view === v} onClick={() => setView(v)}>
+              {['Spending', 'Cash flow', 'Report builder'][i]}
+            </Button>
+          ))}
+        </div>
+        {view !== 'report' && (
+          <Button tone="text" onClick={() => setView('report')}>
+            Change dates or accounts
           </Button>
-        ))}
+        )}
       </div>
-      {view !== 'report' && (
-        <p className="caption insights-scope">
-          {reportDateLabel(range.from, 'Start')} – {reportDateLabel(range.through, 'End')},{' '}
-          {accountIds.length ? accountIds.length + ' selected accounts' : 'all accounts'}
-          {merchant ? ', ' + merchant : ''}. Change the scope in Report builder.
-        </p>
-      )}
       {view === 'report' && (
         <ReportScopeForm
           range={range}
-          setRange={setRange}
+          setRange={setChosen}
+          resetRange={chosen && (() => setChosen(undefined))}
           merchant={merchant}
           setMerchant={setMerchant}
           accountIds={accountIds}
@@ -99,17 +119,6 @@ export function Reports(p: ScreenProps) {
       )}
       {view !== 'cash' && figures && <ReportFigures totals={figures} />}
       <div className="insights-results">
-        {view !== 'cash' && figures && (
-          <RewardBenefits savings={figures.rewardSavings} credits={figures.rewardCredits} />
-        )}
-        {view !== 'spending' && (
-          <CashFlow
-            rolls={rolls}
-            month={chartMonth}
-            fromMonth={dayInRange(range.from) ? range.from.slice(0, 7) : undefined}
-            totals={view === 'cash' ? figures : undefined}
-          />
-        )}
         {view !== 'cash' && rolls && (
           <CategorySpending
             rolls={rolls}
@@ -120,6 +129,20 @@ export function Reports(p: ScreenProps) {
             }
           />
         )}
+        <div className="collection">
+          {view !== 'spending' && (
+            <CashFlow
+              rolls={rolls}
+              month={chartMonth}
+              fromMonth={dayInRange(range.from) ? range.from.slice(0, 7) : undefined}
+              totals={view === 'cash' ? figures : undefined}
+            />
+          )}
+          {view !== 'cash' && figures && <OtherFigures totals={figures} />}
+          {view !== 'cash' && figures && (
+            <RewardBenefits savings={figures.rewardSavings} credits={figures.rewardCredits} />
+          )}
+        </div>
       </div>
       {view === 'report' && !incompleteDate && (
         <>

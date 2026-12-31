@@ -73,10 +73,11 @@
 .ca-plot-col {display:grid;gap:3px;text-align:center;min-width:0}
 .ca-plot-col>span {font-size:var(--text-12);line-height:1.25;color:var(--muted)}
 .ca-plot-bars {height:clamp(62px,7vw,106px);position:relative;display:flex;justify-content:center;gap:3px;
-  background:linear-gradient(transparent calc(50% - .5px),var(--line-2) calc(50% - .5px) calc(50% + .5px),transparent calc(50% + .5px))}
-.ca-plot-bars>i {position:relative;align-self:end;bottom:50%;background:var(--action);width:min(24px,34%);border-radius:3px 3px 0 0}
+}
+.ca-plot-bars::after {content:"";position:absolute;inset:auto 0 var(--zero);border-top:1px solid var(--line-2)}
+.ca-plot-bars>i {position:relative;align-self:end;bottom:var(--zero);background:var(--action);width:min(24px,34%);border-radius:3px 3px 0 0}
 .ca-plot-bars>i:nth-child(2) {background:var(--chart-out)}
-.ca-plot-bars>i.negative {align-self:start;bottom:auto;top:50%;border-radius:0 0 3px 3px}
+.ca-plot-bars>i.negative {align-self:start;bottom:auto;top:calc(100% - var(--zero));border-radius:0 0 3px 3px}
 .ca-chart-table {font-size:var(--text-12);border-collapse:collapse;width:100%;margin-bottom:8px}
 .ca-chart-table :is(th,td) {padding:6px 4px;border-bottom:1px solid var(--line);text-align:right;overflow-wrap:anywhere}
 .ca-chart-table :is(td,th):first-child {text-align:left}
@@ -96,9 +97,9 @@
 .ca-bill-card header p {font-size:var(--text-12)}
 .ca-bill-amounts {display:grid;grid-template-columns:repeat(auto-fit,minmax(6.5rem,1fr));gap:4px;margin:4px 0 8px}
 .ca-bill-amounts>div {display:grid;min-width:0;gap:4px;align-content:start;padding:6px 5px;border-radius:var(--corner-small);background:var(--well);line-height:1.26;font-size:var(--text-12);color:var(--muted)}
-.ca-bill-amounts>div:last-child {background:var(--warn-bg);color:var(--warn)}
+.ca-bill-amounts>.open-bill {background:var(--warn-bg);color:var(--warn)}
 .ca-bill-amounts .money {font:600 var(--text-16)/1.12 var(--figures);color:var(--ink)}
-.ca-bill-amounts>div:last-child .money {color:var(--warn)}
+.ca-bill-amounts>.open-bill .money {color:var(--warn)}
 .ca-value-rows {display:grid}
 .ca-value-rows>div {display:grid;grid-template-columns:minmax(0,1.45fr) minmax(min-content,1fr);align-items:baseline;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
 .ca-value-rows>div:first-child {border-top:1px solid var(--line)}

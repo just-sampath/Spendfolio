@@ -6,7 +6,6 @@ import {
   Landmark,
   ListChecks,
   Repeat2,
-  Shield,
   Users,
 } from 'lucide-react'
 import { Section, Panel } from '../../shared/components/panels'
@@ -59,8 +58,12 @@ export function Planning({ navigate }: Pick<ScreenProps, 'navigate'>) {
           route: 'budgets',
           Icon: ListChecks,
         },
-        { label: 'Holdings', detail: 'Savings, deposits and recorded valuations', route: 'holdings', Icon: Landmark },
-        { label: 'Insurance', detail: 'Premiums, payments and next renewal', route: 'holdings', Icon: Shield },
+        {
+          label: 'Holdings & insurance',
+          detail: 'Deposits, investments, policies and their dates',
+          route: 'holdings',
+          Icon: Landmark,
+        },
       ],
     },
   ] as const

@@ -9,52 +9,51 @@ import type { ScreenProps } from '../../shared/core/types'
 
 type ReportTotals = ReturnType<typeof reportTotals>
 
+/** The three figures that answer where the money went. */
 export function ReportFigures({ totals }: { totals: ReportTotals }) {
   return (
-    <>
-      <div className="number-band">
-        <div>
-          <small>Income in period</small>
-          <Money value={totals.income} />
-        </div>
-        <div>
-          <small>Personal spending</small>
-          <Money value={totals.spend} />
-        </div>
-        <div>
-          <small>Cashback</small>
-          <Money value={totals.cashback} />
-        </div>
-        <div>
-          <small>Refunds</small>
-          <Money value={totals.refund} />
-        </div>
+    <div className="number-band">
+      <div>
+        <small>Income</small>
+        <Money value={totals.income} />
       </div>
-      <div className="number-band">
-        <div>
-          <small>Purchase reimbursements</small>
-          <Money value={totals.reimbursements} />
-        </div>
-        <div>
-          <small>Net income less personal spending</small>
-          <Money value={totals.net} />
-        </div>
-        <div>
-          <small>Loan contributions (not income)</small>
-          <Money value={totals.loanContributions} />
-        </div>
-        <div>
-          <small>Net liquid cash flow</small>
-          <Money value={totals.cashFlow} />
-        </div>
+      <div>
+        <small>Personal spending</small>
+        <Money value={totals.spend} />
       </div>
+      <div>
+        <small>Income less personal spending</small>
+        <Money value={totals.net} />
+      </div>
+    </div>
+  )
+}
+
+export function OtherFigures({ totals }: { totals: ReportTotals }) {
+  return (
+    <Panel title="Also in this period">
+      <ul className="simple-list">
+        {(
+          [
+            ['Refunds', totals.refund],
+            ['Cashback', totals.cashback],
+            ['Purchase reimbursements', totals.reimbursements],
+            ['Loan contributions', totals.loanContributions],
+            ['Net liquid cash flow', totals.cashFlow],
+          ] as const
+        ).map(([label, value]) => (
+          <li key={label}>
+            <span>{label}</span>
+            <Money value={value} />
+          </li>
+        ))}
+      </ul>
       <p className="caption">
-        Reimbursements are collections of purchase shares, not income or a second reduction of personal spending. Net
-        income less personal spending includes only the checked income and spending measures; the cash flow shows actual
-        liquid account movements of matching entries, excluding opening balances and adjustments. Earmarked external
-        loan contributions are reported separately and never as salary or ordinary income.
+        Reimbursements and loan contributions are not income, and reimbursements do not lower your spending a second
+        time. Income and spending count only what is ticked in Report builder. Cash flow leaves out opening balances and
+        adjustments.
       </p>
-    </>
+    </Panel>
   )
 }
 

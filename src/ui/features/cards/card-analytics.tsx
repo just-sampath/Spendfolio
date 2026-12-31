@@ -127,12 +127,18 @@ function Chart({
   step: number
   mode: CardPeriodMode
 }) {
-  const scale = Math.max(1, ...[...now.trend.values(), ...(then?.trend.values() ?? [])].map((x) => Math.abs(x)))
-  const groups = Array.from({ length: Math.ceil(n / step) }, (_, i) => ({
-    title: i * step + 1 + '–' + Math.min((i + 1) * step, n),
-    current: now.trend.get(i) ?? 0,
-    previous: then?.trend.get(i) ?? 0,
-  }))
+  const values = [...now.trend.values(), ...(then?.trend.values() ?? [])],
+    lowest = Math.min(0, ...values),
+    scale = Math.max(1, Math.max(0, ...values) - lowest)
+  const groups = Array.from({ length: Math.ceil(n / step) }, (_, i) => {
+    const first = i * step + 1,
+      last = Math.min((i + 1) * step, n)
+    return {
+      title: first === last ? String(first) : first + '–' + last,
+      current: now.trend.get(i) ?? 0,
+      previous: then?.trend.get(i) ?? 0,
+    }
+  })
   if (now.trend.has(-1) || then?.trend.has(-1))
     groups.unshift({ title: 'Carried', current: now.trend.get(-1) ?? 0, previous: then?.trend.get(-1) ?? 0 })
   return (
@@ -154,7 +160,12 @@ function Chart({
           <div
             className="ca-plot"
             aria-hidden="true"
-            style={{ gridTemplateColumns: 'repeat(' + groups.length + ',minmax(0,1fr))' }}
+            style={
+              {
+                gridTemplateColumns: 'repeat(' + groups.length + ',minmax(0,1fr))',
+                '--zero': (-lowest / scale) * 100 + '%',
+              } as CSSProperties
+            }
           >
             {groups.map((g) => (
               <div className="ca-plot-col" key={g.title}>
@@ -163,7 +174,7 @@ function Chart({
                     <i
                       className={v < 0 ? 'negative' : ''}
                       key={i}
-                      style={{ height: (Math.abs(v) / scale) * 48 + '%' }}
+                      style={{ height: (Math.abs(v) / scale) * 100 + '%' }}
                     />
                   ))}
                 </div>
@@ -174,8 +185,8 @@ function Chart({
           <p className="ca-detail-text">
             {mode === 'calendar'
               ? 'Days of the month.'
-              : 'Days from each cycle start. Earlier charges carried onto a cycle are shown separately, on their original dates in the ledger.'}{' '}
-            Bars below the line mean refunds or reversals exceeded spending.
+              : 'Days from each cycle start. Earlier charges carried onto a cycle are shown separately, on their original dates in the ledger.'}
+            {lowest < 0 && ' Bars below the line mean refunds or reversals exceeded spending.'}
           </p>
           <details className="ca-values-details">
             <summary>
@@ -271,9 +282,9 @@ function BillAmounts({ bill }: { bill?: BillFacts }) {
         { label: 'Billed', value: bill?.total },
         { label: 'Paid', value: bill?.paid },
         { label: 'Issuer credits applied', value: bill?.credits },
-        { label: 'Left to pay', value: bill?.remaining },
+        { label: 'Left to pay', value: bill?.remaining, open: Boolean(bill?.remaining) },
       ].map((x) => (
-        <div key={x.label} role="group" aria-label={x.label}>
+        <div key={x.label} role="group" aria-label={x.label} className={x.open ? 'open-bill' : undefined}>
           <span>{x.label}</span>
           <Amount n={x.value} />
         </div>

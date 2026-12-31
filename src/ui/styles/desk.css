@@ -134,8 +134,9 @@ h1,h2,h3 {font-family:var(--text);font-weight:600;letter-spacing:-.025em}
 .insights-results {display:grid;gap:13px;margin-top:14px;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
 .insights-results .chart-panel {min-height:0}
 .insights-results .separate {margin:0}
-.insights-results:has(>.panel:only-child) {grid-template-columns:1fr}
-.insights-scope {margin:5px 0 10px}
+.insights-results:has(>:only-child) {grid-template-columns:1fr}
+.insights-tabs {margin:0}
+.tick-columns {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(11rem,100%),1fr));gap:0 14px}
 .schedule-cols {min-height:51px}
 .schedule-table .schedule-cols:nth-child(even) {background:color-mix(in srgb,var(--well) 55%,var(--panel))}
 .schedule-history {margin-top:12px}

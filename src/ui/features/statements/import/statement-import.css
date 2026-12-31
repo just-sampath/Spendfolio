@@ -31,7 +31,6 @@
   .statement-import-intro{align-items:stretch;flex-direction:column;gap:.55rem}
   .statement-import-intro button{align-self:flex-start}
   .import-evidence-heading{align-items:flex-start;flex-wrap:wrap;gap:.35rem}
-  .import-table{min-width:345px}
   .import-staged-list{grid-template-columns:minmax(0,1fr) auto}
   .import-staged-list li{row-gap:.5rem}
   .import-staged-list li .import-stage-actions{grid-column:1/-1;justify-content:flex-start}

@@ -1,6 +1,6 @@
 import { ArrowUpRight, CreditCard, FileText } from 'lucide-react'
 import { settlementPercent } from '../../../domain/cards/card-balance'
-import { dateName, fmt, remainingBill } from '../../../domain/core/math'
+import { dateName, remainingBill } from '../../../domain/core/math'
 import { LedgerSum, Money } from '../../shared/components/panels'
 import { ClosingDayPayments, ReleasedFromBill } from '../entries/fields/bill-date-effects'
 import type { ScreenProps } from '../../shared/core/types'
@@ -56,14 +56,9 @@ export function CardBill({
           >
             <span style={{ width: settled + '%' }} />
           </div>
-          <div className="card-bill-note">
-            <span>
-              {fmt(main.paid)} paid · {fmt(main.creditApplied ?? 0)} issuer credit of {fmt(main.total)}
-            </span>
-            <span>
-              {dateName(main.start)} – {dateName(main.close, true)}
-            </span>
-          </div>
+          <p className="card-bill-note">
+            {dateName(main.start)} – {dateName(main.close, true)}
+          </p>
         </>
       )}
       {main && (

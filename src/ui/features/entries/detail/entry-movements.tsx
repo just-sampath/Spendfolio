@@ -7,7 +7,7 @@ export function EntryMovements({ current, accounts }: { current: Entry; accounts
   return (
     <>
       {current.merchant || current.tags?.length ? (
-        <div className="inline-actions">
+        <div className="pill-list">
           {current.merchant && <Badge>{current.merchant}</Badge>}
           {current.tags?.map((t) => (
             <Badge key={t}>#{t}</Badge>

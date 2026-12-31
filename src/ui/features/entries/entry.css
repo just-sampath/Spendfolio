@@ -29,10 +29,10 @@
 }
 .fast-amount .field {position:relative;gap:3px}
 .fast-amount .field>span {font-size:var(--text-12);color:var(--soft-ink);font-weight:600}
-.fast-amount .field::after {content:"₹";position:absolute;left:2px;top:27px;pointer-events:none;font:600 var(--text-28)/1 var(--figures);color:var(--muted)}
+.fast-amount .field::after {content:"₹";position:absolute;left:3px;bottom:0;pointer-events:none;font:600 2.5rem/58px var(--figures);color:var(--muted)}
 .fast-amount input {
   background:transparent;border:0;border-radius:var(--corner-small);min-height:58px;width:100%;
-  padding:2px 3px 3px 34px;text-align:right;font:700 2.5rem/1.1 var(--figures);
+  padding:2px 3px 2px 31px;font:700 2.5rem/54px var(--figures);
   letter-spacing:-.025em;font-variant-numeric:tabular-nums;
 }
 .fast-amount input::placeholder {color:var(--muted);opacity:.75;font-weight:500}
@@ -56,8 +56,8 @@
 .fast-entry .entry-when-fields {padding:5px 0;border-block:1px solid var(--line)}
 .fast-entry .entry-when-fields .temporal-field:only-child {grid-column:1/-1}
 .fast-entry .entry-switches {display:flex;align-items:center;gap:var(--space-sm);min-width:0;padding-top:1px}
-.entry-switches>button {flex:none}
-.fast-entry .pick-template {display:flex;gap:6px;flex-wrap:nowrap;overflow:auto;min-width:0;scrollbar-width:thin;padding:1px 0 4px}
+.entry-switches>button {flex:none;min-height:44px;font-size:var(--text-13);padding-inline:12px}
+.fast-entry .pick-template {display:flex;gap:6px;flex-wrap:nowrap;overflow:auto;min-width:0;scrollbar-width:thin;margin:0}
 .fast-entry .pick-template .badge {flex:none;min-height:44px;border:1px solid var(--line-2);background:var(--key);color:var(--ink);border-radius:var(--corner-control);padding-inline:12px;font-size:var(--text-13)}
 .fast-entry .pick-template .badge:enabled:hover {background:var(--well)}
 .fast-entry .form-details {background:var(--panel);border-color:var(--line);border-radius:var(--corner-control)}

@@ -7,6 +7,7 @@ import type { ScreenProps } from '../../shared/core/types'
 import { Button } from '../../shared/components/button'
 import { CancelPlan } from './cancel-plan'
 import { PlanParticipants } from './plan-participants'
+import { ScheduleRow } from './schedule-row'
 
 export function CardPlan({
   ledger,
@@ -103,15 +104,13 @@ export function CardPlan({
               {plan.emiAccount ? 'Update remaining schedule' : 'Change instalments'}
             </Button>
           )}
-          {!plan.emiAccount && !plan.closed && (
-            <Button onClick={() => show('convert')}>Confirm issuer conversion</Button>
-          )}
+          {!plan.emiAccount && !plan.closed && <Button onClick={() => show('convert')}>Confirm card conversion</Button>}
           {offersQuoteCancel(plan) && (
             <CancelPlan key={plan.id} ledger={ledger} todayForAction={todayForAction} saved={saved} plan={plan} quote />
           )}
-          {t.offer === 'cashback' && <Button onClick={() => show('offset')}>Post cashback or clawback</Button>}
+          {t.offer === 'cashback' && <Button onClick={() => show('offset')}>Record cashback or clawback</Button>}
           {plan.emiAccount && !plan.closed && unbilled > 0 && (
-            <Button onClick={() => show('close')}>Post issuer closure</Button>
+            <Button onClick={() => show('close')}>Record issuer closure</Button>
           )}
           {plan.closed && <Badge tone="green">Closed {dateName(plan.closed, true)}</Badge>}
         </div>
@@ -151,26 +150,29 @@ function CardSchedule({
           const linked = bills.find((s) => s.id === actual?.statement),
             delayedTax = actual?.laterTax?.amount ?? 0
           return (
-            <div className="schedule-cols" role="row" key={i.id}>
-              <strong role="cell">
-                {dateName(i.due, true)}
-                <small>
+            <ScheduleRow
+              key={i.id}
+              due={i.due}
+              note={
+                <>
                   {actual ? (
-                    'Posted ' + dateName(actual.issuerDay ?? actual.day, true)
+                    <small>Posted {dateName(actual.issuerDay ?? actual.day, true)}</small>
                   ) : plan.closed ? (
-                    'Closed before posting'
-                  ) : i.roundingDelta ? (
-                    <>
-                      Final rounding <Money value={i.roundingDelta} />
-                    </>
+                    <small>Closed before posting</small>
                   ) : (
-                    'Scheduled'
+                    plan.emiAccount && <small>Scheduled</small>
                   )}
-                </small>
-                {actual?.issuerDay && actual.issuerDay !== actual.day && (
-                  <small>Counts on {dateName(actual.day, true)}</small>
-                )}
-              </strong>
+                  {!actual && !plan.closed && i.roundingDelta !== undefined && i.roundingDelta !== 0 && (
+                    <small>
+                      Final rounding <Money value={i.roundingDelta} />
+                    </small>
+                  )}
+                  {actual?.issuerDay && actual.issuerDay !== actual.day && (
+                    <small>Counts on {dateName(actual.day, true)}</small>
+                  )}
+                </>
+              }
+            >
               <span role="cell" data-label="Principal">
                 <Money value={row.principal} />
                 {i.prior && i.prior.principal !== row.principal && <small>Previously {fmt(i.prior.principal)}</small>}
@@ -186,7 +188,7 @@ function CardSchedule({
                 <Money value={row.fee} />
                 <small>+{fmt(row.feeGst)}</small>
               </span>
-              <span role="cell" data-label="Card charge">
+              <span role="cell" className="schedule-total">
                 <Money value={sum([billTotal(row), delayedTax])} />
                 {row.adjustment !== 0 && (
                   <small>
@@ -200,21 +202,18 @@ function CardSchedule({
                     {linked && remainingBill(linked) === 0 ? (linked.creditApplied ? 'Cleared' : 'Paid') : 'Posted'}
                   </Badge>
                 ) : plan.emiAccount && !plan.closed ? (
-                  <>
-                    <Badge>Scheduled</Badge>
-                    <Button
-                      size="compact"
-                      onClick={() => post(i.id)}
-                      aria-label={'Post instalment due ' + dateName(i.due, true)}
-                    >
-                      Record posting
-                    </Button>
-                  </>
+                  <Button
+                    size="compact"
+                    onClick={() => post(i.id)}
+                    aria-label={'Record instalment due ' + dateName(i.due, true)}
+                  >
+                    Record
+                  </Button>
                 ) : (
                   <Badge>{plan.closed ? 'Closed' : 'Forecast'}</Badge>
                 )}
               </span>
-            </div>
+            </ScheduleRow>
           )
         })}
       </div>

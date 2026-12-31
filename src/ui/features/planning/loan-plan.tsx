@@ -7,6 +7,7 @@ import type { ScreenProps } from '../../shared/core/types'
 import { Button } from '../../shared/components/button'
 import { CancelPlan } from './cancel-plan'
 import { PlanParticipants } from './plan-participants'
+import { ScheduleRow } from './schedule-row'
 
 export function LoanPlan({
   ledger,
@@ -111,11 +112,11 @@ function LoanSchedule({
           ))}
         </div>
         {plan.installments.map((i) => (
-          <div className="schedule-cols" role="row" key={i.id}>
-            <strong role="cell">
-              {dateName(i.due, true)}
-              <small>{fmt(installmentPaid(i))} paid</small>
-            </strong>
+          <ScheduleRow
+            key={i.id}
+            due={i.due}
+            note={installmentPaid(i) > 0 && <small>{fmt(installmentPaid(i))} paid</small>}
+          >
             <span role="cell" data-label="Principal">
               <Money value={i.principal} />
             </span>
@@ -125,14 +126,14 @@ function LoanSchedule({
             <span role="cell" data-label="Fees">
               <Money value={i.fee} />
             </span>
-            <span role="cell" data-label="Outstanding">
+            <span role="cell" className="schedule-total">
               <Money value={installmentDue(i)} />
             </span>
             <span role="cell">
               {installmentDue(i) ? (
                 <Button
                   size="compact"
-                  aria-label={'Pay instalment due ' + dateName(i.due, true)}
+                  aria-label={'Record instalment due ' + dateName(i.due, true)}
                   onClick={() =>
                     open({
                       kind: plan.loanTerms ? 'loan-payment' : 'installment',
@@ -147,7 +148,7 @@ function LoanSchedule({
                 <Badge tone="green">Paid</Badge>
               )}
             </span>
-          </div>
+          </ScheduleRow>
         ))}
       </div>
       <ReadNotice

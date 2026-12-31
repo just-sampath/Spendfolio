@@ -10,6 +10,7 @@ import type { ScreenProps } from '../../shared/core/types'
 export function ReportScopeForm({
   range,
   setRange,
+  resetRange,
   merchant,
   setMerchant,
   accountIds,
@@ -21,7 +22,9 @@ export function ReportScopeForm({
   monthsCovered,
 }: {
   range: { from: string; through: string }
-  setRange: Dispatch<SetStateAction<{ from: string; through: string }>>
+  setRange: (range: { from: string; through: string }) => void
+  /** Given once the dates were changed. */
+  resetRange: (() => void) | undefined
   merchant: string
   setMerchant: Dispatch<SetStateAction<string>>
   accountIds: string[]
@@ -35,7 +38,6 @@ export function ReportScopeForm({
 }) {
   return (
     <>
-      {' '}
       <div className="toolbar report-controls">
         <Field label="From">
           <DateInput
@@ -65,6 +67,11 @@ export function ReportScopeForm({
               ))}
           </Select>
         </Field>
+        {resetRange && (
+          <Button tone="text" onClick={resetRange}>
+            Use the usual dates
+          </Button>
+        )}
         {monthsCovered !== undefined && (
           <span className="muted" role="status">
             {monthsCovered + (monthsCovered === 1 ? ' month covered' : ' months covered')}
@@ -74,7 +81,7 @@ export function ReportScopeForm({
       <Panel className="separate" title="Report scope">
         <fieldset className="reward-fieldset">
           <legend>Accounts (none selected = all)</legend>
-          <div className="toolbar inline">
+          <div className="tick-columns">
             {accounts
               .filter((a) => a.kind !== 'person')
               .map((a) => (
@@ -98,7 +105,7 @@ export function ReportScopeForm({
         </fieldset>
         <fieldset className="reward-fieldset">
           <legend>Include</legend>
-          <div className="toolbar inline">
+          <div className="tick-columns">
             {(['income', 'spend', 'reimbursements'] as const).map((m, i) => (
               <Tick
                 key={m}

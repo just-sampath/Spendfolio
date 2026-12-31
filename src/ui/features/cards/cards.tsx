@@ -81,20 +81,22 @@ export function Cards(p: ScreenProps) {
         </Panel>
       ) : (
         <>
-          <div className="segmented" role="group" aria-label="Choose card">
-            {cards.map((a) => (
-              <Button tone="bare" key={a.id} aria-pressed={a.id === card.id} onClick={() => setSelection(a.id)}>
-                {a.name}
+          <div className="card-switches">
+            <div className="segmented" role="group" aria-label="Choose card">
+              {cards.map((a) => (
+                <Button tone="bare" key={a.id} aria-pressed={a.id === card.id} onClick={() => setSelection(a.id)}>
+                  {a.name}
+                </Button>
+              ))}
+            </div>
+            <div className="segmented" role="group" aria-label="Card activity period">
+              <Button tone="bare" aria-pressed={mode === 'bill'} onClick={() => setMode('bill')}>
+                By bill
               </Button>
-            ))}
-          </div>
-          <div className="segmented" role="group" aria-label="Card activity period">
-            <Button tone="bare" aria-pressed={mode === 'bill'} onClick={() => setMode('bill')}>
-              By bill
-            </Button>
-            <Button tone="bare" aria-pressed={mode === 'calendar'} onClick={() => setMode('calendar')}>
-              By month
-            </Button>
+              <Button tone="bare" aria-pressed={mode === 'calendar'} onClick={() => setMode('calendar')}>
+                By month
+              </Button>
+            </div>
           </div>
           {mode === 'calendar' ? [cycle, summary] : [summary, cycle]}
           <CardStatementImports
