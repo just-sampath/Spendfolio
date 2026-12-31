@@ -332,3 +332,16 @@ test('a purchase that is gone from a posting is shown as gone and can be cleared
   assert.doesNotMatch(cleared.html, /no longer available/)
   assert.equal(ui.button(cleared.tree, 'Post ₹45.05').disabled, false)
 })
+
+test('a row whose chosen category was archived asks for another one', async () => {
+  const { props, sent } = await matchesPreview()
+  const { categories } = props.catalog
+  const archived = categories.map((category) => ({ ...category, archived: category.id === 'travel' }))
+  const after = { ...props, catalog: { ...props.catalog, categories: archived } }
+  const category = 'Category for FICTIONAL SHOP on row 1'
+  const choose: Step = (tree) => ui.change(ui.named(tree, 'aria-label', category), 'travel')
+  const form = await redrawn(BulkMissing, props, after, [choose], [save])
+  assert.equal(ui.named(form.tree, 'aria-label', category).value, '')
+  assert.match(form.html, /Check row 1\./)
+  assert.deepEqual(sent, [])
+})

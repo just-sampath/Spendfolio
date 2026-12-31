@@ -53,7 +53,14 @@ export function BulkMissing({
     defaultTime,
   )
   const [overrides, setOverrides] = useStatementDraft<Record<string, Partial<BulkDraft>>>('bulk', 'rows', {})
-  const drafts = Object.fromEntries(rows.map(({ row }) => [row.id, { ...defaults[row.id], ...overrides[row.id] }]))
+  const drafts = Object.fromEntries(
+    rows.map(({ row }) => {
+      const draft = { ...defaults[row.id], ...overrides[row.id] }
+      // A category chosen here can be archived before the rows are added. Then it has to be chosen again.
+      const offered = activeCategories.some(({ id }) => id === draft.category)
+      return [row.id, offered ? draft : { ...draft, category: '' }]
+    }),
+  )
   const [ticked, setLink] = useStatementDraft('bulk', 'link', unlinked > 0 && !warning, false)
   const link = unlinked > 0 && ticked
   const [page, setPage] = useStatementDraft('bulk', 'page', 0, false)
