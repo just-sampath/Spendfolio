@@ -53,7 +53,7 @@ import { batchCommand, receiptCommand, reconcileCommand } from '../src/ui/featur
 import { loadWorkspace } from '../src/ui/shell/load-workspace'
 import type { SubmittedForm } from '../src/ui/shared/form-data'
 import type { EntryMode, EntryRequest, FormMode, FormRequest, ScreenProps } from '../src/ui/shared/types'
-import { drawnNames, renderedForm } from './support/rendered-form'
+import { drawnNames, renderedForm, submittedControls } from './support/rendered-form'
 import type { FilledFields } from './support/rendered-form'
 
 const noop = () => {}
@@ -1019,4 +1019,13 @@ test('entry editor amount feedback preserves normal, signed, and absolute-zero i
   assert.match(entryAmountError('0', 'adjustment'), /non-zero/)
   assert.equal(entryAmountError('0', 'valuation'), '')
   assert.match(entryAmountError('-1', 'valuation'), /zero or a positive value/)
+})
+
+test('a repayment form without its plan asks for the plan, not for a lost field', () => {
+  // Without a plan these forms draw only their notice.
+  const blank = submittedControls([])
+  assert.throws(() => emiPostingCommand(blank, base, 'bill'), /Choose an Indian credit card EMI plan/)
+  for (const command of [loanReviseCommand, loanContributionCommand, loanPaymentCommand])
+    assert.throws(() => command(blank, base), /Choose a loan plan/)
+  assert.throws(() => installmentCommand(blank, base, []), /Choose an installment first/)
 })

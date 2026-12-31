@@ -108,8 +108,8 @@ export function emiPostingCommand(
   plan?: Plan,
   installment?: Installment,
 ): Command {
-  const meta = labeledDatedFormMeta(f, base, ['title'])
   must(plan?.cardTerms, 'Choose an Indian credit card EMI plan.')
+  const meta = labeledDatedFormMeta(f, base, ['title'])
   must(ticked(f, entryField.confirmed), 'Confirm that the issuer has already posted this movement.')
   if (mode === 'convert') return { ...meta, type: 'emi-convert', plan: plan.id }
   else if (mode === 'offset')
@@ -127,8 +127,8 @@ export function emiPostingCommand(
   return { ...meta, type: 'emi-bill', plan: plan.id, installment: installment.id, actual }
 }
 export function loanReviseCommand(f: SubmittedForm, base: FormBase, plan?: Plan): Command {
-  const meta = datedFormMeta(f, base, [])
   must(plan, 'Choose a loan plan.')
+  const meta = datedFormMeta(f, base, [])
   const apr = number(f, entryField.apr) * 100
   must(
     Number.isFinite(apr) && Math.abs(apr - Math.round(apr)) < 0.000001,
@@ -149,8 +149,8 @@ export function loanReviseCommand(f: SubmittedForm, base: FormBase, plan?: Plan)
   }
 }
 export function loanContributionCommand(f: SubmittedForm, base: FormBase, plan?: Plan): Command {
-  const meta = labeledDatedFormMeta(f, base, ['title', 'note'])
   must(plan, 'Choose a loan plan.')
+  const meta = labeledDatedFormMeta(f, base, ['title', 'note'])
   return {
     ...meta,
     type: 'loan-contribution',
@@ -160,8 +160,8 @@ export function loanContributionCommand(f: SubmittedForm, base: FormBase, plan?:
   }
 }
 export function loanPaymentCommand(f: SubmittedForm, base: FormBase, plan?: Plan): Command {
-  const meta = labeledDatedFormMeta(f, base, ['title', 'note'])
   must(plan, 'Choose a loan plan.')
+  const meta = labeledDatedFormMeta(f, base, ['title', 'note'])
   const principal = amount(f, entryField.principal),
     interest = amount(f, entryField.interest),
     fee = amount(f, entryField.fee),
@@ -182,8 +182,8 @@ export function installmentCommand(
   plan?: Plan,
   installment?: Installment,
 ): Command {
-  const meta = labeledDatedFormMeta(f, base, ['title'])
   must(plan && installment, 'Choose an installment first.')
+  const meta = labeledDatedFormMeta(f, base, ['title'])
   return {
     ...meta,
     type: 'emi-payment',
