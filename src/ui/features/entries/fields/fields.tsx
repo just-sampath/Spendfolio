@@ -164,15 +164,17 @@ export function BillField({
   selected: string
   onPick: (id: string) => void
 }) {
-  const { eligible, closed } = paymentBillOptions(statements, card, day)
-  const printedOption = closed && printedBillOption(closed.id)
-  const unavailable = Boolean(selected && selected !== printedOption && !eligible.some((bill) => bill.id === selected))
+  const { options, closed } = paymentBillOptions(statements, card, day)
+  const printedOption = closed && printedBillOption(closed)
+  const unavailable = Boolean(
+    selected && selected !== printedOption && !options.some((option) => option.value === selected),
+  )
   return (
     <Field
       label={closed ? 'Link statement' : 'Link statement (optional)'}
       hint={
         closed
-          ? 'Choose the closing bill if you paid after it closed.'
+          ? 'This sets how the payment counts towards the amount due, not which PDF printed it.'
           : 'Only bills closed by the payment date are listed.'
       }
       wide
@@ -183,10 +185,16 @@ export function BillField({
         onPick={onPick}
         items={
           <>
-            {unavailable && <option value={selected}>Previous choice no longer applies. Choose again.</option>}
-            {eligible.map((bill) => (
-              <option key={bill.id} value={bill.id}>
-                {bill.name} · {dateName(bill.close)}
+            {unavailable && (
+              <option value={selected}>
+                {closed && options.some(({ bill }) => bill.id === selected)
+                  ? 'Confirm when the payment happened.'
+                  : 'Previous choice no longer applies. Choose again.'}
+              </option>
+            )}
+            {options.map(({ bill, value }) => (
+              <option key={bill.id} value={value}>
+                {bill.name} · {bill === closed ? 'Paid after close' : dateName(bill.close)}
               </option>
             ))}
             {printedOption && <option value={printedOption}>Already in the bill that closed that day</option>}

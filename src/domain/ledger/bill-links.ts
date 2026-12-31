@@ -93,11 +93,6 @@ export const allocateBill = async (
 ) => {
   const { statement: id, day, beforeClose, expectedClosingBill } = command
   const bills = await cardBills(write, card)
-  if (id)
-    must(
-      bills.some((s) => s.id === id && s.close <= day),
-      'Choose a statement for this card which has already closed.',
-    )
   if (expectedClosingBill !== undefined && !write.was) {
     const closing = bills.find((s) => s.close === day)
     must(
@@ -107,6 +102,11 @@ export const allocateBill = async (
     must(!beforeClose || closing, 'Choose the closing bill that already includes this payment.')
     must(!closing || beforeClose || id, 'Confirm which side of the closing bill this payment belongs to.')
   }
+  if (id)
+    must(
+      bills.some((s) => s.id === id && s.close <= day),
+      'Choose a statement for this card which has already closed.',
+    )
   // A payment on the closing day counts towards that bill unless it was already
   // in the printed total. A selected older bill is not confirmation that the
   // payment happened after a different bill's close.

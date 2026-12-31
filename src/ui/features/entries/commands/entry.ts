@@ -32,32 +32,37 @@ import {
 } from './read'
 import type { EntryMode } from '../../../shared/core/types'
 
-export const inPrintedBill = 'in-printed-bill'
-export const printedBillOption = (bill: string) => inPrintedBill + ':' + bill
+const inPrintedBill = 'in-printed-bill:'
+type ClosingBill = Pick<Statement, 'id' | 'close'>
+export const printedBillOption = (bill: ClosingBill) => inPrintedBill + JSON.stringify([bill.close, bill.id])
+export const linkedBillOption = (bill: string, closed?: ClosingBill) =>
+  closed ? 'link-on-close:' + JSON.stringify([closed.close, closed.id, bill]) : bill
 
 export function paymentBillOptions(statements: Statement[], card: string, day: string) {
   const eligible = statements.filter((bill) => live(bill) && bill.card === card && bill.close <= day)
-  return { eligible, closed: eligible.find((bill) => bill.close === day) }
+  const closed = eligible.find((bill) => bill.close === day)
+  return { options: eligible.map((bill) => ({ bill, value: linkedBillOption(bill.id, closed) })), closed }
 }
 
 /** Tie the selected intent to the same statement (or absence) that the form showed. */
 export const billChoice = (f: SubmittedForm, card: string, day: string, statements: Statement[]): BillPaymentChoice => {
   const choice = optional(f, entryField.statement)
-  const { eligible, closed } = paymentBillOptions(statements, card, day)
+  const { options, closed } = paymentBillOptions(statements, card, day)
   const expectedClosingBill = closed?.id ?? null
-  if (choice === inPrintedBill || choice?.startsWith(inPrintedBill + ':')) {
-    must(
-      closed && choice === printedBillOption(closed.id),
-      'The closing bill changed. Choose again under Link statement.',
-    )
+  if (choice?.startsWith(inPrintedBill)) {
+    must(closed && choice === printedBillOption(closed), 'The closing bill changed. Choose again under Link statement.')
     return { beforeClose: true, expectedClosingBill }
   }
+  const selected = options.find((option) => option.value === choice)
+  // Neither a generic prefill nor an older link confirms how to treat a newly encountered close.
   must(
-    !choice || eligible.some((bill) => bill.id === choice),
-    'That bill is not available on this date. Choose again under Link statement.',
+    !choice || selected,
+    closed
+      ? 'Confirm when the payment happened relative to the closing bill. Choose again under Link statement.'
+      : 'That bill is not available on this date. Choose again under Link statement.',
   )
-  must(!closed || choice, 'A bill closed on this date. Under Link statement, choose how this payment relates to it.')
-  return { statement: choice, expectedClosingBill }
+  must(!closed || selected, 'A bill closed on this date. Under Link statement, choose how this payment relates to it.')
+  return { statement: selected?.bill.id, expectedClosingBill }
 }
 
 type PostingMeta = ReturnType<typeof formMeta> & { receipt?: string }
