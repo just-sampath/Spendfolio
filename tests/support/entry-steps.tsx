@@ -47,3 +47,19 @@ export function entryAfter(
   if (!last) throw new Error('The entry form did not settle.')
   return { state: last, html }
 }
+
+/** Submits the entry form as the Save button does, with these fields as its controls. */
+export async function submitEntry(state: EntryState, fields: FormData) {
+  const RealFormData = globalThis.FormData
+  // Only the submit handler's own read of the form is replaced, and it happens at once.
+  globalThis.FormData = function () {
+    return fields
+  } as unknown as typeof FormData
+  try {
+    const saving = state.submit({ preventDefault: noop, currentTarget: {} } as Parameters<EntryState['submit']>[0])
+    globalThis.FormData = RealFormData
+    await saving
+  } finally {
+    globalThis.FormData = RealFormData
+  }
+}

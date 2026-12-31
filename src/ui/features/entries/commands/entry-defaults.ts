@@ -9,17 +9,27 @@ import type {
 } from '../../../../domain/model'
 import type { EntryMode, EntryRequest } from '../../../shared/types'
 import { safeValue } from '../../../../domain/rewards'
+import { noteLabel } from './meta'
+
+const everyday = ['purchase', 'income', 'transfer'] as const
+export const everydayKind = (kind: string) => everyday.find((name) => name === kind)
 
 export function oneNoteEntry(req: EntryRequest, mode: EntryMode) {
   return (
     req.kind === 'entry' &&
-    ['purchase', 'income', 'transfer'].includes(mode) &&
+    Boolean(everydayKind(mode)) &&
     !req.action &&
     !req.template &&
     !req.holding &&
     !req.subscription
   )
 }
+
+/** Whether an everyday entry was named by its note, or by its type for want of one.
+ * A name equal to the merchant may have been typed, so it stays a name. */
+export const namedByNote = (entry: Entry, typeName: string) =>
+  Boolean(everydayKind(entry.kind)) &&
+  entry.label === (noteLabel(entry.note) || (entry.merchant ? undefined : typeName))
 
 export function entryDefaults(
   req: {

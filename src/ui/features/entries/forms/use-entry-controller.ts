@@ -13,7 +13,7 @@ import { keepDraft, rowDraft, amountSlot, fillDraft, savedCustomTitle } from '..
 import type { Draft } from '../form-draft'
 import type { RowDraft } from '../form-fields'
 import { entryCommand } from '../commands/entry'
-import { entryDefaults, oneNoteEntry } from '../commands/entry-defaults'
+import { entryDefaults, everydayKind, namedByNote, oneNoteEntry } from '../commands/entry-defaults'
 import type { FormProps } from './form-shell'
 import { useFormBase } from './use-form-base'
 import { balanceAccountSelection, isBalanceMode, requireBalanceAccount } from './balance-account'
@@ -218,8 +218,11 @@ export function useEntryController({
   const { originalEntry, claim, refundReady, manualRefund } = sources
   const { typedAmount, paymentTotal } = editor
   const defaults = entryDefaults(req, data)
-  const automaticLabel = oneNoteEntry(req, mode)
   const { sub, template, dup, samePoints, settlement, amountDefault } = defaults
+  // A changed or copied entry goes on being named by its note, or by its own type.
+  const source = mode === 'amend' ? originalEntry : dup
+  const typeName = entryModeLabels[(source && everydayKind(source.kind)) ?? mode]
+  const automaticLabel = source ? namedByNote(source, typeName) : oneNoteEntry(req, mode)
   const adjusted = dup?.legs.find((leg) => !leg.account.startsWith('@'))
   const balance = useBalanceTargets(data, mode, req.account ?? adjusted?.account ?? '', (account) => {
     // A valuation typed by the user stays. Only the earlier holding's own value gives way.
@@ -265,7 +268,7 @@ export function useEntryController({
   const formDate =
     req.action === 'correct' && dup ? dup.day : mode === 'reversal' && originalEntry ? originalEntry.day : openingDate
 
-  const base = useFormBase(p, sub?.name ?? template?.name ?? entryModeLabels[mode])
+  const base = useFormBase(p, sub?.name ?? template?.name ?? typeName)
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (sourceBlocked) return

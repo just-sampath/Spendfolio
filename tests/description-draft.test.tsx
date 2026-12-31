@@ -10,9 +10,10 @@ import { entryCommand } from '../src/ui/features/entries/commands/entry'
 import { entryDefaults, oneNoteEntry } from '../src/ui/features/entries/commands/entry-defaults'
 import Forms from '../src/ui/features/entries/forms'
 import { CustomDescription, EntryMetadata } from '../src/ui/features/entries/forms/entry-context-fields'
+import type { Command, Entry } from '../src/domain/model'
 import type { EntryMode, EntryRequest, ScreenProps } from '../src/ui/shared/types'
 import { renderedForm } from './support/rendered-form'
-import { entryAfter } from './support/entry-steps'
+import { entryAfter, submitEntry } from './support/entry-steps'
 import type { EntryState } from './support/entry-steps'
 
 class InputControl {
@@ -223,6 +224,80 @@ test('a note carried to an entry type that folds it away opens its section', asy
   assert.equal(back(typed), false)
   assert.equal(back({ ...typed, merchant: 'Corner cafe' }), true)
   assert.equal(back({ ...typed, tags: 'weekend' }), true)
+})
+
+test('Edit, Correct and Duplicate keep one note for an entry that its note named, and keep a typed name', async () => {
+  const p = await workspace()
+  let sent: Command | undefined
+  const command = p.ledger.command.bind(p.ledger)
+  p.ledger.command = (next, attachment) => {
+    sent = next
+    return command(next, attachment)
+  }
+  const long = 'A'.repeat(99) + '🪴 and more'
+  const everyday = {
+    purchase: { funding: [{ account: 'main', amount: 120_00 }], category: 'food', shares: [] },
+    income: { account: 'main', amount: 120_00 },
+    transfer: { from: 'main', to: 'savings', amount: 120_00 },
+  } as const
+  const names = { purchase: 'Expense', income: 'Income', transfer: 'Transfer' } as const
+  let id = 0
+  const post = async (type: keyof typeof everyday, label: string, note?: string, merchant?: string) => {
+    const entry = 'named-' + ++id
+    await p.ledger.command({ id: entry, day: DEMO_DATE, time: '10:15', type, label, note, merchant, ...everyday[type] } as Command)
+    return (await p.ledger.entry(entry))!
+  }
+  const asked = (source: Entry, how: 'amend' | 'correct' | 'duplicate'): EntryRequest =>
+    how === 'amend'
+      ? { kind: 'entry', entryKind: 'amend', purchase: source.id, source }
+      : { kind: 'entry', entryKind: source.kind as EntryMode, source, action: how }
+  const drawn = (req: EntryRequest) =>
+    renderToStaticMarkup(<Forms p={p} req={req} after={noop} close={noop} saving={false} beginSave={() => noop} />)
+  /** Saves through the form's own submit and returns the entry that now stands. */
+  const saved = async (source: Entry, how: 'amend' | 'correct' | 'duplicate', fill: Record<string, string>) => {
+    const req = asked(source, how)
+    sent = undefined
+    await submitEntry(entryAfter(p, req, []).state, renderedForm(drawn(req), { [entryField.time]: '10:15', ...fill }))
+    assert.ok(sent, 'The form saved.')
+    const { id } = sent as Command
+    return (await p.ledger.entry({ amend: source.id, correct: id + ':corrected', duplicate: id }[how]))!
+  }
+  for (const how of ['amend', 'correct', 'duplicate'] as const) {
+    for (const type of ['purchase', 'income', 'transfer'] as const) {
+      const source = await post(type, 'Chai with friends', 'Chai with friends\nPlatform 4')
+      const markup = drawn(asked(source, how))
+      assert.match(markup, /custom-description/, how + ' ' + type)
+      const fields = renderedForm(markup)
+      assert.deepEqual([fields.get('title'), fields.get('note')], ['', 'Chai with friends\nPlatform 4'])
+      const kept = await saved(source, how, {})
+      assert.deepEqual([kept.label, kept.note, kept.amount], [source.label, source.note, source.amount])
+      const renamed = await saved(await post(type, 'Tea', 'Tea'), how, { note: 'Filter coffee\nTwo cups' })
+      assert.deepEqual([renamed.label, renamed.note], ['Filter coffee', 'Filter coffee\nTwo cups'])
+      const cleared = await saved(await post(type, 'Tea', 'Tea'), how, { note: '' })
+      assert.deepEqual([cleared.label, cleared.note], [names[type], undefined])
+      const custom = await saved(await post(type, 'Tea', 'Tea'), how, { title: 'My own name' })
+      assert.deepEqual([custom.label, custom.note], ['My own name', 'Tea'])
+      // Without a note, the entry took the name of its type. A note added now names it.
+      const added = await saved(await post(type, names[type]), how, { note: 'Lunch' })
+      assert.deepEqual([added.label, added.note], ['Lunch', 'Lunch'])
+    }
+    assert.match(drawn(asked(await post('purchase', 'A'.repeat(99), long), how)), /custom-description/)
+    await command({ id: 'credit-' + how, day: DEMO_DATE, label: 'Card credit', note: 'Card credit', type: 'cashback', account: 'card', amount: 5_25 })
+    const credit = (await p.ledger.entry('credit-' + how))!
+    // A name that was typed, came from a merchant, or belongs to another kind keeps its own required field.
+    for (const source of [
+      await post('purchase', 'Birthday dinner', 'Table for six'),
+      await post('purchase', 'Corner cafe', undefined, 'Corner cafe'),
+      await post('income', 'Expense'),
+      credit,
+    ]) {
+      if (source.kind === 'cashback' && how !== 'amend') continue
+      const markup = drawn(asked(source, how))
+      assert.doesNotMatch(markup, /custom-description/, how + ' ' + source.label)
+      assert.equal(renderedForm(markup).get('title'), source.label)
+      assert.equal((await saved(source, how, { note: 'Another note' })).label, source.label)
+    }
+  }
 })
 
 test('the required and optional roles within a mode cannot restore each other', () =>

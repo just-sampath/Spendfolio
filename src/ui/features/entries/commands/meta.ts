@@ -40,6 +40,19 @@ export function labeledDatedFormMeta(f: FormData, base: FormBase) {
   return { ...meta, label }
 }
 
+/** The name that a note gives its entry: the first line with text, cut to the journal's limit. */
+export function noteLabel(note?: string) {
+  const firstLine = note
+    ?.split(/\r?\n|\r/)
+    .find((line) => line.trim())
+    ?.trim()
+  // The domain label limit is 100 UTF-16 units. Never cut a surrogate pair.
+  return firstLine
+    ?.slice(0, 100)
+    .replace(/[\uD800-\uDBFF]$/, '')
+    .trimEnd()
+}
+
 /** Everyday entries need only a note. The short journal label remains searchable,
  * and a separately supplied title (for a template, linked action or custom
  * description) always wins. Preserve the complete note independently. */
@@ -48,17 +61,5 @@ export function entryMeta(data: FormData, base: FormBase, mode: EntryMode, autom
   const title = value(data, entryField.title)
   must(data.has(entryField.title) && (automaticLabel || title), 'Complete the entry description.')
   if (mode !== 'reversal') must(data.has(entryField.note), 'The note field is missing. Review the entry before saving.')
-  if (automaticLabel && !title) {
-    const firstLine = meta.note
-      ?.split(/\r?\n|\r/)
-      .find((line) => line.trim())
-      ?.trim()
-    // The domain label limit is 100 UTF-16 units. Never cut a surrogate pair.
-    const shortNote = firstLine
-      ?.slice(0, 100)
-      .replace(/[\uD800-\uDBFF]$/, '')
-      .trimEnd()
-    return { ...meta, label: shortNote || meta.merchant || base.label }
-  }
-  return meta
+  return automaticLabel && !title ? { ...meta, label: noteLabel(meta.note) || meta.merchant || base.label } : meta
 }
