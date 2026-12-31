@@ -432,6 +432,12 @@ test('offline status is only ready once the files are stored',async()=>{
     assert.equal(await check({register:async()=>({active:null,installing:slow})}),'checking failed')
     await prepareOffline(true,'./sw.js',30,true,30);assert.equal(seen.join(' '),'checking failed checking failed','a retry while it still installs')
     end(slow,'activated');await pause();assert.equal(seen.join(' '),'checking failed checking failed checking ready')
+    // Only the newest attempt looks again, so a retry that asked for a repair still gets one.
+    messages.length=0;const lost=Object.assign(repairable,{state:'installing'})
+    assert.equal(await check({register:async()=>({active:null,installing:lost})}),'checking failed')
+    await prepareOffline(true,'./sw.js',30,true,30)
+    end(lost,'activated');await pause();assert.equal(seen.join(' '),'checking failed checking failed checking ready')
+    assert.deepEqual(messages,['offline-files','repair-offline-files'])
     let registered!:(registration:unknown)=>void
     const registering=new Promise(done=>{registered=done})
     assert.equal(await check({register:()=>registering}),'checking failed')

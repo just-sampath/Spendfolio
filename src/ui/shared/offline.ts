@@ -51,6 +51,7 @@ async function installed(script: string | URL) {
     // Reported as failed, with a way to try again.
   }
 }
+let attempts = 0
 /** Set up offline use and report what actually happened. Update checks skip the
  * browser's own cache, so a new version is found as soon as it is published. */
 export async function prepareOffline(
@@ -63,6 +64,7 @@ export async function prepareOffline(
   if (!published) return report('off')
   if (!('serviceWorker' in navigator) || !navigator.serviceWorker) return report('unsupported')
   report('checking')
+  const attempt = ++attempts
   const installing = installed(script)
   const worker = await Promise.race([
     installing,
@@ -71,9 +73,10 @@ export async function prepareOffline(
   if (!worker) {
     report('failed')
     // A slow connection can outlast the wait. Look again once that install has finished after all.
+    // Only the newest attempt does, because it may have been asked to repair missing files.
     installing
       .then((late) => {
-        if (late && state === 'failed') return prepareOffline(published, script, wait, repair, installationWait)
+        if (late && attempt === attempts) return prepareOffline(published, script, wait, repair, installationWait)
       })
       .catch(() => report('failed'))
     return
