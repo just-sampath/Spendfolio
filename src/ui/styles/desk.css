@@ -64,10 +64,8 @@ h1,h2,h3 {font-family:var(--text);font-weight:735;letter-spacing:-.025em}
 .ledger-sum dd {max-width:100%;text-align:right;font-size:.99rem;font-weight:720}
 .ledger-sum .ledger-total {border-block:1px solid var(--ink);font-weight:740}
 .ledger-sum .ledger-total dd {font-size:1.15rem}
-.plan-quote,.plan-kind {background:var(--well)}
-.plan-quote {border-radius:7px;border:1px solid var(--line)}
+.plan-kind {background:var(--well)}
 .project-banner {background:var(--well);color:var(--ink);min-height:0;border:1px solid var(--line);border-left:4px solid var(--action);border-radius:var(--radius)}
-.project-banner .orbit {display:none}
 .project-banner :is(p,.eyebrow,.project-banner-amount>span:first-child) {color:var(--muted)}
 .project-banner-amount .money {font-family:var(--figures);color:var(--ink)}
 .toast {background:var(--brand-body);color:var(--brand-letter);border:1px solid var(--line-2);box-shadow:0 5px 18px var(--shadow);max-width:calc(100vw - 24px)}
@@ -161,7 +159,6 @@ h1,h2,h3 {font-family:var(--text);font-weight:735;letter-spacing:-.025em}
 .gate-form>.gate-symbol {display:inline-grid;margin-bottom:12px}
 .gate-actions {margin-top:10px}
 .gate .security-explain {color:var(--muted)}
-.gate-minor {color:var(--muted)}
 .gate-locked .gate-form .form-grid+.form-grid {margin-top:10px}
 .wait-screen {color:var(--soft-ink)}
 

@@ -17,8 +17,7 @@
 .ca-dates {display:flex;align-items:flex-start;gap:7px;color:var(--muted);font-size:.79rem;line-height:1.45}
 .ca-dates svg {margin-top:1px;color:var(--link)}
 .ca-dates strong {color:var(--ink)}
-.ca-loading,.ca-inline-empty {padding:17px 13px;color:var(--muted);background:var(--well);border-radius:8px;font-size:.85rem}
-.ca-loading {padding:24px}
+.ca-inline-empty {padding:17px 13px;color:var(--muted);background:var(--well);border-radius:8px;font-size:.85rem}
 
 .ca-filters,.ca-window-list {padding:0 13px;border:1px solid var(--line);background:var(--panel);border-radius:10px}
 .ca-filters summary,.ca-window-list summary,.ca-values-details summary,.ca-method summary {min-height:45px;display:flex;align-items:center;gap:8px;list-style:none;cursor:pointer;color:var(--ink);font-size:.84rem;font-weight:725}
