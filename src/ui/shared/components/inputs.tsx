@@ -21,6 +21,6 @@ export const TextArea = (props: ComponentPropsWithRef<'textarea'>) => <textarea 
 /** A tick box and its words. */
 export const Tick = ({ children, wide = false, ...props }: InputProps & { wide?: boolean }) => (
   <label className={wide ? 'check wide' : 'check'}>
-    <input {...props} type="checkbox" /> {children}
+    <input {...props} type="checkbox" /> <span>{children}</span>
   </label>
 )

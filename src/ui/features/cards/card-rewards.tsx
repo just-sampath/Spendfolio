@@ -71,8 +71,8 @@ export function CardRewards({
                     </small>
                   </div>
                   <strong>
-                    {r.points > 0 ? '+' : ''}
-                    {r.points.toLocaleString('en-IN')} pts
+                    {r.points > 0 ? '+' : r.points < 0 ? '−' : ''}
+                    {Math.abs(r.points).toLocaleString('en-IN')} pts
                   </strong>
                 </li>
               ))}

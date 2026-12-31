@@ -66,7 +66,7 @@ export function LoanReviseForm({
           <Field label="Next forecast due date">
             <DateInput name={entryField.first} defaultValue={plan && nextLoanDue(plan, formDate)} required />
           </Field>
-          <Field label="Recalculate">
+          <Field label="Recalculate" wide="phone">
             <Select name={entryField.loanMode} defaultValue={plan?.loanTerms?.mode ?? 'tenure'}>
               {Object.entries(loanModeNames).map(([id, name]) => (
                 <option key={id} value={id}>

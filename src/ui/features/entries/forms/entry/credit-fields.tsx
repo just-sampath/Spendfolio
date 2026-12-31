@@ -49,7 +49,7 @@ export function CreditFields({
   const cards = data.accounts.filter((a) => a.kind === 'card')
   return (
     <>
-      <Field label="Credited to">
+      <Field label="Credited to" wide="phone">
         <Select
           name={entryField.account}
           data-live=""
@@ -167,7 +167,7 @@ export function CardPaymentFields({
   const cards = data.accounts.filter((a) => a.kind === 'card')
   return (
     <>
-      <Field label="Credit card">
+      <Field label="Credit card" wide="phone">
         <Select
           name={entryField.card}
           data-live=""

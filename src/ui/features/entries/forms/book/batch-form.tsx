@@ -95,7 +95,7 @@ function BatchRow({
         <TextInput required name={batchField('label', id)} maxLength={100} />
       </Field>
       {finance('Amount ' + number + ' (₹)', batchField('amount', id))}
-      <Field label={'Account ' + number}>
+      <Field label={'Account ' + number} wide="phone">
         <Select required name={batchField('account', id)}>
           <option value="">Choose…</option>
           {options}
@@ -113,7 +113,7 @@ function BatchRow({
         </Field>
       )}
       {kind === 'transfer' && (
-        <Field label={'To account ' + number}>
+        <Field label={'To account ' + number} wide="phone">
           <Select required name={batchField('to', id)}>
             <option value="">Choose…</option>
             {options}

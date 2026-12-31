@@ -153,7 +153,7 @@ export function People(p: ScreenProps) {
                           .join(', ') || 'Settled'}
                       </small>
                     </span>
-                    {owedBy(a) > 0 && owedTo(a) > 0 && <Money value={Math.abs(a.balance)} />}
+                    {owedBy(a) > 0 && owedTo(a) > 0 && <Money value={a.balance} />}
                   </Button>
                 </li>
               ))}

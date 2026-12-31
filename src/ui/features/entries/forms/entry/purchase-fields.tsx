@@ -94,7 +94,7 @@ export function PurchaseExtras({
           <summary>
             Points used at checkout <ChevronDown size={15} />
           </summary>
-          <Field label="Redeem from">
+          <Field label="Redeem from" wide="phone">
             <Select
               value={rewardCard}
               onChange={(e) => {

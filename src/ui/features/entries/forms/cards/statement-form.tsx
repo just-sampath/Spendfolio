@@ -36,6 +36,7 @@ export function StatementForm({
           <NameField initial={statement?.name ?? 'Monthly statement'} />
           <Field
             label="Card"
+            wide="phone"
             hint={statement ? 'To move it to another card, withdraw it and add it there.' : undefined}
           >
             <Select

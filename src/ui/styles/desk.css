@@ -51,7 +51,8 @@ h1,h2,h3 {font-family:var(--text);font-weight:600;letter-spacing:-.025em}
 .closing-payments {display:grid;gap:4px;justify-items:start}
 .device-status {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:12px 0}
 .withdraw-statement {border-top:1px solid var(--line);padding-top:6px}
-.notice>p+p,.notice>p+.button,.notice>p+.text-button {margin-top:6px}
+.notice>*+:is(p,ul,.button,.check) {margin-top:6px}
+.notice>.text-button {display:flex}
 .entry-row .row-title small,.entry-row .row-amount small,.row-date,.row-account {font-size:var(--text-12)}
 .summary-rail strong,.number-band .money,.plan-totals .money {font-family:var(--figures);letter-spacing:-.02em}
 .chart-foot,.caption,.muted {line-height:1.45}

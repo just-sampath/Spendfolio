@@ -48,7 +48,7 @@ export function PlanForm({ form, label }: { form: FormProps<Extract<FormRequest,
               items={accOpts(own.filter((a) => a.kind === 'card' || a.kind === 'loan'))}
             />
           </Field>
-          <Field label="Schedule source">
+          <Field label="Schedule source" wide="phone">
             <Select value={certainty} onChange={(e) => setCertainty(e.target.value as typeof certainty)}>
               <option value="exact">Exact lender schedule</option>
               <option value="estimated">Estimate from totals</option>

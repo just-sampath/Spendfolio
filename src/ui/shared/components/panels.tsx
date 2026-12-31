@@ -86,7 +86,8 @@ export function Field({
   label: string
   hint?: string
   children: ReactNode
-  wide?: boolean
+  /** The whole row, or only on a phone, where half a row would cut the choices in a list. */
+  wide?: boolean | 'phone'
 }) {
   const id = useId()
   const controlled = isValidElement<{ id?: string; 'aria-labelledby'?: string; 'aria-describedby'?: string }>(children)
@@ -99,7 +100,7 @@ export function Field({
       })
     : children
   return (
-    <label className={'field ' + (wide ? 'wide' : '')} htmlFor={id + '-control'}>
+    <label className={'field ' + (wide === 'phone' ? 'wide-phone' : wide ? 'wide' : '')} htmlFor={id + '-control'}>
       <span id={id + '-caption'}>{label}</span>
       {controlled}
       {hint && <small id={id + '-hint'}>{hint}</small>}
