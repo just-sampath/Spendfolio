@@ -28,6 +28,9 @@ test('period totals add each figure across the months',()=>{
   assert.deepEqual(reportTotals([months[0],months[1],months[3]]),{income:100_05,spend:30_45,cashback:-45,refund:45,reimbursements:5_05,net:39_05,loanContributions:1_50,
     cashIn:100_05,cashOut:1234607_55,cashFlow:-1234507_50,rewardSavings:2_05,rewardCredits:1_50})
 })
+test('the net on screen is the sum of the exported months, also for a month that has no net of its own',()=>{
+  assert.equal(reportTotals(months).net,59_55-20_50+20_00-70_50)
+})
 test('the overall budget counts all spending and any other counts its category',()=>{
   const roll={spend:500_05,categories:{food:120_50,travel:-5_00}}
   assert.equal(budgetSpent({category:'all'},roll),500_05)

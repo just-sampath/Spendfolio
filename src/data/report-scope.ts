@@ -111,6 +111,8 @@ export async function makeReportProjection(book: Ledger, f: Filters) {
   }
 }
 
+/** A month whose figures were not narrowed is stored without a net. */
+const monthNet = (roll: ReportRollup) => roll.net ?? sum([roll.income, -roll.spend])
 /** The figures for a whole period, each added across its months. */
 export function reportTotals(rolls: ReportRollup[]) {
   return {
@@ -119,7 +121,7 @@ export function reportTotals(rolls: ReportRollup[]) {
     cashback: sum(rolls.map((r) => r.cashback)),
     refund: sum(rolls.map((r) => r.refund)),
     reimbursements: sum(rolls.map((r) => r.reimbursements ?? 0)),
-    net: sum(rolls.map((r) => r.net ?? 0)),
+    net: sum(rolls.map(monthNet)),
     loanContributions: sum(rolls.map((r) => r.loanContributions ?? 0)),
     cashIn: sum(rolls.map((r) => r.cashIn)),
     cashOut: sum(rolls.map((r) => r.cashOut)),
@@ -141,7 +143,7 @@ export function reportCsv(rolls: ReportRollup[]) {
           r.spend,
           r.reimbursements ?? 0,
           r.loanContributions ?? 0,
-          r.net ?? r.income - r.spend,
+          monthNet(r),
           r.cashback,
           r.refund,
           r.cashIn,
