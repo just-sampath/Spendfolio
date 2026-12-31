@@ -28,7 +28,7 @@ export async function planRepaymentPlan(write: Write, command: CommandOf<'plan'>
   must(p.installments.length > 0 && p.installments.length <= 360, 'Choose between 1 and 360 instalments.')
   unique(
     p.installments.map((x) => key(x.id)),
-    'Installment identifiers must be unique.',
+    'Instalment identifiers must be unique.',
   )
   let previous = ''
   for (const i of p.installments) {
@@ -222,7 +222,7 @@ export async function planEmiPayment(write: Write, command: CommandOf<'emi-payme
   }
   must(!p.loanTerms, 'Record lender-confirmed amounts through the loan payment form.')
   const row = p.installments.find((x) => x.id === command.installment)
-  must(row, 'That installment is not part of this plan.')
+  must(row, 'That instalment is not part of this plan.')
   const n = await write.funding(command.funding, [...liquidKinds, 'person'])
   const friends: { person: Id; amount: number }[] = []
   for (const f of command.funding) {
@@ -231,7 +231,7 @@ export async function planEmiPayment(write: Write, command: CommandOf<'emi-payme
       friends.push({ person: a.id, amount: f.amount })
     }
   }
-  must(n <= installmentDue(row), 'The payment exceeds this installment’s remaining amount.')
+  must(n <= installmentDue(row), 'The payment exceeds this instalment’s remaining amount.')
   const fee = Math.min(row.fee - row.paidFee, n)
   const interest = Math.min(row.interest - row.paidInterest, n - fee)
   const principal = n - fee - interest

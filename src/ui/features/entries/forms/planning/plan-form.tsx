@@ -85,7 +85,7 @@ export function PlanForm({ form, label }: { form: FormProps<Extract<FormRequest,
             <Rows day={formDate} card={cardMode} />
           ) : (
             <>
-              <Field label="Installments">
+              <Field label="Instalments">
                 <NumberInput name={entryField.count} min={1} max={360} defaultValue={6} required />
               </Field>
               <Field label="First due">

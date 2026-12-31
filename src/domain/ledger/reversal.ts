@@ -48,7 +48,7 @@ export async function planReversal(write: Write, command: CommandOf<'reversal'>)
   if (original.kind === 'emi-tax' && original.linked) {
     const plan = await write.requireDoc<Plan>(original.linked, 'plan'),
       actual = plan.installments.find((i) => i.id === original.installment)?.actual
-    must(actual?.laterTax?.entry === original.id, 'A later installment change depends on this tax.')
+    must(actual?.laterTax?.entry === original.id, 'A later instalment change depends on this tax.')
     delete actual.laterTax
     write.put(plan)
   }
@@ -67,7 +67,7 @@ export async function planReversal(write: Write, command: CommandOf<'reversal'>)
         canonical(amounts(audit.after)) === canonical(amounts(plan.installments)) &&
         Boolean(audit.afterStaleQuote) === Boolean(plan.staleQuote) &&
         audit.afterIssuerLoan === plan.issuerLoan,
-      'A later installment, fee, tax or schedule update depends on this installment. Undo that effect first.',
+      'A later instalment, fee, tax or schedule update depends on this instalment. Undo that effect first.',
     )
     const now = new Map(plan.installments.map((i) => [i.id, i.actual?.statement]))
     plan.installments = clone(audit.previous)

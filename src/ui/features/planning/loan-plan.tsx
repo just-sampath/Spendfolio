@@ -99,10 +99,10 @@ function LoanSchedule({
   return (
     <Panel
       className="separate schedule-panel"
-      title="Installments"
+      title="Instalments"
       action={<Badge>{plan.installments.length} total</Badge>}
     >
-      <div className="schedule-table" role="table" aria-label="Installment schedule">
+      <div className="schedule-table" role="table" aria-label="Instalment schedule">
         <div className="schedule-cols schedule-heading" role="row">
           {['Due date', 'Principal', 'Interest', 'Fees', 'Outstanding', 'Status'].map((x) => (
             <span key={x} role="columnheader">
@@ -132,7 +132,7 @@ function LoanSchedule({
               {installmentDue(i) ? (
                 <Button
                   size="compact"
-                  aria-label={'Pay installment due ' + dateName(i.due, true)}
+                  aria-label={'Pay instalment due ' + dateName(i.due, true)}
                   onClick={() =>
                     open({
                       kind: plan.loanTerms ? 'loan-payment' : 'installment',

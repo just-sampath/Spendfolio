@@ -627,7 +627,7 @@ function Installments({ summary, available }: { summary: AnalyticsSummary; avail
   const t = summary.totals,
     s = summary.planned
   return (
-    <Panel className="ca-panel ca-installments" title="EMIs & finance costs">
+    <Panel className="ca-panel ca-instalments" title="EMIs & finance costs">
       <div className="ca-two">
         <section>
           <h3>Actually posted</h3>

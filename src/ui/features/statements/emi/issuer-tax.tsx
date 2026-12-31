@@ -57,7 +57,7 @@ export function IssuerTax({ ledger, view, row, disabled, act }: Props & { ledger
           </p>
         </div>
       </header>
-      <ReadNotice read={read} loading="Checking earlier issuer installment evidence…" />
+      <ReadNotice read={read} loading="Checking earlier issuer instalment evidence…" />
       {result?.duplicate && (
         <p className="notice">
           This may already have been charged on{' '}
@@ -67,7 +67,7 @@ export function IssuerTax({ ledger, view, row, disabled, act }: Props & { ledger
       )}
       {result && !result.duplicate && (
         <>
-          <Field label="Earlier installment to link">
+          <Field label="Earlier instalment to link">
             <Select
               value={pick}
               required
@@ -84,7 +84,7 @@ export function IssuerTax({ ledger, view, row, disabled, act }: Props & { ledger
                 </option>
               ))}
               {!result.choices.length && (
-                <option value="unlinked">Earlier installment is outside this book: record GST only</option>
+                <option value="unlinked">Earlier instalment is outside this book: record GST only</option>
               )}
             </Select>
           </Field>

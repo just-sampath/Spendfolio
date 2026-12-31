@@ -150,14 +150,14 @@ async function planAdded(due = '2026-11-05') {
 const bringIn: Step[] = [
   ui.click('Bring in running EMI'),
   ui.set('EMI name', 'Running phone EMI'),
-  ui.set('Unbilled principal before installment (₹)', '12072.06'),
+  ui.set('Unbilled principal before instalment (₹)', '12072.06'),
   ui.set('Annual interest (%)', '15'),
   ui.set('Fee in this schedule (₹)', '0'),
   ui.set('Local transaction time', '09:15'),
   ui.tick('I confirmed the opening balance'),
   ui.tick('I checked the issuer terms'),
 ]
-const existing = 'Installment on an existing plan'
+const existing = 'Instalment on an existing plan'
 
 test('a running EMI is no longer brought in once its plan is in the book', async () => {
   const { book, review, before, after } = await planAdded()
@@ -171,7 +171,7 @@ test('a running EMI is no longer brought in once its plan is in the book', async
     ui.tick('I checked the issuer terms'),
   ])
   assert.equal(ui.control(chosen.tree, 'Local transaction time').value, '09:15')
-  const stored = await added(book, () => ui.press(review, chosen.tree, 'Record actual installment'))
+  const stored = await added(book, () => ui.press(review, chosen.tree, 'Record actual instalment'))
   assert.deepEqual(
     stored.map(({ kind, linked, time }) => [kind, linked, time]),
     [['emi-bill', 'phone', '09:15']],
@@ -277,7 +277,7 @@ test('a tick that is no longer shown is not sent with the added rows', async () 
   )
 })
 
-const converted = 'First installment on this statement'
+const converted = 'First instalment on this statement'
 test('a first installment that was used elsewhere is shown as gone and can be cleared', async () => {
   const lines = [
     line('2026-11-05', 'EMI CONVERSION NBR 90113', 12000_00, { kind: 'refund' }),
@@ -293,14 +293,14 @@ test('a first installment that was used elsewhere is shown as gone and can be cl
   const taken = { ...before.view.review, decisions: [decision] } as unknown as typeof before.view.review
   const after = { ...before, view: { ...before.view, review: taken } }
   const terms = [
-    onceRead(ui.set('Total installments', '3')),
+    onceRead(ui.set('Total instalments', '3')),
     onceRead(ui.set('Annual interest (%)', '0')),
     onceRead(ui.set('Fee in this schedule (₹)', '0')),
   ]
   const chosen = [onceRead(ui.click('Review EMI conversion')), onceRead(ui.set(converted, 'row:2')), ...terms]
   const verify = onceRead(ui.tick('I verified this is an EMI conversion'))
   const stale = await redrawn(IssuerConversion, before, after, chosen, [verify])
-  assert.match(stale.html, /The installment you chose is no longer available/)
+  assert.match(stale.html, /The instalment you chose is no longer available/)
   assert.equal(ui.button(stale.tree, 'Confirm EMI conversion').disabled, true)
   const cleared = await redrawn(IssuerConversion, before, after, chosen, [
     onceRead(ui.set(converted, '')),

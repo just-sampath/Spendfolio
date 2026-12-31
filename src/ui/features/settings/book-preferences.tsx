@@ -33,7 +33,7 @@ export function BookPreferences({
             ))}
         </div>
         <p className="caption">
-          Personalize categories, merchant and tag suggestions. Entry details can be edited without changing any money
+          Personalise categories, merchant and tag suggestions. Entry details can be edited without changing any money
           movement.
         </p>
       </Panel>

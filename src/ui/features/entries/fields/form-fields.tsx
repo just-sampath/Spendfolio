@@ -274,7 +274,7 @@ export function Rows({ day, card = false }: { day: string; card?: boolean }) {
       <div className="form-set-head">
         <span>Exact lender rows</span>
         <Button tone="text" onClick={() => rows.length < 360 && setRows([...rows, next.current++])}>
-          <Plus size={16} /> Add installment
+          <Plus size={16} /> Add instalment
         </Button>
       </div>
       {rows.map((id, i) => (
@@ -294,7 +294,7 @@ export function Rows({ day, card = false }: { day: string; card?: boolean }) {
           {rows.length > 1 && (
             <Button
               tone="icon"
-              aria-label={'Remove installment ' + (i + 1)}
+              aria-label={'Remove instalment ' + (i + 1)}
               onClick={() => setRows(rows.filter((k) => k !== id))}
             >
               <Trash2 size={16} />
@@ -311,7 +311,7 @@ export function Categories({ catalog }: { catalog: ScreenProps['data']['catalog'
     <div className="wide edit-categories">
       <input type="hidden" name={entryField.catCount} value={rows.length} />
       <div className="form-set-head">
-        <span>Category names, colors and icons</span>
+        <span>Category names, colours and icons</span>
         <Button tone="text" onClick={() => setRows([...rows, { id: newId(), name: '', icon: 'dot', tint: '#dbc9e8' }])}>
           <Plus size={17} /> Add category
         </Button>
@@ -328,7 +328,7 @@ export function Categories({ catalog }: { catalog: ScreenProps['data']['catalog'
           </Tick>
           <TintPicker
             name={entryField.catColor}
-            label={(row.name || 'New category ' + (i + 1)) + ' color'}
+            label={(row.name || 'New category ' + (i + 1)) + ' colour'}
             initial={row.tint}
             compact
           />

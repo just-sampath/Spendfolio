@@ -63,11 +63,11 @@ export function checkEmiTax(book: Book, e: Entry, { pos, neg }: Legs) {
   )
   if (e.linked) {
     const p = plans.get(e.linked)
-    must(p && p.debt === neg[0].account && e.installment, fail('Issuer interest tax has no plan or installment.'))
+    must(p && p.debt === neg[0].account && e.installment, fail('Issuer interest tax has no plan or instalment.'))
     const list = planEvents.get(p.id) ?? []
     list.push(e)
     planEvents.set(p.id, list)
-  } else need(!e.installment, 'An unlinked tax cannot identify an installment.')
+  } else need(!e.installment, 'An unlinked tax cannot identify an instalment.')
 }
 
 export function checkEmiPosting(book: Book, e: Entry, legs: Legs) {
@@ -153,9 +153,9 @@ function checkIssuerPosting(book: Book, e: Entry, legs: Legs, p: Plan) {
           e.spend === financeCost(row) &&
           (pos.find((l) => l.account === debt)?.delta ?? 0) === row.principal &&
           e.statement === row.statement,
-        'Issuer installment differs from its actual row.',
+        'Issuer instalment differs from its actual row.',
       )
-    else need(e.voided, 'An issuer charge has no actual installment identity.')
+    else need(e.voided, 'An issuer charge has no actual instalment identity.')
     need(
       neg.length === 1 &&
         neg[0].account === p.debt &&
@@ -248,7 +248,7 @@ function checkPlanPostings(book: Book, p: Plan) {
             (e) => e.id === t.entry && e.installment === installment && e.day === t.day && e.amount === t.amount,
           ),
         ),
-      'A separate installment tax disagrees with its actual card posting.',
+      'A separate instalment tax disagrees with its actual card posting.',
     )
     need(
       actual.length === billsPosted.length &&

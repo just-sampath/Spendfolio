@@ -94,7 +94,7 @@ test('HDFC component group checks each exact amount, loan, installment number an
   assert.throws(()=>assertIssuerInstallment(s,refs,plan('123456',2,4),p.installments[0].id),/number or total/)
   assert.throws(()=>assertIssuerInstallment(s,refs.slice(0,2),p,p.installments[0].id),/all and only/)
   assert.throws(()=>assertIssuerInstallment(s,refs,p,p.installments[0].id,{...allCharges,feeGst:3599,fee:20001}),/exact printed/)
-  assert.throws(()=>assertIssuerInstallment(s,[{row:'row:5'}],p,p.installments[0].id),/actual installment/)
+  assert.throws(()=>assertIssuerInstallment(s,[{row:'row:5'}],p,p.installments[0].id),/actual instalment/)
   const candidates=installmentChoices(s,d.rows[0],[plan('123457'),p])
   assert.equal(candidates.length,1);assert.equal(candidates[0].plan.id,p.id);assert.equal(candidates[0].index,2)
 })
@@ -119,7 +119,7 @@ test('delayed HDFC tax matches verified prior interest once, never generic princ
   const s=source([gst],'hdfc','2026-12-01','2026-12-31')
   const priorRefs=new Map([['10001',[{plan:p.id,installment:i.id,day}]]])
   assert.equal(installmentEvidence(s,gst),undefined)
-  assert.throws(()=>assertIssuerInstallment(s,[{row:gst.id,component:'principal'}],p,i.id),/actual installment/)
+  assert.throws(()=>assertIssuerInstallment(s,[{row:gst.id,component:'principal'}],p,i.id),/actual instalment/)
   assert.deepEqual(hdfcLaterTax(s,gst),{reference:'10001',rateBps:1800})
   const [candidate]=taxChoices(s,gst,[p],priorRefs)
   assert.equal(candidate.installment.id,i.id)
@@ -155,13 +155,13 @@ test('a native combined installment keeps the exact amount, stable loan identity
     assert.equal(choice.index,installmentEvidence(s,x)!.index)
     assert.equal(billTotal(choice.expected),1000_00)
     assert.doesNotThrow(()=>assertIssuerInstallment(s,choice.refs,p,choice.installment.id,choice.expected))
-    assert.throws(()=>assertIssuerInstallment(s,choice.refs,p,choice.installment.id,{...choice.expected,principal:999_00}),/equal the printed installment/)
+    assert.throws(()=>assertIssuerInstallment(s,choice.refs,p,choice.installment.id,{...choice.expected,principal:999_00}),/equal the printed instalment/)
   }
   check(a,p)
   const mismatch={...a,issuerInstallment:{index:2,count:3}}
   const sc=source([mismatch],'scapia')
   assert.equal(installmentEvidence(sc,mismatch)?.conflictingCount,true)
-  assert.throws(()=>assertIssuerInstallment(sc,[{row:mismatch.id}],p,p.installments[0].id),/conflicting installment/)
+  assert.throws(()=>assertIssuerInstallment(sc,[{row:mismatch.id}],p,p.installments[0].id),/conflicting instalment/)
   const printedDate=line(1,'Fictional Store invoice 13/03/26',1000_00,'emi',{bucket:'emi'})
   assert.equal(installmentEvidence(source([printedDate],'scapia'),printedDate)?.index,undefined,'an invoice date is not an installment number')
   const slice=line(1,'Fictional technology',1000_00,'emi',{bucket:'emi'})
@@ -253,7 +253,7 @@ test('conflicting explicit loan identities and printed installment ordinals cann
   const split={...line(1,'Fictional travel',1000_00,'emi',{bucket:'emi'}),issuerInstallmentConflict:true as const}
   const sc=source([split],'scapia'),running=plan('Fictional travel')
   validateParsedStatement(sc.data)
-  assert.throws(()=>assertIssuerInstallment(sc,[{row:split.id}],running,running.installments[0].id),/conflicting installment/)
+  assert.throws(()=>assertIssuerInstallment(sc,[{row:split.id}],running,running.installments[0].id),/conflicting instalment/)
   const offSection={...split,bucket:'transactions' as const,issuerInstallmentConflict:undefined}
   assert.equal(installmentEvidence(source([offSection],'scapia'),offSection),undefined,'the actual EMI section establishes native proof')
 })

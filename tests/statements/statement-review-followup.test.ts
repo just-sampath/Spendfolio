@@ -142,7 +142,7 @@ for(const action of ['adopt','convert'] as const)test(action+' accepts a full 10
   const [plan]=await l.list<Plan>('plan')
   assert.equal(plan.name,name);assert.equal(await b.balance('card'),-4000_00)
   const movement=(await l.movements('card',at,at)).find(e=>e.kind==='emi-bill')!
-  assert.ok(movement.label.length<=100);assert.match(movement.label,new RegExp(' installment '+terms.first+'$'))
+  assert.ok(movement.label.length<=100);assert.match(movement.label,new RegExp(' instalment '+terms.first+'$'))
   await b.restorable()
 })
 

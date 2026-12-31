@@ -378,7 +378,7 @@ export function validateParsedStatement(d: ParsedStatement) {
           r.kind === 'emi' &&
           r.issuerInstallmentConflict === true &&
           r.issuerInstallment === undefined,
-        'Invalid printed installment inconsistency.',
+        'Invalid printed instalment inconsistency.',
       )
     if (r.issuerInstallment !== undefined) {
       exactFields(r.issuerInstallment, ['index', 'count'])
@@ -386,7 +386,7 @@ export function validateParsedStatement(d: ParsedStatement) {
         count = integer(r.issuerInstallment.count, 360)
       must(
         d.issuer === 'scapia' && r.bucket === 'emi' && r.kind === 'emi' && index >= 1 && index <= count,
-        'Invalid printed installment count.',
+        'Invalid printed instalment count.',
       )
     }
     if (d.issuer === 'scapia' && r.bucket === 'emi') {

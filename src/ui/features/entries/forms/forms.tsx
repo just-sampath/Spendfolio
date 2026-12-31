@@ -44,7 +44,7 @@ const forms: Record<FormMode, string> = {
   account: 'Account',
   project: 'Trip or project',
   plan: 'Repayment plan',
-  installment: 'Record installment payment',
+  installment: 'Record instalment payment',
   statement: 'Card statement',
   rewards: 'Reward points',
   subscription: 'Subscription',

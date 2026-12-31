@@ -61,7 +61,7 @@ export function readTerms(f: SubmittedForm): CardTerms {
 }
 export function readActual(f: SubmittedForm, day: string): ActualBill {
   const actualAmount = (field: EntryField) => {
-    must(f.data.has(field), 'Complete every actual installment component.')
+    must(f.data.has(field), 'Complete every actual instalment component.')
     return amountOrZero(f, field)
   }
   return {

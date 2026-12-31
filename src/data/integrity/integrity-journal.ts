@@ -97,7 +97,7 @@ function checkEntryFacts(e: Entry) {
   if (e.issuerDay !== undefined)
     need(
       baseKind(e) === 'emi-bill' && sortedDay(e.issuerDay) && addDays(e.issuerDay, -1) === e.day,
-      'Invalid issuer date on an installment.',
+      'Invalid issuer date on an instalment.',
     )
   return zeroCheckout
 }

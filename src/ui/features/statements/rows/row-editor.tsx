@@ -130,7 +130,7 @@ export function RowEditor({
               : unsupported === 'return-fee-credit'
                 ? 'Check the original fee in Activity.'
                 : 'Check the original benefit in Activity or in the related EMI plan.'}{' '}
-            This line stays unresolved and will not record a purchase, installment or bank movement.
+            This line stays unresolved and will not record a purchase, instalment or bank movement.
           </p>
           <Button size="compact" disabled={disabled} onClick={() => manual('')}>
             Open Activity

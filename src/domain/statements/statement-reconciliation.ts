@@ -256,7 +256,7 @@ export function requireSupportedRows(source: StatementImport, refs: readonly Rev
   if (as !== 'fees')
     must(
       !refs.some((ref) => specialStatementRow(sourceRow(source, ref.row))?.type === 'standalone-return-fee'),
-      'A return fee must match a standalone fee, not a purchase or installment.',
+      'A return fee must match a standalone fee, not a purchase or instalment.',
     )
   must(
     refs.every((ref) => allowsReviewKind(sourceRow(source, ref.row), as, source)),
@@ -599,7 +599,7 @@ export function reviewChild(
     must(
       rows.some((r) => isInstallmentRow(r) || installmentEvidence(source, r)) &&
         rows.every((r) => !isSpecialCharge(r.description) && !eligibleEmi(r)),
-      'Use an actual issuer installment, not an ordinary eligible purchase.',
+      'Use an actual issuer instalment, not an ordinary eligible purchase.',
     )
   } else
     must(
@@ -673,7 +673,7 @@ export function reviewChild(
       return { ...m, type: 'reward-credit', card, amount, points: p.points }
     case 'emi-tax': {
       exact(p, [...base, 'plan', 'installment'])
-      must(Boolean(p.plan) === Boolean(p.installment), 'Choose both the prior plan and installment or neither.')
+      must(Boolean(p.plan) === Boolean(p.installment), 'Choose both the prior plan and instalment or neither.')
       if (p.plan && p.installment) {
         key(p.plan)
         key(p.installment)

@@ -41,7 +41,7 @@ export function EmiFields({
           ))}
         </Select>
       </Field>
-      <Field label="Installment to post">
+      <Field label="Instalment to post">
         <Select
           key={plan}
           name={statementField.installment}
@@ -50,7 +50,7 @@ export function EmiFields({
           required
           disabled={disabled}
         >
-          <option value="">Choose an unposted installment</option>
+          <option value="">Choose an unposted instalment</option>
           {installments.map((x) => (
             <option value={x.id} key={x.id}>
               {day(x.due)}

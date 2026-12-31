@@ -140,7 +140,7 @@ test('a statement EMI distinguishes a missing component from blank or explicit z
     components: { principal: 1020, interest: 234, interestGst: 0, fee: 0, feeGst: 0, adjustment: -1 },
   })
   submitted.data.delete('feeGst')
-  assert.throws(() => reviewPosting(submitted, emi), /installment component/)
+  assert.throws(() => reviewPosting(submitted, emi), /instalment component/)
 })
 
 test('a statement cycle cannot submit an absent or renamed date', () => {

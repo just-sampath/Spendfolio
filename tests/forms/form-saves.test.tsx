@@ -939,7 +939,7 @@ test('manual EMI bill and close distinguish missing components from confirmed bl
     })
     for (const [field, value] of Object.entries(amounts)) {
       data.data.delete(field)
-      assert.throws(() => emiPostingCommand(data, base, mode, plan, row), /every actual installment component/)
+      assert.throws(() => emiPostingCommand(data, base, mode, plan, row), /every actual instalment component/)
       data.data.set(field, value)
     }
   }
@@ -1027,5 +1027,5 @@ test('a repayment form without its plan asks for the plan, not for a lost field'
   assert.throws(() => emiPostingCommand(blank, base, 'bill'), /Choose an Indian credit card EMI plan/)
   for (const command of [loanReviseCommand, loanContributionCommand, loanPaymentCommand])
     assert.throws(() => command(blank, base), /Choose a loan plan/)
-  assert.throws(() => installmentCommand(blank, base, []), /Choose an installment first/)
+  assert.throws(() => installmentCommand(blank, base, []), /Choose an instalment first/)
 })

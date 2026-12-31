@@ -60,7 +60,7 @@ export function ProjectForm({
             <DateInput name={entryField.end} defaultValue={proj?.end} />
           </Field>
           <Amount label="Planned budget (₹)" name={entryField.goal} initial={proj?.goal} required={false} />
-          <TintPicker label="Accent color" name={entryField.color} initial={proj?.color ?? '#766589'} />
+          <TintPicker label="Accent colour" name={entryField.color} initial={proj?.color ?? '#766589'} />
           <fieldset className="wide check-grid">
             <legend>People involved</legend>
             {people.length ? (

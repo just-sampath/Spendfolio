@@ -112,7 +112,7 @@ export function CardFields({ day }: { day: string }) {
 }
 export const postingTitles: Record<'convert' | 'bill' | 'offset' | 'close', string> = {
   convert: 'Confirm card conversion',
-  bill: 'Post issuer installment',
+  bill: 'Post issuer instalment',
   offset: 'Post cashback or clawback',
   close: 'Post issuer closure',
 }

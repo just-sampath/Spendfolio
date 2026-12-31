@@ -76,12 +76,12 @@ export function estimateCardEmi(terms: CardTerms, count: number, first: string) 
   validateTerms(terms)
   validDay(first)
   must(first >= terms.booking, 'The first due date cannot precede booking.')
-  must(Number.isInteger(count) && count >= 1 && count <= 360, 'Choose between 1 and 360 installments.')
+  must(Number.isInteger(count) && count >= 1 && count <= 360, 'Choose between 1 and 360 instalments.')
   const financed = terms.checkout - terms.down
   const base = split(financed, count)
   must(
     base.every((x) => x > 0),
-    'The amount is too small for that many installments.',
+    'The amount is too small for that many instalments.',
   )
   const rs = rates(terms, count)
   const inferred = terms.offer === 'upfront' ? Number(roundDiv(pv(base.map(BigInt), rs), Q)) : financed

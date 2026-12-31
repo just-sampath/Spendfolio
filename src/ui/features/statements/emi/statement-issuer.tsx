@@ -110,8 +110,8 @@ export function TermsFields({
       {issuerLoan && (
         <p className="caption">
           The PDF prints {fmt(issuerLoan.original)} originally financed, {fmt(issuerLoan.remaining)} remaining,{' '}
-          {issuerLoan.months} installments and {issuerLoan.rateBps / 100}% APR. Confirm which balance was left before
-          this installment.
+          {issuerLoan.months} instalments and {issuerLoan.rateBps / 100}% APR. Confirm which balance was left before
+          this instalment.
         </p>
       )}
       <TermField {...shared} term="name" label="EMI name" type="text" />
@@ -119,14 +119,14 @@ export function TermsFields({
         <TermField
           {...shared}
           term="booked"
-          label={conversion ? 'Original principal converted (₹)' : 'Unbilled principal before installment (₹)'}
+          label={conversion ? 'Original principal converted (₹)' : 'Unbilled principal before instalment (₹)'}
           locked={conversion}
         />
         {!conversion && (
           <TermField
             {...shared}
             term="first"
-            label="This installment number"
+            label="This instalment number"
             type="numeric"
             locked={Boolean(proof?.index)}
           />
@@ -134,7 +134,7 @@ export function TermsFields({
         <TermField
           {...shared}
           term="months"
-          label="Total installments"
+          label="Total instalments"
           type="numeric"
           locked={Boolean(proof?.count || issuerLoan)}
         />

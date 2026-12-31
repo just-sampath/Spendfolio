@@ -43,7 +43,7 @@ export function InstallmentForm({
               ? ' · ' + dateName(installment.due, true) + ' · ' + fmt(installmentDue(installment)) + ' outstanding'
               : ''}
           </p>
-          <NameField initial={plan?.name ? plan.name + ' installment' : undefined} caption={'Description'} />
+          <NameField initial={plan?.name ? plan.name + ' instalment' : undefined} caption={'Description'} />
           <Field label="Date">
             <DateInput name={entryField.day} value={day} onChange={(event) => setDay(event.target.value)} required />
           </Field>

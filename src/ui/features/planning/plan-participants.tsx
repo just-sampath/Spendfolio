@@ -45,7 +45,7 @@ export function PlanParticipants({
         </Button>
       </div>
       <p className="caption">
-        These are purchase shares after allocated refunds, not individual installment amounts. Issuer payment and friend
+        These are purchase shares after allocated refunds, not individual instalment amounts. Issuer payment and friend
         settlements are independent.
       </p>
       <ul className="participant-list">

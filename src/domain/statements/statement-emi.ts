@@ -469,32 +469,32 @@ function installmentError(source: IssuerSource, refs: readonly ReviewRowRef[], p
     i < 0 ||
     (plan.closed && !plan.installments[i].actual)
   )
-    return 'Choose the installment on the same card.'
+    return 'Choose the instalment on the same card.'
   if (!refs.length || new Set(refs.map((r) => r.row)).size !== refs.length)
     return 'Choose one clear group of original EMI rows.'
   const group = refs
     .map((r) => ({ ref: r, row: rows.find((x) => x.id === r.row) }))
     .map((x) => ({ ...x, e: x.row && installmentEvidence(source, x.row) }))
-  if (group.some((x) => !x.e)) return 'Only actual installment rows can post a billed EMI.'
+  if (group.some((x) => !x.e)) return 'Only actual instalment rows can post a billed EMI.'
   const known = group.map((x) => ({ r: x.ref, row: x.row!, e: x.e! })),
     pos = position(plan, i)
   if (known.some((x) => x.e.conflictingIdentity))
     return 'The source shows conflicting issuer loan references; confirm it outside this import.'
   if (known.some((x) => x.e.conflictingCount))
-    return 'The source shows conflicting installment numbers; confirm it outside this import.'
+    return 'The source shows conflicting instalment numbers; confirm it outside this import.'
   if (known.some((x) => (x.e.index && x.e.index !== pos.index) || (x.e.count && x.e.count !== pos.count)))
-    return 'The printed installment number or total does not match this plan.'
+    return 'The printed instalment number or total does not match this plan.'
   if (known.some((x) => !identityFor(plan, x.e))) return 'The printed loan identity does not match this plan.'
   if (known.some((x) => (x.e.part === 'combined' ? x.r.component !== undefined : x.r.component !== x.e.part)))
     return 'Keep each printed EMI line in its original principal, interest, fee or tax component.'
   if (known.some((x) => x.e.part === 'combined'))
-    return known.length === 1 ? undefined : 'A combined installment is a single complete amount.'
+    return known.length === 1 ? undefined : 'A combined instalment is a single complete amount.'
   if (
     new Set(known.map((x) => x.e.part)).size !== known.length ||
     !known.every((x) => known.every((y) => sameGroupOccurs(x.row, x.e, y.row, y.e)))
   )
-    return 'These lines are not one proven installment occurrence.'
-  if (!known.some((x) => x.e.part === 'principal')) return 'Start with the printed principal line for this installment.'
+    return 'These lines are not one proven instalment occurrence.'
+  if (!known.some((x) => x.e.part === 'principal')) return 'Start with the printed principal line for this instalment.'
   // Do not allow omitting independently established charges from the same
   // group, or including a lookalike charge from a different group.
   const canonical = installmentGroup(source, known.find((x) => x.e.part === 'principal')!.row)
@@ -503,7 +503,7 @@ function installmentError(source: IssuerSource, refs: readonly ReviewRowRef[], p
     canonical.length !== known.length ||
     canonical.some((c) => !refs.some((r) => r.row === c.row && r.component === c.component))
   )
-    return 'Post all and only the components proven for this installment.'
+    return 'Post all and only the components proven for this instalment.'
 }
 
 export function assertIssuerInstallment(
@@ -514,14 +514,14 @@ export function assertIssuerInstallment(
   posted?: CardComponents,
 ) {
   const error = installmentError(source, refs, plan, installmentId)
-  must(!error, error ?? 'Choose a supported issuer installment.')
+  must(!error, error ?? 'Choose a supported issuer instalment.')
   if (posted) {
     const rows = dataOf(source).rows,
       combined = refs.length === 1 && !refs[0].component
     if (combined)
       must(
         billTotal(posted) === rows.find((x) => x.id === refs[0].row)!.amount,
-        'The selected components must equal the printed installment.',
+        'The selected components must equal the printed instalment.',
       )
     else
       for (const part of partKeys)
@@ -694,7 +694,7 @@ export function taxChoices(
 
 /** The plan keeps its full name; retain the ordinal in the bounded journal label. */
 export function statementInstallmentLabel(name: string, index: number) {
-  const suffix = ' installment ' + index,
+  const suffix = ' instalment ' + index,
     clipped = name.slice(0, 100 - suffix.length),
     last = clipped.charCodeAt(clipped.length - 1)
   return (last >= 0xd800 && last <= 0xdbff ? clipped.slice(0, -1) : clipped).trimEnd() + suffix
@@ -718,9 +718,9 @@ export function confirmedIssuerPlan(
     months = integer(input.months, 360)
   must(
     first >= 1 && months >= first && rateBps >= 0 && gstBps >= 0,
-    'Confirm the rate, tax, total installments and the current installment number.',
+    'Confirm the rate, tax, total instalments and the current instalment number.',
   )
-  if (purchase) must(first === 1, 'A new conversion must record the first installment.')
+  if (purchase) must(first === 1, 'A new conversion must record the first instalment.')
   validDay(printedDay)
   key(id)
   key(card)

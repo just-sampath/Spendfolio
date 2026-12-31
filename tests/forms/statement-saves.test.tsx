@@ -328,7 +328,7 @@ async function emiForm(review: Review, refs: Parameters<typeof PostForm>[0]['ref
   const start = [ui.set('Posting type', 'emi'), ui.set('Converted card EMI', 'phone')]
   return settled(() => PostForm(props), [...start, ...steps, ui.tick('Post and link this movement.')])
 }
-const emiCaptions = [...common, 'Converted card EMI', 'Installment to post']
+const emiCaptions = [...common, 'Converted card EMI', 'Instalment to post']
 const remaining = "Issuer's remaining principal (₹), if known"
 
 test('a billed EMI keeps each typed component and the issuer’s remaining principal', async () => {
