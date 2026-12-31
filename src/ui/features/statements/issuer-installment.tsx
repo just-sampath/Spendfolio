@@ -43,12 +43,18 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
   const choices = installmentChoices(view.source, row, plans, refs)
   const pending = choices.filter((x) => !x.installment.actual && x.plan.emiAccount),
     already = choices.filter((x) => x.installment.actual)
-  const [mode, setMode] = useStatementDraft<'choose' | 'running' | 'new'>(
-    row.id,
-    'installment:mode',
-    pending.length ? 'choose' : 'new',
-    false,
+  const sameKnown = plans.some(
+    (x) =>
+      x.debt === view.source.card &&
+      !x.cancelled &&
+      x.issuerLoan &&
+      (x.issuerLoan === evidence?.reference || x.issuerLoan === evidence?.identity),
   )
+  const canBringIn = !pending.length && !sameKnown
+  const usual = pending.length ? 'choose' : 'new'
+  const [picked, setMode] = useStatementDraft<'choose' | 'running' | 'new'>(row.id, 'installment:mode', usual, false)
+  // A choice made earlier may no longer be offered.
+  const mode = picked === 'running' && canBringIn ? picked : usual
   const [pick, setPick] = useStatementDraft(
     row.id,
     'installment:pick',
@@ -170,13 +176,6 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
   }
   if (!evidence || !refs.length) return null
   const usable = combined || refs.some((x) => x.component === 'principal')
-  const sameKnown = plans.some(
-    (x) =>
-      x.debt === view.source.card &&
-      !x.cancelled &&
-      x.issuerLoan &&
-      (x.issuerLoan === evidence.reference || x.issuerLoan === evidence.identity),
-  )
   return (
     <div className="review-issuer-panel">
       <header>
@@ -227,7 +226,7 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
                 This is a new EMI
               </button>
             )}
-            {!pending.length && !sameKnown && (
+            {canBringIn && (
               <button
                 type="button"
                 className={'button small ' + (mode === 'running' ? 'primary' : 'secondary')}

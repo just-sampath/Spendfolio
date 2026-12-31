@@ -51,7 +51,8 @@ export function BulkMissing({
   )
   const [overrides, setOverrides] = useStatementDraft<Record<string, Partial<Draft>>>('bulk', 'rows', {})
   const drafts = Object.fromEntries(rows.map(({ row }) => [row.id, { ...defaults[row.id], ...overrides[row.id] }]))
-  const [link, setLink] = useStatementDraft('bulk', 'link', unlinked > 0 && !warning, false)
+  const [ticked, setLink] = useStatementDraft('bulk', 'link', unlinked > 0 && !warning, false)
+  const link = unlinked > 0 && ticked
   const [page, setPage] = useStatementDraft('bulk', 'page', 0, false)
   const at = Math.max(0, Math.min(page, Math.ceil(rows.length / pageSize) - 1)),
     start = at * pageSize

@@ -111,13 +111,6 @@ export function RowEditor({
   const issuerInstallment = installmentEvidence(view.source, row),
     issuerTax = hdfcLaterTax(view.source, row)
   const issuerRefs = issuerInstallment ? installmentParts(view.source, row) : []
-  const refs: ReviewRowRef[] = issuerRefs.length
-    ? issuerRefs
-    : group
-      ? Object.entries(parts).map(([row, component]) => ({ row, component }))
-      : [{ row: row.id }]
-  const validGroup = issuerRefs.length > 0 || !group || Boolean(parts[row.id] && refs.length > 0 && refs.length <= 24)
-  const allowed = inlineKinds(row, view.source)
   const groupable =
     !issuerInstallment &&
     !issuerTax &&
@@ -133,6 +126,15 @@ export function RowEditor({
         )
         .slice(0, 70)
     : []
+  const refs: ReviewRowRef[] = issuerRefs.length
+    ? issuerRefs
+    : group
+      ? Object.entries(parts)
+          .map(([row, component]) => ({ row, component }))
+          .filter((ref) => eligibleParts.some((x) => x.id === ref.row))
+      : [{ row: row.id }]
+  const validGroup = issuerRefs.length > 0 || !group || (refs.some((x) => x.row === row.id) && refs.length <= 24)
+  const allowed = inlineKinds(row, view.source)
   const key = JSON.stringify([view.source.id, refs, group])
   const read = useRead(linked || mode !== 'link' || !validGroup ? undefined : key, view.revision, async (signal) => {
     try {
