@@ -97,11 +97,14 @@ test('current principal-only EMI rollups validate; obsolete saved gross debt and
   event.statementAllocations![0].amount=600_00
   // Even an internally coherent old gross projection is not the recorded
   // closing snapshot. Reject it rather than silently rewrite the history.
-  await assert.rejects(b.restorable(),/Statement repayments disagree/)
+  await assert.rejects(b.restorable(),/Invalid linked bill payment/)
   assert.deepEqual(await b.bill(),correct)
   assert.equal(await b.balance('card'),-500_00)
   Object.assign(statement,correct)
+  // Each wrong figure is refused on its own too.
+  await assert.rejects(b.restorable(),/Invalid linked bill payment/)
   event.statementAllocations![0].amount=500_00
+  await assert.rejects(b.restorable(),/Monthly summary differs/)
   Object.assign(roll.cardPayments!.card,{'2026-12-10':500_01,'2026-12-12':0})
   await assert.rejects(b.restorable(),/Monthly summary differs/)
 })

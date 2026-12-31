@@ -656,8 +656,7 @@ export class VaultAdapter implements Adapter {
     } finally {
       await stream.return(undefined).catch(() => {})
     }
-    const { source } = recordSource(this.db, this.generation, keys, check, false)
-    const { maxRevision } = await validateIntegrity(source, check)
+    const { maxRevision } = await validateIntegrity(recordSource(this.db, this.generation, keys, check, false), check)
     must(maxRevision === s.revision, 'Backup manifest revision differs from the canonical operation history.')
   }
 }
@@ -968,41 +967,7 @@ function recordSource(db: IDBDatabase, g: string, keys: Keys, check: () => void,
     },
     operationHash: (id) => blind(keys, 'operations/id/' + id),
   }
-  return { source, lookup, indexRow }
-}
-async function validateStage(db: IDBDatabase, g: string, keys: Keys, revision: number, check: () => void) {
-  const { source, lookup, indexRow } = recordSource(db, g, keys, check, true)
-  const rebuilt = await validateIntegrity(source, check)
-  must(rebuilt.maxRevision === revision, 'Backup manifest revision differs from the canonical operation history.')
-  const writes = [
-    ...rebuilt.documents.map((d) => ({ store: 'documents' as const, id: d.id, bucket: d.type, order: d.id, value: d })),
-    ...rebuilt.entries.map((e) => ({
-      store: 'entries' as const,
-      id: e.id,
-      bucket: e.day.slice(0, 7),
-      order: e.day.slice(-2) + ':' + e.id,
-      value: e,
-    })),
-    ...rebuilt.months.map((r) => ({ store: 'months' as const, id: r.month, bucket: '', order: '', value: r })),
-  ]
-  for (let offset = 0; offset < writes.length; offset += 256) {
-    check()
-    const chunk = await Promise.all(
-      writes.slice(offset, offset + 256).map(async (w) => {
-        const id = await blind(keys, w.store + '/id/' + w.id),
-          b = w.bucket ? await lookup(w.store + '/bucket/' + w.bucket) : ''
-        const order = w.store === 'documents' ? id : w.order
-        const data = await seal(keys.data, w.value, scope(w.store, id, b, order))
-        const row: Row = { pk: rowKey(g, id), g, id, b, o: order, data }
-        await indexRow(w.store, row, w.value)
-        return { store: w.store, row }
-      }),
-    )
-    const tx = writeTx(db, [...new Set(chunk.map((w) => w.store))]),
-      done = transaction(tx)
-    for (const w of chunk) tx.objectStore(w.store).put(w.row)
-    await done
-  }
+  return source
 }
 type IdAlias = string
 async function* lines(file: Blob) {
@@ -1212,7 +1177,9 @@ async function restoreStaged(
     await flush()
     onProgress?.(count)
     await options.onPhase?.('rebuilding')
-    await validateStage(db, g, keys, sourceRevision, () => abortCheck(options.signal))
+    const check = () => abortCheck(options.signal)
+    const { maxRevision } = await validateIntegrity(recordSource(db, g, keys, check, true), check)
+    must(maxRevision === sourceRevision, 'Backup manifest revision differs from the canonical operation history.')
     abortCheck(options.signal)
     await options.onPhase?.('activating')
     const next: State = {

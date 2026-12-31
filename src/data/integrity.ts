@@ -54,7 +54,6 @@ import {
   direction,
   isPayment,
   live,
-  oldCorrection,
   paidCard,
   statementPaid,
 } from '../domain/statements'
@@ -69,12 +68,6 @@ export interface RecordSource {
   scan<T>(store: Store): AsyncIterable<{ hash: string; value: T }>
   entry(id: Id): Promise<Entry | undefined>
   operationHash(id: Id): Promise<string>
-}
-interface Derived {
-  documents: Document[]
-  entries: Entry[]
-  months: Rollup[]
-  maxRevision: number
 }
 const fail = (message: string) => 'Book integrity: ' + message + ' Nothing was replaced.'
 const need = (ok: unknown, message: string): void => must(ok, fail(message))
@@ -243,8 +236,12 @@ const checkNames = (x: Document) => {
   need(documentTypes.includes(x.type), 'Unsupported document type.')
 }
 /** Independent projection from authenticated source facts. Keeps only link metadata,
- * current reference records and monthly aggregates, not archive bodies/ciphertext. */
-export async function validateIntegrity(source: RecordSource, check: () => void = () => {}): Promise<Derived> {
+ * current reference records and monthly aggregates, not archive bodies/ciphertext.
+ * It accepts a book exactly as it was saved, or refuses it. It never corrects one. */
+export async function validateIntegrity(
+  source: RecordSource,
+  check: () => void = () => {},
+): Promise<{ maxRevision: number }> {
   const accounts = new Map<Id, Account>(),
     docs = new Map<Id, Document>(),
     claims = new Map<Id, Stats>(),
@@ -268,17 +265,11 @@ export async function validateIntegrity(source: RecordSource, check: () => void 
     plus(loanReserves, id, amount)
     if (day > (loanReserveDates.get(id) ?? '')) loanReserveDates.set(id, day)
   }
-  // Previous editions credited the whole direct-EMI debit to its debt. Keep
-  // only the exact, independently derived difference for restoring old books.
-  const grossExtras = new Map<string, NonNullable<Rollup['cardPayments']>>()
-  const grossExtra = (e: Entry, card: Id) => direction(e) * e.amount - cardDelta(e, card)
   const planEvents = new Map<Id, Entry[]>(),
     issuerCashback = new Map<Id, DatedIssuerCashback[]>(),
     sameDayPayments = new Map<Id, number>(),
     reversals: Entry[] = [],
-    reversedOriginal = new Set<Id>(),
-    rebuiltDocuments: Document[] = [],
-    upgraded: Entry[] = []
+    reversedOriginal = new Set<Id>()
   const rewardRows = new Map<Id, Rewards>(),
     checkedRewards = new Set<Id>(),
     creditAmounts = new Map<Id, number>(),
@@ -313,7 +304,6 @@ export async function validateIntegrity(source: RecordSource, check: () => void 
       Id,
       { id: Id; statement: Id; day: string; delta: number; revision?: number; adjusted?: true; undo?: true }
     >(),
-    oldCash = new Map<string, number>(),
     originalCycles = new Map<Id, Id[] | undefined>(),
     commandTypes = new Map<Id, Command['type']>()
   const replayOperations: Operation[] = []
@@ -1311,36 +1301,17 @@ export async function validateIntegrity(source: RecordSource, check: () => void 
           s!.card === paidCard(e) &&
           s!.close <= e.day &&
           a.amount >= 0 &&
-          a.amount <= e.amount,
+          a.amount <= Math.abs(cardDelta(e, s!.card)),
         'Invalid linked bill payment.',
       )
       if (s!.close === e.day) {
         plus(sameDayPayments, a.id, cardDelta(e, s!.card))
       }
     }
-    if (e.statementAllocations && baseKind(e) === 'emi-payment' && paidCard(e)) {
-      const amount = Math.abs(cardDelta(e, paidCard(e)!))
-      if (e.statementAllocations.some((a) => a.amount > amount))
-        upgraded.push({
-          ...e,
-          statementAllocations: e.statementAllocations.map((a) => ({ ...a, amount: Math.min(a.amount, amount) })),
-        })
-    }
     const month = e.day.slice(0, 7)
-    if (isPayment(e)) {
-      const card = paidCard(e),
-        extra = card ? grossExtra(e, card) : 0
-      if (card && extra) {
-        const byCard = grossExtras.get(month) ?? {},
-          days = (byCard[card] ??= {})
-        days[e.day] = sum([days[e.day] ?? 0, extra])
-        grossExtras.set(month, byCard)
-      }
-    }
     const roll = rolls.get(month) ?? addRollup(month)
     applyRollup(roll, e)
     rolls.set(month, roll)
-    if (oldCorrection(e)) plus(oldCash, month, e.cashIn + e.cashOut)
     need(!entryHashes.has(e.id), 'Duplicate journal identity.')
     entryHashes.set(e.id, hash)
     sourceMeta.set(e.id, {
@@ -1375,8 +1346,12 @@ export async function validateIntegrity(source: RecordSource, check: () => void 
         (!e.reversalKind || e.reversalKind === original.kind),
       'Compensating movement differs from its original.',
     )
-    if (e.cashIn < 0 || e.cashOut < 0)
-      need(e.day === original.day, 'Only an entry taken back on its own date removes its cash movement.')
+    need(
+      e.day === original.day
+        ? e.cashIn === -original.cashIn && e.cashOut === -original.cashOut
+        : e.cashIn >= 0 && e.cashOut >= 0,
+      'An entry removes its cash movement when it is taken back on its own date, and only then.',
+    )
     if (!['purchase', 'transfer', 'income', 'adjustment', 'valuation'].includes(original.kind))
       need(e.day === original.day, 'A linked entry was taken back on another date.')
     need(
@@ -1644,28 +1619,11 @@ export async function validateIntegrity(source: RecordSource, check: () => void 
       )
     }
   }
-  // Source monthly summaries are checked, then replaced by independent projection.
   for await (const { value: old } of source.scan<Rollup>('months')) {
     const got = rolls.get(old.month)
     seenMonths.add(old.month)
     need(Boolean(got), 'Monthly rollup has no source journal.')
-    const inflated = oldCash.get(old.month)
-    const matches = (candidate: Rollup | undefined) =>
-      eq(old, candidate) ||
-      (inflated &&
-        eq(old, { ...candidate, cashIn: sum([got!.cashIn, inflated]), cashOut: sum([got!.cashOut, inflated]) }))
-    let valid = matches(got)
-    const extra = grossExtras.get(old.month)
-    if (!valid && extra) {
-      const oldPayments = structuredClone(got!.cardPayments ?? {})
-      for (const [card, days] of Object.entries(extra))
-        for (const [day, n] of Object.entries(days)) {
-          const target = (oldPayments[card] ??= {})
-          target[day] = sum([target[day] ?? 0, n])
-        }
-      valid = matches({ ...got!, cardPayments: oldPayments })
-    }
-    need(valid, 'Monthly summary differs from the independently rebuilt journal.')
+    need(eq(old, got), 'Monthly summary differs from the independently rebuilt journal.')
   }
   need(seenMonths.size === rolls.size, 'A journal month has no stored summary.')
   need(eq([...rolls.keys()].sort(), [...cat.months].sort()), 'Catalog months do not agree with the journal.')
@@ -2406,26 +2364,5 @@ export async function validateIntegrity(source: RecordSource, check: () => void 
       (id) => source.entry(id),
       check,
     )
-  // Earlier editions could withdraw a bill without clearing explicitly moved
-  // issuer charges dated before its start. The matching plan and journal
-  // pointers have already been validated above. Repair only this known stale
-  // projection after validating the complete original operation/source audit.
-  for (const p of plans.values()) {
-    check()
-    let changed = false
-    for (const e of planEvents.get(p.id) ?? []) {
-      if ((e.kind !== 'emi-bill' && e.kind !== 'emi-close') || !e.statement) continue
-      const bill = bills.get(e.statement)
-      if (!bill?.withdrawn || bill.card !== p.debt || e.day >= bill.start || !e.nextCycle?.includes(p.debt)) continue
-      const actual = e.kind === 'emi-close' ? p.closeBill : p.installments.find((i) => i.id === e.installment)?.actual
-      if (actual?.statement !== bill.id) continue
-      delete actual.statement
-      const current = { ...e }
-      delete current.statement
-      upgraded.push(current)
-      changed = true
-    }
-    if (changed && !rebuiltDocuments.some((d) => d.id === p.id)) rebuiltDocuments.push(p)
-  }
-  return { documents: rebuiltDocuments, entries: upgraded, months: [...rolls.values()], maxRevision }
+  return { maxRevision }
 }

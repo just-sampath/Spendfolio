@@ -1,6 +1,6 @@
 import type { Entry, Id, Reader, Rollup } from '../model'
 import { sum } from '../math'
-import { baseKind, cashMoved, cardDelta, direction, isPayment, paidCard } from '../statements'
+import { baseKind, cardDelta, direction, isPayment, paidCard } from '../statements'
 import { statementEmiUndoKinds } from './kinds'
 
 const deltaAt = (map: Record<Id, number>, id: Id, delta: number) => {
@@ -10,10 +10,8 @@ const deltaAt = (map: Record<Id, number>, id: Id, delta: number) => {
 export function applyRollup(roll: Rollup, e: Entry): void {
   // A deleted entry and its cancelling posting are not counted at all.
   roll.entries += e.kind === 'reversal' && e.hidden ? -1 : 1
-  for (const key of ['income', 'spend', 'cashback', 'refund'] as const) roll[key] = sum([roll[key], e[key]])
-  const cash = cashMoved(e)
-  roll.cashIn = sum([roll.cashIn, cash.cashIn])
-  roll.cashOut = sum([roll.cashOut, cash.cashOut])
+  for (const key of ['income', 'spend', 'cashback', 'refund', 'cashIn', 'cashOut'] as const)
+    roll[key] = sum([roll[key], e[key]])
   if (baseKind(e) === 'reward-credit') roll.rewardCredits = sum([roll.rewardCredits ?? 0, direction(e) * e.amount])
   if (e.rewardUse && (e.kind === 'purchase' || (e.kind === 'reversal' && e.reversalKind === 'purchase')))
     roll.rewardSavings = sum([roll.rewardSavings ?? 0, e.kind === 'reversal' ? -e.rewardUse.value : e.rewardUse.value])

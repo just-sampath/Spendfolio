@@ -288,9 +288,8 @@ test('inconsistent gross-funded statement projections are rejected; current prin
     if(store==='months'&&r.month==='2026-12')return {...r,cardPayments:{card:{'2026-12-10':60000}}}
     if(store==='entries'&&r.id==='paid')return {...r,statementAllocations:[{id:'bill',amount:60000}]}
   })
-  // The historical closing debt is inconsistent with its actual recording.
-  // We no longer support silently upgrading unused old financial snapshots.
-  await assert.rejects(restoreVault(old,phrase,true),/Statement repayments disagree/)
+  // Only the ₹500 principal reached the card, so it is refused, never corrected.
+  await assert.rejects(restoreVault(old,phrase,true),/Invalid linked bill payment/)
   const original=(await l.document<Statement>('bill'))!
   assert.deepEqual([original.ledger,original.sameDayPayment,original.paid],[-100000,50000,50000])
   assert.equal((await l.document<Account>('card'))!.balance,-50000)

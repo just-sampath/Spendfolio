@@ -46,7 +46,7 @@ test('withdraw clears explicitly moved earlier issuer installment and closure, r
   assert.deepEqual(await b.ledger.entry('other-pay'),other)
   assert.deepEqual(await b.ledger.entry('unrelated'),gap)
   assert.deepEqual(await Promise.all(['card','bank','other',plan.emiAccount!].map(id=>b.balance(id))),balances)
-  assert.equal((await b.restorable()).entries.length,0)
+  await b.restorable()
 })
 
 test('a book whose charges still point to a withdrawn bill is refused, never repaired',async()=>{

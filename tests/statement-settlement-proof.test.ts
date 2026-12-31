@@ -416,7 +416,7 @@ test('The recorded rule is inherited from the first recording even after card re
 
 test('a repayment that contradicts how it was recorded is refused, even when every total agrees', async () => {
   const stored = <T>(book: Book, store: Store, id: string) => book.adapter.records.get(store)!.get(id) as T
-  const refused = (book: Book) => assert.rejects(book.restorable(), /audited state/)
+  const refused = (book: Book, reason = /audited state/) => assert.rejects(book.restorable(), reason)
 
   // Paid before the close, so the printed total already includes it.
   const early = await cardBook()
@@ -430,7 +430,8 @@ test('a repayment that contradicts how it was recorded is refused, even when eve
   await refused(early)
 
   // Only the principal of a direct instalment reaches the bill: ₹500 of ₹600.
-  for (const amount of [499_99, 500_01, 600_00]) {
+  const tooMuch = /Invalid linked bill payment/
+  for (const [amount, reason] of [[499_99], [500_01, tooMuch], [600_00, tooMuch]] as const) {
     const direct = await cardBook()
     await purchase(direct)
     await recordNovember(direct)
@@ -460,7 +461,7 @@ test('a repayment that contradicts how it was recorded is refused, even when eve
     assert.equal((await direct.ledger.entry(paid))!.statementAllocations![0].amount, 500_00)
     await direct.restorable()
     stored<Entry>(direct, 'entries', paid).statementAllocations![0].amount = amount
-    await refused(direct)
+    await refused(direct, reason)
   }
 
   // Two credits that swap what each of them took off the same bill.
