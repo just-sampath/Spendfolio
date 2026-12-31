@@ -104,6 +104,8 @@ export function useGate({ exists, initialProblem, activate, sample }: GateProps)
         const file = sentValue(f, unlockField.backup)
         if (!(file instanceof File) || !file.size) throw new Error('Choose a Spendfolio backup file.')
         restoreCancel.current = new AbortController()
+        setPhase('checking')
+        setProgress(0)
         // Only a browser that already has a vault asks to replace it.
         const replace = asks(f, unlockField.replace, exists) && ticked(f, unlockField.replace)
         activate(

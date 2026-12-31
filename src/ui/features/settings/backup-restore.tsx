@@ -76,7 +76,10 @@ export function useBackupRestore({
       setError(errorText(e))
       return
     }
-    if (!(file instanceof File) || !file.size) return
+    if (!(file instanceof File) || !file.size) {
+      setError('Choose a Spendfolio backup file.')
+      return
+    }
     setError('')
     setOperation('Starting restore…')
     setRestorePhase('checking')
