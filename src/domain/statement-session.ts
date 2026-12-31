@@ -17,7 +17,7 @@ import type {
 import { Overlay, expandedCommands, planOperation } from './journal-operations'
 import { defaultCatalog } from './model'
 import { assertStatementCheckpoints, statementExternalDependents } from './ledger/checkpoints'
-import { addMonths, canonical, dateName, key, label, must, today, validDay, validTime } from './math'
+import { addMonths, canonical, dateName, key, label, LAST_DAY, must, today, validDay, validTime } from './math'
 import { hasCashbackExpectation } from './rewards'
 import { cardDelta, live } from './statements'
 import {
@@ -306,7 +306,7 @@ export async function statementUndoPreview(
     }
   if (bill && !live(bill)) bill = undefined
   if (bill) {
-    const names = (await r.movements(source.card, bill.close, today()))
+    const names = (await r.movements(source.card, bill.close, LAST_DAY))
       .filter(
         (e) =>
           !e.voided &&
