@@ -39,7 +39,7 @@ const cacheName=(source:string,scope=origin)=>'spendfolio-shell-'+encodeURICompo
 function start(
   {source,files:site}:{source:string;files:Record<string,AssetBody>},
   scope=origin,caches=new Map<string,Map<string,Stored>>(),
-  options:{quota?:number;mime?:Record<string,string>;headers?:Record<string,Record<string,string>>;gate?:Promise<void>;started?:()=>void;active?:boolean;installing?:boolean;waiting?:boolean}={},
+  options:{quota?:number;mime?:Record<string,string>;headers?:Record<string,Record<string,string>>;gate?:Promise<void>;started?:()=>void;active?:boolean;installing?:boolean;waiting?:boolean;unreadable?:string}={},
 ){
   const handlers:Record<string,(e:unknown)=>void>={},asked:Asked[]=[]
   const busy={now:0,most:0}
@@ -57,7 +57,7 @@ function start(
         if(!files.has(address)&&[...caches.values()].reduce((count,cache)=>count+cache.size,0)>=(options.quota??Infinity))throw new Error('Quota exceeded')
         files.set(address,file.clone())
       },
-      match:async(x:unknown)=>files.get(url(x))?.clone(),
+      match:async(x:unknown)=>{if(url(x)===options.unreadable)throw new Error('The stored file cannot be read');return files.get(url(x))?.clone()},
       delete:async(x:unknown)=>files.delete(url(x)),
     }
   }
@@ -340,6 +340,28 @@ test('actual corrupt bytes fail readiness; cached scripts cannot bypass verifica
   assert.equal(await worker.message('offline-files'),false,'readiness hashes data as well as scripts')
   assert.equal(await worker.message('repair-offline-files'),true)
   assert.equal(await body(files.get(data)!),'reader binary')
+})
+test('a stored file that can no longer be read is downloaded again and checked before use',async()=>{
+  const buildResult=await build({'index.html':'one','assets/app.js':'script','assets/reader.wasm':'reader binary'})
+  const site={...buildResult.files},worker=start({...buildResult,files:site})
+  await worker.run('install')
+  const files=worker.caches.get(cacheName(buildResult.source))!,js=origin+'assets/app.js',data=origin+'assets/reader.wasm'
+  const unreadable=(type:string)=>new Response(new ReadableStream({start(stream){stream.error(new Error('The stored file cannot be read'))}}),{headers:{'content-type':type}})
+  const breakBoth=()=>{files.set(js,unreadable('text/javascript'));files.set(data,unreadable('application/wasm'))}
+  breakBoth()
+  assert.equal(await worker.message('offline-files'),false)
+  assert.equal(await body((await worker.fetch(js))!),'script');assert.equal(await body((await worker.fetch(data))!),'reader binary')
+  assert.equal(await worker.message('offline-files'),true)
+
+  breakBoth();site['assets/app.js']='stale script'
+  assert.equal((await worker.fetch(js))?.status,503)
+  site['assets/app.js']='script'
+  assert.equal(await worker.message('repair-offline-files'),true)
+  assert.equal(await body(files.get(js)!),'script');assert.equal(await body(files.get(data)!),'reader binary')
+
+  // The browser can also fail to look a file up at all.
+  const lost=start({...buildResult,files:site},origin,undefined,{unreadable:js})
+  assert.equal(await body((await lost.fetch(js))!),'script')
 })
 test('offline OCR data accepts only the built gzip bytes and their exact decoded bytes',async()=>{
   const reader='statement-reader-v1/eng.traineddata.gz',url=origin+reader,plain='synthetic OCR training bytes'
