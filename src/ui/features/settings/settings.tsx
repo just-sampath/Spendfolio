@@ -48,6 +48,7 @@ export function Settings({
     forgetUnproven,
     restorePhase,
     backup,
+    downloadAgain,
     restoreFrom,
     cancelRestore,
   } = useBackupRestore({
@@ -83,7 +84,7 @@ export function Settings({
                   forgetUnproven()
                 }}
               >
-                Save the file anyway
+                Download unverified file
               </Button>
             </>
           )}
@@ -105,6 +106,7 @@ export function Settings({
             operation={operation}
             backupRead={backupRead}
             backup={backup}
+            downloadAgain={downloadAgain}
             openRestore={openRestore}
             lock={lock}
           />

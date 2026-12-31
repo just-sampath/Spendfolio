@@ -28,39 +28,59 @@ export function useBackupRestore({
 }) {
   const [restore, setRestore] = useState(false),
     [refused, setRefused] = useState<{ file: Blob; reason: string }>()
+  const [prepared, setPrepared] = useState<{ file: Blob; filename: string }>()
   const [restorePhase, setRestorePhase] = useState('checking'),
     cancellation = useRef<AbortController | undefined>(undefined)
-  // Locking the vault or leaving Settings stops a restore that has not replaced anything yet.
+  // Locking or leaving Settings cancels a pending restore and suppresses a late backup download.
   useEffect(() => () => cancellation.current?.abort(), [])
+  function downloadPrepared(archive: { file: Blob; filename: string }) {
+    setError('')
+    try {
+      download(archive.file, archive.filename)
+      setStatus('Verified encrypted backup. Check your downloads for the file, then keep a copy outside this browser.')
+    } catch {
+      setStatus('')
+      setError('The backup was verified, but the download could not start. Try Download backup again.')
+    }
+  }
   async function backup() {
     if (!adapter || operation) return
     setOperation('Preparing encrypted backup…')
     setError('')
     setStatus('')
     setRefused(undefined)
+    setPrepared(undefined)
+    const request = new AbortController()
+    cancellation.current = request
     try {
       const file = await adapter.backup(
-        (n) => setOperation('Sealing ' + n + ' records…'),
+        (n) => {
+          if (!request.signal.aborted) setOperation('Sealing ' + n + ' records…')
+        },
         (phase) => {
-          if (phase === 'checking') setOperation('Checking that this backup can be restored…')
+          if (!request.signal.aborted && phase === 'checking')
+            setOperation('Checking that this backup can be restored…')
         },
       )
-      download(file, 'spendfolio-' + today() + '.spendfolio')
+      if (request.signal.aborted) return
+      // Retain only the sealed blob on this screen, never the passphrase or clear records.
+      const archive = { file, filename: 'spendfolio-' + today() + '.spendfolio' }
+      setPrepared(archive)
       backedUp()
-      setStatus(
-        'Backup saved and checked. It can be restored with your passphrase. Keep it somewhere separate from this browser.',
-      )
+      downloadPrepared(archive)
     } catch (e) {
+      if (request.signal.aborted) return
       if (e instanceof BackupCheckError) {
         const reason =
-          'This backup would not restore, so it was not saved. ' +
+          'This backup would not restore, so no download was requested. ' +
           e.message.replace(/^Book integrity: /, '').replace(' Nothing was replaced.', '') +
           ' Your book on this device is unchanged.'
         setRefused({ file: e.file, reason })
         setError(reason)
       } else setError(errorText(e))
     } finally {
-      setOperation('')
+      if (cancellation.current === request) cancellation.current = undefined
+      if (!request.signal.aborted) setOperation('')
     }
   }
   async function restoreFrom(e: FormEvent<HTMLFormElement>) {
@@ -119,6 +139,7 @@ export function useBackupRestore({
     forgetUnproven: () => setRefused(undefined),
     restorePhase,
     backup,
+    downloadAgain: prepared && (() => downloadPrepared(prepared)),
     restoreFrom,
     cancelRestore: () => cancellation.current?.abort(),
   }
@@ -129,6 +150,7 @@ export function BackupActions({
   operation,
   backupRead,
   backup,
+  downloadAgain,
   openRestore,
   lock,
 }: {
@@ -136,6 +158,7 @@ export function BackupActions({
   operation: string
   backupRead: ReadStatus & { value: string | undefined }
   backup: () => Promise<void>
+  downloadAgain?: () => void
   openRestore: () => void
   lock: () => void
 }) {
@@ -146,6 +169,11 @@ export function BackupActions({
         <Button tone="primary" disabled={!hasVault || !!operation} onClick={backup}>
           <ArrowDownToLine size={17} /> Export encrypted backup
         </Button>
+        {hasVault && downloadAgain && (
+          <Button disabled={!!operation} onClick={downloadAgain}>
+            Download backup again
+          </Button>
+        )}
         <Button disabled={!hasVault || !!operation} onClick={openRestore}>
           <ArrowUpFromLine size={17} /> Restore
         </Button>

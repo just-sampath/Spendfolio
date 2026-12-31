@@ -514,5 +514,5 @@ export async function planCardPayment(write: Write, command: CommandOf<'card-pay
     e.linked = q.id
     e.project = q.project
   }
-  await allocateBill(write, command.card, command.statement, n, command.day, e, command.beforeClose)
+  await allocateBill(write, command.card, command, n, e)
 }

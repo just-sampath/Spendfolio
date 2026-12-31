@@ -208,6 +208,8 @@ async function replay(r: Reader, id: Id, deleted: Entry): Promise<Command> {
       }
       break
     case 'card-payment':
+      // Restoring preserves the saved allocation, not the original form's read of the bills.
+      delete command.expectedClosingBill
       if (entry.statement) command.statement = entry.statement
       else delete command.statement
       if (command.purchase) command.purchase = entry.linked

@@ -57,7 +57,12 @@ export function useEntryController({
     if (typedAmount === undefined) editor.resetAmount(dup ? undefined : account?.balance)
   })
   const sourceBlocked = sources.sourceBlocked || (isBalanceMode(mode) && !balance.balanceAccount)
-  const [selectedCard, setCard] = useState(req.account ?? '')
+  const [selectedCard, selectCard] = useState(req.account ?? '')
+  const [paymentBill, setPaymentBill] = useState(req.statement ?? '')
+  const setCard = (card: string) => {
+    if (card !== selectedCard) setPaymentBill('')
+    selectCard(card)
+  }
   const [receiptName, setReceiptName] = useState('')
   const entryDefault =
     mode === 'valuation'
@@ -154,6 +159,8 @@ export function useEntryController({
     submit,
     selectedCard,
     setCard,
+    paymentBill,
+    setPaymentBill,
     receiptName,
     setReceiptName,
     entryDefault,

@@ -17,12 +17,12 @@ import { Ledger } from '../../../data/core/repository'
 import { arrange } from '../../shared/core/arrange'
 import type { Workspace } from '../../shared/core/types'
 
-export async function loadWorkspace(ledger: Ledger, month: string): Promise<Workspace> {
-  return ledger.snapshot('workspace:' + month, async () => {
+// Accounts and document buckets do not change when the selected month does.
+function workspaceRecords(ledger: Ledger) {
+  return ledger.snapshot('workspace-records', async () => {
     const [
       accounts,
       catalog,
-      recent,
       statements,
       rewards,
       rewardPrograms,
@@ -37,7 +37,6 @@ export async function loadWorkspace(ledger: Ledger, month: string): Promise<Work
     ] = await Promise.all([
       ledger.accounts(),
       ledger.book(),
-      queryEvents(ledger, { from: month + '-01', through: monthEnd(month) }),
       ledger.list<Statement>('statement'),
       ledger.list<Rewards>('reward'),
       ledger.list<RewardProgram>('reward-program'),
@@ -50,11 +49,9 @@ export async function loadWorkspace(ledger: Ledger, month: string): Promise<Work
       ledger.list<Template>('template'),
       ledger.list<Deletion>('deletion'),
     ])
-    const months = await monthRolls(ledger, trailingSixMonths(month))
-    return arrange({
+    return {
       accounts,
       catalog,
-      recent: recent.items.slice(0, 10),
       statements,
       rewards,
       rewardPrograms,
@@ -65,10 +62,21 @@ export async function loadWorkspace(ledger: Ledger, month: string): Promise<Work
       reserves,
       budgets,
       templates,
-      months,
       deletions: deletions
         .filter((d) => !d.restored)
         .sort((a, b) => b.day.localeCompare(a.day) || a.entry.localeCompare(b.entry)),
-    })
+    }
+  })
+}
+
+export async function loadWorkspace(ledger: Ledger, month: string): Promise<Workspace> {
+  // The outer revision check still pins records, rows and rollups to one snapshot.
+  return ledger.snapshot('workspace:' + month, async () => {
+    const [records, recent, months] = await Promise.all([
+      workspaceRecords(ledger),
+      queryEvents(ledger, { from: month + '-01', through: monthEnd(month) }, undefined, 10),
+      monthRolls(ledger, trailingSixMonths(month)),
+    ])
+    return arrange({ ...records, recent: recent.items, months })
   })
 }

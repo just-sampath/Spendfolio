@@ -138,7 +138,12 @@ export async function planEmiPayment(write: Write, command: CommandOf<'emi-payme
     const t = p.loanTerms,
       x = command.loanActual
     must(
-      t && a.kind === 'loan' && !p.cardTerms && !command.statement,
+      t &&
+        a.kind === 'loan' &&
+        !p.cardTerms &&
+        !command.statement &&
+        !command.beforeClose &&
+        !command.expectedClosingBill,
       'Configure the loan forecast before recording a lender payment.',
     )
     must(
@@ -261,7 +266,10 @@ export async function planEmiPayment(write: Write, command: CommandOf<'emi-payme
   pay(e, command.funding)
   add(e, p.debt, principal)
   add(e, SPEND, fee + interest)
-  if (a.kind === 'card')
-    await allocateBill(write, a.id, command.statement, principal, command.day, e, command.beforeClose)
-  else must(!command.statement && !command.beforeClose, 'Only card EMIs can link to a card statement.')
+  if (a.kind === 'card') await allocateBill(write, a.id, command, principal, e)
+  else
+    must(
+      !command.statement && !command.beforeClose && !command.expectedClosingBill,
+      'Only card EMIs can link to a card statement.',
+    )
 }
