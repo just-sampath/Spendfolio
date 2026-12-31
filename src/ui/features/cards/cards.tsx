@@ -27,6 +27,12 @@ import { MonthInput } from '../../shared/components/month-control'
 import { QueryRows } from '../entries/entry-list'
 import { useScreenState } from '../../shared/screen-history'
 
+/** The remembered choice, unless the list no longer offers it, as after its bill is withdrawn. */
+export function offeredCycle(saved: string, bills: readonly { id: string }[]) {
+  const offered = saved === 'all' || (saved === 'unbilled' ? bills.length > 0 : bills.some((bill) => bill.id === saved))
+  return offered ? saved : (bills[0]?.id ?? 'all')
+}
+
 function CardCycle({
   p,
   card,
@@ -49,7 +55,7 @@ function CardCycle({
   const cycle = savedCycle.card === card ? savedCycle : { card, bill: latest?.id ?? 'all', calendar: p.month }
   if (cycle !== savedCycle) setCycle(cycle)
   const { calendar } = cycle
-  const choice = mode === 'calendar' ? 'calendar' : cycle.bill
+  const choice = mode === 'calendar' ? 'calendar' : offeredCycle(cycle.bill, bills)
   const setChoice = (next: string) => {
     if (next === 'calendar') setMode('calendar')
     else {
