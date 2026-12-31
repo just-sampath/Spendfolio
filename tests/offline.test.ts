@@ -238,6 +238,34 @@ test('cleanup metadata is not a served asset and cannot remove other or current 
   for(const name of [current,other,unknown,unscoped])assert.equal(storage.has(name),true)
   assert.equal(await newer.message('offline-files'),true)
 })
+test('an activating release takes back its lost files only from exact copies, and keeps the older release until it is whole',async()=>{
+  const site={'index.html':'one','assets/app.js':'first','assets/same.js':'same','assets/font.woff2':'letters'}
+  const first=await build(site),second=await build({...site,'index.html':'two','assets/app.js':'second'})
+  const updated=async()=>{
+    const storage=new Map<string,Map<string,Stored>>(),live=start(first,origin,storage)
+    await live.run('install');await live.run('activate')
+    const next=start(second,origin,storage);await next.run('install');next.asked.length=0
+    return {storage,next,old:storage.get(cacheName(first.source))!,files:storage.get(cacheName(second.source))!}
+  }
+  // Both releases share these two files. One is lost and one is damaged while the update waits.
+  const whole=await updated()
+  whole.files.delete(origin+'assets/same.js');whole.files.set(origin+'assets/font.woff2',stored('damaged',200,'font/woff2'))
+  await whole.next.run('activate')
+  assert.equal(whole.next.asked.length,0,'opening the app does not wait for a download')
+  assert.equal(whole.storage.has(cacheName(first.source)),false)
+  assert.equal(await whole.next.message('offline-files'),true)
+  assert.equal(await body(whole.files.get(origin+'assets/same.js')!),'same');assert.equal(await body(whole.files.get(origin+'assets/font.woff2')!),'letters')
+
+  // The older release has another version of this one, so it can't stand in for the lost file.
+  const part=await updated()
+  part.files.delete(origin+'assets/app.js');part.files.delete(origin+'assets/same.js')
+  await part.next.run('activate')
+  assert.equal(part.storage.get(cacheName(first.source)),part.old,'the older release stays');assert.equal(await body(part.old.get(origin+'assets/app.js')!),'first')
+  assert.equal(part.files.has(origin+'assets/app.js'),false);assert.equal(await body(part.files.get(origin+'assets/same.js')!),'same')
+  assert.equal(await part.next.message('offline-files'),false)
+  assert.equal(await body((await part.next.fetch(origin+'assets/app.js'))!),'second')
+  assert.equal(await part.next.message('offline-files'),true)
+})
 test('failed new installation releases only its own staging space; a valid later release fits',async()=>{
   const first=await build({'index.html':'first','assets/app.js':'first','assets/extra.js':'extra'})
   const second=await build({'index.html':'second','assets/app.js':'second','assets/extra.js':'extra'})
