@@ -29,11 +29,6 @@
       "count": 1
     }
   },
-  "src/ui/features/overview/overview.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/ui/features/settings/settings.tsx": {
     "max-lines-per-function": {
       "count": 1
