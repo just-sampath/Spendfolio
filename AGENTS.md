@@ -33,7 +33,7 @@ bun run build
 
 1. **While you work:** only the test files for the code you touch.
 2. **Before a commit:** format, check and lint. Together they take a few seconds.
-3. **Once, when the work is finished:** `bun run test`, about ten seconds. Add `bun run build` if you changed dependencies, workers, `scripts/`, `public/` or `index.html`.
+3. **Once, when the work is finished:** `bun run test`. Add `bun run build` if you changed dependencies, workers, `scripts/`, `public/` or `index.html`.
 
 A change to documents only needs none of this.
 

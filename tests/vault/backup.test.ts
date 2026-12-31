@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { beforeEach, test } from 'node:test'
 import { IDBFactory } from 'fake-indexeddb'
 import 'fake-indexeddb/auto'
-import type { Account, Attachment, Entry, Statement, Rollup } from '../../src/domain/core/model'
+import type { Account, Attachment, Entry, Plan, Statement, Rollup } from '../../src/domain/core/model'
 import { canonical, remainingBill } from '../../src/domain/core/math'
 import { planPurchase } from '../../src/domain/ledger/everyday'
 import { finishWrite, startWrite } from '../../src/domain/ledger/write'
@@ -22,15 +22,40 @@ type Loose=Record<string,unknown>
 const recorder=(ledger:Ledger,prefix='b')=>{let n=0;return (c:Loose,attachment?:Attachment)=>ledger.command({id:prefix+ ++n,day:'2026-12-20',label:'Test entry',...c} as never,attachment)}
 const open=(kind:string,id:string,opening=0)=>({type:'account',day:'2026-01-01',account:{type:'account',id,name:id,kind,balance:0},opening})
 
-test('a long loan with many schedule changes still exports lines the restore accepts',async()=>{
+test('a long loan and a book larger than one backup line restore exactly',async()=>{
   const adapter=await createVault(phrase),ledger=new Ledger(adapter),run=recorder(ledger)
-  await run(open('bank','bank',1_00_00_000_00));await run(open('loan','loan',-30_00_000_00))
-  await run({type:'plan',day:'2026-01-01',plan:{type:'plan',id:'home',name:'Home loan',debt:'loan',certainty:'estimated',noCost:false,subsidy:0,installments:[{id:'first',due:'2026-02-05',principal:30_00_000_00,interest:0,fee:0,paidPrincipal:0,paidInterest:0,paidFee:0}]}})
-  for(let i=0;i<230;i++)await run({type:'loan-revise',day:'2026-01-02',plan:'home',terms:{aprBps:850-i%2,emi:23068_00,months:360,first:'2026-02-05',mode:'tenure',effective:'2026-01-02'}})
-  const file=await adapter.backup(),longest=Math.max(...(await file.text()).split('\n').map(line=>line.length))
-  assert.ok(file.size>LINE_LIMIT,'the book must be larger than one line may be, got '+file.size);assert.ok(longest<=LINE_LIMIT,'longest line '+longest)
-  const restored=await restoreVault(file,phrase,true)
-  assert.equal((await new Ledger(restored).document<Account>('loan'))!.balance,-30_00_000_00);restored.lock(false);adapter.lock(false)
+  let restored:Awaited<ReturnType<typeof restoreVault>>|undefined
+  try{
+    await run(open('bank','bank',1_00_00_000_00));await run(open('loan','loan',-30_00_000_00))
+    await run({type:'plan',day:'2026-01-01',plan:{type:'plan',id:'home',name:'Home loan',debt:'loan',certainty:'estimated',noCost:false,subsidy:0,installments:[{id:'first',due:'2026-02-05',principal:30_00_000_00,interest:0,fee:0,paidPrincipal:0,paidInterest:0,paidFee:0}]}})
+    for(let i=0;i<4;i++)await run({type:'loan-revise',day:'2026-01-02',plan:'home',terms:{aprBps:850-i%2,emi:23068_00,months:360,first:'2026-02-05',mode:'tenure',effective:'2026-01-02'}})
+    // Receipt bytes cross the real frame limit without recalculating hundreds of schedules.
+    const receipts=[1,2].map(n=>{
+      const bytes=new Uint8Array(4*1024*1024)
+      bytes.set(new TextEncoder().encode('%PDF-1.4 synthetic receipt'))
+      bytes[bytes.length-1]=n
+      return {id:'receipt-'+n,name:'Synthetic receipt '+n+'.pdf',mime:'application/pdf',bytes}
+    })
+    await run({id:'purchase',type:'purchase',funding:[{account:'bank',amount:95_07}],category:'food',shares:[]})
+    for(const receipt of receipts)await run({type:'receipt-add',entry:'purchase',attachment:receipt.id,receipt:receipt.id},receipt)
+    const file=await adapter.backup(),longest=Math.max(...(await file.text()).split('\n').map(line=>line.length))
+    assert.ok(file.size>LINE_LIMIT,'the book must be larger than one line may be, got '+file.size)
+    assert.ok(longest<=LINE_LIMIT,'longest line '+longest)
+    const schedule=await ledger.document<Plan>('home')
+    assert.ok(schedule)
+    restored=await restoreVault(file,phrase,true)
+    const replay=new Ledger(restored)
+    assert.equal((await replay.document<Account>('loan'))!.balance,-30_00_000_00)
+    assert.equal((await replay.document<Account>('bank'))!.balance,1_00_00_000_00-95_07)
+    assert.deepEqual(await replay.document<Plan>('home'),schedule)
+    for(const receipt of receipts){
+      const got=await replay.receipt(receipt.id)
+      assert.ok(got)
+      assert.equal(got.name,receipt.name)
+      assert.equal(got.mime,receipt.mime)
+      assert.ok(Buffer.from(got.bytes).equals(Buffer.from(receipt.bytes)))
+    }
+  }finally{restored?.lock(false);adapter.lock(false)}
 })
 test('a book that would not restore is caught while exporting, and the last backup date stays honest',async()=>{
   const adapter=await createVault(phrase),ledger=new Ledger(adapter),run=recorder(ledger),phases:string[]=[]
