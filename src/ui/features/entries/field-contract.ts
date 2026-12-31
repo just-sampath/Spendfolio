@@ -321,6 +321,10 @@ const multiple = [...fundingFields, ...shareFields, ...planRows, ...categoryRows
 const dynamicColumns = (field: string, columns: readonly string[], suffix: RegExp) =>
   columns.some((column) => field.startsWith(column + '-') && suffix.test(field.slice(column.length + 1)))
 
+/** Whether an entry of this type has this field, whatever else decides if it is drawn. */
+export const entryHasField = (mode: EntryMode, field: EntryField) =>
+  (entryModes[mode] as readonly EntryField[]).includes(field)
+
 export function checkEditorSubmission(
   submitted: SubmittedForm,
   form: FormMode,

@@ -8,7 +8,7 @@ import { useSave } from '../../../shared/save'
 import { submittedForm } from '../../../shared/form-data'
 import type { EntryMode, EntryRequest, Workspace } from '../../../shared/types'
 import { entryAmountError, typedMoney } from '../entry-amount'
-import { entryField } from '../field-contract'
+import { entryField, entryHasField } from '../field-contract'
 import type { EntryField } from '../field-contract'
 import { keepDraft, rowDraft, amountSlot, fillDraft, savedCustomTitle } from '../form-draft'
 import type { Draft } from '../form-draft'
@@ -285,7 +285,7 @@ export function useEntryController({
     await save(
       async () => {
         requireBalanceAccount(mode, balance.balanceAccount, f)
-        if (['refund', 'cashback', 'card-payment', 'settle-in', 'settle-out'].includes(mode))
+        if (entryHasField(mode, entryField.purchase))
           requirePurchaseSelection(
             f,
             sources.purchaseLink,

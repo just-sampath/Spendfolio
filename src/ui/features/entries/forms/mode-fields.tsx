@@ -5,6 +5,7 @@ import { entryField } from '../field-contract'
 import { Picker, accOpts, peopleOpts } from '../form-fields'
 import { OwedAfter } from '../owed-check'
 import { typedMoney } from '../entry-amount'
+import { isBalanceMode } from './balance-account'
 import { LinkedPurchase, MoneyAccountField } from './fields'
 import { PurchaseBasics } from './purchase-fields'
 import { CreditFields, CardPaymentFields } from './credit-fields'
@@ -90,7 +91,7 @@ function BalanceFields({ req, state }: EntrySectionProps) {
     state
   return (
     <>
-      {(mode === 'valuation' || mode === 'adjustment') && (
+      {isBalanceMode(mode) && (
         <Field label="Account">
           <Picker
             name={entryField.account}

@@ -1,4 +1,5 @@
-import { entryField } from '../field-contract'
+import { entryField, entryHasField } from '../field-contract'
+import { everyday, everydayKind } from '../commands/entry-defaults'
 import { Check, ShieldCheck } from 'lucide-react'
 import { dateName, fmt } from '../../../../domain/math'
 import { owes } from '../owed-check'
@@ -56,27 +57,14 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
   const { sub, template, insurance, dup, spent, samePoints, settlement } = defaults
   const fields = { data, req, state }
   const fast = req.kind === 'entry'
-  const quickType = fast && ['purchase', 'income', 'transfer'].includes(mode)
+  const quickType = fast && Boolean(everydayKind(mode))
   const singleNote = automaticLabel
   const noteVisible =
     mode !== 'reversal' &&
     (singleNote ||
       Boolean(req.action || req.template || req.holding || req.subscription || mode === 'amend' || originalEntry?.note))
   const useTemplates = quickType && !req.action && !req.holding && !req.subscription && mode === 'purchase'
-  const simple = [
-    'purchase',
-    'income',
-    'transfer',
-    'refund',
-    'cashback',
-    'adjustment',
-    'lend',
-    'borrow',
-    'settle-in',
-    'settle-out',
-    'loan-draw',
-    'valuation',
-  ].includes(mode)
+  const takesAmount = entryHasField(mode, entryField.amount)
   const amt = (
     <Amount
       key={amountSlot(mode)}
@@ -109,10 +97,10 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
   )
   const body = (
     <>
-      {!req.subscription && !req.holding && !req.action && !settlement && !['amend', 'reversal'].includes(mode) && (
+      {!req.subscription && !req.holding && !req.action && !settlement && !needsOriginal && (
         <div className="entry-type wide">
           <div className="segmented" role="group" aria-label="Common entry types">
-            {(['purchase', 'income', 'transfer'] as const).map((k) => (
+            {everyday.map((k) => (
               <button type="button" key={k} aria-pressed={mode === k} onClick={() => selectMode(k)}>
                 {types[k]}
               </button>
@@ -128,7 +116,7 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
           came back if it did.
         </p>
       ) : null}
-      <div className="form-grid wide" key={['amend', 'reversal'].includes(mode) ? mode + originalEntry?.id : 'entry'}>
+      <div className="form-grid wide" key={needsOriginal ? mode + originalEntry?.id : 'entry'}>
         {settlement && (
           <div className="settlement-preview wide" role="group" aria-label="Linked settlement">
             <div>
@@ -145,7 +133,7 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
             <p>The outstanding amount is filled in. Change it for a partial settlement.</p>
           </div>
         )}
-        {simple && amt}
+        {takesAmount && amt}
         {!singleNote && (
           <NameField
             key={titleSlot(mode, true)}
@@ -225,7 +213,7 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
       )}
     </>
   )
-  const hasKeypad = fast && simple
+  const hasKeypad = fast && takesAmount
   return (
     <Modal title={title} className={fast ? 'fast-entry-modal' : ''} close={close} saving={saving}>
       <form

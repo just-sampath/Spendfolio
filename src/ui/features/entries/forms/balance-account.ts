@@ -8,7 +8,7 @@ import { fieldText } from '../../../shared/form-data'
 import type { SubmittedForm } from '../../../shared/form-data'
 
 export type BalanceMode = Extract<EntryMode, 'adjustment' | 'valuation'>
-export const isBalanceMode = (mode: EntryMode): mode is BalanceMode => mode === 'adjustment' || mode === 'valuation'
+export const isBalanceMode = (mode: string): mode is BalanceMode => mode === 'adjustment' || mode === 'valuation'
 
 /** Resolve only an eligible, live account; do not silently fall back to another account. */
 export function balanceAccountSelection(
