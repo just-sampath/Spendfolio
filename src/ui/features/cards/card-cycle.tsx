@@ -3,7 +3,7 @@ import { dateName } from '../../../domain/core/math'
 import { Field, Panel } from '../../shared/components/panels'
 import type { ScreenProps } from '../../shared/core/types'
 import { MonthInput } from '../../shared/components/month-control'
-import { QueryRows } from '../entries/entry-list'
+import { QueryRows } from '../entries/list/entry-list'
 import { useScreenState } from '../../shared/core/screen-history'
 import { Select } from '../../shared/components/inputs'
 

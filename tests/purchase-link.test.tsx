@@ -6,17 +6,17 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { demoBook, DEMO_DATE, DEMO_MONTH } from '../src/data/demo/demo'
 import { loadWorkspace } from '../src/ui/shell/workspace/load-workspace'
 import { entryField } from '../src/ui/features/entries/field-contract'
-import { LinkedPurchase } from '../src/ui/features/entries/forms/fields'
-import type { EntryLink } from '../src/ui/features/entries/forms/entry-link'
+import { LinkedPurchase } from '../src/ui/features/entries/fields/fields'
+import type { EntryLink } from '../src/ui/features/entries/fields/entry-link'
 import {
   entryLinkId,
   recentEntryLink,
   requirePurchaseSelection,
   requireCashbackSelection,
-} from '../src/ui/features/entries/forms/entry-link'
+} from '../src/ui/features/entries/fields/entry-link'
 import { readLinkedPurchase } from '../src/ui/features/entries/commands/read'
 import { planCommand } from '../src/ui/features/entries/commands/repayments'
-import { CashbackCreditFields } from '../src/ui/features/entries/forms/link-cashback-form'
+import { CashbackCreditFields } from '../src/ui/features/entries/forms/cards/link-cashback-form'
 import { linkCashbackCommand } from '../src/ui/features/entries/commands/rewards'
 import { entryCommand } from '../src/ui/features/entries/commands/entry'
 import { entryDefaults, oneNoteEntry } from '../src/ui/features/entries/commands/entry-defaults'
@@ -25,7 +25,7 @@ import { drawnNames, renderedForm, submittedControls } from './support/rendered-
 import { entryAfter, screen } from './support/entry-steps'
 import type { EntryState } from './support/entry-steps'
 import { find, openEditor } from './support/open-form'
-import { EntryModeFields } from '../src/ui/features/entries/forms/mode-fields'
+import { EntryModeFields } from '../src/ui/features/entries/forms/entry/mode-fields'
 import type { EntryRequest } from '../src/ui/shared/core/types'
 
 function control(

@@ -1,6 +1,6 @@
 import { closingBalances, latestBillLeft, liveStatementBills } from '../../../domain/cards/card-balance'
-import { CardStatementImports } from '../statements/statement-import'
-import { CardClosingPreference } from '../statements/statement-settings'
+import { CardStatementImports } from '../statements/import/statement-import'
+import { CardClosingPreference } from '../statements/import/statement-settings'
 import { useMemo } from 'react'
 import { BarChart3 } from 'lucide-react'
 import { sum } from '../../../domain/core/math'

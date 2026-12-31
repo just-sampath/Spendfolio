@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { DEMO_DATE, DEMO_MONTH } from '../../src/data/demo/demo'
 import type { Ledger } from '../../src/data/core/repository'
-import { useEntryController } from '../../src/ui/features/entries/forms/use-entry-controller'
+import { useEntryController } from '../../src/ui/features/entries/forms/entry/use-entry-controller'
 import type { EntryRequest, ScreenProps, Workspace } from '../../src/ui/shared/core/types'
 import type { SubmittedForm } from '../../src/ui/shared/forms/form-data'
 

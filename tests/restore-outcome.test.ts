@@ -6,7 +6,7 @@ import { Ledger } from '../src/data/core/repository'
 import { createVault, restoreVault } from '../src/data/core/vault'
 import type { Account, Statement } from '../src/domain/core/model'
 import { remainingBill } from '../src/domain/core/math'
-import { restoreEntryOutcome } from '../src/ui/features/entries/restore-entry'
+import { restoreEntryOutcome } from '../src/ui/features/entries/list/restore-entry'
 
 test('a committed restore whose bill-credit read fails reports both outcomes and remains restorable',async()=>{
   globalThis.indexedDB=new IDBFactory()

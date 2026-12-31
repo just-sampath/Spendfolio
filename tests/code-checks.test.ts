@@ -92,10 +92,10 @@ test('screens stay apart: only entries and statements are shared between feature
     cards = 'src/ui/features/cards/cards.tsx'
   assert.equal(await count(accounts, '../reports/reports'), 1)
   assert.equal(await count(accounts, '../../shell/app'), 1)
-  assert.equal(await count('src/ui/features/entries/entry-list.tsx', '../statements/statement-settings'), 1)
+  assert.equal(await count('src/ui/features/entries/list/entry-list.tsx', '../../statements/import/statement-settings'), 1)
   assert.equal(await count('src/ui/shared/components/chart.ts', '../../features/overview/overview'), 1)
-  assert.equal(await count(accounts, '../entries/check-record'), 0)
-  assert.equal(await count(cards, '../statements/statement-import'), 0)
+  assert.equal(await count(accounts, '../entries/list/check-record'), 0)
+  assert.equal(await count(cards, '../statements/import/statement-import'), 0)
   assert.equal(await count(cards, '../../shared/components/chart'), 0)
   assert.equal(await count('src/ui/shell/app.tsx', '../features/accounts/accounts'), 0)
 })
@@ -120,9 +120,9 @@ test('drawing belongs outside components and a component has at most 150 lines',
 
 test('editor fields cannot bypass the shared names with raw strings', async () => {
   const rules = await lint(
-    'src/ui/features/entries/forms/entry-form.tsx',
+    'src/ui/features/entries/forms/entry/entry-form.tsx',
     `
-    import { entryField, refundShareField } from '../field-contract'
+    import { entryField, refundShareField } from '../../field-contract'
     export function Example() {
       const person = 'person'
       return <><input name="wrong-person" /><textarea name={'wrong-note'} />

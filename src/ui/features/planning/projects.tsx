@@ -5,7 +5,7 @@ import { Add, Empty, Money, Panel, Section } from '../../shared/components/panel
 import { ReadNotice } from '../../shared/components/reading'
 import type { ScreenProps } from '../../shared/core/types'
 import { useScreenState } from '../../shared/core/screen-history'
-import { QueryRows } from '../entries/entry-list'
+import { QueryRows } from '../entries/list/entry-list'
 import { useRollupRead } from '../../shared/components/rollup-read'
 import { Button } from '../../shared/components/button'
 

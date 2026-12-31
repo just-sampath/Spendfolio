@@ -1,16 +1,16 @@
 import { lazy } from 'react'
 import { loadView } from '../../shared/components/recovery-boundary'
 
-let editorModule: Promise<typeof import('../../features/entries/forms')> | undefined
+let editorModule: Promise<typeof import('../../features/entries/forms/forms')> | undefined
 function loadEditorModule() {
-  return (editorModule ??= import('../../features/entries/forms').catch((error) => {
+  return (editorModule ??= import('../../features/entries/forms/forms').catch((error) => {
     editorModule = undefined
     throw error
   }))
 }
 export const Forms = lazy(() => loadView(loadEditorModule))
 export const Detail = lazy(() =>
-  loadView(async () => ({ default: (await import('../../features/entries/entry-detail')).Detail })),
+  loadView(async () => ({ default: (await import('../../features/entries/detail/entry-detail')).Detail })),
 )
 
 export function warmEditorAtIdle() {

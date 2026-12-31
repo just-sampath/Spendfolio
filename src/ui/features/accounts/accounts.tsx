@@ -7,7 +7,7 @@ import { Add, AccountIcon, Badge, Empty, Field, Money, Panel, Section } from '..
 import { Button } from '../../shared/components/button'
 import { accountLabels } from '../../shared/core/labels'
 import { ReadNotice, useRead } from '../../shared/components/reading'
-import { CheckRecord } from '../entries/check-record'
+import { CheckRecord } from '../entries/list/check-record'
 import type { ScreenProps } from '../../shared/core/types'
 import { ownAccounts } from '../../shared/core/arrange'
 import { useScreenState } from '../../shared/core/screen-history'

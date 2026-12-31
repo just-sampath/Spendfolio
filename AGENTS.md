@@ -46,7 +46,7 @@ A new or changed money rule needs a test. Layout and wording don't. If the task 
 - `src/domain`: money rules, without React, browser storage or styles. `core` has the arithmetic and the types that nearly every file uses. The rest go by subject: `ledger` (one file for each family of commands), `statements`, `cards` and `planning`.
 - `src/data`: `core` has the vault and what reads and saves it. The rest go by subject: `integrity` (the checks on a restored book), `statements` (with the PDF reader), `cards`, `reports` and `demo`.
 - Put a new file in the folder of its subject. It goes in `core` only when nearly everything uses it.
-- `src/ui/features/<area>`: the screens, each area with its own styles. Forms go in `entries/forms`. The function that turns a form into a command goes in the area's `commands` folder.
+- `src/ui/features/<area>`: the screens, each area with its own styles. Forms go in `entries/forms`, under their subject. The function that turns a form into a command goes in the area's `commands` folder.
 - `src/ui/shared`: only what two or more areas use. `core` has the types, labels and errors, `forms` reads and saves a form, `device` deals with the browser and the phone, and `components` has what is drawn.
 - `src/ui/shell`: the frame. `navigation`, `lock` (unlocking and locking) and `workspace` (what the open book needs), put together by `app.tsx`.
 

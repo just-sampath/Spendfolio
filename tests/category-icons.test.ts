@@ -5,7 +5,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { CategoryIcon } from '../src/ui/shared/components/category-icon'
 import { categoryIconShapes } from '../src/ui/shared/components/category-icon-shapes'
-import { categoryIconCount, iconGroups, iconName, searchIcons } from '../src/ui/features/entries/category-icon-search'
+import { categoryIconCount, iconGroups, iconName, searchIcons } from '../src/ui/features/entries/fields/category-icon-search'
 import { defaultCatalog } from '../src/domain/core/model'
 import { Book } from './support/book'
 
