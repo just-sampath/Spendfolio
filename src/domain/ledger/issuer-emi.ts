@@ -1,5 +1,5 @@
 import { liquidKinds } from '../model'
-import { addDays, dateName, integer, key, label, money, monthEnd, must, sum, today, validDay } from '../math'
+import { addDays, dateName, integer, key, label, LAST_DAY, money, monthEnd, must, sum, today, validDay } from '../math'
 import type { StatementImport } from '../statement-import'
 import type { Account, Claim, Statement, Plan } from '../model'
 import { billTotal, financeCost, reconcileForecast, taxOn, validateTerms } from '../card-emi'
@@ -302,7 +302,7 @@ export async function planEmiOffset(write: Write, command: CommandOf<'emi-offset
   const purchase = await write.reader.entry(q.id)
   must(purchase?.kind === 'purchase' && !q.reversed, 'Choose an active purchase for this issuer cashback.')
   must(command.day >= purchase.day, 'Issuer cashback cannot precede the original purchase.')
-  const history = (await write.reader.linkedEntries(p.id, purchase.day, today())).filter(
+  const history = (await write.reader.linkedEntries(p.id, purchase.day, LAST_DAY)).filter(
     (entry) => entry.kind === 'emi-offset',
   )
   const net = issuerCashbackThroughDates(purchase.day, [...history, { day: command.day, cashback: delta }])

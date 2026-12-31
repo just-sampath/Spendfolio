@@ -173,6 +173,35 @@ test('concurrent dated clawbacks cannot both spend the same received credit', as
   await book.restorable()
 })
 
+test('a device clock behind the book neither refuses valid issuer cashback nor lets through an unfunded clawback', async () => {
+  const book = new Book()
+  await offer(book.ledger)
+  await book.ledger.command(offset('later-credit', '2026-12-02', 50_09))
+  const RealDate = Date
+  const behind = new RealDate('2026-11-20T12:00:00').getTime()
+  globalThis.Date = class extends RealDate {
+    constructor(...args: [] | [string | number | Date]) {
+      super(args.length ? args[0] : behind)
+    }
+    static override now = () => behind
+  } as DateConstructor
+  try {
+    await book.ledger.command(offset('earlier-credit', '2026-11-12', 20_43, false, 'bank'))
+    await rejectsAtomically(
+      book.ledger,
+      offset('unfunded-clawback', '2026-11-13', 20_44, true, 'bank'),
+      /clawback.*cashback/i,
+    )
+    await book.ledger.command(offset('funded-clawback', '2026-11-13', 20_43, true, 'bank'))
+  } finally {
+    globalThis.Date = RealDate
+  }
+  assert.equal((await book.plan(planId)).offsetNet, 50_09)
+  assert.equal((await book.ledger.document<Claim>(purchaseId))?.cashback, 50_09)
+  assert.deepEqual([await book.balance('card'), await book.balance('bank')], [-949_91, 1_000_00])
+  await book.restorable()
+})
+
 test('archive integrity rejects displayed issuer cashback that differs from the journal', async () => {
   const book = new Book()
   await offer(book.ledger)
