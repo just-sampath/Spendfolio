@@ -34,8 +34,15 @@
 .fast-amount .amount-unit {flex:none;font:var(--weight-semibold) var(--type-page-heading)/1 var(--figures);color:var(--muted)}
 .fast-amount input {
   background:transparent;border:0;border-radius:var(--corner-small);min-height:58px;min-width:0;width:100%;
-  padding:2px 3px 3px;text-align:right;font:var(--weight-display) var(--type-display)/1.1 var(--figures);
+  padding:2px 3px 3px 0;text-align:start;font:var(--weight-display) var(--type-display)/1.1 var(--figures);
   letter-spacing:-.025em;font-variant-numeric:tabular-nums;
+}
+/* A content-sized native input keeps its unit adjacent to the digits. Older
+   browsers retain one full-width, start-aligned editable field instead. The
+   flex item can shrink for long values and the native input remains scrollable. */
+@supports (field-sizing:content) {
+  .fast-amount .amount-value {justify-content:flex-end}
+  .fast-amount input {field-sizing:content;width:auto;min-inline-size:1ch;flex:0 1 auto}
 }
 .fast-amount input::placeholder {color:var(--muted);opacity:.75;font-weight:var(--weight-semibold)}
 .fast-amount input:focus-visible {outline-offset:1px}
