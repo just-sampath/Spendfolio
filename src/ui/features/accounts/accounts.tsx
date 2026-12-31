@@ -9,17 +9,20 @@ import { accountLabels } from '../../shared/labels'
 import { ReadNotice, useRead } from '../../shared/components/reading'
 import { CheckRecord } from '../entries/entry-parts'
 import type { ScreenProps } from '../../shared/types'
+import { ownAccounts } from '../../shared/arrange'
 import { useScreenState } from '../../shared/screen-history'
 
 function AccountRows({
   navigate,
   open,
   accounts,
+  reconcilable,
   actions = true,
 }: {
   navigate: ScreenProps['navigate']
   open: ScreenProps['open']
   accounts: Account[]
+  reconcilable: Set<string>
   actions?: boolean
 }) {
   return (
@@ -42,7 +45,7 @@ function AccountRows({
               <Button tone="text" onClick={() => navigate('activity', { account: a.id })}>
                 History
               </Button>
-              {!a.archived && !a.institution?.startsWith('Card EMI') && (
+              {!a.archived && reconcilable.has(a.id) && (
                 <Button tone="secondary" size="compact" onClick={() => open({ kind: 'reconcile', account: a.id })}>
                   Reconcile
                 </Button>
@@ -70,6 +73,8 @@ export function Accounts(p: ScreenProps) {
     return records.toSorted((first, second) => second.day.localeCompare(first.day))
   })
   const b = balances(active)
+  // An undone conversion leaves its empty balance account behind, with no plan that names it.
+  const reconcilable = new Set(ownAccounts(p.data).flatMap((a) => (a.id.startsWith('emi:') ? [] : a.id)))
   const groups = [
     { title: 'Money you can use', items: active.filter((a) => liquidKinds.includes(a.kind)) },
     { title: 'Credit cards', items: active.filter((a) => a.kind === 'card'), route: 'cards' as const },
@@ -124,7 +129,7 @@ export function Accounts(p: ScreenProps) {
             }
           >
             {g.items.length ? (
-              <AccountRows navigate={p.navigate} open={p.open} accounts={g.items} />
+              <AccountRows navigate={p.navigate} open={p.open} accounts={g.items} reconcilable={reconcilable} />
             ) : (
               <Empty
                 title={'No ' + g.title.toLowerCase() + ' yet'}

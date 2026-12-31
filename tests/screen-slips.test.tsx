@@ -166,3 +166,32 @@ test('a card with no bill says so, and a paid bill still shows zero', () => {
   assert.equal(due([]), 'No bill yet')
   assert.equal(due(p.data.statements.map((bill) => ({ ...bill, paid: bill.total }))), '₹0.00')
 })
+
+test('Reconcile follows the plans, not the institution text', async () => {
+  const issuer = display.emiAccount!
+  const accounts = p.data.accounts.map((account) =>
+    account.id === issuer
+      ? { ...account, institution: 'Axis Bank' }
+      : account.id === 'main'
+        ? { ...account, institution: 'Card EMI desk' }
+        : account,
+  )
+  const asked: string[] = []
+  const props: ScreenProps = {
+    ...withData({ accounts }),
+    open: (request: FormRequest) => request.kind === 'reconcile' && asked.push(request.account!),
+  }
+  const { tree } = await settled(() => Accounts(props))
+  for (const list of named(tree, 'AccountRows'))
+    for (const element of elements(redraw(list)))
+      if (element.props.children === 'Reconcile') (element.props.onClick as () => void)()
+  const expected = accounts.filter((a) => !a.archived && a.kind !== 'person' && a.id !== issuer).map((a) => a.id)
+  assert.ok(accounts.some((a) => a.id === issuer && !a.archived))
+  assert.deepEqual(asked.toSorted(), expected.toSorted())
+  asked.length = 0
+  const undone = await settled(() => Accounts({ ...props, data: { ...props.data, plans: [] } }))
+  for (const list of named(undone.tree, 'AccountRows'))
+    for (const element of elements(redraw(list)))
+      if (element.props.children === 'Reconcile') (element.props.onClick as () => void)()
+  assert.deepEqual(asked.toSorted(), expected.toSorted(), 'also after its conversion was undone')
+})
