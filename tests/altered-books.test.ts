@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Document, Entry, Obligation, Plan, Claim, Rollup } from '../src/domain/model'
+import { validateIntegrity } from '../src/data/integrity'
+import type { Operation } from '../src/data/repository'
 import { addRollup } from '../src/domain/math'
 import { applyRollup } from '../src/domain/ledger/rollup'
 import { Book, cardBook, spend } from './support/book'
@@ -110,4 +112,21 @@ test('shares cannot be swapped between friends, and a budget cannot appear from 
   const b=await tripBook();await b.run(spend(600_00,{id:'hotel',day:'2026-12-02',shares:[{person:'ann',amount:200_00},{person:'raj',amount:100_00}]}))
   await refused(b,({entry})=>{entry('hotel').shares=[{person:'ann',amount:100_00},{person:'raj',amount:200_00}]})
   await refused(await tripBook(),({put})=>put({type:'budget',id:'budget:2026-12:food',category:'food',amount:1,month:'2026-12'}))
+})
+test('a saved change that is missing from the history is refused, wherever it was',async()=>{
+  const budget=(amount:number)=>({type:'save',record:{type:'budget',id:'budget:2026-12:food',category:'food',amount,month:'2026-12'}})
+  const b=await cardBook()
+  // Each of these is replaced by the next one, so the records alone never show that it is gone.
+  for(const amount of [900_00,800_00,700_00])await b.run(budget(amount))
+  await b.run(spend(123_45,{day:'2026-12-02'}))
+  await b.restorable()
+  const operations=b.adapter.records.get('operations')! as Map<string,Operation>
+  const replaced=[...operations].filter(([,{command:c}])=>c?.type==='save'&&c.record.type==='budget'&&c.record.amount!==700_00)
+  assert.equal(replaced.length,2)
+  for(const [id,operation] of replaced){
+    operations.delete(id);await assert.rejects(b.restorable(),/missing from the history/);operations.set(id,operation)
+  }
+  const renumbered=(by:number)=>{for(const operation of operations.values())operation.revision!+=by}
+  renumbered(1);await assert.rejects(validateIntegrity(b.adapter.source()),/missing from the history/)
+  renumbered(-1);await b.restorable()
 })

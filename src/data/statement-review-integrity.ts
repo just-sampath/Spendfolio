@@ -481,7 +481,8 @@ export async function verifyStatementSessions(operations: readonly Operation[], 
       revision = op.revision!,
       saved = byRevision.get(revision) ?? [],
       session = c.type === 'statement-session'
-    need(revision > prior, 'Two commands were recorded as the same top-level statement revision.')
+    // Every save, whatever it holds, is one top-level command and one revision.
+    need(revision === prior + 1, 'A saved change is missing from the history, or two share one revision.')
     prior = revision
     byRevision.delete(revision)
     if (session || c.type === 'statement-review' || (c.type === 'batch' && c.expectedRevision !== undefined))
