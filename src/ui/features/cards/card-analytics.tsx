@@ -645,7 +645,7 @@ function Installments({ summary, available }: { summary: AnalyticsSummary; avail
                 ...(t.legacyFinance
                   ? [
                       {
-                        label: 'Legacy EMI finance costs',
+                        label: 'Direct EMI interest and fees',
                         value: t.legacyFinance,
                         note: 'Interest and fees were not separately recorded here',
                       },
