@@ -22,7 +22,7 @@ The app does not protect the book from a compromised device, a browser extension
 
 - A backup is one encrypted file, sealed in parts with the vault passphrase. A manifest covers the order and the number of all the parts.
 - Every backup is read back and put through the restore checks before it is offered. One that would not restore says so, and does not count as the last backup.
-- **Vault** shows the date of the last prepared backup and the estimated browser storage.
+- **Vault** shows the date of the last prepared backup and the estimated browser storage. A verified backup means it was checked and a download was requested, not that the browser saved it. Check your downloads; while this Vault screen stays open, **Download backup again** requests the same encrypted file.
 - Clearing browser data, storage eviction, private browsing, or a different browser or address can make the book unavailable. Keep backups outside the browser, and test a restore before you rely on one.
 - The CSV export of monthly totals is not encrypted and is not a backup.
 
