@@ -256,6 +256,8 @@ export async function queryEvents(
   // Regular pages remain 50 rows. A live refresh may reread its already
   // visible window, issuing a cursor from the same new journal revision.
   must(Number.isSafeInteger(pageLimit) && pageLimit > 0, 'Enter a valid result limit.')
+  // A small window, such as Today, need not decrypt the regular 96-row page.
+  const storagePage = Math.min(96, Math.max(16, pageLimit * 2))
   const trim = () => {
     hits.sort(compare)
     if (hits.length > pageLimit + 1) hits.length = pageLimit + 1
@@ -306,14 +308,14 @@ export async function queryEvents(
       if (limit?.slice(0, 7) === month) row = boundary(limit)
     }
     do {
-      const p = await book.page(month, 96, row, reference, old ? 'next' : 'prev')
+      const p = await book.page(month, storagePage, row, reference, old ? 'next' : 'prev')
       row = p.next
       for (const e of p.items) if (!seenPins.has(e.id) && !apart.includes(e.kind)) await keep(e)
       trim()
       await check()
       // Stop only once the physical scan has passed the day's boundary of the
-      // 50th result. A later ID on that same date might have an earlier clock
-      // time. Keep only the best 51 rows plus the current bounded storage page.
+      // last visible result. Another row on that date can win by its clock time,
+      // so retain one extra result and keep scanning until its date is complete.
       if (!amount && hits.length > pageLimit) {
         const physicalLast = p.items.at(-1),
           cutoff = hits[pageLimit - 1]
