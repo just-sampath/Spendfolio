@@ -9,7 +9,7 @@ import {
   VaultAdapter,
 } from '../../data/vault'
 import { errorText } from '../shared/errors'
-import { asks, fieldText, sentValues, submittedForm, ticked } from '../shared/form-data'
+import { asks, fieldText, sentValue, submittedForm, ticked } from '../shared/form-data'
 import { unlockField } from './field-contract'
 import { deviceCancelledText, deviceErrorText } from '../shared/device-unlock-text'
 
@@ -101,7 +101,7 @@ export function useGate({ exists, initialProblem, activate, sample }: GateProps)
       if (!crypto.subtle) throw new Error('The vault requires HTTPS or localhost.')
       const pass = fieldText(f, unlockField.passphrase)
       if (mode === 'restore') {
-        const file = sentValues(f, unlockField.backup)[0]
+        const file = sentValue(f, unlockField.backup)
         if (!(file instanceof File) || !file.size) throw new Error('Choose a Spendfolio backup file.')
         restoreCancel.current = new AbortController()
         // Only a browser that already has a vault asks to replace it.

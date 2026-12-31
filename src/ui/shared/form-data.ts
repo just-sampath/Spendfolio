@@ -14,6 +14,7 @@ export function submittedForm(form: HTMLFormElement): SubmittedForm {
 }
 
 const lost = 'A field is missing from this form. Nothing was saved; close the form and open it again.'
+const invalid = 'A form field is invalid. Review it before saving.'
 const mismatch = 'Some form fields do not match this action. Nothing was saved; review the form and try again.'
 
 /** Whether this form asks for `field`, and with how many boxes if they share the name. It stops when
@@ -25,28 +26,21 @@ export function asks(form: SubmittedForm, field: string, expected: boolean | num
   return Boolean(expected)
 }
 
-/** Everything one control sent. Stops when the form did not draw it. */
-export function sentValues(form: SubmittedForm, field: string) {
+/** What one control sent, if anything. Stops when the form did not draw it, or drew it more than once. */
+export function sentValue(form: SubmittedForm, field: string) {
   must(form.drawn.has(field), lost)
-  return form.data.getAll(field)
+  const values = form.data.getAll(field)
+  must(form.drawn.get(field) === 1 && values.length < 2, invalid)
+  return values.at(0)
 }
 
-/** One native field's value, not the first of multiple accidentally colliding controls. */
 export function fieldText(form: SubmittedForm, field: string) {
-  const values = sentValues(form, field)
-  const value = values[0]
-  must(
-    values.length < 2 && (value === undefined || typeof value === 'string'),
-    'A form field is invalid. Review it before saving.',
-  )
+  const value = sentValue(form, field)
+  must(value === undefined || typeof value === 'string', invalid)
   return value ?? ''
 }
 
-export function ticked(form: SubmittedForm, field: string) {
-  const values = sentValues(form, field)
-  must(values.length < 2, 'A form field is invalid. Review it before saving.')
-  return values.length === 1
-}
+export const ticked = (form: SubmittedForm, field: string) => sentValue(form, field) !== undefined
 
 export function choice<T extends string>(form: SubmittedForm, field: string, allowed: readonly T[]): T {
   const text = fieldText(form, field)

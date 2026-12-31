@@ -16,7 +16,7 @@ import { recentEntryLink, referencedEntryLink } from '../src/ui/features/entries
 import type { EntryLink } from '../src/ui/features/entries/forms/entry-link'
 import { CreditApplication } from '../src/ui/features/entries/reward-fields'
 import { CycleForm } from '../src/ui/features/statements/cycle-form'
-import { asks, choice, fieldText, submittedForm, ticked } from '../src/ui/shared/form-data'
+import { asks, choice, fieldText, sentValue, submittedForm, ticked } from '../src/ui/shared/form-data'
 import type { SubmittedForm } from '../src/ui/shared/form-data'
 import { PostForm } from '../src/ui/features/statements/post-form'
 import { loadWorkspace } from '../src/ui/shell/load-workspace'
@@ -963,6 +963,19 @@ test('a switched off control counts as lost, not as blank or unticked', () => {
   assert.equal(fieldText(form, 'amount'), '')
   assert.throws(() => fieldText(form, 'minimum'), /missing from this form/)
   assert.throws(() => ticked(form, 'reminder'), /missing from this form/)
+})
+
+test('one answer is never read from two controls of the same name', () => {
+  // An unticked box sends nothing, so what was sent looks like a single answer.
+  for (const first of [null, 'on', '5']) {
+    const form = submittedControls([
+      ['twice', first],
+      ['twice', null],
+    ])
+    assert.throws(() => ticked(form, 'twice'), /form field is invalid/)
+    assert.throws(() => fieldText(form, 'twice'), /form field is invalid/)
+    assert.throws(() => sentValue(form, 'twice'), /form field is invalid/)
+  }
 })
 
 test('a drawn box that is not ticked is saved as no', async () => {

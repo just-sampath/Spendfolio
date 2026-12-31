@@ -10,7 +10,7 @@ import { Field } from '../../shared/components/panels'
 import { ReadNotice } from '../../shared/components/reading'
 import { download } from '../../shared/download'
 import { errorText } from '../../shared/errors'
-import { fieldText, sentValues, submittedForm, ticked } from '../../shared/form-data'
+import { fieldText, sentValue, submittedForm, ticked } from '../../shared/form-data'
 import type { ReadStatus } from '../../shared/types'
 import { settingsField } from './field-contract'
 import type { VaultOperation } from './use-vault-operation'
@@ -67,7 +67,7 @@ export function useBackupRestore({
     const f = submittedForm(e.currentTarget)
     let file: FormDataEntryValue | undefined, passphrase: string, replace: boolean
     try {
-      file = sentValues(f, settingsField.backup)[0]
+      file = sentValue(f, settingsField.backup)
       passphrase = fieldText(f, settingsField.passphrase)
       replace = ticked(f, settingsField.replace)
     } catch (e) {

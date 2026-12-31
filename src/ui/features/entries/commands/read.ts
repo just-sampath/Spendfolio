@@ -1,4 +1,4 @@
-import { asks, choice, fieldText, hasFormRowCount, sentValues, textColumn } from '../../../shared/form-data'
+import { asks, choice, fieldText, hasFormRowCount, sentValue, textColumn } from '../../../shared/form-data'
 import type { SubmittedForm } from '../../../shared/form-data'
 import type { EntryField } from '../field-contract'
 import { emiOffers, entryField, firstPeriodNames, listed } from '../field-contract'
@@ -133,7 +133,7 @@ export async function readReceipt(
   operation: string,
   required = false,
 ): Promise<Attachment | undefined> {
-  const [file] = sentValues(f, entryField.receipt)
+  const file = sentValue(f, entryField.receipt)
   if (!required && (!(file instanceof File) || !file.size)) return
   must(
     file instanceof File && file.size && receiptTypes.includes(file.type) && file.size <= MAX_RECEIPT,
