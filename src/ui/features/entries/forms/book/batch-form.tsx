@@ -77,7 +77,7 @@ function BatchRow({
   const [kind, setKind] = useState('purchase')
   return (
     <fieldset className="wide batch-row">
-      <legend>Posting {number}</legend>
+      <legend>Entry {number}</legend>
       <Field label={'Type ' + number}>
         <Select name={batchField('kind', id)} value={kind} onChange={(e) => setKind(e.target.value)}>
           <option value="purchase">Expense</option>

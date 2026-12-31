@@ -5,7 +5,7 @@
   list-style:none;cursor:pointer;font-size:var(--text-13);font-weight:600;color:var(--ink);
 }
 .editor-disclosure>summary::-webkit-details-marker {display:none}
-.editor-disclosure>summary:hover {background:var(--well)}
+@media(hover:hover){.editor-disclosure>summary:hover {background:var(--well)}}
 .editor-disclosure>summary>svg {flex:none}
 .editor-disclosure>summary>svg:last-child {margin-inline-start:auto;color:var(--muted)}
 .editor-disclosure[open]>summary>svg:last-child {transform:rotate(180deg)}
@@ -13,7 +13,7 @@
 .editor-disclosure[open]>summary {border-radius:var(--corner-control) var(--corner-control) 0 0;background:var(--well)}
 .editor-options {padding:8px;border-top:1px solid var(--line);background:var(--panel);border-radius:0 0 var(--corner-control) var(--corner-control)}
 .editor-options button {min-height:44px;padding:5px 7px;background:var(--key);color:var(--ink);border:1px solid var(--line-2);border-radius:var(--corner-small);font-size:var(--text-12)}
-.editor-options button:hover {background:var(--well);border-color:var(--muted)}
+@media(hover:hover){.editor-options button:hover {background:var(--well);border-color:var(--muted)}}
 .editor-options button[aria-pressed=true] {background:var(--ink);border-color:var(--ink);color:var(--panel)}
 .tint-preview {inline-size:23px;block-size:23px;flex:none;border-radius:var(--corner-small);border:1px solid var(--muted)}
 .swatches {display:flex;flex-wrap:wrap;gap:4px}
@@ -93,13 +93,19 @@
   .review-detail-grid .schedule-cols .button.small {min-height:44px}
 }
 .month-control .month-short {display:none}
-@media(max-width:365px){
-  .topbar {gap:4px}
+@media(max-width:430px){
   .top-identity {flex:none}
-  .top-actions,.mobile-tools {gap:3px}
   .month-control .month-short {display:inline}
-  .month-control .month-long,.month-control label svg {display:none}
-  .month-control .icon-button {padding-inline:0}
+  .month-control .month-long {display:none}
+}
+@media(max-width:385px){
+  .topbar {gap:4px}
+  .top-actions,.mobile-tools {gap:3px}
+  .month-control label svg {display:none}
+}
+/* Today is also in the bar below, so the mark gives its place to the month arrows. */
+@media(max-width:355px){.mobile-brand {display:none}}
+@media(max-width:365px){
   .review-detail-grid .switch-list button {grid-template-columns:27px minmax(0,1fr)}
   .review-detail-grid .switch-list button .money {grid-column:2}
 }

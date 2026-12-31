@@ -44,7 +44,7 @@ dl,dd,dt {margin:0}
 .side-end strong,.side-end small {display:block;font-size:var(--text-12)}
 .side-end small {font-size:var(--text-12);margin-top:2px}
 .side-end .icon-button {background:var(--quiet)}
-.side-end .icon-button:hover {background:var(--quiet)}
+@media(hover:hover){.side-end .icon-button:hover {background:var(--quiet)}}
 .app-content {min-height:100dvh}
 .topbar {display:flex;justify-content:space-between;align-items:center;gap:15px}
 .top-actions {display:flex;align-items:center;gap:14px}
@@ -203,6 +203,8 @@ dl,dd,dt {margin:0}
 }
 .searchbox,.compact-select {border:1px solid var(--line-2);border-radius:var(--corner-control);background:var(--panel);display:flex;align-items:center;padding:0 10px;color:var(--soft-ink);gap:4px;min-width:0}
 .searchbox input,.compact-select select {border:0;width:100%;background:transparent;padding-left:3px}
+:is(.searchbox,.compact-select):has(:focus-visible) {outline:3px solid var(--focus);outline-offset:2px}
+:is(.searchbox,.compact-select) :focus-visible {outline:0}
 .activity-control {display:flex;flex-wrap:wrap;align-items:center;gap:0 24px;padding-bottom:8px;border-bottom:1px solid var(--line)}
 .query-foot {display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:37px;font-size:var(--text-12);color:var(--muted)}
 .budget-list li {padding:6px 0}
@@ -312,7 +314,7 @@ dl,dd,dt {margin:0}
   .month-control label svg:first-child {display:none}
   .month-control label svg:last-of-type {width:11px}
   .head-action {flex:0 0 auto;max-width:38%;padding-top:8px}
-  .head-action .button {min-height:40px;padding:7px 8px}
+  .head-action .button {padding:7px 8px}
   .head-action .button svg {width:14px}
   .head-action .badge {min-height:23px;padding:4px 5px}
   .panel {padding:14px 12px}
@@ -322,9 +324,6 @@ dl,dd,dt {margin:0}
   .hero-foot dd {margin-top:2px}
   .entry-row {grid-template-columns:33px minmax(60px,1fr) minmax(min-content,.35fr) max-content 7px;min-height:55px;gap:6px}
   .entry-row .row-chevron {width:9px}
-  .button:not(.small),.icon-button {min-height:44px}
-  .button.small {min-height:40px}
-  .text-button {min-height:43px}
   .project-banner {display:block;padding:17px}
   .project-banner-amount {text-align:left;display:flex;gap:6px;align-items:baseline;flex-wrap:wrap;margin-top:11px}
   .record-list li .squared {width:32px;height:32px}
@@ -336,7 +335,6 @@ dl,dd,dt {margin:0}
   .form-grid {gap:8px}
   .form-set {padding:6px 8px}
   .repeat-row {gap:5px}
-  .repeat-row>.icon-button {min-width:34px}
   .modal-foot {gap:5px}
   .modal-foot .button {padding:7px 9px}
   .modal-foot p {gap:3px}
@@ -381,7 +379,6 @@ dl,dd,dt {margin:0}
   .hero-label{margin-top:18px}
 }
 @media(max-width:530px){
-  .receipt-row .button,.receipt-row .text-button{min-height:42px}
   .modal-foot{margin-inline:-13px;padding-inline:13px}
   .modal-head{z-index:5}
   .field input,.field select,.field textarea{min-height:44px;max-width:100%}
@@ -398,7 +395,7 @@ dl,dd,dt {margin:0}
 .card-switches {display:flex;flex-wrap:wrap;gap:0 12px}
 .today-section-head {display:flex;justify-content:space-between;align-items:center;gap:12px}
 .today-section-head h2 {letter-spacing:-.02em}
-.today-section-head .text-button {flex-shrink:0;min-height:40px}
+.today-section-head .text-button {flex-shrink:0}
 
 /* An amount-led entry, using real inputs rather than a simulated calculator. */
 
@@ -422,7 +419,7 @@ dl,dd,dt {margin:0}
 .card-due-actions {display:flex;flex-wrap:wrap;gap:8px}
 .card-pay,.card-statement {min-height:44px;flex:1;white-space:normal}
 .card-statement {background:transparent;border:1px solid var(--line-2);color:var(--ink)}
-.card-statement:hover {background:var(--quiet)}
+@media(hover:hover){.card-statement:hover {background:var(--quiet)}}
 .card-position-values {display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5rem,1fr));gap:14px;margin:9px 0 17px}
 .card-position-values small,.card-position-values span:not(.money),.card-minor small,.card-minor span:not(.money) {display:block;color:var(--muted);line-height:1.35;font-size:var(--text-12)}
 .card-position-values small,.card-minor small {font-weight:600;color:var(--soft-ink)}
@@ -433,7 +430,7 @@ dl,dd,dt {margin:0}
 .card-credit .progress {margin:8px 0 0}
 .card-minor {display:grid;grid-template-columns:repeat(auto-fit,minmax(6rem,1fr));gap:12px;padding:11px 0 0}
 .card-minor .money,.card-minor strong {font-size:var(--text-16);font-weight:600;display:block;margin:4px 0 2px}
-.card-minor .text-button {font-size:var(--text-12);min-height:36px;white-space:normal;text-align:left}
+.card-minor .text-button {font-size:var(--text-12);white-space:normal;text-align:left}
 .plan-participants {border-top:1px solid var(--line-2);margin-top:15px;padding-top:8px}
 .plan-participants h3 {font:600 var(--text-16)/1.2 var(--display)}
 .plan-participants .caption {margin:2px 0 9px}
@@ -470,7 +467,7 @@ dl,dd,dt {margin:0}
 .cycle-movement span:first-child {min-width:0}
 .cycle-movement strong,.cycle-movement small {display:block;overflow-wrap:anywhere}
 .cycle-movement .money {white-space:nowrap}
-.cycle-movement:hover strong {text-decoration:underline}
+@media(hover:hover){.cycle-movement:hover strong {text-decoration:underline}}
 
 .reward-fieldset{border:1px solid var(--line);border-radius:var(--corner-control);padding:12px;min-width:0}.reward-fieldset legend{font-weight:600;padding:0 5px}.reward-fieldset .caption{margin:.45rem 0}.reward-fieldset .form-grid{margin-top:10px}.reward-fieldset .check{margin-bottom:8px}
 @media(max-width:530px){.card-movements .cycle-movement{gap:8px}.reward-fieldset .form-grid{grid-template-columns:minmax(0,1fr)}}

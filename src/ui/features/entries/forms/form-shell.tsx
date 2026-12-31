@@ -50,18 +50,7 @@ export function FormShell({
   }
   return (
     <Modal title={words.title} close={close} saving={saving}>
-      <form
-        autoComplete="off"
-        className="entry-form"
-        onSubmit={submit}
-        onInvalidCapture={(e) => {
-          let parent = (e.target as HTMLElement).parentElement
-          while (parent) {
-            if (parent instanceof HTMLDetailsElement) parent.open = true
-            parent = parent.parentElement
-          }
-        }}
-      >
+      <form autoComplete="off" className="entry-form" onSubmit={submit}>
         <fieldset className="form-grid editor-fields" disabled={saving}>
           {children}
         </fieldset>

@@ -5,7 +5,7 @@
 .account-open:focus-visible::after {outline:3px solid var(--focus);outline-offset:-1px}
 .account-open strong svg {vertical-align:-2px;color:var(--muted)}
 .record-list li:has(>.account-open) {position:relative;border-radius:var(--corner-small)}
-.record-list li:has(>.account-open:hover) {background:var(--well)}
+@media(hover:hover){.record-list li:has(>.account-open:hover) {background:var(--well)}}
 .record-list .account-open~.account-actions {position:relative;gap:14px}
 /* Where a row has no room for one line, the smaller buttons sit under the amount. */
 @container(max-width:619px) {

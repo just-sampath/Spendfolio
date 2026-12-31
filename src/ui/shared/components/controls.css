@@ -17,7 +17,13 @@ input,select,textarea {
   border-radius:var(--corner-control);padding:9px 12px;
 }
 input::placeholder,textarea::placeholder {color:var(--muted)}
-:where(input,select,textarea):enabled:hover {border-color:var(--muted)}
+input[type=file] {padding:5px 12px 5px 5px}
+input::file-selector-button {
+  min-height:32px;margin-inline-end:10px;padding:4px 12px;border:1px solid var(--line-2);border-radius:var(--corner-small);
+  background:var(--key);color:var(--ink);font:inherit;font-size:var(--text-13);font-weight:600;cursor:pointer;
+}
+:is(input,select,textarea)[aria-invalid=true] {border-color:var(--error)}
+@media(hover:hover){:where(input,select,textarea):enabled:hover {border-color:var(--muted)}}
 input:is([type=date],[type=time],[type=month]) {color-scheme:inherit;font-variant-numeric:tabular-nums}
 textarea {resize:vertical;line-height:1.45}
 input[type=color] {min-width:45px;padding:5px;cursor:pointer}
@@ -32,23 +38,26 @@ input[type=radio] {width:20px;height:20px;min-height:0;accent-color:var(--link);
 .button {padding:9px 15px;white-space:normal}
 .icon-button {min-width:var(--touch-size);padding:0;gap:0}
 .button.small {padding:6px 11px;font-size:var(--text-12)}
-.button:not(.plain):enabled:hover,.icon-button:not(.plain):enabled:hover {background:var(--well);border-color:var(--muted)}
+@media(hover:hover){.button:not(.plain):enabled:hover,.icon-button:not(.plain):enabled:hover {background:var(--well);border-color:var(--muted)}}
 .button:not(.plain):enabled:active,.icon-button:not(.plain):enabled:active {transform:translateY(1px)}
 .button.primary,.button.card-pay,.button.mobile-add {
   background:var(--action);border-color:var(--action-edge);color:var(--action-ink);font-weight:600
 }
-.button:is(.primary,.card-pay,.mobile-add):enabled:hover {background:var(--action-hover);border-color:var(--action-edge)}
+@media(hover:hover){.button:is(.primary,.card-pay,.mobile-add):enabled:hover {background:var(--action-hover);border-color:var(--action-edge)}}
 .button.danger {background:var(--error-bg);border-color:var(--error);color:var(--error)}
-.button.danger:enabled:hover {background:var(--error);border-color:var(--error);color:var(--panel)}
+@media(hover:hover){.button.danger:enabled:hover {background:var(--error);border-color:var(--error);color:var(--panel)}}
 .button.plain,.icon-button.plain {background:transparent;border-color:transparent}
-.button.plain:enabled:hover,.icon-button.plain:enabled:hover {background:var(--well)}
+@media(hover:hover){.button.plain:enabled:hover,.icon-button.plain:enabled:hover {background:var(--well)}}
 .button[aria-pressed=true],.button[aria-pressed=true]:not(.plain):enabled:hover {background:var(--ink);border-color:var(--ink);color:var(--panel)}
 .button:disabled,.icon-button:disabled {opacity:.65}
 .text-button {
   display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:var(--touch-size);
   padding:6px 3px;background:transparent;color:var(--link);font-size:var(--text-13);font-weight:600;text-align:left;
+  position:relative;
 }
-.text-button:enabled:hover {text-decoration:underline;text-underline-offset:3px}
+/* A short word is as easy to tap as any other button, without moving it off its line. */
+.text-button::after {content:"";position:absolute;inset:0 min(0px,(100% - var(--touch-size))/2)}
+@media(hover:hover){.text-button:enabled:hover {text-decoration:underline;text-underline-offset:3px}}
 .segmented {
   display:flex;align-items:center;gap:3px;width:fit-content;max-width:100%;overflow:auto;
   border:1px solid var(--line);background:var(--well);padding:3px;border-radius:var(--corner-control);margin-bottom:12px;scrollbar-width:thin;
@@ -59,10 +68,14 @@ input[type=radio] {width:20px;height:20px;min-height:0;accent-color:var(--link);
   padding:7px 12px;white-space:nowrap;font-size:var(--text-13);font-weight:600;color:var(--soft-ink);
 }
 .segmented button[aria-pressed=true] {background:var(--ink);color:var(--panel);border-color:var(--ink)}
-.segmented button[aria-pressed=false]:enabled:hover {background:var(--panel)}
+@media(hover:hover){.segmented button[aria-pressed=false]:enabled:hover {background:var(--panel)}}
 .field {display:flex;flex-direction:column;gap:5px;min-width:0;font-size:var(--text-13)}
 .field>span {font-weight:600;color:var(--soft-ink)}
 .field small {line-height:1.38;font-size:var(--text-12)}
+/* One message under any field that stops a save. In a row of fields it takes a line of its own. */
+.field-error,.field small.field-error {color:var(--error);font-size:var(--text-13);font-weight:600;line-height:1.38}
+.form-grid>.field-error {grid-column:1/-1}
+.repeat-row>.field-error {grid-column:1/-1;order:1}
 .form-set {min-width:0;display:grid;gap:5px;border:1px solid var(--line);border-radius:var(--corner-control);padding:8px 10px;background:var(--well)}
 .form-set-head {display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--soft-ink);font-weight:600;font-size:var(--text-13)}
 .form-set-head>span {display:flex;align-items:center;gap:5px}
@@ -70,7 +83,7 @@ input[type=radio] {width:20px;height:20px;min-height:0;accent-color:var(--link);
 .form-details {min-width:0;border:1px solid var(--line);border-radius:var(--corner-control);padding:0 10px;background:var(--well)}
 .form-details>summary {display:flex;align-items:center;justify-content:space-between;gap:8px;list-style:none;cursor:pointer;min-height:var(--touch-size);font-size:var(--text-13);font-weight:600;color:var(--soft-ink)}
 .form-details>summary::-webkit-details-marker {display:none}
-.form-details>summary:hover {color:var(--ink)}
+@media(hover:hover){.form-details>summary:hover {color:var(--ink)}}
 .form-details .form-grid,.form-details .field {padding-bottom:8px}
 .form-details .form-grid .field {padding-bottom:0}
 .form-details>summary>svg:last-child {transition:transform var(--key-time) ease-out}
@@ -92,7 +105,7 @@ input[type=checkbox]::after {
   content:"";inline-size:13px;block-size:13px;clip-path:polygon(13% 43%,0 59%,39% 96%,100% 19%,83% 4%,37% 64%);
   background:var(--action-ink);visibility:hidden;
 }
-input[type=checkbox]:enabled:hover,.check:hover input[type=checkbox]:enabled {background:var(--well);border-color:var(--focus)}
+@media(hover:hover){input[type=checkbox]:enabled:hover,.check:hover input[type=checkbox]:enabled {background:var(--well);border-color:var(--focus)}}
 input[type=checkbox]:checked,input[type=checkbox]:checked:enabled:is(:hover,.check:hover input) {background:var(--action);border-color:var(--action-edge)}
 input[type=checkbox]:checked::after,input[type=checkbox]:indeterminate::after {visibility:visible}
 input[type=checkbox]:indeterminate {background:var(--action);border-color:var(--action-edge)}

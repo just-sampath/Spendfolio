@@ -41,6 +41,12 @@ export function Activity(p: ScreenProps) {
   const { all, range } = period
   const [totals, setTotals] = useScreenState('totals', Boolean(p.initialFilters))
   const [optionsOpen, setOptionsOpen] = useScreenState('filter-options', false)
+  const filtered = !all || Boolean(q || kind || acc || category || initialAccounts.length || merchant || tag || linked)
+  const clearFilters = () => {
+    for (const clear of [setQ, setKind, setAcc, setCategory, setMerchant, setTag, setLinked]) clear('')
+    setInitialAccounts([])
+    setPeriod({ ...period, all: true })
+  }
   return (
     <>
       <Section title="Activity." action={<Button onClick={() => p.open({ kind: 'batch' })}>Batch entry</Button>} />
@@ -183,6 +189,7 @@ export function Activity(p: ScreenProps) {
           categories={p.data.catalog.categories}
           inspect={p.inspect}
           totals={totals}
+          clear={filtered ? clearFilters : undefined}
           filters={{
             search: q,
             kind: (kind as Entry['kind']) || undefined,

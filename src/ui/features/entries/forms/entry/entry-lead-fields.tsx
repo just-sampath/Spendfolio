@@ -58,12 +58,10 @@ export function EntryAmountField({
   changeAmount,
   amountInput,
   amountMethod,
-  amountProblem,
   adjusting,
-}: Pick<
-  EntryState,
-  'entryDefault' | 'changeAmount' | 'amountInput' | 'amountMethod' | 'amountProblem' | 'adjusting'
-> & { mode: EntryMode }) {
+}: Pick<EntryState, 'entryDefault' | 'changeAmount' | 'amountInput' | 'amountMethod' | 'adjusting'> & {
+  mode: EntryMode
+}) {
   return (
     <Amount
       key={amountSlot(mode)}
@@ -82,7 +80,6 @@ export function EntryAmountField({
       onValue={changeAmount}
       inputRef={amountInput}
       inputMode={amountMethod === 'keypad' ? 'none' : 'decimal'}
-      error={amountProblem}
       suffix={
         mode === 'valuation'
           ? 'Enter the confirmed value; only its difference is posted.'

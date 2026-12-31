@@ -11,16 +11,13 @@ import { useAmountKeypad } from './use-amount-keypad'
 
 /** What has been typed, kept across changes of entry type. */
 export function useEntryDraft(kind: EntryRequest['kind'], mode: EntryMode, setMode: (mode: EntryMode) => void) {
-  const [typedAmount, setTypedAmount] = useState<string>(),
-    [amountProblem, setAmountProblem] = useState('')
+  const [typedAmount, setTypedAmount] = useState<string>()
   const amountInput = useRef<HTMLInputElement>(null),
     formRef = useRef<HTMLFormElement>(null)
   const { restoreKeypad, ...keypad } = useAmountKeypad(mode, amountInput, formRef)
   function changeAmount(raw: string) {
     setTypedAmount(raw)
-    const message = entryAmountError(raw, mode)
-    amountInput.current?.setCustomValidity(message)
-    if (amountProblem) setAmountProblem(message)
+    amountInput.current?.setCustomValidity(entryAmountError(raw, mode))
   }
   /** Shows the form's own value again, as if nothing had been typed. */
   function resetAmount(value?: number) {
@@ -31,7 +28,6 @@ export function useEntryDraft(kind: EntryRequest['kind'], mode: EntryMode, setMo
       input.setCustomValidity(entryAmountError(raw, mode))
     }
     setTypedAmount(undefined)
-    setAmountProblem('')
   }
   const [paymentTotal, setPaymentTotal] = useState<number>()
   const draft = useRef<Draft>(new Map()),
@@ -57,7 +53,6 @@ export function useEntryDraft(kind: EntryRequest['kind'], mode: EntryMode, setMo
     }
     setMode(k)
     setPaymentTotal(undefined)
-    setAmountProblem('')
     restoreKeypad()
   }
   useLayoutEffect(() => {
@@ -67,8 +62,6 @@ export function useEntryDraft(kind: EntryRequest['kind'], mode: EntryMode, setMo
   }, [mode, kind])
   return {
     amountInput,
-    amountProblem,
-    setAmountProblem,
     typedAmount,
     changeAmount,
     resetAmount,

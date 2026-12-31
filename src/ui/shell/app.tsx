@@ -227,10 +227,20 @@ function MoneyBook({
           <div className="top-actions">
             <MonthControl month={month} onMonthChange={setMonth} />
             <div className="mobile-tools">
-              <Button tone="icon" aria-label="Insights" onClick={() => navigate('reports')}>
+              <Button
+                tone="icon"
+                aria-label="Insights"
+                aria-current={active === 'reports' ? 'page' : undefined}
+                onClick={() => navigate('reports')}
+              >
                 <BarChart3 size={18} />
               </Button>
-              <Button tone="icon" aria-label="Vault" onClick={() => navigate('settings')}>
+              <Button
+                tone="icon"
+                aria-label="Vault"
+                aria-current={active === 'settings' ? 'page' : undefined}
+                onClick={() => navigate('settings')}
+              >
                 <LockKeyhole size={18} />
               </Button>
               <Button tone="icon" aria-label="More sections" onClick={auxiliary}>

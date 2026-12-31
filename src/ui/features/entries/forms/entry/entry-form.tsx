@@ -28,7 +28,6 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
     originalRead,
     originalEntry,
     amountInput,
-    setAmountProblem,
     keypadOpen,
     setKeypadOpen,
     formRef,
@@ -66,7 +65,6 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
             changeAmount={state.changeAmount}
             amountInput={amountInput}
             amountMethod={state.amountMethod}
-            amountProblem={state.amountProblem}
             adjusting={state.adjusting}
           />
         )}
@@ -152,24 +150,6 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
               target instanceof HTMLTextAreaElement)
           )
             setKeypadOpen(false)
-        }}
-        onInvalidCapture={(e) => {
-          const input = amountInput.current
-          if (fast && input && !input.validity.valid) {
-            e.preventDefault()
-            if ((e.target as EventTarget) === input) {
-              setAmountProblem(input.validationMessage)
-              requestAnimationFrame(() => {
-                if (input.isConnected) input.focus()
-              })
-            }
-            return
-          }
-          let parent = (e.target as HTMLElement).parentElement
-          while (parent) {
-            if (parent instanceof HTMLDetailsElement) parent.open = true
-            parent = parent.parentElement
-          }
         }}
         className={'entry-form ' + (fast ? 'fast-entry' : '')}
       >

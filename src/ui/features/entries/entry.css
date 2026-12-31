@@ -27,9 +27,10 @@
   padding:var(--space-md);margin:0;min-width:0;
   background:var(--well);border:1px solid var(--line);border-radius:var(--corner-panel);
 }
-.fast-amount .field {position:relative;gap:3px}
+.fast-amount .field {display:grid;gap:3px}
 .fast-amount .field>span {font-size:var(--text-12);color:var(--soft-ink);font-weight:600}
-.fast-amount .field::after {content:"₹";position:absolute;left:3px;bottom:0;pointer-events:none;font:600 2.5rem/58px var(--figures);color:var(--muted)}
+.fast-amount .field>input,.fast-amount .field::after {grid-area:2/1}
+.fast-amount .field::after {content:"₹";justify-self:start;padding-left:3px;pointer-events:none;font:600 2.5rem/58px var(--figures);color:var(--muted)}
 .fast-amount input {
   background:transparent;border:0;border-radius:var(--corner-small);min-height:58px;width:100%;
   padding:2px 3px 2px 31px;font:700 2.5rem/54px var(--figures);
@@ -45,7 +46,7 @@
   display:grid;grid-template-columns:minmax(76px,.28fr) minmax(0,1fr);align-items:center;
   gap:var(--space-sm);padding-block:1px;
 }
-.fast-entry .entry-primary-fields>.field:only-child>small {grid-column:2}
+.fast-entry .entry-primary-fields>.field:only-child>small,.fast-entry .purchase-basics>.field:first-child>small {grid-column:2}
 .fast-entry .fast-funding {border:0;background:transparent;padding:0;gap:3px}
 .fast-entry .fast-funding .form-set-head {min-height:44px}
 .fast-entry .fast-funding .form-set-head>span {font-weight:600}
@@ -59,21 +60,20 @@
 .entry-switches>button {flex:none;min-height:44px;font-size:var(--text-13);padding-inline:12px}
 .fast-entry .pick-template {display:flex;gap:6px;flex-wrap:nowrap;overflow:auto;min-width:0;scrollbar-width:thin;margin:0}
 .fast-entry .pick-template .badge {flex:none;min-height:44px;border:1px solid var(--line-2);background:var(--key);color:var(--ink);border-radius:var(--corner-control);padding-inline:12px;font-size:var(--text-13)}
-.fast-entry .pick-template .badge:enabled:hover {background:var(--well)}
+@media(hover:hover){.fast-entry .pick-template .badge:enabled:hover {background:var(--well)}}
 .fast-entry .form-details {background:var(--panel);border-color:var(--line);border-radius:var(--corner-control)}
 .fast-entry .form-details>summary {min-height:44px;line-height:1.35}
 .fast-entry .form-details>.form-grid {padding:5px 0 12px}
 .fast-entry .fast-details .form-set {border:0;background:transparent;padding:0}
 .allocation-hint {font-size:var(--text-12);color:var(--sage-deep);padding-top:4px;font-weight:600;overflow-wrap:anywhere;line-height:1.45}
 .allocation-warn {color:var(--error)}
-.field-error {margin:5px 0 1px;color:var(--error);font-size:var(--text-14);font-weight:600}
 .fast-entry>.notice {margin:0 12px 6px;align-self:stretch;flex:none}
 
 .temporal-heading {display:flex;align-items:center;justify-content:space-between;min-block-size:44px;gap:3px}
 .temporal-heading label {display:inline-flex;gap:5px;align-items:center;font-weight:600;color:var(--soft-ink)}
 .temporal-heading label svg {flex:none;color:var(--muted)}
 .temporal-shortcut {min-inline-size:44px;min-block-size:44px;color:var(--link);font-weight:600;background:transparent;border-radius:var(--corner-small);padding:4px}
-.temporal-shortcut:hover {background:var(--well)}
+@media(hover:hover){.temporal-shortcut:hover {background:var(--well)}}
 .temporal-field {gap:1px}
 .temporal-field input {width:100%;font-variant-numeric:tabular-nums}
 .temporal-field small {padding-top:4px}

@@ -7,11 +7,11 @@
 .ca-toolbar .field {flex:0 1 230px;min-width:min(124px,100%);max-width:min(260px,100%)}
 .ca-toolbar .field select,.ca-filter-fields select {min-height:44px;width:100%;text-overflow:ellipsis}
 .ca-tabs {display:inline-flex;align-items:stretch;padding:3px;gap:3px;align-self:end;min-height:44px;border:1px solid var(--line-2);background:var(--well);border-radius:var(--corner-control)}
-.ca-tabs button {min-width:0;min-height:42px;padding:6px 13px;font-weight:600;font-size:var(--text-13);line-height:1.16;background:transparent;border:1px solid transparent;border-radius:var(--corner-small);color:var(--muted);overflow-wrap:anywhere}
+.ca-tabs button {min-width:0;min-height:44px;padding:6px 13px;font-weight:600;font-size:var(--text-13);line-height:1.16;background:transparent;border:1px solid transparent;border-radius:var(--corner-small);color:var(--muted);overflow-wrap:anywhere}
 .ca-tabs button[aria-pressed=true] {border-color:var(--ink);background:var(--ink);color:var(--panel)}
-.ca-tabs button:hover:not([aria-pressed=true]) {color:var(--ink);background:var(--key)}
+@media(hover:hover){.ca-tabs button:hover:not([aria-pressed=true]) {color:var(--ink);background:var(--key)}}
 .ca-tabs.compact {display:flex;flex-wrap:wrap;width:fit-content;margin-bottom:12px}
-.ca-tabs.compact button {min-height:38px;padding:5px 10px;font-size:var(--text-12)}
+.ca-tabs.compact button {padding:5px 10px;font-size:var(--text-12)}
 .ca-private {color:var(--muted);font-size:var(--text-12);margin:0 1px 13px auto;display:flex;align-items:center;gap:6px;font-weight:600}
 .ca-dates {display:flex;align-items:flex-start;gap:7px;color:var(--muted);font-size:var(--text-13);line-height:1.45}
 .ca-dates svg {margin-top:1px;color:var(--link)}

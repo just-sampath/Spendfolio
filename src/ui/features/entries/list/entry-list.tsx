@@ -24,6 +24,8 @@ type QueryProps = {
   inspect: (entry: Entry) => void
   filters: Filters
   empty?: string
+  /** Given when a filter could be hiding entries. */
+  clear?: () => void
   totals?: boolean
   movementAccount?: string
   movementCycle?: MovementCycle
@@ -137,7 +139,8 @@ function QueryPage({
   scope,
   queryKey,
   waiting,
-  empty = 'No matching entries',
+  empty = 'No entries match',
+  clear,
   movementAccount,
   movementCycle,
 }: QueryProps & { scope: string; queryKey: string; waiting: boolean }) {
@@ -278,7 +281,13 @@ function QueryPage({
         </div>
       )}
       {!rows.length && !loading && !error && (
-        <Empty title={empty} description="Entries that match this view will appear here." />
+        <Empty
+          title={empty}
+          description={
+            clear ? 'Clear the filters to see everything.' : 'Entries that match this view will appear here.'
+          }
+          action={clear && <Button onClick={clear}>Clear filters</Button>}
+        />
       )}
       <div className="query-foot" aria-live="polite">
         {updating
