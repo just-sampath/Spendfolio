@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {bill,cardBook,emi,pay,posting,spend} from './support/book'
-import type {Entry,Plan} from '../src/domain/model'
 import {statementImportId} from '../src/domain/statement-import'
 import type {StatementImport} from '../src/domain/statement-import'
 import type {ReviewAction} from '../src/domain/statement-reconciliation'
@@ -50,29 +49,15 @@ test('withdraw clears explicitly moved earlier issuer installment and closure, r
   assert.equal((await b.restorable()).entries.length,0)
 })
 
-test('restoring a previously accepted vault repairs known stale withdrawn pointers without changing audit or money',async()=>{
+test('a book whose charges still point to a withdrawn bill is refused, never repaired',async()=>{
   const b=await placed()
   const stalePlan=await b.plan('plan'),staleEntries=[await b.ledger.entry('first'),await b.ledger.entry('close')]
   await b.run({type:'statement-withdraw',day,statement:'bill'})
-  // Reproduce only the earlier implementation's residual projection: its
-  // authenticated withdrawal and all original journal/issuer operations remain.
+  await b.restorable()
+  // The plan and both charges agree with each other, but not with the withdrawal.
   b.adapter.records.get('documents')!.set('plan',stalePlan)
   for(const e of staleEntries)b.adapter.records.get('entries')!.set(e!.id,e!)
-  const restored=await b.restorable()
-  const repairedPlan=restored.documents.find(d=>d.id==='plan') as Plan
-  assert.ok(repairedPlan)
-  assert.equal(repairedPlan.installments[0].actual!.statement,undefined)
-  assert.equal(repairedPlan.closeBill!.statement,undefined)
-  for(const stale of staleEntries){
-    const revised=restored.entries.find(e=>e.id===stale!.id) as Entry
-    assert.ok(revised)
-    const expected={...stale!};delete expected.statement
-    assert.deepEqual(revised,expected)
-  }
-  b.adapter.records.get('documents')!.set(repairedPlan.id,repairedPlan)
-  for(const e of restored.entries)b.adapter.records.get('entries')!.set(e.id,e)
-  const again=await b.restorable()
-  assert.ok(!again.documents.some(d=>d.id==='plan'));assert.ok(!again.entries.some(e=>['first','close'].includes(e.id)))
+  await assert.rejects(b.restorable(),/statement posting differs from its audited state/)
 })
 
 
@@ -105,12 +90,7 @@ test('withdrawing a bill attached to a reconciled PDF preserves its original sou
   assert.deepEqual(await b.ledger.document(source.id),source)
   assert.equal(await b.balance('card'),-150_00)
   await b.restorable()
-  // A pre-repair vault may still have both live pointers despite the same
-  // authenticated withdrawn bill. Restore must first validate that evidence.
   b.adapter.records.get('documents')!.set(oldPlan.id,oldPlan)
   b.adapter.records.get('entries')!.set(entry,oldEntry!)
-  const result=await b.restorable()
-  assert.equal(result.entries.find(x=>x.id===entry)?.statement,undefined)
-  assert.ok(result.entries.some(x=>x.id===entry))
-  assert.ok(result.documents.some(x=>x.id===oldPlan.id))
+  await assert.rejects(b.restorable(),/statement posting differs from its audited state/)
 })

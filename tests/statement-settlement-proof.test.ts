@@ -6,10 +6,10 @@ import type { RecordSource } from '../src/data/integrity'
 import type { Operation, Store } from '../src/data/repository'
 import { createVault, restoreVault } from '../src/data/vault'
 import { test } from 'node:test'
-import { Ledger } from '../src/data/repository'
+import { digest, Ledger } from '../src/data/repository'
 import { closingBalances } from '../src/domain/card-balance'
 import { canonical, remainingBill } from '../src/domain/math'
-import type { Account, Statement } from '../src/domain/model'
+import type { Account, Entry, Statement } from '../src/domain/model'
 import { sourcePlacements } from '../src/domain/statement-attribution'
 import { statementImportId } from '../src/domain/statement-import'
 import type { StatementImport } from '../src/domain/statement-import'
@@ -412,4 +412,79 @@ test('The recorded rule is inherited from the first recording even after card re
   assert.equal(withdrawn.withdrawn, actionDay)
   assert.equal(withdrawn.recordedBy, after.recordedBy)
   await book.restorable()
+})
+
+test('a repayment that contradicts how it was recorded is refused, even when every total agrees', async () => {
+  const stored = <T>(book: Book, store: Store, id: string) => book.adapter.records.get(store)!.get(id) as T
+  const refused = (book: Book) => assert.rejects(book.restorable(), /audited state/)
+
+  // Paid before the close, so the printed total already includes it.
+  const early = await cardBook()
+  await purchase(early)
+  await recordNovember(early)
+  const payment = await closeDayPayment(early)
+  await early.restorable()
+  assert.equal(remainingBill(await early.bill()), closingAmount)
+  stored<Entry>(early, 'entries', payment).statementAllocations = [{ id: 'bill', amount: paidAmount }]
+  Object.assign(stored<Statement>(early, 'documents', 'bill'), { paid: paidAmount, sameDayPayment: paidAmount })
+  await refused(early)
+
+  // Only the principal of a direct instalment reaches the bill: ₹500 of ₹600.
+  for (const amount of [499_99, 500_01, 600_00]) {
+    const direct = await cardBook()
+    await purchase(direct)
+    await recordNovember(direct)
+    const row = { id: 'one', due: november.close, principal: 500_00, interest: 80_00, fee: 20_00 }
+    await direct.run({
+      type: 'plan',
+      day: '2026-11-28',
+      plan: {
+        type: 'plan',
+        id: 'direct',
+        name: 'Direct repayment',
+        debt: 'card',
+        certainty: 'exact',
+        noCost: false,
+        subsidy: 0,
+        installments: [{ ...row, paidPrincipal: 0, paidInterest: 0, paidFee: 0 }],
+      },
+    })
+    const paid = await direct.run({
+      type: 'emi-payment',
+      day: december.start,
+      plan: 'direct',
+      installment: 'one',
+      statement: 'bill',
+      funding: [{ account: 'bank', amount: 600_00 }],
+    })
+    assert.equal((await direct.ledger.entry(paid))!.statementAllocations![0].amount, 500_00)
+    await direct.restorable()
+    stored<Entry>(direct, 'entries', paid).statementAllocations![0].amount = amount
+    await refused(direct)
+  }
+
+  // Two credits that swap what each of them took off the same bill.
+  const credits = await cardBook()
+  await purchase(credits)
+  await recordNovember(credits)
+  for (const [id, amount] of [['first', 100_00], ['second', 200_00]] as const) {
+    await credits.run({ id, type: 'cashback', day: december.start, account: 'card', amount: 300_00 })
+    await credits.run({ type: 'bill-link', day: actionDay, entry: id, statement: 'bill', amount })
+  }
+  await credits.restorable()
+  stored<Entry>(credits, 'entries', 'first').statementCredit!.amount = 200_00
+  stored<Entry>(credits, 'entries', 'second').statementCredit!.amount = 100_00
+  await refused(credits)
+
+  // The journal took the money from the bank, but the saved command names the cash.
+  const funded = await cardBook()
+  await funded.account('cash', 'cash', closingAmount)
+  await purchase(funded)
+  await recordNovember(funded)
+  const repaid = await funded.run(pay(paidAmount, december.start))
+  await funded.restorable()
+  const operation = stored<Operation>(funded, 'operations', repaid)
+  const command = { ...operation.command!, funding: [{ account: 'cash', amount: paidAmount }] }
+  Object.assign(operation, { command, fingerprint: await digest(new TextEncoder().encode(canonical({ cmd: command }))) })
+  await refused(funded)
 })

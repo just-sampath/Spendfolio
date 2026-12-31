@@ -10,7 +10,6 @@ import type {
   Reader,
   Reversed,
   Rollup,
-  Statement,
 } from '../domain/model'
 import { sameImportPeriod, specialStatementRow, statementImportId } from '../domain/statement-import'
 import type { StatementImport } from '../domain/statement-import'
@@ -495,21 +494,15 @@ class StatementReplay implements Reader {
   }
 }
 
-/** The recording, historical rule and closing snapshot are replay-derived.
- * The allocation totals are mutable and independently checked from the live
- * repayment, credit and placement journal by integrity validation. */
-function savedClosingSnapshot(s: Statement) {
-  const {
-    paid: _paid,
-    creditApplied: _creditApplied,
-    minimumCreditApplied: _minimumCreditApplied,
-    sameDayCredit: _sameDayCredit,
-    sameDayPayment: _sameDayPayment,
-    deferred: _deferred,
-    ...snapshot
-  } = s
-  return snapshot
-}
+/** What an entry did to its accounts, and to the bills it counts towards. Its
+ * wording is left out: it moves no money. */
+const effect = ({ legs, statement, statementAllocations, statementCredit, nextCycle }: Entry) => ({
+  legs,
+  statement,
+  statementAllocations,
+  statementCredit,
+  nextCycle,
+})
 
 /** An authenticated archive can contain many atomic child commands in the same
  * revision. Re-derive them with the production code from the prior book, and
@@ -664,17 +657,25 @@ export async function verifyStatementSessions(
   for (const d of replay.docs.values()) {
     if (d.type !== 'statement' || affectedDocs.has(d.id)) continue
     check()
-    const saved = currentDoc(d.id)
     need(
-      saved?.type === 'statement' && canonical(savedClosingSnapshot(saved)) === canonical(savedClosingSnapshot(d)),
+      canonical(currentDoc(d.id)) === canonical(d),
       'A saved closing-payment snapshot differs from its audited state.',
     )
   }
-  for (const id of affectedEntries) {
+  // Totals that agree with each other can still contradict the payments and
+  // credits as they were recorded, so every entry is compared with its replay.
+  const replayed = [...replay.entries.values()]
+  for (let i = 0; i < replayed.length; i += 512) {
     check()
-    need(
-      canonical(replay.entries.get(id)) === canonical(await currentEntry(id)),
-      'A statement posting differs from its audited state.',
-    )
+    const rows = replayed.slice(i, i + 512),
+      current = await Promise.all(rows.map((e) => currentEntry(e.id)))
+    for (const [n, e] of rows.entries()) {
+      const saved = current[n],
+        part = affectedEntries.has(e.id) ? (x: Entry) => x : effect
+      need(
+        saved && canonical(part(e)) === canonical(part(saved)),
+        'A statement posting differs from its audited state.',
+      )
+    }
   }
 }
