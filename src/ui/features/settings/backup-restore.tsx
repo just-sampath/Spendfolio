@@ -1,0 +1,216 @@
+import { useRef, useState } from 'react'
+import type { FormEvent } from 'react'
+import { ArrowDownToLine, ArrowUpFromLine, LockKeyhole } from 'lucide-react'
+import { today } from '../../../domain/math'
+import { BackupCheckError, restoreVault, VaultAdapter } from '../../../data/vault'
+import { Button } from '../../shared/components/button'
+import { Modal } from '../../shared/components/dialog'
+import { FileInput, PasswordInput, Tick } from '../../shared/components/inputs'
+import { Field } from '../../shared/components/panels'
+import { ReadNotice } from '../../shared/components/reading'
+import { download } from '../../shared/download'
+import { errorText } from '../../shared/errors'
+import { fieldText, sentValues, submittedForm, ticked } from '../../shared/form-data'
+import type { ReadStatus } from '../../shared/types'
+import { settingsField } from './field-contract'
+import type { VaultOperation } from './use-vault-operation'
+
+export function useBackupRestore({
+  adapter,
+  vaultOperation: { operation, setOperation, setError, setStatus },
+  activate,
+  backedUp,
+}: {
+  adapter: VaultAdapter | undefined
+  vaultOperation: VaultOperation
+  activate: (adapter: VaultAdapter) => void
+  backedUp: () => void
+}) {
+  const [restore, setRestore] = useState(false),
+    [unproven, setUnproven] = useState<Blob>()
+  const [restorePhase, setRestorePhase] = useState('checking'),
+    cancellation = useRef<AbortController | undefined>(undefined)
+  async function backup() {
+    if (!adapter || operation) return
+    setOperation('Preparing encrypted backup…')
+    setError('')
+    setStatus('')
+    setUnproven(undefined)
+    try {
+      const file = await adapter.backup(
+        (n) => setOperation('Sealing ' + n + ' records…'),
+        (phase) => {
+          if (phase === 'checking') setOperation('Checking that this backup can be restored…')
+        },
+      )
+      download(file, 'spendfolio-' + today() + '.spendfolio')
+      backedUp()
+      setStatus(
+        'Backup saved and checked. It can be restored with your passphrase. Keep it somewhere separate from this browser.',
+      )
+    } catch (e) {
+      if (e instanceof BackupCheckError) {
+        setUnproven(e.file)
+        setError(
+          'This backup would not restore, so it was not saved. ' +
+            e.message.replace(/^Book integrity: /, '').replace(' Nothing was replaced.', '') +
+            ' Your book on this device is unchanged.',
+        )
+      } else setError(errorText(e))
+    } finally {
+      setOperation('')
+    }
+  }
+  async function restoreFrom(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (operation) return
+    const f = submittedForm(e.currentTarget)
+    let file: FormDataEntryValue | undefined, passphrase: string, replace: boolean
+    try {
+      file = sentValues(f, settingsField.backup)[0]
+      passphrase = fieldText(f, settingsField.passphrase)
+      replace = ticked(f, settingsField.replace)
+    } catch (e) {
+      setError(errorText(e))
+      return
+    }
+    if (!(file instanceof File) || !file.size) return
+    setError('')
+    setOperation('Starting restore…')
+    setRestorePhase('checking')
+    cancellation.current = new AbortController()
+    try {
+      activate(
+        await restoreVault(file, passphrase, replace, (n) => setOperation('Checked ' + n + ' records…'), {
+          signal: cancellation.current.signal,
+          onPhase: (phase) => {
+            setRestorePhase(phase)
+            setOperation(
+              phase === 'rebuilding'
+                ? 'Checking the full journal and rebuilding indexes…'
+                : phase === 'activating'
+                  ? 'Activating verified generation…'
+                  : 'Checking archive…',
+            )
+          },
+        }),
+      )
+    } catch (e) {
+      setError(errorText(e))
+      setOperation('')
+    }
+  }
+  return {
+    restore,
+    openRestore: () => {
+      setError('')
+      setRestore(true)
+    },
+    closeRestore: () => {
+      if (!operation) setRestore(false)
+    },
+    unproven,
+    setUnproven,
+    restorePhase,
+    backup,
+    restoreFrom,
+    cancelRestore: () => cancellation.current?.abort(),
+  }
+}
+
+export function BackupActions({
+  hasVault,
+  operation,
+  backupRead,
+  backup,
+  openRestore,
+  lock,
+}: {
+  hasVault: boolean
+  operation: string
+  backupRead: ReadStatus & { value: string | undefined }
+  backup: () => Promise<void>
+  openRestore: () => void
+  lock: () => void
+}) {
+  const lastBackup = backupRead.value
+  return (
+    <>
+      <div className="toolbar inline">
+        <Button tone="primary" disabled={!hasVault || !!operation} onClick={backup}>
+          <ArrowDownToLine size={17} /> Export encrypted backup
+        </Button>
+        <Button disabled={!hasVault || !!operation} onClick={openRestore}>
+          <ArrowUpFromLine size={17} /> Restore
+        </Button>
+        <Button onClick={lock}>
+          <LockKeyhole size={17} /> {hasVault ? 'Lock vault' : 'Exit sample'}
+        </Button>
+      </div>
+      <p className="caption" role="status">
+        {operation || 'Backups use your vault passphrase. Nobody can recover a lost passphrase.'}
+      </p>
+      {backupRead.error || backupRead.loading ? (
+        <ReadNotice read={backupRead} />
+      ) : (
+        <p className="caption">
+          {lastBackup
+            ? 'Last backup prepared ' +
+              new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(lastBackup))
+            : 'No backup prepared in this vault yet.'}{' '}
+          Keep an external copy and verify you can restore it.
+        </p>
+      )}
+    </>
+  )
+}
+
+export function RestoreDialog({
+  operation,
+  error,
+  restorePhase,
+  close,
+  restoreFrom,
+  cancel,
+}: {
+  operation: string
+  error: string
+  restorePhase: string
+  close: () => void
+  restoreFrom: (event: FormEvent<HTMLFormElement>) => Promise<void>
+  cancel: () => void
+}) {
+  return (
+    <Modal title="Restore encrypted backup" close={close}>
+      <form className="entry-form" onSubmit={restoreFrom}>
+        <p className="notice">
+          A restore checks all encrypted records, reconstructs the journal and its indexes, and only then replaces the
+          active vault. Export the current vault first if you want to keep it.
+        </p>
+        <div className="form-grid">
+          <Field label="Backup file" wide>
+            <FileInput name={settingsField.backup} accept=".spendfolio" required />
+          </Field>
+          <Field label="Backup passphrase" wide>
+            <PasswordInput name={settingsField.passphrase} required minLength={12} />
+          </Field>
+          <Tick wide name={settingsField.replace} required>
+            Replace the current vault after verification
+          </Tick>
+        </div>
+        {error && (
+          <p className="notice error" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="modal-foot">
+          <p role="status">{operation || 'Validated before changes'}</p>
+          {operation && restorePhase !== 'activating' && <Button onClick={cancel}>Cancel recovery</Button>}
+          <Button type="submit" tone="primary" disabled={!!operation}>
+            Verify &amp; restore
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  )
+}

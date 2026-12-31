@@ -29,11 +29,6 @@
       "count": 1
     }
   },
-  "src/ui/features/settings/settings.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/ui/features/statements/bill-box.tsx": {
     "max-lines-per-function": {
       "count": 1
@@ -85,11 +80,6 @@
     }
   },
   "src/ui/shell/app.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/ui/shell/unlock.tsx": {
     "max-lines-per-function": {
       "count": 1
     }
