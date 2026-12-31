@@ -74,6 +74,7 @@ export function NativeAmount<Name extends string>({
   const input = (
     <DecimalInput
       ref={inputRef}
+      id={prominent ? id : undefined}
       name={name}
       {...amountInputProps}
       inputMode={inputMode}
@@ -81,25 +82,38 @@ export function NativeAmount<Name extends string>({
       defaultValue={opc(initial)}
       required={required}
       aria-invalid={error ? true : undefined}
-      aria-describedby={error ? id : undefined}
+      aria-labelledby={prominent ? id + '-label' : undefined}
+      aria-describedby={
+        prominent
+          ? [suffix && id + '-hint', error && id + '-error'].filter(Boolean).join(' ') || undefined
+          : error
+            ? id
+            : undefined
+      }
       onInput={(e) => onValue?.(e.currentTarget.value)}
     />
   )
-  const field = (
-    <Field label={label} hint={suffix}>
-      {input}
-    </Field>
-  )
   return prominent ? (
     <div className="fast-amount wide">
-      {field}
+      <label className="field" htmlFor={id}>
+        <span id={id + '-label'}>{label}</span>
+        <span className="amount-value">
+          <span aria-hidden="true" className="amount-unit">
+            ₹
+          </span>
+          {input}
+        </span>
+        {suffix && <small id={id + '-hint'}>{suffix}</small>}
+      </label>
       {error && (
-        <p className="field-error" id={id} role="alert">
+        <p className="field-error" id={id + '-error'} role="alert">
           {error}
         </p>
       )}
     </div>
   ) : (
-    field
+    <Field label={label} hint={suffix}>
+      {input}
+    </Field>
   )
 }

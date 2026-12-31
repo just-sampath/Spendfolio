@@ -90,6 +90,16 @@ export function EntryActions({
       <Button tone="text" onClick={copy}>
         {copied ? 'Reference copied' : 'Copy reference'}
       </Button>
+      {current.kind === 'purchase' && (
+        <div className="detail-cashback-actions" role="group" aria-label="Cashback actions">
+          <Button tone="text" onClick={() => open({ kind: 'cashback-expectation', purchase: current.id })}>
+            Expected cashback
+          </Button>
+          <Button tone="text" onClick={() => open({ kind: 'link-cashback', purchase: current.id })}>
+            Link existing cashback
+          </Button>
+        </div>
+      )}
     </div>
   )
 }

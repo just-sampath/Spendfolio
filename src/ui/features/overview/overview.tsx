@@ -7,7 +7,7 @@ import { CategoryIcon } from '../../shared/components/category-icon'
 import { Button } from '../../shared/components/button'
 import { BalanceHero } from './balance-hero'
 import { ComingUp } from './coming-up'
-import { MonthReview } from './month-review'
+import { MonthReview, TodayCashFlow } from './month-review'
 import { RecentEntries } from './recent-entries'
 
 export function Overview(p: ScreenProps) {
@@ -34,54 +34,61 @@ export function Overview(p: ScreenProps) {
           />
         </Panel>
       )}
-      <BalanceHero accounts={data.accounts} reserves={data.reserves} />
-      <section className="today-quick" aria-label="Quick log">
-        <div className="today-section-head">
-          <h2>Quick log</h2>
+      <div className="today-columns">
+        <div className="today-stack">
+          <BalanceHero accounts={data.accounts} reserves={data.reserves} />
+          <section className="today-quick" aria-label="Quick log">
+            <div className="today-section-head">
+              <h2>Quick log</h2>
+            </div>
+            <div className="quick-templates">
+              {data.templates.slice(0, 4).map((t) => (
+                <Button
+                  key={t.id}
+                  tone="bare"
+                  className="quick-template"
+                  onClick={() => open({ kind: 'entry', template: t.id })}
+                >
+                  <span className="template-icon">
+                    <CategoryIcon
+                      name={data.catalog.categories.find((category) => category.id === t.category)?.icon}
+                      size={17}
+                    />
+                  </span>
+                  <span>{t.name}</span>
+                  <Money value={t.amount} />
+                </Button>
+              ))}
+              {data.templates.length === 0 && (
+                <Button tone="bare" className="quick-template" onClick={() => open({ kind: 'entry' })}>
+                  <Plus size={15} /> Add manually
+                </Button>
+              )}
+              <Button
+                tone="bare"
+                className="quick-template manage-template"
+                onClick={() => (data.templates.length ? navigate('settings') : open({ kind: 'template' }))}
+              >
+                {data.templates.length ? 'Manage templates' : 'Create a template'}
+              </Button>
+            </div>
+          </section>
+          <MonthReview months={data.months} month={month} missingMonth={missingMonth} navigate={navigate} />
         </div>
-        <div className="quick-templates">
-          {data.templates.slice(0, 4).map((t) => (
-            <Button
-              key={t.id}
-              tone="bare"
-              className="quick-template"
-              onClick={() => open({ kind: 'entry', template: t.id })}
-            >
-              <span className="template-icon">
-                <CategoryIcon
-                  name={data.catalog.categories.find((category) => category.id === t.category)?.icon}
-                  size={17}
-                />
-              </span>
-              <span>{t.name}</span>
-              <Money value={t.amount} />
-            </Button>
-          ))}
-          {data.templates.length === 0 && (
-            <Button tone="bare" className="quick-template" onClick={() => open({ kind: 'entry' })}>
-              <Plus size={15} /> Add manually
-            </Button>
-          )}
-          <Button
-            tone="bare"
-            className="quick-template manage-template"
-            onClick={() => (data.templates.length ? navigate('settings') : open({ kind: 'template' }))}
-          >
-            {data.templates.length ? 'Manage templates' : 'Create a template'}
-          </Button>
+        <div className="today-stack">
+          <ComingUp queue={queue} navigate={navigate} />
+          <RecentEntries
+            recent={data.recent}
+            accounts={data.accounts}
+            categories={data.catalog.categories}
+            missingMonth={missingMonth}
+            error={workspaceRead?.error}
+            navigate={navigate}
+            inspect={inspect}
+          />
         </div>
-      </section>
-      <ComingUp queue={queue} navigate={navigate} />
-      <RecentEntries
-        recent={data.recent}
-        accounts={data.accounts}
-        categories={data.catalog.categories}
-        missingMonth={missingMonth}
-        error={workspaceRead?.error}
-        navigate={navigate}
-        inspect={inspect}
-      />
-      <MonthReview months={data.months} month={month} missingMonth={missingMonth} navigate={navigate} open={open} />
+      </div>
+      <TodayCashFlow months={data.months} month={month} missingMonth={missingMonth} navigate={navigate} open={open} />
     </div>
   )
 }

@@ -1,16 +1,16 @@
-/* The home page distinguishes the live position from monthly history. The
-   next obligation and most recent record stay above the chart on phones. */
-.today-view {
-  display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);
-  gap:var(--space-lg) var(--space-xl);align-items:start;
-  grid-template-areas:"title title" "first first" "balance due" "quick ledger" "metrics ledger" "trend trend";
+/* Current activity comes before the monthly review. Each Today column stacks
+   independently, so a taller panel doesn't space out its neighbour's rows. */
+.today-view,.today-stack {
+  display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:var(--space-lg);
 }
-.today-view:not(:has(>.first-step)) {grid-template-areas:"title title" "balance due" "quick ledger" "metrics ledger" "trend trend"}
-.today-view>.section-head {grid-area:title;margin:0 0 1px}
-
-.today-view>.first-step {grid-area:first;margin:0}
+.today-columns {
+  display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);
+  align-items:start;gap:var(--space-xl);
+}
+.today-view>.section-head {margin:0 0 1px}
+.today-view>.first-step {margin:0}
 .today-balance {
-  grid-area:balance;container-type:inline-size;min-width:0;padding:var(--space-lg) var(--space-lg) 0;
+  container-type:inline-size;min-width:0;padding:var(--space-lg) var(--space-lg) 0;
   border:1px solid var(--feature-line);border-radius:var(--corner-panel);
   background:var(--feature-surface);color:var(--feature-ink);
 }
@@ -31,7 +31,7 @@
 .balance-details .hero-foot>div {flex:1 1 calc((100% - 24px) / 3);overflow-wrap:anywhere}
 .balance-details .hero-foot dt,.balance-details .hero-foot dt svg {color:var(--muted);font-size:var(--type-caption);overflow-wrap:anywhere}
 .balance-details .hero-foot dd {color:var(--ink);font-size:var(--type-value)}
-.today-quick {grid-area:quick;margin:0}
+.today-quick {margin:0}
 .today-quick .today-section-head {margin-bottom:var(--space-sm)}
 .today-quick .today-section-head h2,.today-metrics h2 {font-size:var(--type-panel-heading);line-height:1.2}
 .quick-templates {display:flex;flex-wrap:wrap;gap:8px;padding:0 0 4px;min-width:0}
@@ -45,8 +45,6 @@
 .quick-template span:not(.money):not(.template-icon) {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .quick-template .money {font-weight:var(--weight-semibold);color:var(--ink);white-space:nowrap;flex:none}
 .quick-template.manage-template {background:transparent;border-color:transparent;color:var(--link);padding-inline:4px;font-weight:var(--weight-semibold);text-decoration:underline;text-underline-offset:3px}
-.due-panel {grid-area:due}
-.ledger-panel {grid-area:ledger}
 .today-list {padding:var(--space-md) var(--space-lg) 4px;border:1px solid var(--line);background:var(--panel);border-radius:var(--corner-panel)}
 .today-list .panel-head {margin:0 0 var(--space-xs)}
 .due-list li+li {border-top:1px solid var(--line)}
@@ -69,22 +67,19 @@
 .due-card .date-chip small {color:var(--warn)}
 .today-more {border-top:1px solid var(--line)}
 .ledger-panel .entry-row {min-height:54px}
-.today-trends {display:contents}
-.today-metrics {grid-area:metrics;padding:var(--space-lg);border:1px solid var(--line);border-radius:var(--corner-panel);background:var(--panel)}
+.today-metrics {padding:var(--space-lg);border:1px solid var(--line);border-radius:var(--corner-panel);background:var(--panel)}
 .today-metrics>.muted {font-size:var(--type-secondary);margin:2px 0 12px}
 .today-metrics .summary-rail {margin:0;column-gap:8px;background:transparent;border:0}
 .today-metrics .summary-rail>div {flex-basis:calc((100% - 16px) / 3);padding:8px 0}
 .today-metrics .summary-rail strong {font-size:var(--type-value);letter-spacing:-.02em}
-.today-trends .chart-panel {grid-area:trend;padding-bottom:12px}
+.today-view>.chart-panel {padding-bottom:12px}
 .cash-flow-empty {
   display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:var(--space-sm);
   padding:var(--space-sm) 0;color:var(--muted);
 }
-.today-trends .chart-panel .bar-view {min-height:150px}
+.today-view>.chart-panel .bar-view {min-height:150px}
 @media(max-width:699px) {
-  .today-view,.today-view:not(:has(>.first-step)) {display:flex;flex-direction:column;gap:10px}
-  .today-view>* {width:100%}
-
+  .today-view,.today-columns,.today-stack {grid-template-columns:minmax(0,1fr);gap:var(--space-sm)}
   .today-balance {padding:12px 13px 0}
   .balance-details .hero-foot>div {flex-basis:calc((100% - 12px) / 2)}
   .today-quick .today-section-head {margin-bottom:3px}
@@ -101,7 +96,6 @@
   .today-list .row-title small,.today-list .row-amount small,.today-list .row-date {font-size:var(--type-caption)}
   .today-list .row-amount {font-size:var(--type-body)}
   .today-list .entry-row .entry-icon {width:30px;height:30px}
-  .today-trends {display:grid;grid-template-columns:minmax(0,1fr);gap:10px;grid-template-areas:"metrics" "trend"}
   .today-metrics {padding:12px}
   .today-metrics .summary-rail strong {font-size:var(--type-value)}
 }

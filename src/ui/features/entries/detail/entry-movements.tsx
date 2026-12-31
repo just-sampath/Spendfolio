@@ -2,18 +2,10 @@ import type { Entry } from '../../../../domain/core/model'
 import { Badge, Money } from '../../../shared/components/panels'
 import type { ScreenProps } from '../../../shared/core/types'
 
-/** The merchant and tags, then what moved on each account and, for a purchase, your own share. */
+/** The postings, the owner's share, and their merchant and tag labels. */
 export function EntryMovements({ current, accounts }: { current: Entry; accounts: ScreenProps['data']['accounts'] }) {
   return (
     <>
-      {current.merchant || current.tags?.length ? (
-        <div className="inline-actions">
-          {current.merchant && <Badge>{current.merchant}</Badge>}
-          {current.tags?.map((t) => (
-            <Badge key={t}>#{t}</Badge>
-          ))}
-        </div>
-      ) : null}
       <ul className="simple-list">
         <li>
           <strong>Account movements</strong>
@@ -33,6 +25,14 @@ export function EntryMovements({ current, accounts }: { current: Entry; accounts
           </li>
         )}
       </ul>
+      {current.merchant || current.tags?.length ? (
+        <div className="pill-list">
+          {current.merchant && <Badge>{current.merchant}</Badge>}
+          {current.tags?.map((t) => (
+            <Badge key={t}>#{t}</Badge>
+          ))}
+        </div>
+      ) : null}
     </>
   )
 }

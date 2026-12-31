@@ -1,0 +1,34 @@
+/* Compare amounts at the same edge, even when one row has fewer actions.
+   Narrow panels put the actions below; without subgrid the amount remains
+   at the right edge of every row. */
+.aligned-panel {container:aligned-panel / inline-size}
+.aligned-panel ul.aligned-list>li {
+  display:grid;grid-template-columns:minmax(0,1fr) max-content;
+  grid-template-areas:"name amount" "actions actions";
+  align-items:center;column-gap:var(--space-md);row-gap:var(--space-xs);
+}
+.aligned-list>li>.aligned-name {grid-area:name;min-width:0;overflow-wrap:anywhere}
+.aligned-list .record-identity {
+  display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:var(--space-sm);
+}
+.aligned-list>li>.aligned-amount {grid-area:amount;text-align:end;justify-self:end;white-space:nowrap}
+.aligned-list>li>.aligned-actions {
+  grid-area:actions;display:flex;align-items:center;justify-content:flex-end;gap:var(--space-sm);flex-wrap:wrap;
+}
+.aligned-list>li>.aligned-actions :is(.button,.text-button) {min-height:var(--touch-size)}
+@container aligned-panel (min-width:36rem) {
+  .aligned-panel ul.aligned-list>li {
+    grid-template-columns:minmax(0,1fr) max-content max-content;
+    grid-template-areas:"name actions amount";
+    row-gap:0;
+  }
+  @supports (grid-template-columns:subgrid) {
+    .aligned-list {
+      display:grid;grid-template-columns:minmax(0,1fr) max-content max-content;column-gap:var(--space-md);
+    }
+    .aligned-panel ul.aligned-list>li {
+      grid-column:1/-1;grid-template-columns:subgrid;
+    }
+    .aligned-list>li>.aligned-actions {justify-content:flex-start}
+  }
+}

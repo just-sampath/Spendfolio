@@ -1,0 +1,12 @@
+.screen-activity .filter-panel {container:activity-panel / inline-size}
+.screen-activity .activity-filters {grid-template-columns:minmax(0,1fr);gap:var(--space-sm)}
+.activity-filters .searchbox {grid-column:1/-1}
+.activity-filters .searchbox svg {flex:none}
+.activity-filters .field {
+  display:grid;grid-template-columns:minmax(9ch,max-content) minmax(0,1fr);align-items:center;gap:var(--space-sm);
+}
+.screen-activity .activity-control {flex-wrap:wrap}
+@container activity-panel (min-width:30rem) {
+  .screen-activity .activity-filters {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .activity-filters .field {grid-template-columns:minmax(0,1fr);gap:var(--space-xs)}
+}

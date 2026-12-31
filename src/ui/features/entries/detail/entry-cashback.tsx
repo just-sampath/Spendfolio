@@ -10,51 +10,44 @@ import type { EntryRecord } from './use-entry-record'
 export function CashbackTracking({
   read,
   current,
-  open,
   navigate,
   openEntry,
-}: Pick<ScreenProps, 'open' | 'navigate'> & {
+}: Pick<ScreenProps, 'navigate'> & {
   read: EntryRecord['cashbackRead']
   current: Pick<Entry, 'id' | 'amount'>
   openEntry: (id: string) => void
 }) {
   const { expectation, actualCredits = [] } = read.value ?? {}
+  const hasExpectation = expectation?.rateBps !== undefined || expectation?.amount !== undefined
+  if (read.value && !read.error && !read.loading && !read.updating && !hasExpectation && !actualCredits.length)
+    return null
   return (
     <section className="receipt-section">
       <h3>Cashback tracking</h3>
       <ReadNotice read={read} loading="Reading cashback tracking…" updating="Updating cashback tracking…" />
-      {read.value && (
+      {expectation && hasExpectation && (
+        <p className="caption">
+          Expected (not posted): {expectation.rateBps !== undefined && expectation.rateBps / 100 + '% '}
+          {expectation.amount !== undefined
+            ? fmt(expectation.amount)
+            : expectation.rateBps !== undefined &&
+              '(approximately ' + fmt(expectedCashback(current.amount, expectation.rateBps)) + ')'}
+        </p>
+      )}
+      {actualCredits.length > 0 && (
         <>
-          <p className="caption">
-            {expectation?.rateBps !== undefined || expectation?.amount !== undefined
-              ? 'Expected (not posted): ' +
-                (expectation.rateBps !== undefined ? expectation.rateBps / 100 + '% ' : '') +
-                (expectation.amount !== undefined
-                  ? fmt(expectation.amount)
-                  : expectation.rateBps !== undefined
-                    ? ' (approximately ' + fmt(expectedCashback(current.amount, expectation.rateBps)) + ')'
-                    : '')
-              : 'No expectation recorded'}
-          </p>
           <h4 className="reward-history-heading">Actual posted cashback</h4>
-          {actualCredits.length === 0 && <p className="muted">No actual cashback linked.</p>}
-          {actualCredits.length > 0 && (
-            <ul className="simple-list">
-              {actualCredits.map((credit) => (
-                <li key={credit.id}>
-                  <Button tone="text" onClick={() => openEntry(credit.id)}>
-                    {credit.label} ({fmt(credit.amount)} on {dateName(credit.day, true)})
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
+          <ul className="simple-list">
+            {actualCredits.map((credit) => (
+              <li key={credit.id}>
+                <Button tone="text" onClick={() => openEntry(credit.id)}>
+                  {credit.label} ({fmt(credit.amount)} on {dateName(credit.day, true)})
+                </Button>
+              </li>
+            ))}
+          </ul>
         </>
       )}
-      <div className="toolbar inline">
-        <Button onClick={() => open({ kind: 'cashback-expectation', purchase: current.id })}>Expected cashback</Button>
-        <Button onClick={() => open({ kind: 'link-cashback', purchase: current.id })}>Link existing cashback</Button>
-      </div>
       {actualCredits.length >= 50 && (
         <Button tone="text" onClick={() => navigate('activity', { kind: 'cashback', linked: current.id })}>
           All linked credits

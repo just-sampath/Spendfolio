@@ -1,0 +1,6 @@
+.switch-list .person-choice {grid-template-columns:auto minmax(0,1fr)}
+.person-balances {display:grid;gap:2px;margin-top:3px;color:var(--muted)}
+.person-balances .money {white-space:nowrap}
+.person-ledger .person-section {margin-top:var(--space-lg)}
+.person-ledger .person-section h3 {margin-bottom:var(--space-sm)}
+.person-ledger .person-section+.person-section {border-top:1px solid var(--line);padding-top:var(--space-lg)}

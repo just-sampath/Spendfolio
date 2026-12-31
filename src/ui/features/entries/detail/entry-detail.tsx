@@ -74,6 +74,7 @@ export function Detail({
             beginSave={beginSave}
           />
         )}
+        <EntryMovements current={current} accounts={data.accounts} />
         <EntryNotes current={current} plans={data.plans} statements={data.statements} />
         {current.kind === 'cashback' && current.linked && (
           <Button tone="text" onClick={() => openEntry(current.linked!)}>
@@ -94,15 +95,8 @@ export function Detail({
           />
         )}
         {current.kind === 'purchase' && (
-          <CashbackTracking
-            read={record.cashbackRead}
-            current={current}
-            open={open}
-            navigate={navigate}
-            openEntry={openEntry}
-          />
+          <CashbackTracking read={record.cashbackRead} current={current} navigate={navigate} openEntry={openEntry} />
         )}
-        <EntryMovements current={current} accounts={data.accounts} />
         {active && (
           <BillPosition
             ledger={ledger}

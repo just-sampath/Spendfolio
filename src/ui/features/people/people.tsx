@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { balances } from '../../../data/core/queries'
 import type { Page } from '../../../data/core/repository'
-import type { Obligation } from '../../../domain/core/model'
-import { dateName, fmt } from '../../../domain/core/math'
+import type { Account, Obligation } from '../../../domain/core/model'
+import { dateName } from '../../../domain/core/math'
 import { obligationLabels } from '../../shared/core/labels'
 import { Add, Empty, Money, Panel, Section } from '../../shared/components/panels'
 import { ReadNotice, useRead } from '../../shared/components/reading'
@@ -10,9 +10,29 @@ import type { ScreenProps } from '../../shared/core/types'
 import { useScreenState } from '../../shared/core/screen-history'
 import { QueryRows } from '../entries/list/entry-list'
 import { Button } from '../../shared/components/button'
+import './people.css'
 
 const oldestFirst = (a: Obligation, b: Obligation) =>
   a.day.localeCompare(b.day) || a.label.localeCompare(b.label) || a.id.localeCompare(b.id)
+function PersonBalance({ account }: { account: Account }) {
+  const receive = account.receivable ?? Math.max(0, account.balance)
+  const repay = account.payable ?? Math.max(0, -account.balance)
+  return (
+    <span className="person-balances">
+      {receive > 0 && (
+        <small>
+          <Money value={receive} /> to receive
+        </small>
+      )}
+      {repay > 0 && (
+        <small>
+          <Money value={repay} /> to repay
+        </small>
+      )}
+      {!receive && !repay && <small>Nothing to settle</small>}
+    </span>
+  )
+}
 function OpenObligations({
   ledger,
   rev,
@@ -57,36 +77,41 @@ function OpenObligations({
   return (
     <>
       <ReadNotice read={first} loading="Reading open obligations…" updating="Updating open obligations…" />
-      {current && (
-        <ul className="simple-list obligation-list" aria-busy={pending || undefined}>
+      {current && current.items.length > 0 && (
+        <ul className="simple-list aligned-list obligation-list" aria-busy={pending || undefined}>
           {current.items.toSorted(oldestFirst).map((obligation) => (
             <li key={obligation.id}>
-              <div>
+              <div className="aligned-name">
                 <strong>{obligation.label}</strong>
                 <small>{obligation.remaining > 0 ? 'Owed to you' : 'You owe'}</small>
                 <small>
                   {obligationLabels[obligation.kind]} on {dateName(obligation.day, true)}
                 </small>
               </div>
-              <Money value={Math.abs(obligation.remaining)} />
-              <Button
-                size="compact"
-                onClick={() =>
-                  open({
-                    kind: 'entry',
-                    entryKind: obligation.remaining > 0 ? 'settle-in' : 'settle-out',
-                    person: obligation.person,
-                    obligation: obligation.id,
-                    purchase: obligation.purchase,
-                    settlement: obligation,
-                  })
-                }
-              >
-                Settle this
-              </Button>
+              <Money value={Math.abs(obligation.remaining)} className="aligned-amount" />
+              <div className="aligned-actions">
+                <Button
+                  tone="text"
+                  onClick={() =>
+                    open({
+                      kind: 'entry',
+                      entryKind: obligation.remaining > 0 ? 'settle-in' : 'settle-out',
+                      person: obligation.person,
+                      obligation: obligation.id,
+                      purchase: obligation.purchase,
+                      settlement: obligation,
+                    })
+                  }
+                >
+                  Settle this
+                </Button>
+              </div>
             </li>
           ))}
         </ul>
+      )}
+      {current && !current.items.length && !first.updating && (
+        <p className="muted">Nothing to settle for this person.</p>
       )}
       <ReadNotice
         read={{ loading: pending, updating: false, error: failure, again: more }}
@@ -143,16 +168,17 @@ export function People(p: ScreenProps) {
             <ul className="switch-list">
               {people.map((a) => (
                 <li key={a.id}>
-                  <Button tone="bare" aria-pressed={a.id === person.id} onClick={() => setId(a.id)}>
+                  <Button
+                    className="person-choice"
+                    tone="bare"
+                    aria-pressed={a.id === person.id}
+                    onClick={() => setId(a.id)}
+                  >
                     <span className="avatar">{a.name.slice(0, 1)}</span>
                     <span>
                       <strong>{a.name}</strong>
-                      <small>
-                        {fmt(a.receivable ?? Math.max(0, a.balance))} to receive,{' '}
-                        {fmt(a.payable ?? Math.max(0, -a.balance))} to repay
-                      </small>
+                      <PersonBalance account={a} />
                     </span>
-                    <Money value={Math.abs(a.balance)} />
                   </Button>
                 </li>
               ))}
@@ -160,6 +186,7 @@ export function People(p: ScreenProps) {
           </Panel>
           <div>
             <Panel
+              className="person-ledger aligned-panel"
               title={person.name}
               action={
                 <Button tone="text" onClick={() => p.open({ kind: 'account', id: person.id })}>
@@ -192,21 +219,27 @@ export function People(p: ScreenProps) {
               <p className="caption">
                 What they owe you and what you owe them are listed separately. You can settle either one.
               </p>
-              <OpenObligations
-                key={person.id + ':' + p.rev}
-                ledger={p.ledger}
-                rev={p.rev}
-                open={p.open}
-                person={person.id}
-              />
-              <QueryRows
-                ledger={p.ledger}
-                rev={p.rev}
-                accounts={p.data.accounts}
-                categories={p.data.catalog.categories}
-                inspect={p.inspect}
-                filters={{ person: person.id }}
-              />
+              <section className="person-section" aria-label="To settle">
+                <h3>To settle</h3>
+                <OpenObligations
+                  key={person.id + ':' + p.rev}
+                  ledger={p.ledger}
+                  rev={p.rev}
+                  open={p.open}
+                  person={person.id}
+                />
+              </section>
+              <section className="person-section" aria-label="History">
+                <h3>History</h3>
+                <QueryRows
+                  ledger={p.ledger}
+                  rev={p.rev}
+                  accounts={p.data.accounts}
+                  categories={p.data.catalog.categories}
+                  inspect={p.inspect}
+                  filters={{ person: person.id }}
+                />
+              </section>
             </Panel>
           </div>
         </div>

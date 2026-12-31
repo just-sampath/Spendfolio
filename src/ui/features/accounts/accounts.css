@@ -1,16 +1,8 @@
-/* Account rows stack actions under their label only where the actual panel
-   needs it. A portrait tablet can retain a compact, full-width record row. */
-.screen-accounts .collection>.panel {container-type:inline-size}
-.screen-accounts .record-list .account-actions {gap:6px}
-.screen-accounts .record-list .account-actions .button {min-height:44px}
-@container(min-width:620px) {
-  .screen-accounts .record-list li {
-    grid-template-columns:39px minmax(0,1fr) auto auto;
-    min-height:64px;gap:var(--space-md);
-  }
-  .screen-accounts .record-list .account-actions {grid-column:auto;justify-content:flex-end;flex-wrap:nowrap}
+/* The account identity opens its activity. Edit and Reconcile are siblings. */
+.account-name {
+  display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:var(--space-sm);
+  color:var(--ink);background:transparent;border-radius:var(--corner-small);text-align:start;
+  min-height:var(--touch-size);padding:0;
 }
-@container(max-width:619px) {
-  .screen-accounts .record-list li {grid-template-columns:36px minmax(0,1fr) auto;gap:7px}
-  .screen-accounts .record-list .account-actions {grid-column:2/-1;justify-content:flex-start}
-}
+.account-name strong {color:var(--link)}
+.account-name:is(:hover,:focus-visible) strong {text-decoration:underline;text-underline-offset:3px}

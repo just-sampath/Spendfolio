@@ -2,7 +2,7 @@ import { Plus } from 'lucide-react'
 import type { Reconciliation } from '../../../domain/core/model'
 import { holdingKinds } from '../../../domain/core/model'
 import { dateName, fmt, sum } from '../../../domain/core/math'
-import { Add, AccountIcon, Badge, Empty, Money, Panel, Section } from '../../shared/components/panels'
+import { Add, AccountIcon, Empty, Money, Panel, Section } from '../../shared/components/panels'
 import { accountLabels, cadenceLabels } from '../../shared/core/labels'
 import { ReadNotice, useRead } from '../../shared/components/reading'
 import { CheckRecord } from '../entries/list/check-record'
@@ -23,7 +23,7 @@ export function Holdings(p: ScreenProps) {
   return (
     <>
       <Section
-        title="Holdings."
+        title="Holdings and insurance"
         description="You enter these values yourself."
         action={<Add label="New holding account" click={() => p.open({ kind: 'account', entryKind: 'investment' })} />}
       />
@@ -38,6 +38,7 @@ export function Holdings(p: ScreenProps) {
         </div>
       </div>
       <Panel
+        className="aligned-panel"
         title="Holdings accounts"
         action={
           <Button tone="text" onClick={() => p.open({ kind: 'holding' })}>
@@ -51,18 +52,20 @@ export function Holdings(p: ScreenProps) {
             description="Add an investment, deposit or insurance account to start tracking it."
           />
         ) : (
-          <ul className="record-list">
+          <ul className="record-list aligned-list">
             {holdings.map((a) => (
               <li key={a.id}>
-                <span className="squared">
-                  <AccountIcon account={a.kind} />
-                </span>
-                <div>
-                  <strong>{a.name}</strong>
-                  <small>{accountLabels[a.kind]}</small>
+                <div className="aligned-name record-identity">
+                  <span className="squared" aria-hidden="true">
+                    <AccountIcon account={a.kind} />
+                  </span>
+                  <div>
+                    <strong>{a.name}</strong>
+                    <small>{accountLabels[a.kind]}</small>
+                  </div>
                 </div>
-                <Money value={a.balance} />
-                <div className="account-actions">
+                <Money value={a.balance} className="aligned-amount" />
+                <div className="aligned-actions">
                   <Button tone="text" onClick={() => setValuationAccount(a.id)}>
                     Past values
                   </Button>
@@ -113,23 +116,23 @@ export function Holdings(p: ScreenProps) {
             ))}
         </Panel>
       )}
-      <Panel className="separate" title="Maturities & premium dates">
+      <Panel className="separate aligned-panel" title="Maturities & premium dates">
         {!p.data.holdings.length ? (
           <Empty
             title="No schedule recorded"
             description="Add statements, maturity dates, expected amounts and manual premium dates."
           />
         ) : (
-          <ul className="statement-list">
+          <ul className="statement-list aligned-list">
             {p.data.holdings.map((h) => (
               <li key={h.id}>
-                <div>
+                <div className="aligned-name">
                   <strong>{h.name}</strong>
                   <small>{h.note ?? p.data.accounts.find((a) => a.id === h.account)?.name}</small>
+                  <small>{h.next ? 'Next: ' + dateName(h.next, true) : 'No next date'}</small>
                   {h.lastPaid && <small>Last premium paid {dateName(h.lastPaid, true)}</small>}
                 </div>
-                <Badge>{h.next ? dateName(h.next, true) : 'No date'}</Badge>
-                <div className="right">
+                <div className="right aligned-amount">
                   {h.expected === undefined ? (
                     <span className="money">Not recorded</span>
                   ) : (
@@ -137,7 +140,7 @@ export function Holdings(p: ScreenProps) {
                   )}
                   <small>{h.cadence ? cadenceLabels[h.cadence] : 'Manual'}</small>
                 </div>
-                <div className="inline-actions">
+                <div className="aligned-actions">
                   {p.data.accounts.find((a) => a.id === h.account)?.kind === 'insurance' && (
                     <>
                       <Button tone="text" onClick={() => p.navigate('activity', { linked: h.id })}>

@@ -167,7 +167,7 @@ test('a month journal keeps its own end when Through is blank', async () => {
   const journal = async (steps: ((tree: unknown) => void)[]) => {
     const { tree } = await settled(() => Reports(props), [insightTab('Report builder'), ...steps])
     const buttons = [...elements(tree as Drawn)].filter(
-      (element) => element.props.children === 'View entries',
+      (element) => String(element.props['aria-label']).startsWith('View entries in '),
     )
     opened.length = 0
     ;(buttons.at(-1)!.props.onClick as () => void)()
@@ -186,7 +186,13 @@ const scheduled = (await ledger.list<Holding>('holding'))[0]
 const unrecorded: Holding = { ...scheduled, id: 'unrecorded', name: 'Unrecorded deposit', next: '2027-01-02', expected: undefined }
 const nothing: Holding = { ...scheduled, id: 'nothing', name: 'Nil deposit', next: '2027-01-03', expected: 0 }
 const holdingsOnly = withData({ holdings: [unrecorded, nothing], statements: [], subscriptions: [], plans: [] })
-const rows = (html: string, list: string) => html.split('<ul class="' + list + '">')[1].split('</ul>')[0].split('</li>')
+function rows(html: string, list: string) {
+  const match = [...html.matchAll(/<ul class="([^"]+)"[^>]*>(.*?)<\/ul>/gs)].find(([, classes]) =>
+    classes.split(' ').includes(list),
+  )
+  assert.ok(match, 'The page renders the ' + list + ' list')
+  return match[2].split('</li>')
+}
 
 test('an expected amount that was never entered is not shown as zero', () => {
   assert.deepEqual(

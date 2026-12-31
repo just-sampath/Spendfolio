@@ -1,15 +1,16 @@
-import { ChevronDown, ListFilter, Search, SlidersHorizontal, Wallet } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import type { Filters } from '../../../data/core/queries'
 import type { Entry } from '../../../domain/core/model'
 import { monthEnd } from '../../../domain/core/math'
 import { Field, Money, Panel, Section } from '../../shared/components/panels'
-import { entryNames } from '../../shared/core/labels'
 import { RecentlyDeleted } from '../entries/list/deleted-entries'
 import type { ScreenProps } from '../../shared/core/types'
 import { QueryRows } from '../entries/list/entry-list'
 import { useScreenState } from '../../shared/core/screen-history'
 import { Button } from '../../shared/components/button'
 import { DateInput, Select, TextInput, Tick } from '../../shared/components/inputs'
+import { ActivityFilters } from './activity-filters'
+import './activity.css'
 
 export function Activity(p: ScreenProps) {
   const init = p.initialFilters ?? {}
@@ -48,65 +49,28 @@ export function Activity(p: ScreenProps) {
         action={<Button onClick={() => p.open({ kind: 'batch' })}>Batch entry</Button>}
       />
       <Panel className="flush filter-panel">
-        <div className="activity-filters">
-          <label className="searchbox">
-            <Search size={18} />
-            <TextInput
-              autoComplete="off"
-              aria-label="Search entries"
-              placeholder="Search name, note or tag"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-            />
-          </label>
-          <label className="compact-select">
-            <ListFilter size={16} />
-            <Select aria-label="Entry type" value={kind} onChange={(e) => setKind(e.target.value)}>
-              <option value="">All entry types</option>
-              {Object.entries(entryNames).map(([id, name]) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </Select>
-          </label>
-          <label className="compact-select">
-            <Wallet size={16} />
-            <Select
-              aria-label="Filter account"
-              value={acc}
-              onChange={(e) => {
-                setAcc(e.target.value)
-                setInitialAccounts([])
-              }}
-            >
-              <option value="">All accounts</option>
-              {p.data.accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </Select>
-          </label>
-          <label className="compact-select">
-            <SlidersHorizontal size={16} />
-            <Select aria-label="Filter category" value={category} onChange={(e) => setCategory(e.target.value)}>
-              <option value="">All categories</option>
-              {p.data.catalog.categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </Select>
-          </label>
-        </div>
+        <ActivityFilters
+          search={q}
+          setSearch={setQ}
+          kind={kind}
+          setKind={setKind}
+          account={acc}
+          setAccount={(id) => {
+            setAcc(id)
+            setInitialAccounts([])
+          }}
+          accounts={p.data.accounts}
+          category={category}
+          setCategory={setCategory}
+          categories={p.data.catalog.categories}
+        />
         <details
           className="filter-options"
           open={optionsOpen}
           onToggle={(event) => setOptionsOpen(event.currentTarget.open)}
         >
           <summary>
-            Merchant, tag, dates and report scope <ChevronDown size={16} aria-hidden="true" />
+            More filters <ChevronDown size={16} aria-hidden="true" />
           </summary>
           <div className="toolbar report-controls">
             <Field label="Merchant">
@@ -148,7 +112,7 @@ export function Activity(p: ScreenProps) {
             All months
           </Tick>
           <Tick checked={totals} onChange={(e) => setTotals(e.target.checked)}>
-            Full matching totals
+            Show totals
           </Tick>
           <Select aria-label="Sort entries" value={sort} onChange={(e) => setSort(e.target.value as Filters['order'])}>
             <option value="new">Newest first</option>

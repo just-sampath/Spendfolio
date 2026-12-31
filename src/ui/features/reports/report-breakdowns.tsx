@@ -8,15 +8,21 @@ import type { ScreenProps } from '../../shared/core/types'
 
 export function MonthReport({ rolls, openMonth }: { rolls: ReportRollup[]; openMonth: (month: string) => void }) {
   return (
-    <Panel className="separate" title="Report by month">
-      <ul className="simple-list">
+    <Panel className="separate aligned-panel" title="Report by month">
+      <ul className="simple-list aligned-list">
         {rolls.map((r) => (
           <li key={r.month}>
-            <strong>{monthName(r.month)}</strong>
-            <Money value={r.spend} />
-            <Button tone="text" onClick={() => openMonth(r.month)}>
-              View entries
-            </Button>
+            <strong className="aligned-name">{monthName(r.month)}</strong>
+            <Money value={r.spend} className="aligned-amount" />
+            <div className="aligned-actions">
+              <Button
+                tone="text"
+                aria-label={'View entries in ' + monthName(r.month)}
+                onClick={() => openMonth(r.month)}
+              >
+                View entries
+              </Button>
+            </div>
           </li>
         ))}
       </ul>

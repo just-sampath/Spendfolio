@@ -15,6 +15,61 @@ export function MonthReview({
   month,
   missingMonth,
   navigate,
+}: {
+  months: ScreenProps['data']['months']
+  month: string
+  missingMonth: boolean
+  navigate: ScreenProps['navigate']
+}) {
+  const previousMonth = month > FIRST_MONTH ? addMonths(month + '-01', -1).slice(0, 7) : undefined
+  const roll = months.find((r) => r.month === month),
+    old = months.find((r) => r.month === previousMonth)
+  const compare = changeInPercent(roll?.spend, old?.spend)
+  return (
+    <div className="today-metrics">
+      <div className="today-section-head">
+        <h2>Month in review</h2>
+        <Button tone="text" onClick={() => navigate('reports')}>
+          See insights <ArrowRight size={15} />
+        </Button>
+      </div>
+      <p className="muted">Personal spending and income for {monthName(month)}</p>
+      <div className="summary-rail">
+        <div>
+          <span>Personal spending</span>
+          <strong>
+            <MonthAmount missing={missingMonth} value={roll?.spend ?? 0} />
+          </strong>
+          {compare !== null && (
+            <small>
+              {compare === 0 ? 'Flat vs prior month' : (compare > 0 ? '+' : '') + compare + '% vs prior month'}
+            </small>
+          )}
+        </div>
+        <div>
+          <span>Income</span>
+          <strong>
+            <MonthAmount missing={missingMonth} value={roll?.income ?? 0} />
+          </strong>
+          <small>Excludes reimbursements</small>
+        </div>
+        <div>
+          <span>Refunds &amp; cashback</span>
+          <strong>
+            <MonthAmount missing={missingMonth} value={sum([roll?.refund ?? 0, roll?.cashback ?? 0])} />
+          </strong>
+          <small>Tracked separately</small>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export function TodayCashFlow({
+  months,
+  month,
+  missingMonth,
+  navigate,
   open,
 }: {
   months: ScreenProps['data']['months']
@@ -23,90 +78,48 @@ export function MonthReview({
   navigate: ScreenProps['navigate']
   open: ScreenProps['open']
 }) {
-  const previousMonth = month > FIRST_MONTH ? addMonths(month + '-01', -1).slice(0, 7) : undefined
-  const roll = months.find((r) => r.month === month),
-    old = months.find((r) => r.month === previousMonth)
-  const compare = missingMonth ? null : changeInPercent(roll?.spend, old?.spend)
+  const roll = months.find((bucket) => bucket.month === month)
   const plottedMonths = new Set(trailingSixMonths(month))
-  const emptyCashFlow =
-    !missingMonth && !months.some((row) => plottedMonths.has(row.month) && (row.cashIn !== 0 || row.cashOut !== 0))
+  const emptyCashFlow = !missingMonth && !months.some((row) => plottedMonths.has(row.month) && (row.cashIn !== 0 || row.cashOut !== 0))
   return (
-    <div className="today-trends">
-      <div className="today-metrics">
-        <div className="today-section-head">
-          <h2>Month in review</h2>
-          <Button tone="text" onClick={() => navigate('reports')}>
-            See insights <ArrowRight size={15} />
-          </Button>
+    <Panel
+      className="chart-panel today-list"
+      title="Cash flow"
+      action={
+        <Button tone="icon" className="plain" aria-label="Open reports" onClick={() => navigate('reports')}>
+          <ArrowUpRight size={20} />
+        </Button>
+      }
+    >
+      {emptyCashFlow ? (
+        <div className="cash-flow-empty">
+          <p>No cash moved in these months.</p>
+          <Button onClick={() => open({ kind: 'entry' })}>Add an entry</Button>
         </div>
-        <p className="muted">Personal spending and income for {monthName(month)}</p>
-        <div className="summary-rail">
-          <div>
-            <span>Personal spending</span>
-            <strong>
-              <MonthAmount missing={missingMonth} value={roll?.spend ?? 0} />
-            </strong>
-            {compare !== null && (
-              <small>
-                {compare === 0 ? 'Flat vs prior month' : (compare > 0 ? '+' : '') + compare + '% vs prior month'}
-              </small>
-            )}
-          </div>
-          <div>
-            <span>Income</span>
-            <strong>
-              <MonthAmount missing={missingMonth} value={roll?.income ?? 0} />
-            </strong>
-            <small>Excludes reimbursements</small>
-          </div>
-          <div>
-            <span>Refunds &amp; cashback</span>
-            <strong>
-              <MonthAmount missing={missingMonth} value={sum([roll?.refund ?? 0, roll?.cashback ?? 0])} />
-            </strong>
-            <small>Tracked separately</small>
-          </div>
+      ) : (
+        <>
+      <div className="flow-totals">
+        <div>
+          <small>
+            <ArrowDownLeft size={14} /> In
+          </small>
+          <strong>
+            <MonthAmount missing={missingMonth} value={roll?.cashIn ?? 0} />
+          </strong>
+        </div>
+        <div>
+          <small>
+            <ArrowUpRight size={14} /> Out
+          </small>
+          <strong>
+            <MonthAmount missing={missingMonth} value={roll?.cashOut ?? 0} />
+          </strong>
         </div>
       </div>
-      <Panel
-        className="chart-panel today-list"
-        title="Cash flow"
-        action={
-          <Button tone="icon" className="plain" aria-label="Open reports" onClick={() => navigate('reports')}>
-            <ArrowUpRight size={20} />
-          </Button>
-        }
-      >
-        {emptyCashFlow ? (
-          <div className="cash-flow-empty">
-            <p>No cash moved in these months.</p>
-            <Button onClick={() => open({ kind: 'entry' })}>Add an entry</Button>
-          </div>
-        ) : (
-          <>
-            <div className="flow-totals">
-              <div>
-                <small>
-                  <ArrowDownLeft size={14} /> In
-                </small>
-                <strong>
-                  <MonthAmount missing={missingMonth} value={roll?.cashIn ?? 0} />
-                </strong>
-              </div>
-              <div>
-                <small>
-                  <ArrowUpRight size={14} /> Out
-                </small>
-                <strong>
-                  <MonthAmount missing={missingMonth} value={roll?.cashOut ?? 0} />
-                </strong>
-              </div>
-            </div>
-            <Bars rolls={missingMonth ? undefined : months} month={month} />
+      <Bars rolls={missingMonth ? undefined : months} month={month} />
             {!missingMonth && <CashChartLegend month={month} />}
-          </>
-        )}
-      </Panel>
-    </div>
+        </>
+      )}
+    </Panel>
   )
 }

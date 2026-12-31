@@ -18,49 +18,55 @@ function AccountRows({
   open,
   accounts,
   reconcilable,
-  actions = true,
 }: {
   navigate: ScreenProps['navigate']
   open: ScreenProps['open']
   accounts: Account[]
   reconcilable: Set<string>
-  actions?: boolean
 }) {
   return (
-    <ul className="record-list">
-      {accounts.map((a) => (
-        <li key={a.id}>
-          <span className="squared">
-            <AccountIcon account={a.kind} />
-          </span>
-          <div>
-            <strong>{a.name}</strong>
-            <small>
-              {a.institution ?? accountLabels[a.kind]}
-              {a.lastFour ? ' (ending in ' + a.lastFour + ')' : ''}
-            </small>
-          </div>
-          <Money value={a.balance} className={a.balance < 0 ? 'negative' : ''} />
-          {actions && (
-            <div className="account-actions">
-              <Button tone="text" onClick={() => navigate('activity', { account: a.id })}>
-                History
-              </Button>
-              {!a.archived && reconcilable.has(a.id) && (
-                <Button tone="secondary" size="compact" onClick={() => open({ kind: 'reconcile', account: a.id })}>
-                  Reconcile
-                </Button>
-              )}
+    <ul className="record-list aligned-list">
+      {accounts.map((account) => (
+        <li key={account.id}>
+          <Button
+            tone="bare"
+            className="aligned-name account-name"
+            aria-label={'View entries for ' + account.name}
+            onClick={() => navigate('activity', { account: account.id })}
+          >
+            <span className="squared" aria-hidden="true">
+              <AccountIcon account={account.kind} />
+            </span>
+            <span>
+              <strong>{account.name}</strong>
+              <small>
+                {account.institution ?? accountLabels[account.kind]}
+                {account.lastFour ? ' (ending in ' + account.lastFour + ')' : ''}
+              </small>
+            </span>
+          </Button>
+          <Money
+            value={account.balance}
+            className={account.balance < 0 ? 'aligned-amount negative' : 'aligned-amount'}
+          />
+          <div className="aligned-actions">
+            {!account.archived && reconcilable.has(account.id) && (
               <Button
-                tone="secondary"
-                size="compact"
-                onClick={() => open({ kind: 'account', id: a.id })}
-                aria-label={'Edit ' + a.name}
+                tone="text"
+                onClick={() => open({ kind: 'reconcile', account: account.id })}
+                aria-label={'Reconcile ' + account.name}
               >
-                Edit
+                Reconcile
               </Button>
-            </div>
-          )}
+            )}
+            <Button
+              tone="text"
+              onClick={() => open({ kind: 'account', id: account.id })}
+              aria-label={'Edit ' + account.name}
+            >
+              Edit
+            </Button>
+          </div>
         </li>
       ))}
     </ul>
@@ -76,7 +82,7 @@ export function Accounts(p: ScreenProps) {
   const b = balances(active)
   const reconcilable = new Set(ownAccounts(p.data).map((account) => account.id))
   const groups = [
-    { title: 'Money you can use', items: active.filter((a) => liquidKinds.includes(a.kind)) },
+    { title: 'Bank, cash and wallets', items: active.filter((a) => liquidKinds.includes(a.kind)) },
     { title: 'Credit cards', items: active.filter((a) => a.kind === 'card'), route: 'cards' as const },
     { title: 'Loans', items: active.filter((a) => a.kind === 'loan'), route: 'plans' as const },
     {
@@ -95,7 +101,7 @@ export function Accounts(p: ScreenProps) {
       />
       <div className="number-band">
         <div>
-          <small>Money you can use</small>
+          <small>Bank, cash and wallets</small>
           <Money value={b.cash} />
         </div>
         <div>
@@ -115,6 +121,7 @@ export function Accounts(p: ScreenProps) {
         {groups.map((g) => (
           <Panel
             key={g.title}
+            className="aligned-panel"
             title={g.title}
             action={
               g.route ? (

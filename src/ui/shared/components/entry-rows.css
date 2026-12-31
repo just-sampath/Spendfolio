@@ -1,0 +1,35 @@
+/* Keep exact amounts in an intrinsic column. On a small list the date can
+   sit under the title instead of paying for a separate horizontal track. */
+.entry-list {container:entry-rows / inline-size}
+.entry-list .entry-row {
+  grid-template-columns:32px minmax(0,1fr) max-content 14px;
+  grid-template-areas:"icon title amount next" ". date amount next";
+  gap:2px var(--space-sm);
+}
+.entry-row>.entry-icon {grid-area:icon}
+.entry-row>.row-title {grid-area:title}
+.entry-row>.row-date {grid-area:date;display:flex;flex-wrap:wrap;align-items:baseline;gap:1px var(--space-sm)}
+.entry-row>.row-account {grid-area:account;display:none}
+.entry-row>.row-amount {grid-area:amount}
+.entry-row>.row-chevron {grid-area:next}
+.entry-list .row-amount .money {white-space:nowrap}
+.entry-row .row-title>strong {white-space:normal;overflow-wrap:anywhere}
+.entry-row .row-title .row-meta {
+  display:flex;flex-wrap:wrap;gap:1px var(--space-sm);align-items:baseline;white-space:normal;overflow:visible;
+}
+.entry-row .compact-account {display:inline}
+@container entry-rows (min-width:34rem) {
+  .entry-list .entry-row {
+    grid-template-columns:32px minmax(0,1fr) max-content max-content 14px;
+    grid-template-areas:"icon title date amount next";
+  }
+  .entry-row>.row-date {display:block}
+}
+@container entry-rows (min-width:43rem) {
+  .entry-list .entry-row {
+    grid-template-columns:32px minmax(0,1.6fr) max-content minmax(0,.85fr) max-content 14px;
+    grid-template-areas:"icon title date account amount next";
+  }
+  .entry-row>.row-account {display:block}
+  .entry-row .compact-account {display:none}
+}

@@ -6,6 +6,7 @@ import { CategoryIcon } from './category-icon'
 import { Badge, Money } from './panels'
 import { entryNames, voidedNames } from '../core/labels'
 import { Button } from './button'
+import './entry-rows.css'
 
 export function EntryList({
   items,
@@ -40,6 +41,9 @@ export function EntryList({
                 : 0
         const gone = e.voided?.how
         const displayedDay = e.issuerDay ?? e.day
+        const entryType = entryNames[e.kind]
+        const categoryName = category?.name
+        const hasCategory = categoryName && categoryName.toLowerCase() !== entryType.toLowerCase()
         return (
           <li key={e.id}>
             <Button tone="bare" className={'entry-row ' + (gone ? 'voided' : '')} onClick={() => inspect(e)}>
@@ -56,11 +60,13 @@ export function EntryList({
               </span>
               <span className="row-title">
                 <strong>{e.label}</strong>
-                <small>
-                  {gone && <Badge>{voidedNames[gone]}</Badge>} {category?.name ?? entryNames[e.kind]}
-                  {e.timeFilled ? ', time filled in' : ''}
-                  {e.shares?.length ? ', shared' : ''}
-                  <span className="compact-account">{account ? ', ' + account.name : ''}</span>
+                <small className="row-meta">
+                  {gone && <Badge>{voidedNames[gone]}</Badge>}
+                  <span>{entryType}</span>
+                  {hasCategory && <span>{categoryName}</span>}
+                  {e.timeFilled && <span>Time filled in</span>}
+                  {e.shares?.length ? <span>Shared</span> : null}
+                  <span className="compact-account">{account?.name ?? 'Ledger'}</span>
                 </small>
               </span>
               {dates && (
@@ -86,7 +92,7 @@ export function EntryList({
                   value={e.kind === 'purchase' ? direct : direct === 0 ? e.amount : direct}
                   className={direct > 0 && !gone ? 'positive' : ''}
                 />
-                <small>{e.shares?.length && e.kind === 'purchase' ? 'Your share' : entryNames[e.kind]}</small>
+                {e.shares?.length && e.kind === 'purchase' ? <small>Your share</small> : null}
               </span>
               <ChevronRight className="row-chevron" size={14} />
             </Button>
