@@ -35,6 +35,11 @@ function sourceName(node) {
   if (node?.type === 'TemplateLiteral' && node.expressions.length === 0) return node.quasis[0].value.cooked
 }
 
+// Only these take all of ScreenProps. Add a new screen here.
+const screens = new Set([
+  'Accounts', 'Activity', 'Budgets', 'CardAnalytics', 'Cards', 'Holdings', 'Overview', 'People', 'Plans', 'Projects',
+  'Reports', 'Subscriptions',
+])
 const nativeControls = new Set(['button', 'input', 'select', 'textarea'])
 const sharedControls = /^(\w+Input|Select|TextArea|Tick)$/
 
@@ -145,13 +150,14 @@ const checks = {
         type: 'problem',
         schema: [],
         messages: {
-          type: "Only a screen takes all of ScreenProps. Name what this uses, as in Pick<ScreenProps, 'ledger' | 'rev'>.",
+          type: "Only a screen named in this rule takes all of ScreenProps. Name what this uses, as in Pick<ScreenProps, 'ledger' | 'rev'>.",
           pass: 'Pass only the values that are used there, not the whole screen.',
         },
       },
       create(context) {
         const isScreen = node =>
-          node?.type === 'FunctionDeclaration' && node.params.length === 1 && node.parent.type.startsWith('Export')
+          node?.type === 'FunctionDeclaration' && screens.has(node.id?.name) && node.params.length === 1 &&
+          node.parent.type.startsWith('Export')
         return {
           'TSTypeReference[typeName.name="ScreenProps"]'(node) {
             const { parent } = node

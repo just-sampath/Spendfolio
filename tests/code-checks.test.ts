@@ -165,12 +165,12 @@ test('only a screen takes the whole screen, and it hands on named values', async
     function Good({ ledger, rev, day }: Pick<ScreenProps, 'ledger' | 'rev'> & { day: ScreenProps['day'] }) {
       return <span>{String(ledger) + rev + day}</span>
     }
-    export function Passes(p: ScreenProps) {
+    export function Overview(p: ScreenProps) {
       const { ledger, ...rest } = p
       const all = { ...p }
       return <><Good p={p} /><Good {...p} /><Good {...rest} {...all} ledger={ledger} /></>
     }
-    export function Rest({ ledger, ...rest }: ScreenProps) {
+    export function Reports({ ledger, ...rest }: ScreenProps) {
       return <Good ledger={ledger} {...rest} />
     }
     function Inner({ p }: { p: ScreenProps }) {
@@ -180,7 +180,11 @@ test('only a screen takes the whole screen, and it hands on named values', async
       return <Inner p={p} />
     }
     type Most = Omit<ScreenProps, 'demo'>
+    export function CardSummary(p: ScreenProps) {
+      return <span>{p.day}</span>
+    }
+    type Everything = Pick<ScreenProps, keyof ScreenProps>
   `,
   )
-  assert.equal(count(rules, 'spendfolio/named-props'), 8)
+  assert.equal(count(rules, 'spendfolio/named-props'), 10)
 })

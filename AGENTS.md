@@ -72,7 +72,7 @@ To add a screen, form, command or kind of record, start with its type: `Route` o
 - Ask for today's date when the user acts (`todayForAction`), not when the screen was drawn. The sample book keeps its own date.
 - Read shared data once per action, never inside a loop.
 - One screen, form or dialog per file. No component, or function that draws, inside another. Lint allows 150 lines for each.
-- A component takes only the props it uses. Only the screen itself takes `ScreenProps`, and lint refuses passing them all on.
+- A component takes only the props it uses. Only the screen itself takes `ScreenProps`, by its name in `eslint.config.mjs`, and lint refuses passing them all on.
 - Share a piece on its second use, and add a folder when something goes in it, not in advance.
 - Use full names: `account`, not `a`. Don't rename code you aren't changing.
 - Later style files override earlier ones, in the order of `src/main.tsx`. Search them all for a class before you change it.
