@@ -147,8 +147,8 @@ function useEntryDraft(kind: EntryRequest['kind'], mode: EntryMode, setMode: (mo
         rows.current.payment = rowDraft(form, entryField.fundAccount, entryField.fundValue)
         if (paymentTotal !== undefined) draft.current.set(entryField.amount, [rupees(paymentTotal)])
       }
-      // A blank box that nobody touched is not an amount cleared on purpose.
-      if (typedAmount === undefined && draft.current.get(amountSlot(mode))?.[0] === '')
+      // Nobody typed a holding's own value, and a blank box that nobody touched was not cleared on purpose.
+      if (typedAmount === undefined && (mode === 'valuation' || draft.current.get(amountSlot(mode))?.[0] === ''))
         draft.current.delete(amountSlot(mode))
       const kept = draft.current.get(amountSlot(k))?.[0]
       setTypedAmount(kept === undefined ? undefined : String(kept))
@@ -234,9 +234,8 @@ export function useEntryController({
   const automaticLabel = source ? namedByNote(source, typeName) : oneNoteEntry(req, mode)
   const adjusted = dup?.legs.find((leg) => !leg.account.startsWith('@'))
   const balance = useBalanceTargets(data, mode, req.account ?? adjusted?.account ?? '', (account) => {
-    // A valuation typed by the user stays. Only the earlier holding's own value gives way.
-    if (typedAmount === undefined || (entryDefault !== undefined && typedMoney(typedAmount) === entryDefault))
-      editor.resetAmount(dup ? undefined : account?.balance)
+    // A valuation typed by the user stays, whatever its figure. Only the earlier holding's own value gives way.
+    if (typedAmount === undefined) editor.resetAmount(dup ? undefined : account?.balance)
   })
   const sourceBlocked = sources.sourceBlocked || (isBalanceMode(mode) && !balance.balanceAccount)
   const [selectedCard, setCard] = useState(req.account ?? '')

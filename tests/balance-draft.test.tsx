@@ -175,10 +175,10 @@ test('choosing another holding keeps a typed valuation and replaces only the val
     ['12.345', undefined],
   ] as const)
     assert.deepEqual(after(start, (state) => state.changeAmount(raw), pick(second.id)), shown(second.id, amount), raw)
-  // A box that still shows the earlier holding's value follows the new holding, also when it was typed.
+  // What was typed stays, also when it is the value that the earlier holding already had.
   assert.deepEqual(
     after(start, (state) => state.changeAmount(rupees(first.balance)), pick(second.id)),
-    shown(second.id, second.balance),
+    shown(second.id, first.balance),
   )
 
   // A copied valuation starts blank for every holding, and keeps what is typed.
@@ -236,6 +236,11 @@ test('an amount cleared on purpose stays blank after changing the entry type, an
     first.balance,
     first.balance,
   ])
+  // Changing the type and back does not turn the form's own value into a typed one, and keeps a typed one.
+  const own = rupees(first.balance)
+  const again = [leave(own, 'income'), leave('', 'valuation'), (state: EntryState) => state.setBalanceAccount(second.id)]
+  assert.deepEqual(after(valuation, ...again), [second.balance, second.balance])
+  assert.deepEqual(after(valuation, (state) => state.changeAmount(own), ...again), [first.balance, first.balance])
   // A box that nobody touched is not a cleared one, so the first holding still fills its value.
   const unset = after({ entryKind: 'valuation' }, ...back, (state) => state.setBalanceAccount(first.id))
   assert.deepEqual(unset, [first.balance, first.balance])
