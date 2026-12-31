@@ -1,14 +1,12 @@
-import { monthTarget } from '../../../domain/budgets'
+import { budgetSpent, monthTarget } from '../../../domain/budgets'
 import { ChevronRight, Plus } from 'lucide-react'
-import { monthRolls } from '../../../data/queries'
 import { fmt, monthEnd, monthName, sum } from '../../../domain/math'
 import { Add, Badge, Empty, Money, Panel, Section } from '../../shared/components/panels'
 import { CategoryIcon } from '../../shared/components/category-icon'
-import { ReadNotice, useRead } from '../../shared/components/reading'
 import { iconStyle } from '../../shared/tint'
 import type { ScreenProps } from '../../shared/types'
-import { useScreenState } from '../../shared/screen-history'
 import { Button } from '../../shared/components/button'
+import { BudgetHistory } from './budget-history'
 
 export function Budgets(p: ScreenProps) {
   const budgets = p.data.budgets.filter((b) => b.month === p.month),
@@ -16,13 +14,6 @@ export function Budgets(p: ScreenProps) {
   const setAside = sum(p.data.reserves.map((r) => r.amount))
   const monthTargets = monthTarget(budgets)
   const monthUnavailable = p.workspaceRead?.loading || Boolean(p.workspaceRead?.error)
-  const [history, setHistory] = useScreenState('history-open', false),
-    [historyLimit, setHistoryLimit] = useScreenState('history-limit', 24)
-  const historicMonths = [...new Set(p.data.budgets.map((budget) => budget.month))].sort().reverse(),
-    displayMonths = historicMonths.slice(0, historyLimit)
-  const historyRead = useRead(history && displayMonths.length ? displayMonths.join(',') : undefined, p.rev, () =>
-    monthRolls(p.ledger, displayMonths),
-  )
   return (
     <>
       <Section
@@ -51,7 +42,7 @@ export function Budgets(p: ScreenProps) {
             <ul className="budget-list">
               {budgets.map((b) => {
                 const c = p.data.catalog.categories.find((c) => c.id === b.category),
-                  spent = b.category === 'all' ? (roll?.spend ?? 0) : (roll?.categories[b.category] ?? 0)
+                  spent = budgetSpent(b, roll)
                 const progress = Math.max(0, Math.min(100, (spent / b.amount) * 100))
                 const label = b.category === 'all' ? 'Overall spending' : (c?.name ?? 'Category')
                 return (
@@ -140,46 +131,7 @@ export function Budgets(p: ScreenProps) {
           )}
         </Panel>
       </div>
-      <Panel
-        className="separate"
-        title="Budget history"
-        action={<Button onClick={() => setHistory(!history)}>{history ? 'Hide history' : 'Show history'}</Button>}
-      >
-        {history ? (
-          <>
-            <ReadNotice read={historyRead} loading="Working out totals…" updating="Updating totals…" />
-            <ul className="simple-list">
-              {displayMonths.map((month) => {
-                const rows = p.data.budgets.filter((budget) => budget.month === month),
-                  target = monthTarget(rows)
-                const spent =
-                  historyRead.value === undefined
-                    ? '—'
-                    : fmt(historyRead.value.find((rollup) => rollup.month === month)?.spend ?? 0)
-                return (
-                  <li key={month}>
-                    <strong>{monthName(month)}</strong>
-                    <span>
-                      Spent {spent} · Target {fmt(target)}
-                    </span>
-                    <Button
-                      tone="text"
-                      onClick={() => p.navigate('activity', { from: month + '-01', through: monthEnd(month) })}
-                    >
-                      Journal
-                    </Button>
-                  </li>
-                )
-              })}
-            </ul>
-            {historicMonths.length > historyLimit && (
-              <Button onClick={() => setHistoryLimit((x) => x + 24)}>Load older budget months</Button>
-            )}
-          </>
-        ) : (
-          <p className="muted">Review your budgeted months and their complete recorded spending, 24 at a time.</p>
-        )}
-      </Panel>
+      <BudgetHistory ledger={p.ledger} rev={p.rev} navigate={p.navigate} budgets={p.data.budgets} />
     </>
   )
 }

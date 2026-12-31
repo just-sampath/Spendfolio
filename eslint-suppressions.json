@@ -34,16 +34,6 @@
       "count": 1
     }
   },
-  "src/ui/features/planning/budgets.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/ui/features/reports/reports.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "src/ui/features/settings/settings.tsx": {
     "max-lines-per-function": {
       "count": 1
