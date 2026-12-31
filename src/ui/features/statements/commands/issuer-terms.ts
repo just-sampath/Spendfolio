@@ -3,7 +3,8 @@ import type { CardComponents } from '../../../../domain/model'
 import type { InstallmentEvidence, IssuerPlanInput } from '../../../../domain/statement-emi'
 import { emiParts } from '../../../../domain/statement-reconciliation'
 import type { EmiPart } from '../../../../domain/statement-reconciliation'
-import { validIssuerTerms } from '../../../../domain/statement-emi'
+import { confirmedIssuerPlan, validIssuerTerms } from '../../../../domain/statement-emi'
+import { expectedRow } from '../../../../domain/card-emi'
 
 export type CashText = Record<EmiPart, string>
 export type DraftTerms = {
@@ -43,5 +44,13 @@ export function termsOf(draft: DraftTerms, proof?: InstallmentEvidence) {
     if (validIssuerTerms(t)) return t
   } catch {
     /* Incomplete drafts never submit */
+  }
+}
+/** What these terms expect for the installment on this statement. Unfinished terms have none. */
+export function firstPayment(terms: IssuerPlanInput, card: string, day: string): CardComponents | undefined {
+  try {
+    return expectedRow(confirmedIssuerPlan(terms, card, day, 'estimate-issuer-plan').installments[0])
+  } catch {
+    return undefined
   }
 }

@@ -791,8 +791,9 @@ function AnalyticsResult({
     ...(fullyComparable ? data.scopes.previous.map(monthDays) : []),
   )
   const step = Math.max(7, Math.ceil(n / 12))
-  const now = useMemo(() => summarizeCardActivity(data.current, filters, step), [data.current, filters, step])
-  const then = useMemo(() => summarizeCardActivity(data.previous, filters, step), [data.previous, filters, step])
+  const { current: currentFacts, previous: previousFacts } = data
+  const now = useMemo(() => summarizeCardActivity(currentFacts, filters, step), [currentFacts, filters, step])
+  const then = useMemo(() => summarizeCardActivity(previousFacts, filters, step), [previousFacts, filters, step])
   const prior = fullyComparable && then.counts.records ? then : undefined
   const t = now.totals
   const difference = prior && now.counts.records ? sum([t.ownSpend, -prior.totals.ownSpend]) : undefined

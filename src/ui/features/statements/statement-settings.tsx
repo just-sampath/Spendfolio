@@ -118,11 +118,12 @@ export function CardClosingPreference({
   saved: ScreenProps['saved']
   card: Account
 }) {
-  const [value, setValue] = useState<ClosingChoice>(() => choice(card))
+  const recorded = choice(card)
+  const [value, setValue] = useState<ClosingChoice>(recorded)
   const { save: submit, busy: pending, problem: error, operation } = useSave()
   useEffect(() => {
-    setValue(choice(card))
-  }, [card.id, card.closingDayNextBill])
+    setValue(recorded)
+  }, [card.id, recorded])
   const issuerRead = useRead(card.id, rev, async () => {
     const imports = await ledger.related<StatementImport>('statement-import', 'card', card.id)
     return {
@@ -137,7 +138,7 @@ export function CardClosingPreference({
   const needsIssuer = value === 'default' && !issuerChecked
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (pending || needsIssuer || value === choice(card)) return
+    if (pending || needsIssuer || value === recorded) return
     await submit(
       () =>
         ledger.command({
@@ -176,7 +177,7 @@ export function CardClosingPreference({
           </Select>
         </Field>
         <div className="form-actions">
-          <Button type="submit" disabled={pending || needsIssuer || value === choice(card)}>
+          <Button type="submit" disabled={pending || needsIssuer || value === recorded}>
             {pending ? 'Saving…' : 'Save bill timing'}
           </Button>
         </div>

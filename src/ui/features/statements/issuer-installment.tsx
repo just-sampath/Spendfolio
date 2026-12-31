@@ -2,9 +2,8 @@ import type { ScreenProps } from '../../shared/types'
 import { isTime, fmt, must, parseMoney, rupees } from '../../../domain/math'
 import { useMemo, useState } from 'react'
 import { ReceiptText } from 'lucide-react'
-import { billTotal, expectedRow } from '../../../domain/card-emi'
+import { billTotal } from '../../../domain/card-emi'
 import {
-  confirmedIssuerPlan,
   emptyComponents,
   installmentChoices,
   installmentEvidence,
@@ -18,7 +17,7 @@ import { Field } from '../../shared/components/panels'
 import { errorText } from '../../shared/errors'
 import { useStatementDraft } from './statement-drafts'
 import type { CashText, DraftTerms } from './commands/issuer-terms'
-import { textOf, partValue, termsOf } from './commands/issuer-terms'
+import { firstPayment, textOf, partValue, termsOf } from './commands/issuer-terms'
 import {
   date,
   rowTime,
@@ -84,14 +83,7 @@ export function IssuerInstallment(props: Props & { plans: ScreenProps['data']['p
   const [filled, setFilled] = useStatementDraft(row.id, 'installment:filled', !statementTime(row, view.source))
   const [remaining, setRemaining] = useStatementDraft(row.id, 'installment:remaining', '')
   const terms = termsOf(draft, evidence)
-  const forecast = useMemo(() => {
-    if (!terms || mode !== 'running') return
-    try {
-      return expectedRow(confirmedIssuerPlan(terms, view.source.card, row.day, 'estimate-issuer-plan').installments[0])
-    } catch {
-      return undefined
-    }
-  }, [draft, mode, view.source.card, row.day])
+  const forecast = terms && mode === 'running' ? firstPayment(terms, view.source.card, row.day) : undefined
   const estimate = mode === 'running' ? forecast : match?.expected
   const values = split ?? textOf(estimate ?? emptyComponents()),
     actual = combined ? partValue(values) : parts

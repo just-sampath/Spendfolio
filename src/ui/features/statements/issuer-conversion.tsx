@@ -1,23 +1,18 @@
 import { ReadNotice, useRead } from '../../shared/components/reading'
 import type { ScreenProps } from '../../shared/types'
 import { isTime, addMonths, fmt, rupees } from '../../../domain/math'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { CircleCheck, ReceiptText } from 'lucide-react'
 import { billTotal, expectedRow } from '../../../domain/card-emi'
 import type { Entry } from '../../../domain/model'
-import {
-  confirmedIssuerPlan,
-  readConversionCandidates,
-  conversionFirstOptions,
-  emptyComponents,
-} from '../../../domain/statement-emi'
+import { readConversionCandidates, conversionFirstOptions, emptyComponents } from '../../../domain/statement-emi'
 import type { StatementImport } from '../../../domain/statement-import'
 import { statementTime } from '../../../domain/statement-validation'
 import { Field } from '../../shared/components/panels'
 import { displayTime } from './review-labels'
 import { useStatementDraft } from './statement-drafts'
 import type { CashText, DraftTerms } from './commands/issuer-terms'
-import { textOf, partValue, termsOf } from './commands/issuer-terms'
+import { firstPayment, textOf, partValue, termsOf } from './commands/issuer-terms'
 import {
   date,
   rowTime,
@@ -108,17 +103,12 @@ export function IssuerConversion({
     setChecked(false)
     setSplit(undefined)
   }
-  const estimate = useMemo(() => {
-    if (!terms || !selected) return
-    if (expectedPlan) return expectedRow(expectedPlan.installments[0])
-    try {
-      return expectedRow(
-        confirmedIssuerPlan(terms, view.source.card, selected.row.day, 'estimate-conversion-plan').installments[0],
-      )
-    } catch {
-      return undefined
-    }
-  }, [termsDraft, selected?.row.id, expectedPlan?.id, view.source.card])
+  const estimate =
+    terms && selected
+      ? expectedPlan
+        ? expectedRow(expectedPlan.installments[0])
+        : firstPayment(terms, view.source.card, selected.row.day)
+      : undefined
   const combined = selected?.evidence.part === 'combined',
     amount = selected ? amountFor(view.source, selected.refs) : undefined
   const values = split ?? textOf(estimate ?? emptyComponents()),

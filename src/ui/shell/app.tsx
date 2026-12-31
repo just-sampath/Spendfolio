@@ -1,5 +1,5 @@
 import { DiscardDraft } from '../shared/components/discard-dialog'
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, BarChart3, LockKeyhole, Menu, Plus, ShieldCheck } from 'lucide-react'
 import { restorableUntil } from '../../domain/journal-operations'
 import type { Filters } from '../../data/queries'
@@ -52,27 +52,27 @@ export function App() {
   useEffect(() => () => openedVault.current?.lock(false), [])
   const appearance = useAppearance()
   useVisualViewport()
-  const consult = () =>
+  const consult = useCallback(() => {
     vaultExists()
       .then(setExisting)
       .catch((e) => {
         setGateError(errorText(e))
         setExisting(false)
       })
-  useEffect(() => {
-    void consult()
   }, [])
+  useEffect(consult, [consult])
   function activate(adapter: VaultAdapter) {
     openedVault.current?.lock(false)
     openedVault.current = adapter
     setExisting(true)
     setSession({ ledger: new Ledger(adapter), demo: false, key: ++serial.current })
   }
-  const leave = () => {
+  // The idle lock starts its timer again whenever this changes, so it stays the same between redraws.
+  const leave = useCallback(() => {
     openedVault.current = undefined
     setSession(undefined)
-    void consult()
-  }
+    consult()
+  }, [consult])
   if (session)
     return <MoneyBook key={session.key} session={session} leave={leave} activate={activate} appearance={appearance} />
   if (existing === undefined) return <Message>Opening your money book…</Message>

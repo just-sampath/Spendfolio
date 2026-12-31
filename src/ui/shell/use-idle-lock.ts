@@ -37,5 +37,5 @@ export function useIdleLock(ledger: Ledger, leave: () => void, setRev: Dispatch<
       for (const name of activity) window.removeEventListener(name, touch, { capture: true })
       for (const name of waking) window.removeEventListener(name, wake)
     }
-  }, [ledger])
+  }, [ledger, leave, setRev])
 }
