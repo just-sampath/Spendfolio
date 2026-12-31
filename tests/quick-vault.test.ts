@@ -18,7 +18,7 @@ const url64=(v:BufferSource)=>b64(raw(v)).replaceAll('+','-').replaceAll('/','_'
 const client=(type:string,challenge:BufferSource)=>enc.encode(JSON.stringify({type,challenge:url64(challenge),origin,crossOrigin:false})).buffer
 
 /** These tests exercise the real encrypted IndexedDB vault and lifecycle, but
- * simulate the authenticator boundary. The browser suite uses Chromium PRF. */
+ * simulate the authenticator boundary. */
 function simulatedPlatform(){
   Object.defineProperty(globalThis,'indexedDB',{value:new IDBFactory(),configurable:true,writable:true})
   Object.defineProperty(globalThis,'window',{value:{isSecureContext:true,location:{origin,hostname}},configurable:true})

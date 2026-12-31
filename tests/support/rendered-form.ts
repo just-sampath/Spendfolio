@@ -38,8 +38,8 @@ export function drawnNames(names: Iterable<string>, before: Iterable<readonly [s
 /**
  * The SSR form contract check uses the names, defaults and choices emitted by
  * the production components, not a hand-built FormData fixture. It covers
- * named inputs, textareas, and single-select controls. Browser tests cover
- * events, native focus, DOM constraint validation, and asynchronously loaded
+ * named inputs, textareas, and single-select controls. It does not cover
+ * events, native focus, DOM constraint validation, or asynchronously loaded
  * choices. Null represents an unchecked/omitted control, which is still drawn.
  */
 export const renderedForm = (html: string, filled: FilledFields = {}) =>

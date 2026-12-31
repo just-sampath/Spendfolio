@@ -38,4 +38,4 @@ V3 keeps a separate decision history, requires explicit confirmation and revalid
 
 ## Test materials
 
-`tests/fixtures/statement-pdf/` contains fabricated examples only (plain, password protected and image-only). The generator uses ReportLab and Pillow, but CI uses the checked-in synthetic fixtures and needs neither. Owner-supplied statements are private and never checked in, attached to CI or used in public screenshots.
+`tests/fixtures/statement-pdf/` contains fabricated examples only (plain, password protected and image-only). The generator uses ReportLab and Pillow. No automated test reads these files; use them to try an import by hand. Owner-supplied statements are private and never checked in, attached to CI or used in public screenshots.

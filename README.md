@@ -20,7 +20,6 @@ Open the local preview URL. **Explore with sample data** starts a temporary work
 
 ```sh
 npx playwright install chromium
-npm run test:browser
 bun run screenshots
 bun run bench
 ```

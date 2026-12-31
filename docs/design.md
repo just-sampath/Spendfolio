@@ -10,6 +10,6 @@ Spendfolio uses one visual language across the private book: a quiet reading sur
 
 ## Verification
 
-Use the fast type/lint/format, rendered form saves and financial checks during iteration; the production build and focused Chromium workflows validate the integrated UI when a visible behavior changes. Do not rerun a complete suite per edit. Tests exercise real entry and corrections, keyboard-shortened viewports, unfunded and split checkout, exact statement and loan flows, encrypted backup and restore, and Quick Unlock with a virtual platform authenticator. Responsive coverage includes narrow and large phones, tablet portrait and landscape, laptop and 1080p desktop viewports. Pen pointer dispatch tests actual native controls. Representative screenshots are from the synthetic book, not an artwork or a prototype.
+Use the fast type/lint/format, rendered form saves and financial checks during iteration. Do not rerun a complete suite per edit. Tests exercise rendered form saves, corrections, statement and loan flows, encrypted backup and restore, and Quick Unlock with a simulated authenticator. No automated test covers layout, touch, pen or the on-screen keyboard, so look at a visible change in a browser. Representative screenshots are from the synthetic book, not an artwork or a prototype.
 
 Physical hardware, OS-level keyboards, and physical biometric method selection are not implied by viewport, pen-event, short-window, or virtual-authenticator tests.

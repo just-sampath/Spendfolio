@@ -24,7 +24,6 @@ bun run lint
 bun run verify:quick           # format, types, lint and selected money tests
 bun run test                   # all fast tests
 bun run build
-bun run test:browser tests/browser/app.spec.ts    # one browser test file, after a build
 ```
 
 - Don't run a bare `bun test` across the whole repo: tests that use the browser database shim need separate processes. `bun run verify:quick tests/undo.test.ts` checks a named test file instead of the default money selection. It does not replace the final full run.
@@ -38,7 +37,7 @@ bun run test:browser tests/browser/app.spec.ts    # one browser test file, after
 
 A change to documents only needs none of this.
 
-GitHub runs the browser tests on every PR. Run one yourself only if it failed there. No benchmark, new screenshots or extra review rounds unless the task asks for them.
+GitHub runs these checks and the build on every PR. There are no browser tests, so look at a changed screen yourself. No benchmark, new screenshots or extra review rounds unless the task asks for them.
 
 A new or changed money rule needs a test. Layout and wording don't. If the task changes behaviour on purpose, update its tests, but never loosen a money test to make it pass.
 

@@ -79,7 +79,6 @@ export async function currentRepaymentVault(): Promise<InstalledVault> {
   }
 }
 
-/** This function is also serialized into the Playwright page. */
 export async function installRepaymentVault(snapshot: InstalledVault) {
   const open = indexedDB.open('spendfolio-money-book', snapshot.version)
   open.onupgradeneeded = () => {
