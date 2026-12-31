@@ -172,6 +172,18 @@ test('an extra payment on a paid bill stays on its side when the bill closes on 
   const listed=(await b.ledger.movements('card','2026-11-11','2026-12-15')).filter(e=>inMovementCycle(e,filters.cycle)).reduce((n,e)=>n+cardDelta(e,'card'),0)
   assert.deepEqual([s.ledger+0,listed],[0,0]);assert.equal(remainingBill(s),50_00,'it counts towards the bill, and the payment before the close does not');await b.restorable()
 })
+test('a closing date moved past payments in different months leaves a book that restores',async()=>{
+  // The journal reads the older month first and the newest entry first inside each month.
+  for(const close of ['2026-12-05','2026-12-20']){
+    const b=await cardBook();await b.run({...spend(1000_00),day:'2026-11-12'})
+    await b.run(bill(1000_00,{close:'2026-11-28'}))
+    const paid=[['r-first','2026-11-29'],['a-first','2026-11-29'],['second','2026-11-30'],['r-third','2026-12-02'],['a-third','2026-12-02']]
+    for(const [id,day] of paid)await b.run({id,...pay(50_00,day,{statement:'bill'})})
+    await b.run(bill(1000_00,{close}))
+    assert.deepEqual((await b.bill()).released!.map(x=>x.entry),['second','r-first','a-first','r-third','a-third']);assert.equal(remainingBill(await b.bill()),1000_00);await b.restorable()
+    await b.run(bill(1000_00,{close:'2026-11-28'}));assert.equal(remainingBill(await b.bill()),750_00);assert.equal((await b.bill()).released,undefined);await b.restorable()
+  }
+})
 test('for any book, a closing date changed by mistake and put back leaves every figure as it was',async()=>{
   let compared=0,taken=0
   for(let seed=1;seed<=70;seed++){

@@ -442,11 +442,16 @@ class StatementReplay implements Reader {
         .filter((d) => d?.type === kind) as T[],
     )
   }
+  /** The journal's own reading order: months from the oldest, and the newest
+   * entry first inside each. A bill keeps what its dates released in this order. */
   private datedEntries(ids: ReadonlySet<Id> | undefined, from: Day, through: Day) {
+    const order = (entry: Entry) => entry.day.slice(-2) + ':' + entry.id
     const entries = [...(ids ?? [])]
       .map((id) => this.entries.get(id)!)
       .filter((entry) => entry.day >= from && entry.day <= through)
-    return structuredClone(entries.sort((a, b) => b.day.localeCompare(a.day) || b.id.localeCompare(a.id)))
+    return structuredClone(
+      entries.sort((a, b) => a.day.slice(0, 7).localeCompare(b.day.slice(0, 7)) || (order(a) < order(b) ? 1 : -1)),
+    )
   }
   async movements(account: Id, from: Day, through: Day) {
     return this.datedEntries(this.byAccount.get(account), from, through)
