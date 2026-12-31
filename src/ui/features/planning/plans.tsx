@@ -224,7 +224,7 @@ function CardPlan({ p, plan }: { p: ScreenProps; plan: ScreenProps['data']['plan
             </button>
           )}
           {!plan.emiAccount && !plan.closed && (
-            <CancelPlan ledger={p.ledger} day={p.day} saved={p.saved} plan={plan} quote />
+            <CancelPlan key={plan.id} ledger={p.ledger} day={p.day} saved={p.saved} plan={plan} quote />
           )}
           {t.offer === 'cashback' && (
             <button className="button secondary" onClick={() => show('offset')}>
@@ -486,7 +486,7 @@ export function Plans(p: ScreenProps) {
                     !plan.closed &&
                     plan.installments.every((i) => !i.paidPrincipal && !i.paidInterest && !i.paidFee) && (
                       <div className="inline-actions">
-                        <CancelPlan ledger={p.ledger} day={p.day} saved={p.saved} plan={plan} />
+                        <CancelPlan key={plan.id} ledger={p.ledger} day={p.day} saved={p.saved} plan={plan} />
                       </div>
                     )}
                 </Panel>
