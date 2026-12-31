@@ -11,14 +11,14 @@ import { PlanParticipants } from './plan-participants'
 export function CardPlan({
   ledger,
   rev,
-  day,
+  todayForAction,
   open,
   navigate,
   saved,
   accounts,
   statements,
   plan,
-}: Pick<ScreenProps, 'ledger' | 'rev' | 'day' | 'open' | 'navigate' | 'saved'> &
+}: Pick<ScreenProps, 'ledger' | 'rev' | 'todayForAction' | 'open' | 'navigate' | 'saved'> &
   Pick<ScreenProps['data'], 'accounts' | 'statements'> & { plan: ScreenProps['data']['plans'][number] }) {
   const t = plan.cardTerms!
   const quote = cardQuote(plan)
@@ -110,7 +110,7 @@ export function CardPlan({
             </Button>
           )}
           {offersQuoteCancel(plan) && (
-            <CancelPlan key={plan.id} ledger={ledger} day={day} saved={saved} plan={plan} quote />
+            <CancelPlan key={plan.id} ledger={ledger} todayForAction={todayForAction} saved={saved} plan={plan} quote />
           )}
           {t.offer === 'cashback' && <Button onClick={() => show('offset')}>Post cashback or clawback</Button>}
           {plan.emiAccount && !plan.closed && unbilled > 0 && (

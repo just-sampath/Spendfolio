@@ -11,14 +11,14 @@ import { PlanParticipants } from './plan-participants'
 export function LoanPlan({
   ledger,
   rev,
-  day,
+  todayForAction,
   open,
   navigate,
   saved,
   accounts,
   reserves,
   plan,
-}: Pick<ScreenProps, 'ledger' | 'rev' | 'day' | 'open' | 'navigate' | 'saved'> &
+}: Pick<ScreenProps, 'ledger' | 'rev' | 'todayForAction' | 'open' | 'navigate' | 'saved'> &
   Pick<ScreenProps['data'], 'accounts' | 'reserves'> & { plan: ScreenProps['data']['plans'][number] }) {
   return (
     <>
@@ -79,7 +79,7 @@ export function LoanPlan({
         <PlanParticipants ledger={ledger} rev={rev} navigate={navigate} accounts={accounts} plan={plan} />
         {offersPlanCancel(plan) && (
           <div className="inline-actions">
-            <CancelPlan key={plan.id} ledger={ledger} day={day} saved={saved} plan={plan} />
+            <CancelPlan key={plan.id} ledger={ledger} todayForAction={todayForAction} saved={saved} plan={plan} />
           </div>
         )}
       </Panel>

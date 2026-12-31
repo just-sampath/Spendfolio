@@ -56,7 +56,7 @@ export function Plans(p: ScreenProps) {
               <CardPlan
                 ledger={p.ledger}
                 rev={p.rev}
-                day={p.day}
+                todayForAction={p.todayForAction}
                 open={p.open}
                 navigate={p.navigate}
                 saved={p.saved}
@@ -68,7 +68,7 @@ export function Plans(p: ScreenProps) {
               <LoanPlan
                 ledger={p.ledger}
                 rev={p.rev}
-                day={p.day}
+                todayForAction={p.todayForAction}
                 open={p.open}
                 navigate={p.navigate}
                 saved={p.saved}

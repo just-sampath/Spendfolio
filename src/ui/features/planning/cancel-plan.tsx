@@ -7,13 +7,13 @@ import { Button } from '../../shared/components/button'
 /** For a plan that nothing has been posted against yet. */
 export function CancelPlan({
   ledger,
-  day,
+  todayForAction,
   saved,
   plan,
   quote = false,
 }: {
   ledger: ScreenProps['ledger']
-  day: ScreenProps['day']
+  todayForAction: ScreenProps['todayForAction']
   saved: ScreenProps['saved']
   plan: ScreenProps['data']['plans'][number]
   quote?: boolean
@@ -33,7 +33,13 @@ export function CancelPlan({
           danger
           close={() => setAsking(false)}
           run={async () => {
-            await ledger.command({ id, type: 'plan-cancel', plan: plan.id, day: day, label: 'Cancel ' + noun })
+            await ledger.command({
+              id,
+              type: 'plan-cancel',
+              plan: plan.id,
+              day: todayForAction(),
+              label: 'Cancel ' + noun,
+            })
             setAsking(false)
             saved(quote ? 'EMI quote cancelled' : 'Plan cancelled')
           }}

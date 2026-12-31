@@ -52,6 +52,25 @@ test('each plan gets its own cancel control, so the next plan never reuses a com
   }
 })
 
+test('cancelling a plan is dated when it is confirmed, not when the screen was drawn', async () => {
+  const cancelOn = async (plan: Plan, page: string) => {
+    const sent: { type: string; day?: string }[] = []
+    const props = { ...withData({ plans: [plan] }), day: '2026-12-26', todayForAction: () => '2026-12-27' }
+    const recording = { command: async (command: (typeof sent)[number]) => sent.push(command) }
+    const [detail] = named((await settled(() => Plans(props))).tree, page)
+    const [cancel] = named((await settled(() => redraw(detail))).tree, 'CancelPlan')
+    const drawn = { ...cancel, props: { ...cancel.props, ledger: recording } } as Drawn
+    const { tree } = await settled(() => redraw(drawn), [
+      (tree) => (find(tree, (props) => String(props.children).startsWith('Cancel this')).props.onClick as () => void)(),
+    ])
+    const [confirm] = named(tree, 'Confirm')
+    await (confirm.props.run as () => Promise<void>)()
+    return sent.map(({ type, day }) => [type, day])
+  }
+  assert.deepEqual(await cancelOn(unpaid, 'LoanPlan'), [['plan-cancel', '2026-12-27']])
+  assert.deepEqual(await cancelOn(quote, 'CardPlan'), [['plan-cancel', '2026-12-27']])
+})
+
 test('only a choice that the list still offers is kept', () => {
   const bills = [{ id: 'new' }, { id: 'old' }]
   for (const kept of ['new', 'old', 'unbilled', 'all']) assert.equal(offeredCycle(kept, bills), kept)
