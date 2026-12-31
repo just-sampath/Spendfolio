@@ -1,5 +1,8 @@
 import type { EntryMode, FormMode } from '../../shared/types'
 import { checkFormFields } from '../../shared/form-data'
+import type { SubmittedForm } from '../../shared/form-data'
+import type { CardTerms, Holding, LoanTerms, Project, Subscription } from '../../../domain/model'
+import { offerNames } from '../../../domain/card-emi'
 
 /** Native names used by the editor, draft, and command readers. The DOM name is
  * stable even when copy, layout, or the control used to edit it changes. */
@@ -140,6 +143,38 @@ export const refundShareField = (person: string) => `refund-${person}` as const
 export type EntryField =
   | (typeof entryField)[keyof typeof entryField]
   | ReturnType<typeof batchField | typeof scheduleField | typeof archiveCategoryField | typeof refundShareField>
+
+/** The answers of each fixed list, with what the form calls them. */
+export const projectKindNames = { trip: 'Trip', project: 'Project' } satisfies Record<Project['kind'], string>
+export const projectStatusNames = { open: 'In progress', complete: 'Complete' } satisfies Record<
+  Project['status'],
+  string
+>
+export const subscriptionCadenceNames = {
+  monthly: 'Monthly',
+  quarterly: 'Quarterly',
+  yearly: 'Yearly',
+} satisfies Record<Subscription['cadence'], string>
+export const subscriptionStatusNames = {
+  active: 'Active',
+  paused: 'Paused',
+  cancelled: 'Cancelled',
+} satisfies Record<Subscription['status'], string>
+export const holdingCadenceNames = { once: 'One-time', monthly: 'Monthly', yearly: 'Yearly' } satisfies Record<
+  NonNullable<Holding['cadence']>,
+  string
+>
+export const loanModeNames = {
+  tenure: 'Keep EMI; change tenure',
+  emi: 'Keep term; recalculate EMI',
+} satisfies Record<LoanTerms['mode'], string>
+export const firstPeriodNames = {
+  monthly: 'APR ÷ 12',
+  '30-day': '30-day pro-ration',
+  'actual-365': 'Actual first days ÷ 365',
+} satisfies Record<CardTerms['basis'], string>
+export const listed = <Id extends string>(names: Record<Id, string>) => Object.keys(names) as Id[]
+export const emiOffers = listed(offerNames)
 
 export const rewardRateFields = {
   checkout: { points: fields.checkoutPoints, value: fields.checkoutValue },
@@ -287,20 +322,20 @@ const dynamicColumns = (field: string, columns: readonly string[], suffix: RegEx
   columns.some((column) => field.startsWith(column + '-') && suffix.test(field.slice(column.length + 1)))
 
 export function checkEditorSubmission(
-  data: FormData,
+  submitted: SubmittedForm,
   form: FormMode,
   mode: EntryMode = 'purchase',
   boundRows?: readonly EntryField[],
 ) {
   const known = form === 'entry' ? [...meta, fields.receipt, ...entryModes[mode]] : [...meta, ...forms[form]]
   if (boundRows) {
-    checkFormFields(data, [...known, ...boundRows], multiple)
+    checkFormFields(submitted, [...known, ...boundRows], multiple)
     return
   }
   // A generic form shell does not own the current row IDs. Dynamic command
   // readers call this again with the exact keys from their rendered rows.
   checkFormFields(
-    data,
+    submitted,
     known,
     multiple,
     (name) =>

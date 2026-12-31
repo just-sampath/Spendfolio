@@ -12,6 +12,7 @@ import type { StatementSessionCommand } from '../../src/domain/statement-session
 import { RowEditor } from '../../src/ui/features/statements/row-editor'
 import { Components, DateTime, SplitFields, TermsFields } from '../../src/ui/features/statements/statement-issuer'
 import { loadWorkspace } from '../../src/ui/shell/load-workspace'
+import type { SubmittedForm } from '../../src/ui/shared/form-data'
 import { Field } from '../../src/ui/shared/components/panels'
 import { cardBook } from './book'
 import type { Book } from './book'
@@ -169,7 +170,12 @@ export const onceRead =
   }
 
 /** Presses a button and waits for the one command that it must send. */
-export async function press(review: Review, tree: ReactNode, text: string, fields = new FormData()) {
+export async function press(
+  review: Review,
+  tree: ReactNode,
+  text: string,
+  fields: SubmittedForm = { data: new FormData(), drawn: new Map() },
+) {
   const props = button(tree, text)
   assert.ok(!props.disabled, text + ' is disabled')
   const before = review.sent.length

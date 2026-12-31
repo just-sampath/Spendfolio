@@ -8,6 +8,7 @@ import { useStatementDraft } from './statement-drafts'
 import { day } from './review-labels'
 import { readStatementCycle } from './field-contract'
 import { errorText } from '../../shared/errors'
+import { submittedForm } from '../../shared/form-data'
 import type { Save } from './review-labels'
 
 export function CycleForm({
@@ -29,7 +30,7 @@ export function CycleForm({
     e.preventDefault()
     if (disabled || !checked) return
     try {
-      const cycle = readStatementCycle(new FormData(e.currentTarget))
+      const cycle = readStatementCycle(submittedForm(e.currentTarget))
       setProblem('')
       await confirm({ type: 'cycle', cycle }, 'Billing cycle confirmed. No money moved.')
     } catch (err) {

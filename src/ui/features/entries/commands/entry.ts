@@ -1,6 +1,16 @@
-import { hasFormRowCount } from '../../../shared/form-data'
+import { asks, hasFormRowCount } from '../../../shared/form-data'
+import type { SubmittedForm } from '../../../shared/form-data'
 import { checkEditorSubmission, entryField, refundShareField } from '../field-contract'
-import type { Command, Entry, Claim, SimpleCommand, Statement, Subscription, Holding } from '../../../../domain/model'
+import type {
+  Account,
+  Command,
+  Entry,
+  Claim,
+  SimpleCommand,
+  Statement,
+  Subscription,
+  Holding,
+} from '../../../../domain/model'
 import { must, parseMoney, sum } from '../../../../domain/math'
 import { renewalDue } from '../../../../domain/ledger/renewals'
 import type { FormBase } from './meta'
@@ -15,12 +25,14 @@ import {
   readStatementCredit,
   readReceipt,
   readLinkedPurchase,
+  openBills,
+  nextBillCards,
 } from './read'
 import type { EntryMode } from '../../../shared/types'
 
 export const inPrintedBill = 'in-printed-bill'
 /** Only its owner knows which side of the close a closing-day payment fell on. */
-export const billChoice = (f: FormData, card: string, day: string, statements: Statement[]) => {
+export const billChoice = (f: SubmittedForm, card: string, day: string, statements: Statement[]) => {
   const choice = optional(f, entryField.statement),
     closed = statements.find((s) => s.card === card && s.close === day)
   if (choice === inPrintedBill) return closed ? { beforeClose: true as const } : {}
@@ -34,6 +46,9 @@ export const billChoice = (f: FormData, card: string, day: string, statements: S
 
 type PostingMeta = ReturnType<typeof formMeta> & { receipt?: string }
 interface PurchaseChoices {
+  accounts: Account[]
+  statements: Statement[]
+  correct: boolean
   sub?: Subscription
   insurance?: Holding
   renewed?: string
@@ -44,13 +59,15 @@ interface PurchaseChoices {
   rewardPoints: string
 }
 interface CreditChoices {
+  accounts: Account[]
+  statements: Statement[]
   purchase?: string
   claim?: Claim
   refundReady: boolean
   manualRefund: boolean
 }
 
-function purchaseCommand(f: FormData, m: PostingMeta, choices: PurchaseChoices): Command {
+function purchaseCommand(f: SubmittedForm, m: PostingMeta, choices: PurchaseChoices): Command {
   const { sub, insurance, renewed, dup, useReward, discount, rewardCard, rewardPoints } = choices
   const gross = amount(f, entryField.amount),
     net = useReward ? gross - (discount ?? NaN) : gross
@@ -58,7 +75,8 @@ function purchaseCommand(f: FormData, m: PostingMeta, choices: PurchaseChoices):
     Number.isSafeInteger(net) && net >= 0,
     'Enter valid points and checkout amount; discount cannot exceed checkout.',
   )
-  const funding = net === 0 ? [] : readFunding(f, net)
+  // Points that cover everything leave no payment rows on the form.
+  const funding = asks(f, entryField.fundCount, !(useReward && net === 0)) ? readFunding(f, net) : []
   must(
     sum(funding.map((x) => x.amount)) === net,
     useReward
@@ -79,7 +97,11 @@ function purchaseCommand(f: FormData, m: PostingMeta, choices: PurchaseChoices):
   const schedule = sub ?? insurance
   const again = renewed && dup && schedule && !(sub && sub.status !== 'active') ? renewalDue(dup, schedule) : undefined,
     due = renewed ? (again ?? dup?.occurrence?.due) : schedule?.next
-  const nextCycle = values(f, entryField.nextCycle).filter((card) => funding.some((x) => x.account === card))
+  const sources = funding.map((x) => x.account)
+  const nextBill = choices.correct ? dup?.nextCycle : undefined
+  const nextCycle = asks(f, entryField.nextCycle, nextBillCards(choices, sources, m.day, nextBill).length)
+    ? values(f, entryField.nextCycle).filter((card) => sources.includes(card))
+    : []
   return {
     ...m,
     type: 'purchase',
@@ -99,23 +121,31 @@ function purchaseCommand(f: FormData, m: PostingMeta, choices: PurchaseChoices):
 }
 
 function creditCommand(
-  f: FormData,
+  f: SubmittedForm,
   m: PostingMeta,
   mode: 'income' | 'refund' | 'cashback',
   choices: CreditChoices,
 ): Command {
   const { claim, refundReady, manualRefund } = choices
-  const purchase = readLinkedPurchase(f, choices.purchase)
+  // Income draws no purchase boxes. A purchase that the editor was opened from still goes with it.
+  const purchase = readLinkedPurchase(f, choices.purchase, mode === 'income' ? false : undefined)
   if (mode === 'refund')
     must(claim && refundReady && claim.id === purchase, 'Read the original purchase before recording this refund.')
+  const account = value(f, entryField.account)
+  const billed =
+    mode === 'cashback' &&
+    choices.accounts.some((a) => a.kind === 'card' && a.id === account) &&
+    openBills(choices.statements, account).length > 0
   return {
     ...m,
     type: mode,
-    account: value(f, entryField.account),
+    account,
     amount: amount(f, entryField.amount),
     purchase,
-    statementCredit: mode === 'cashback' ? readStatementCredit(f) : undefined,
-    category: optional(f, entryField.refundCategory),
+    statementCredit: asks(f, entryField.creditStatement, billed) ? readStatementCredit(f) : undefined,
+    category: asks(f, entryField.refundCategory, mode === 'refund')
+      ? optional(f, entryField.refundCategory)
+      : undefined,
     allocation:
       mode === 'refund' && manualRefund
         ? {
@@ -129,7 +159,7 @@ function creditCommand(
   }
 }
 
-function transferCommand(f: FormData, m: PostingMeta): Command {
+function transferCommand(f: SubmittedForm, m: PostingMeta): Command {
   return {
     ...m,
     type: 'transfer',
@@ -139,7 +169,7 @@ function transferCommand(f: FormData, m: PostingMeta): Command {
   }
 }
 
-function balanceCommand(f: FormData, m: PostingMeta, mode: 'valuation' | 'adjustment'): Command {
+function balanceCommand(f: SubmittedForm, m: PostingMeta, mode: 'valuation' | 'adjustment'): Command {
   return {
     ...m,
     type: mode,
@@ -149,7 +179,7 @@ function balanceCommand(f: FormData, m: PostingMeta, mode: 'valuation' | 'adjust
   }
 }
 
-function cardPaymentCommand(f: FormData, m: PostingMeta, statements: Statement[], purchase?: string): Command {
+function cardPaymentCommand(f: SubmittedForm, m: PostingMeta, statements: Statement[], purchase?: string): Command {
   const linked = readLinkedPurchase(f, purchase)
   return {
     ...m,
@@ -162,12 +192,15 @@ function cardPaymentCommand(f: FormData, m: PostingMeta, statements: Statement[]
 }
 
 function personCommand(
-  f: FormData,
+  f: SubmittedForm,
   m: PostingMeta,
   mode: 'lend' | 'borrow' | 'settle-in' | 'settle-out',
-  choices: { purchase?: string; obligation?: string },
+  choices: { purchase?: string; obligation?: string; settlement?: unknown },
 ): Command {
-  const linked = mode.startsWith('settle') ? readLinkedPurchase(f, choices.purchase) : undefined
+  // Settling one balance asks for no purchase.
+  const linked = mode.startsWith('settle')
+    ? readLinkedPurchase(f, choices.purchase, choices.settlement ? false : undefined)
+    : undefined
   return {
     ...m,
     type: mode,
@@ -179,7 +212,7 @@ function personCommand(
   }
 }
 
-function loanDrawCommand(f: FormData, m: PostingMeta): Command {
+function loanDrawCommand(f: SubmittedForm, m: PostingMeta): Command {
   return {
     ...m,
     type: 'loan-draw',
@@ -201,14 +234,12 @@ function correction(command: Command, base: ReturnType<typeof formMeta>, origina
   return { ...base, type: 'correct', entry: original.id, replacement, reason: 'User corrected posting' }
 }
 export async function entryCommand(
-  f: FormData,
+  f: SubmittedForm,
   base: FormBase,
   choices: PurchaseChoices &
     CreditChoices & {
       mode: EntryMode
       obligation?: string
-      statements: Statement[]
-      correct: boolean
       automaticLabel: boolean
     },
 ) {
@@ -219,7 +250,9 @@ export async function entryCommand(
       : []
   checkEditorSubmission(f, 'entry', mode, shareKeys)
   const meta = entryMeta(f, base, mode, choices.automaticLabel)
-  const attachment = await readReceipt(f, base.operation)
+  const attachment = asks(f, entryField.receipt, !choices.correct && mode !== 'amend' && mode !== 'reversal')
+    ? await readReceipt(f, base.operation)
+    : undefined
   const m = { ...meta, receipt: attachment?.id }
   let command: Command
   switch (mode) {

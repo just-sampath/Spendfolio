@@ -1,4 +1,4 @@
-import { entryField } from '../field-contract'
+import { entryField, projectKindNames, projectStatusNames } from '../field-contract'
 import { Field } from '../../../shared/components/panels'
 import type { FormRequest } from '../../../shared/types'
 import { TintPicker } from '../editor-controls'
@@ -20,6 +20,7 @@ export function ProjectForm({
   const base = useFormBase(p, label, req.id)
   const proj = data.projects.find((a) => a.id === req.id)
   const formDate = base.day
+  const people = data.accounts.filter((a) => a.kind === 'person')
 
   return (
     <FormShell
@@ -28,21 +29,27 @@ export function ProjectForm({
       ready={true}
       action="Save"
       saved="Saved to your money book"
-      command={(f) => projectCommand(f, base)}
+      command={(f) => projectCommand(f, base, people)}
     >
       {
         <>
           <NameField initial={proj?.name} />
           <Field label="Type">
             <select name={entryField.projectKind} defaultValue={proj?.kind ?? 'trip'}>
-              <option value="trip">Trip</option>
-              <option value="project">Project</option>
+              {Object.entries(projectKindNames).map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
             </select>
           </Field>
           <Field label="Status">
             <select name={entryField.status} defaultValue={proj?.status ?? 'open'}>
-              <option value="open">In progress</option>
-              <option value="complete">Complete</option>
+              {Object.entries(projectStatusNames).map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
             </select>
           </Field>
           <Field label="Start date">
@@ -55,20 +62,18 @@ export function ProjectForm({
           <TintPicker label="Accent color" name={entryField.color} initial={proj?.color ?? '#766589'} />
           <fieldset className="wide check-grid">
             <legend>People involved</legend>
-            {data.accounts.filter((a) => a.kind === 'person').length ? (
-              data.accounts
-                .filter((a) => a.kind === 'person')
-                .map((a) => (
-                  <label className="check" key={a.id}>
-                    <input
-                      type="checkbox"
-                      name={entryField.people}
-                      value={a.id}
-                      defaultChecked={proj?.people.includes(a.id)}
-                    />
-                    {a.name}
-                  </label>
-                ))
+            {people.length ? (
+              people.map((a) => (
+                <label className="check" key={a.id}>
+                  <input
+                    type="checkbox"
+                    name={entryField.people}
+                    value={a.id}
+                    defaultChecked={proj?.people.includes(a.id)}
+                  />
+                  {a.name}
+                </label>
+              ))
             ) : (
               <small>Add people on the Shared money page.</small>
             )}

@@ -1,5 +1,6 @@
 import type { EntryField } from './field-contract'
 import { entryField, rewardRateFields } from './field-contract'
+import { openBills } from './commands/read'
 import { useState } from 'react'
 import type { RewardRate } from '../../../domain/model'
 import { fmt, rupees, dateName, remainingBill } from '../../../domain/math'
@@ -25,7 +26,7 @@ export function CreditApplication({
   card: string
 }) {
   const [id, setId] = useState('')
-  const bills = statements.filter((s) => s.card === card && remainingBill(s) > 0)
+  const bills = openBills(statements, card)
   if (!bills.length)
     return (
       <p className="caption wide">

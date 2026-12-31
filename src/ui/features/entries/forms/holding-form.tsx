@@ -1,4 +1,4 @@
-import { entryField } from '../field-contract'
+import { entryField, holdingCadenceNames } from '../field-contract'
 import { holdingKinds } from '../../../../domain/model'
 import { Field } from '../../../shared/components/panels'
 import type { FormRequest } from '../../../shared/types'
@@ -48,9 +48,11 @@ export function HoldingForm({
           />
           <Field label="Schedule">
             <select name={entryField.cadence} defaultValue={hold?.cadence ?? 'once'}>
-              <option value="once">One-time</option>
-              <option value="monthly">Monthly</option>
-              <option value="yearly">Yearly</option>
+              {Object.entries(holdingCadenceNames).map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
             </select>
           </Field>
           <Field label="Linked entry reference (optional)">

@@ -5,7 +5,7 @@ import { Plus, Trash2, Users, Wallet } from 'lucide-react'
 import type { Account, Funding, Kind } from '../../../domain/model'
 import { fmt, newId, rupees, sum } from '../../../domain/math'
 import { typedMoney } from './entry-amount'
-import { nearClose } from '../../../data/card-activity'
+import { nextBillCards } from './commands/read'
 import { ownAccounts } from '../../shared/arrange'
 import { accountLabels } from '../../shared/labels'
 import { Field } from '../../shared/components/panels'
@@ -83,11 +83,11 @@ export function FundingRows({
   )
   const cards =
     mode === 'purchase'
-      ? data.accounts.filter(
-          (a) =>
-            a.kind === 'card' &&
-            rows.some((id) => sources[id] === a.id) &&
-            (nextBill.includes(a.id) || (day && nearClose(a, data.statements, day))),
+      ? nextBillCards(
+          data,
+          rows.map((id) => sources[id]),
+          day,
+          nextBill,
         )
       : []
   const showAmounts = mode === 'payment' || rows.length > 1

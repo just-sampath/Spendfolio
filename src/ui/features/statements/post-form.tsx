@@ -11,6 +11,7 @@ import { defaultStatementPreferences } from '../../../domain/statement-validatio
 import type { StatementImportRow } from '../../../domain/statement-import'
 import { Field } from '../../shared/components/panels'
 import { errorText } from '../../shared/errors'
+import { submittedForm } from '../../shared/form-data'
 import { ReadNotice, useRead } from '../../shared/components/reading'
 import { useStatementDraft } from './statement-drafts'
 import type { ScreenProps } from '../../shared/types'
@@ -167,9 +168,18 @@ export function PostForm({
       !types.includes(kind)
     )
       return
-    const f = new FormData(e.currentTarget)
+    const f = submittedForm(e.currentTarget)
     try {
-      const posting = reviewPosting(f, { kind, availableDate, timeFilled, paidSources, pickedPurchase, grouped, plan })
+      const posting = reviewPosting(f, {
+        kind,
+        availableDate,
+        timeFilled,
+        paidSources,
+        pickedPurchase,
+        hasProjects: !!projects.length,
+        grouped,
+        plan,
+      })
       if (!posting) return
       setError('')
       void save(

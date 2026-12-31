@@ -5,6 +5,7 @@ import { must, rupees } from '../../../../domain/math'
 import { safeValue } from '../../../../domain/rewards'
 import { useRead } from '../../../shared/components/reading'
 import { useSave } from '../../../shared/save'
+import { submittedForm } from '../../../shared/form-data'
 import type { EntryMode, EntryRequest, Workspace } from '../../../shared/types'
 import { entryAmountError, typedMoney } from '../entry-amount'
 import { entryField } from '../field-contract'
@@ -280,12 +281,17 @@ export function useEntryController({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (sourceBlocked) return
-    const f = new FormData(event.currentTarget)
+    const f = submittedForm(event.currentTarget)
     await save(
       async () => {
         requireBalanceAccount(mode, balance.balanceAccount, f)
         if (['refund', 'cashback', 'card-payment', 'settle-in', 'settle-out'].includes(mode))
-          requirePurchaseSelection(f, sources.purchaseLink, req.purchase)
+          requirePurchaseSelection(
+            f,
+            sources.purchaseLink,
+            req.purchase,
+            mode.startsWith('settle') && defaults.settlement ? false : undefined,
+          )
         const { command, attachment } = await entryCommand(
           f,
           { ...base, day: formDate },
@@ -296,6 +302,7 @@ export function useEntryController({
             correct: req.action === 'correct',
             obligation: req.obligation,
             purchase: req.purchase,
+            accounts: data.accounts,
             statements: data.statements,
             claim,
             refundReady,

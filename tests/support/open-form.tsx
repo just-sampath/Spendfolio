@@ -8,6 +8,7 @@ import * as reading from '../../src/ui/shared/components/reading'
 import Forms from '../../src/ui/features/entries/forms'
 import { Modal } from '../../src/ui/shared/components/dialog'
 import type { FormRequest, ScreenProps } from '../../src/ui/shared/types'
+import type { SubmittedForm } from '../../src/ui/shared/form-data'
 import { submitWith } from './entry-steps'
 import type { EntryState } from './entry-steps'
 
@@ -89,7 +90,7 @@ export async function settled(draw: () => ReactNode, steps: Step[] = []) {
 }
 
 /** Presses Save on a drawn form, with these fields as its controls. */
-export const submitForm = (tree: ReactNode, fields: FormData) =>
+export const submitForm = (tree: ReactNode, fields: SubmittedForm) =>
   submitWith(find(tree, (_, type) => type === 'form').props.onSubmit as EntryState['submit'], fields)
 
 /** Draws a form over a ledger that follows every rule but does not store the result, so the
@@ -119,7 +120,7 @@ export async function openForm(p: ScreenProps, draw: (p: ScreenProps) => ReactNo
     return posted
   }
   const { html, tree } = await settled(() => draw({ ...p, ledger }), steps)
-  const submit = async (fields: FormData) => {
+  const submit = async (fields: SubmittedForm) => {
     stored = undefined
     saving = Promise.resolve()
     await submitForm(tree, fields)

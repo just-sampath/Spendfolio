@@ -5,6 +5,7 @@ import { ownAccounts } from '../../../shared/arrange'
 import type { EntryMode, Workspace } from '../../../shared/types'
 import { entryField } from '../field-contract'
 import { fieldText } from '../../../shared/form-data'
+import type { SubmittedForm } from '../../../shared/form-data'
 
 export type BalanceMode = Extract<EntryMode, 'adjustment' | 'valuation'>
 export const isBalanceMode = (mode: EntryMode): mode is BalanceMode => mode === 'adjustment' || mode === 'valuation'
@@ -24,10 +25,10 @@ export function balanceAccountSelection(
 }
 
 /** This is also enforced at submission so a changed DOM cannot redirect the confirmed amount. */
-export function requireBalanceAccount(mode: EntryMode, account: Account | undefined, data: FormData) {
+export function requireBalanceAccount(mode: EntryMode, account: Account | undefined, form: SubmittedForm) {
   if (isBalanceMode(mode))
     must(
-      account && fieldText(data, entryField.account) === account.id,
+      account && fieldText(form, entryField.account) === account.id,
       'Choose the account shown in this balance change before saving.',
     )
 }

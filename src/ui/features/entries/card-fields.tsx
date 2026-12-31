@@ -1,5 +1,5 @@
 import type { EntryField } from './field-contract'
-import { entryField } from './field-contract'
+import { emiOffers, entryField, firstPeriodNames } from './field-contract'
 import { useState } from 'react'
 import type { Account, CardTerms, Installment, Plan, Statement } from '../../../domain/model'
 import { liquidKinds } from '../../../domain/model'
@@ -38,7 +38,11 @@ export function CardFields({ day }: { day: string }) {
   return (
     <>
       <Field label="Credit-card offer" wide>
-        <select name={entryField.offer} value={offer} onChange={(e) => setOffer(e.target.value as CardTerms['offer'])}>
+        <select
+          name={entryField.offer}
+          value={offer}
+          onChange={(e) => setOffer(emiOffers.find((id) => id === e.target.value) ?? offer)}
+        >
           {Object.entries(offerNames).map(([id, name]) => (
             <option key={id} value={id}>
               {name}
@@ -75,9 +79,11 @@ export function CardFields({ day }: { day: string }) {
       </Field>
       <Field label="First-period basis">
         <select name={entryField.basis}>
-          <option value="monthly">APR ÷ 12</option>
-          <option value="30-day">30-day pro-ration</option>
-          <option value="actual-365">Actual first days ÷ 365</option>
+          {Object.entries(firstPeriodNames).map(([id, name]) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))}
         </select>
       </Field>
       <Field label="First-period day count">

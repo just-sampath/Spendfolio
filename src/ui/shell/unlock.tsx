@@ -10,6 +10,8 @@ import {
   VaultAdapter,
 } from '../../data/vault'
 import { errorText } from '../shared/errors'
+import { asks, fieldText, sentValues, submittedForm, ticked } from '../shared/form-data'
+import { unlockField } from './field-contract'
 import { Field, Mark } from '../shared/components/panels'
 import { deviceErrorText } from '../shared/device-unlock-text'
 
@@ -97,26 +99,28 @@ export function Gate({
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (pending.current) return
-    const f = new FormData(e.currentTarget)
-    const pass = String(f.get('passphrase') ?? '')
+    const f = submittedForm(e.currentTarget)
     pending.current = true
     setBusy(true)
     setProblem('')
     try {
       if (!crypto.subtle) throw new Error('The vault requires HTTPS or localhost.')
+      const pass = fieldText(f, unlockField.passphrase)
       if (mode === 'restore') {
-        const file = f.get('backup')
+        const file = sentValues(f, unlockField.backup)[0]
         if (!(file instanceof File) || !file.size) throw new Error('Choose a Spendfolio backup file.')
         restoreCancel.current = new AbortController()
+        // Only a browser that already has a vault asks to replace it.
+        const replace = asks(f, unlockField.replace, exists) && ticked(f, unlockField.replace)
         activate(
-          await restoreVault(file, pass, f.has('replace'), setProgress, {
+          await restoreVault(file, pass, replace, setProgress, {
             signal: restoreCancel.current.signal,
             onPhase: setPhase,
           }),
         )
       } else if (exists) activate(await unlockVault(pass))
       else {
-        if (pass !== f.get('confirmation')) throw new Error('The passphrases do not match.')
+        if (pass !== fieldText(f, unlockField.confirmation)) throw new Error('The passphrases do not match.')
         activate(await createVault(pass))
       }
     } catch (e) {
@@ -192,12 +196,12 @@ export function Gate({
           <form className="form-grid" onSubmit={submit}>
             {mode === 'restore' && (
               <Field label="Encrypted backup" wide>
-                <input type="file" name="backup" accept=".spendfolio,application/x-spendfolio" required />
+                <input type="file" name={unlockField.backup} accept=".spendfolio,application/x-spendfolio" required />
               </Field>
             )}
             <Field label={mode === 'restore' ? 'Backup passphrase' : 'Vault passphrase'} wide>
               <input
-                name="passphrase"
+                name={unlockField.passphrase}
                 type="password"
                 minLength={12}
                 maxLength={1024}
@@ -208,12 +212,19 @@ export function Gate({
             </Field>
             {mode === 'vault' && !exists && (
               <Field label="Confirm passphrase" wide>
-                <input type="password" name="confirmation" minLength={12} required autoComplete="new-password" />
+                <input
+                  type="password"
+                  name={unlockField.confirmation}
+                  minLength={12}
+                  required
+                  autoComplete="new-password"
+                />
               </Field>
             )}
             {mode === 'restore' && exists && (
               <label className="check wide">
-                <input type="checkbox" name="replace" required /> Replace this browser’s existing vault with the backup
+                <input type="checkbox" name={unlockField.replace} required /> Replace this browser’s existing vault with
+                the backup
               </label>
             )}
             {problem && (

@@ -1,4 +1,4 @@
-import { checkFormFields, fieldText } from '../../shared/form-data'
+import { checkFormFields, fieldText, submittedForm } from '../../shared/form-data'
 import { entryField } from './field-contract'
 import { useSave } from '../../shared/save'
 import { billPosition } from '../../../domain/bill-position'
@@ -271,7 +271,7 @@ export function BillPosition({ p, entry, beginSave }: { p: ScreenProps; entry: E
     const chosen = open.find((s) => s.id === choice)
     const apply = (e: FormEvent<HTMLFormElement>) => {
       e.preventDefault()
-      const f = new FormData(e.currentTarget)
+      const f = submittedForm(e.currentTarget)
       try {
         checkFormFields(f, [entryField.billAmount, entryField.billMinimum])
         const amount = fieldText(f, entryField.billAmount).trim()

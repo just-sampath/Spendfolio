@@ -1,5 +1,13 @@
-import { hasFormRowCount } from '../../../shared/form-data'
-import { checkEditorSubmission, entryField, scheduleField, scheduleRowFields } from '../field-contract'
+import { choice, hasFormRowCount, ticked } from '../../../shared/form-data'
+import type { SubmittedForm } from '../../../shared/form-data'
+import {
+  checkEditorSubmission,
+  entryField,
+  listed,
+  loanModeNames,
+  scheduleField,
+  scheduleRowFields,
+} from '../field-contract'
 import type { Command, Plan, Statement, Installment } from '../../../../domain/model'
 import { estimatedSchedule, must, parseMoney, sum } from '../../../../domain/math'
 import { estimateCardEmi, taxOn } from '../../../../domain/card-emi'
@@ -9,14 +17,14 @@ import { formMeta, datedFormMeta, labeledDatedFormMeta } from './meta'
 import { value, values, optional, amount, number, readFunding, readTerms, readActual, readLinkedPurchase } from './read'
 
 export function planCommand(
-  f: FormData,
+  f: SubmittedForm,
   base: FormBase,
   cardMode: boolean,
   certainty: 'estimated' | 'exact',
   purchase?: string,
 ): Command {
   const linked = readLinkedPurchase(f, purchase)
-  const meta = formMeta(f, base)
+  const meta = formMeta(f, base, ['title'])
   let terms = cardMode ? readTerms(f) : undefined
   let installments: Plan['installments']
   if (certainty === 'estimated') {
@@ -86,7 +94,7 @@ export function planCommand(
     project: optional(f, entryField.project),
     person: optional(f, entryField.person),
     certainty,
-    noCost: terms ? terms.offer === 'upfront' || terms.offer === 'cashback' : f.has(entryField.noCost),
+    noCost: terms ? terms.offer === 'upfront' || terms.offer === 'cashback' : ticked(f, entryField.noCost),
     subsidy: terms?.offset ?? (optional(f, entryField.subsidy) ? amount(f, entryField.subsidy) : 0),
     installments,
     cardTerms: terms,
@@ -94,13 +102,13 @@ export function planCommand(
   return { ...meta, type: 'plan', plan: record }
 }
 export function emiPostingCommand(
-  f: FormData,
+  f: SubmittedForm,
   base: FormBase,
   mode: 'convert' | 'bill' | 'offset' | 'close',
   plan?: Plan,
   installment?: Installment,
 ): Command {
-  const meta = labeledDatedFormMeta(f, base)
+  const meta = labeledDatedFormMeta(f, base, ['title'])
   must(plan?.cardTerms, 'Choose an Indian credit card EMI plan.')
   if (mode === 'convert') return { ...meta, type: 'emi-convert', plan: plan.id }
   else if (mode === 'offset')
@@ -110,15 +118,15 @@ export function emiPostingCommand(
       plan: plan.id,
       account: value(f, entryField.offsetAccount),
       amount: amount(f, entryField.offsetAmount),
-      clawback: f.has(entryField.clawback),
+      clawback: ticked(f, entryField.clawback),
     }
   const actual = readActual(f, meta.day)
   if (mode === 'close') return { ...meta, type: 'emi-close', plan: plan.id, actual }
   must(installment, 'Choose an installment.')
   return { ...meta, type: 'emi-bill', plan: plan.id, installment: installment.id, actual }
 }
-export function loanReviseCommand(f: FormData, base: FormBase, plan?: Plan): Command {
-  const meta = datedFormMeta(f, base)
+export function loanReviseCommand(f: SubmittedForm, base: FormBase, plan?: Plan): Command {
+  const meta = datedFormMeta(f, base, [])
   must(plan, 'Choose a loan plan.')
   const apr = number(f, entryField.apr) * 100
   must(
@@ -134,13 +142,13 @@ export function loanReviseCommand(f: FormData, base: FormBase, plan?: Plan): Com
       emi: amount(f, entryField.emi),
       months: number(f, entryField.months),
       first: value(f, entryField.first),
-      mode: value(f, entryField.loanMode) as 'tenure' | 'emi',
+      mode: choice(f, entryField.loanMode, listed(loanModeNames)),
       effective: meta.day,
     },
   }
 }
-export function loanContributionCommand(f: FormData, base: FormBase, plan?: Plan): Command {
-  const meta = labeledDatedFormMeta(f, base)
+export function loanContributionCommand(f: SubmittedForm, base: FormBase, plan?: Plan): Command {
+  const meta = labeledDatedFormMeta(f, base, ['title', 'note'])
   must(plan, 'Choose a loan plan.')
   return {
     ...meta,
@@ -150,8 +158,8 @@ export function loanContributionCommand(f: FormData, base: FormBase, plan?: Plan
     amount: amount(f, entryField.amount),
   }
 }
-export function loanPaymentCommand(f: FormData, base: FormBase, plan?: Plan): Command {
-  const meta = labeledDatedFormMeta(f, base)
+export function loanPaymentCommand(f: SubmittedForm, base: FormBase, plan?: Plan): Command {
+  const meta = labeledDatedFormMeta(f, base, ['title', 'note'])
   must(plan, 'Choose a loan plan.')
   const principal = amount(f, entryField.principal),
     interest = amount(f, entryField.interest),
@@ -167,13 +175,13 @@ export function loanPaymentCommand(f: FormData, base: FormBase, plan?: Plan): Co
   }
 }
 export function installmentCommand(
-  f: FormData,
+  f: SubmittedForm,
   base: FormBase,
   statements: Statement[],
   plan?: Plan,
   installment?: Installment,
 ): Command {
-  const meta = labeledDatedFormMeta(f, base)
+  const meta = labeledDatedFormMeta(f, base, ['title'])
   must(plan && installment, 'Choose an installment first.')
   return {
     ...meta,
@@ -184,13 +192,8 @@ export function installmentCommand(
     ...billChoice(f, plan.debt, meta.day, statements),
   }
 }
-export function requoteCommand(f: FormData, base: FormBase, pendingRows: Installment[], plan?: Plan): Command {
-  const meta = {
-    id: base.operation,
-    label: base.label,
-    day: value(f, entryField.day) || base.day,
-    note: optional(f, entryField.note),
-  }
+export function requoteCommand(f: SubmittedForm, base: FormBase, pendingRows: Installment[], plan?: Plan): Command {
+  const meta = { id: base.operation, label: base.label, day: base.day, note: undefined }
   must(plan?.cardTerms, 'Choose a card plan.')
   checkEditorSubmission(
     f,

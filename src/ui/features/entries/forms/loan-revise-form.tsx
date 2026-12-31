@@ -1,4 +1,4 @@
-import { entryField } from '../field-contract'
+import { entryField, loanModeNames } from '../field-contract'
 import { installmentDue } from '../../../../domain/math'
 import { nextLoanDue } from '../../../../domain/loans'
 import { Field } from '../../../shared/components/panels'
@@ -76,8 +76,11 @@ export function LoanReviseForm({
           </Field>
           <Field label="Recalculate">
             <select name={entryField.loanMode} defaultValue={plan?.loanTerms?.mode ?? 'tenure'}>
-              <option value="tenure">Keep EMI; change tenure</option>
-              <option value="emi">Keep term; recalculate EMI</option>
+              {Object.entries(loanModeNames).map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
             </select>
           </Field>
         </>

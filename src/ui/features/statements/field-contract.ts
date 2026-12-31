@@ -2,6 +2,7 @@ import { must } from '../../../domain/math'
 import { cycleKeys, emiParts } from '../../../domain/statement-reconciliation'
 import type { ReviewCycle } from '../../../domain/statement-reconciliation'
 import { checkFormFields, fieldText } from '../../shared/form-data'
+import type { SubmittedForm } from '../../shared/form-data'
 
 export const statementField = {
   label: 'label',
@@ -64,9 +65,9 @@ export function isStatementDraftField(name: string): name is StatementDraftField
   )
 }
 
-export function readStatementCycle(data: FormData): ReviewCycle {
-  checkFormFields(data, cycleKeys)
-  const [start, close, due] = cycleKeys.map((field) => fieldText(data, field))
+export function readStatementCycle(form: SubmittedForm): ReviewCycle {
+  checkFormFields(form, cycleKeys)
+  const [start, close, due] = cycleKeys.map((field) => fieldText(form, field))
   must(start && close && due, 'Complete all three billing dates before confirming.')
   return { start, close, due }
 }

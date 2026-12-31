@@ -19,6 +19,8 @@ import { BackupCheckError, restoreVault, quickUnlockStatus, VaultAdapter } from 
 import { Badge, Empty, Field, Panel, Section } from '../../shared/components/panels'
 import { download } from '../../shared/download'
 import { errorText } from '../../shared/errors'
+import { fieldText, sentValues, submittedForm, ticked } from '../../shared/form-data'
+import { settingsField } from './field-contract'
 import { Modal } from '../../shared/components/dialog'
 import { StatementImportPreferences } from '../statements/statement-settings'
 import { appearanceModes, useAppearance } from '../../shared/appearance'
@@ -118,7 +120,7 @@ export function Settings({
   async function enableDevice(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (!adapter || operation || deviceBusy || deviceCancel.current || !device?.available || device.enrolled) return
-    const input = e.currentTarget.elements.namedItem('confirm-vault-passphrase')
+    const input = e.currentTarget.elements.namedItem(settingsField.confirmPassphrase)
     if (!(input instanceof HTMLInputElement)) return
     let passphrase = input.value
     input.value = ''
@@ -206,8 +208,16 @@ export function Settings({
   async function restoreFrom(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (operation) return
-    const f = new FormData(e.currentTarget)
-    const file = f.get('backup')
+    const f = submittedForm(e.currentTarget)
+    let file: FormDataEntryValue | undefined, passphrase: string, replace: boolean
+    try {
+      file = sentValues(f, settingsField.backup)[0]
+      passphrase = fieldText(f, settingsField.passphrase)
+      replace = ticked(f, settingsField.replace)
+    } catch (e) {
+      setError(errorText(e))
+      return
+    }
     if (!(file instanceof File) || !file.size) return
     setError('')
     setOperation('Starting restore…')
@@ -215,25 +225,19 @@ export function Settings({
     cancellation.current = new AbortController()
     try {
       activate(
-        await restoreVault(
-          file,
-          String(f.get('passphrase') ?? ''),
-          f.has('replace'),
-          (n) => setOperation('Checked ' + n + ' records…'),
-          {
-            signal: cancellation.current.signal,
-            onPhase: (phase) => {
-              setRestorePhase(phase)
-              setOperation(
-                phase === 'rebuilding'
-                  ? 'Checking the full journal and rebuilding indexes…'
-                  : phase === 'activating'
-                    ? 'Activating verified generation…'
-                    : 'Checking archive…',
-              )
-            },
+        await restoreVault(file, passphrase, replace, (n) => setOperation('Checked ' + n + ' records…'), {
+          signal: cancellation.current.signal,
+          onPhase: (phase) => {
+            setRestorePhase(phase)
+            setOperation(
+              phase === 'rebuilding'
+                ? 'Checking the full journal and rebuilding indexes…'
+                : phase === 'activating'
+                  ? 'Activating verified generation…'
+                  : 'Checking archive…',
+            )
           },
-        ),
+        }),
       )
     } catch (e) {
       setError(errorText(e))
@@ -382,7 +386,7 @@ export function Settings({
                   <Field label="Confirm vault passphrase" wide>
                     <input
                       type="password"
-                      name="confirm-vault-passphrase"
+                      name={settingsField.confirmPassphrase}
                       minLength={12}
                       maxLength={1024}
                       required
@@ -529,13 +533,14 @@ export function Settings({
             </p>
             <div className="form-grid">
               <Field label="Backup file" wide>
-                <input type="file" name="backup" accept=".spendfolio" required />
+                <input type="file" name={settingsField.backup} accept=".spendfolio" required />
               </Field>
               <Field label="Backup passphrase" wide>
-                <input type="password" name="passphrase" required minLength={12} />
+                <input type="password" name={settingsField.passphrase} required minLength={12} />
               </Field>
               <label className="check wide">
-                <input type="checkbox" name="replace" required /> Replace the current vault after verification
+                <input type="checkbox" name={settingsField.replace} required /> Replace the current vault after
+                verification
               </label>
             </div>
             {error && (

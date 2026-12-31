@@ -1,23 +1,23 @@
 import { entryField } from '../field-contract'
-import type { Command, RewardProgram } from '../../../../domain/model'
+import { asks } from '../../../shared/form-data'
+import type { SubmittedForm } from '../../../shared/form-data'
+import type { Command, RewardProgram, Statement } from '../../../../domain/model'
 import { must, parseMoney, validTime } from '../../../../domain/math'
 import type { FormBase } from './meta'
 import { submittedDate } from './meta'
-import { value, optional, amount, optionalAmount, readStatementCredit, number, readLinkedCredit } from './read'
+import { value, amount, optionalAmount, readStatementCredit, number, readLinkedCredit, openBills } from './read'
+
+/** What a command carries when its form draws no date, time or description. */
+const undated = (base: FormBase) => ({ id: base.operation, day: base.day, label: base.label, time: undefined })
 
 export function rewardProgramCommand(
-  f: FormData,
+  f: SubmittedForm,
   base: FormBase,
   card: string,
   checkout: boolean,
   statement: boolean,
 ): Command {
-  const meta = {
-    id: base.operation,
-    day: value(f, entryField.day) || base.day,
-    label: base.label,
-    time: optional(f, entryField.time),
-  }
+  const meta = undated(base)
   const program: RewardProgram = {
     type: 'reward-program',
     id: 'reward-program:' + card,
@@ -36,7 +36,7 @@ export function rewardProgramCommand(
   }
   return { ...meta, type: 'reward-program', program }
 }
-export function rewardCreditCommand(f: FormData, base: FormBase): Command {
+export function rewardCreditCommand(f: SubmittedForm, base: FormBase, statements: Statement[]): Command {
   const card = value(f, entryField.card)
   const points = value(f, entryField.points)
   must(card && points, 'Choose the card and enter the actual points redeemed.')
@@ -54,16 +54,13 @@ export function rewardCreditCommand(f: FormData, base: FormBase): Command {
     card,
     points: Number(points),
     amount: amount(f, entryField.actualCredit),
-    statementCredit: readStatementCredit(f),
+    statementCredit: asks(f, entryField.creditStatement, openBills(statements, card).length > 0)
+      ? readStatementCredit(f)
+      : undefined,
   }
 }
-export function expectedCashbackCommand(f: FormData, base: FormBase, purchase: string): Command {
-  const meta = {
-    id: base.operation,
-    day: value(f, entryField.day) || base.day,
-    label: base.label,
-    time: optional(f, entryField.time),
-  }
+export function expectedCashbackCommand(f: SubmittedForm, base: FormBase, purchase: string): Command {
+  const meta = undated(base)
   return {
     ...meta,
     type: 'cashback-expectation',
@@ -72,15 +69,10 @@ export function expectedCashbackCommand(f: FormData, base: FormBase, purchase: s
     amount: optionalAmount(f, entryField.expected),
   }
 }
-export function linkCashbackCommand(f: FormData, base: FormBase, purchase: string): Command {
+export function linkCashbackCommand(f: SubmittedForm, base: FormBase, purchase: string): Command {
   const credit = readLinkedCredit(f)
   must(credit, 'Choose an existing cashback credit.')
-  const meta = {
-    id: base.operation,
-    day: value(f, entryField.day) || base.day,
-    label: base.label,
-    time: optional(f, entryField.time),
-  }
+  const meta = undated(base)
   return {
     ...meta,
     type: 'link-cashback',

@@ -2,7 +2,8 @@ import type { CardComponents, Claim } from '../../../../domain/model'
 import { must, parseMoney } from '../../../../domain/math'
 import { emiParts } from '../../../../domain/statement-reconciliation'
 import type { ReviewPosting } from '../../../../domain/statement-reconciliation'
-import { checkFormFields, fieldText } from '../../../shared/form-data'
+import { checkFormFields, fieldText, ticked } from '../../../shared/form-data'
+import type { SubmittedForm } from '../../../shared/form-data'
 import {
   statementField as field,
   statementFundingAccount,
@@ -13,18 +14,19 @@ import {
 import type { StatementPostingField } from '../field-contract'
 
 export function reviewPosting(
-  f: FormData,
+  f: SubmittedForm,
   choices: {
     kind: ReviewPosting['kind']
     availableDate: string
     timeFilled: boolean
     paidSources: number
-    pickedPurchase?: { claim: Pick<Claim, 'shares'> }
+    pickedPurchase?: { claim: Pick<Claim, 'id' | 'shares'> }
+    hasProjects: boolean
     grouped: boolean
     plan: string
   },
 ): ReviewPosting | undefined {
-  const { kind, availableDate, timeFilled, paidSources, pickedPurchase, grouped, plan } = choices
+  const { kind, availableDate, timeFilled, paidSources, pickedPurchase, hasProjects, grouped, plan } = choices
   if (kind === 'emi-tax') return
   const get = (name: StatementPostingField) => fieldText(f, name)
   const required = (name: StatementPostingField) => {
@@ -32,8 +34,15 @@ export function reviewPosting(
     must(entered.trim(), 'Complete all required posting fields before saving.')
     return entered
   }
-  const confirm = (fields: readonly StatementPostingField[]) =>
+  const confirm = (fields: readonly StatementPostingField[]) => {
     checkFormFields(f, [field.label, field.time, field.confirmPost, ...fields])
+    must(ticked(f, field.confirmPost), 'Confirm the movement before posting it.')
+  }
+  // The purchase whose figures the form showed is the only one that may be posted against.
+  const picked = (purchase: string) => {
+    must(purchase === (pickedPurchase?.claim.id ?? ''), 'Review the selected original purchase before saving.')
+    return purchase
+  }
   const meta = {
     day: availableDate,
     time: required(field.time),
@@ -41,13 +50,9 @@ export function reviewPosting(
     ...(timeFilled ? { timeFilled: true as const } : {}),
   }
   if (kind === 'purchase') {
-    confirm([field.category, field.project])
-    return {
-      ...meta,
-      kind,
-      category: required(field.category),
-      ...(get(field.project) ? { project: get(field.project) } : {}),
-    }
+    confirm([field.category, ...(hasProjects ? [field.project] : [])])
+    const project = hasProjects ? get(field.project) : ''
+    return { ...meta, kind, category: required(field.category), ...(project ? { project } : {}) }
   }
   if (kind === 'fees') {
     confirm([])
@@ -67,7 +72,7 @@ export function reviewPosting(
       account: required(account),
       amount: parseMoney(required(amount)),
     }))
-    const purchase = get(field.purchase)
+    const purchase = picked(get(field.purchase))
     return { ...meta, kind, funding, ...(purchase ? { purchase } : {}) }
   }
   if (kind === 'refund') {
@@ -79,7 +84,7 @@ export function reviewPosting(
     return {
       ...meta,
       kind,
-      purchase: required(field.purchase),
+      purchase: picked(required(field.purchase)),
       ...(shared.length
         ? {
             allocation: {
@@ -95,7 +100,7 @@ export function reviewPosting(
   }
   if (kind === 'cashback') {
     confirm([field.purchase])
-    const purchase = get(field.purchase)
+    const purchase = picked(get(field.purchase))
     return { ...meta, kind, ...(purchase ? { purchase } : {}) }
   }
   if (kind === 'reward-credit') {
@@ -108,7 +113,7 @@ export function reviewPosting(
     ? undefined
     : (Object.fromEntries(
         emiParts.map((key) => {
-          must(f.has(key), 'Complete every installment component field.')
+          must(f.data.has(key), 'Complete every installment component field.')
           return [key, parseMoney(get(key) || '0')]
         }),
       ) as unknown as CardComponents)

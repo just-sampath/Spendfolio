@@ -29,7 +29,7 @@ export function RewardCreditForm({ form }: { form: FormProps<Extract<FormRequest
       ready={!!program?.statement}
       action="Record credit"
       saved="Saved to your money book"
-      command={(f) => rewardCreditCommand(f, base)}
+      command={(f) => rewardCreditCommand(f, base, p.data.statements)}
       footer="On-device records only"
     >
       {' '}

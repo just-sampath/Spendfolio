@@ -1,4 +1,4 @@
-import { entryField } from '../field-contract'
+import { entryField, subscriptionCadenceNames, subscriptionStatusNames } from '../field-contract'
 import { liquidKinds } from '../../../../domain/model'
 import { Field } from '../../../shared/components/panels'
 import type { FormRequest } from '../../../shared/types'
@@ -52,16 +52,20 @@ export function SubscriptionForm({
           </Field>
           <Field label="Cycle">
             <select name={entryField.cadence} defaultValue={sub?.cadence ?? 'monthly'}>
-              <option value="monthly">Monthly</option>
-              <option value="quarterly">Quarterly</option>
-              <option value="yearly">Yearly</option>
+              {Object.entries(subscriptionCadenceNames).map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
             </select>
           </Field>
           <Field label="Status">
             <select name={entryField.status} defaultValue={sub?.status ?? 'active'}>
-              <option value="active">Active</option>
-              <option value="paused">Paused</option>
-              <option value="cancelled">Cancelled</option>
+              {Object.entries(subscriptionStatusNames).map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
             </select>
           </Field>
           <label className="check wide">

@@ -1,5 +1,5 @@
 import { typedMoney } from '../entry-amount'
-import { entryField } from '../field-contract'
+import { entryField, listed } from '../field-contract'
 import { useRef, useState } from 'react'
 import type { Kind } from '../../../../domain/model'
 import { fmt, localTime } from '../../../../domain/math'
@@ -24,9 +24,7 @@ export function AccountForm({
   const { data } = p
   const base = useFormBase(p, label, req.id)
   const a = data.accounts.find((a) => a.id === req.id)
-  const [accountKind, setAccountKind] = useState<Kind>(
-    (data.accounts.find((a) => a.id === req.id)?.kind ?? req.entryKind ?? 'bank') as Kind,
-  )
+  const [accountKind, setAccountKind] = useState<Kind>(a?.kind ?? req.entryKind ?? 'bank')
   const [openingText, setOpeningText] = useState('')
   const amountInput = useRef<HTMLInputElement>(null)
   const formDate = base.day
@@ -50,7 +48,9 @@ export function AccountForm({
               <select
                 className="account-kind-select"
                 value={accountKind}
-                onChange={(e) => setAccountKind(e.target.value as Kind)}
+                onChange={(e) =>
+                  setAccountKind(listed(accountLabels).find((kind) => kind === e.target.value) ?? accountKind)
+                }
               >
                 {(
                   [

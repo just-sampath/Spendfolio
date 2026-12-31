@@ -1,4 +1,5 @@
 import type { Entry } from '../../../../domain/model'
+import type { SubmittedForm } from '../../../shared/form-data'
 import { must } from '../../../../domain/math'
 import { readLinkedCredit, readLinkedPurchase } from '../commands/read'
 
@@ -15,13 +16,13 @@ export function entryLinkId(link: EntryLink, fixed?: string) {
   )
 }
 
-export function requirePurchaseSelection(data: FormData, link: EntryLink, fixed?: string) {
+export function requirePurchaseSelection(form: SubmittedForm, link: EntryLink, fixed?: string, offered?: boolean) {
   must(
-    readLinkedPurchase(data, fixed) === entryLinkId(link, fixed),
+    readLinkedPurchase(form, fixed, offered) === entryLinkId(link, fixed),
     'Review the selected original purchase before saving.',
   )
 }
 
-export function requireCashbackSelection(data: FormData, link: EntryLink) {
-  must(readLinkedCredit(data) === entryLinkId(link), 'Review the selected cashback credit before saving.')
+export function requireCashbackSelection(form: SubmittedForm, link: EntryLink) {
+  must(readLinkedCredit(form) === entryLinkId(link), 'Review the selected cashback credit before saving.')
 }

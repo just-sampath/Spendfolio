@@ -1,5 +1,5 @@
 import { statementField } from './field-contract'
-import { fieldText } from '../../shared/form-data'
+import { asks, fieldText, submittedForm } from '../../shared/form-data'
 import { useLeaveWarning } from '../../shared/leave-warning'
 import { DiscardDraft } from '../../shared/components/discard-dialog'
 import { useEffect, useRef, useState } from 'react'
@@ -134,7 +134,7 @@ export function ImportDialog({
   async function read(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (!file || live.current || saveRequest.current) return
-    const f = new FormData(e.currentTarget)
+    const f = submittedForm(e.currentTarget)
     if (passwordInput.current) passwordInput.current.value = ''
     setPasswordEntered(false)
     const controller = new AbortController()
@@ -145,7 +145,8 @@ export function ImportDialog({
     setProgress({ phase: 'opening' })
     setReviewState()
     try {
-      const phrase = fieldText(f, statementField.password)
+      // The password box is drawn only once a PDF has asked for one.
+      const phrase = asks(f, statementField.password, password) ? fieldText(f, statementField.password) : ''
       const { bytes, sourceHash } = await readStatementFile(file, signal)
       const existing = await ledger.statementPlacement(sourceHash)
       if (signal.aborted || live.current !== controller) return

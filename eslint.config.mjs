@@ -159,7 +159,7 @@ export default [
     },
   },
   {
-    files: ['src/ui/features/{entries,statements}/**/*.tsx'],
+    files: ['src/ui/**/*.tsx'],
     rules: { 'spendfolio/form-field-names': 'error' },
   },
   {
