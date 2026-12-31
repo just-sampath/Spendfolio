@@ -1,5 +1,4 @@
 /* Receipt-like evidence on the same dark/gold deck as the rest of Spendfolio. */
-.statement-review-dialog.modal {width:min(860px,calc(100% - 24px));max-width:860px}
 /* Keep feedback with the sticky header, inside the active native dialog. */
 .statement-feedback p:not(:empty){margin:.35rem 0 0;font-size:.84rem;line-height:1.4;overflow-wrap:anywhere}
 .statement-feedback [role=status]{color:var(--sage-deep)}
@@ -58,7 +57,7 @@
 .review-alert p{margin:0;flex:1;min-width:12ch}.review-alert ul{margin:0;padding:0 0 0 1rem;flex:1;list-style:disc}
 .review-extra{font-size:.84rem}.review-extra summary{cursor:pointer;padding:.25rem}
 .review-linked p:has(svg){display:flex;align-items:center;gap:.35rem}
-@media(max-width:600px){.statement-review-dialog.modal{width:calc(100% - 12px);max-width:100%}.review-date-grid{grid-template-columns:1fr}}
+@media(max-width:600px){.review-date-grid{grid-template-columns:1fr}}
 @media(max-width:365px){.review-date-grid.two{grid-template-columns:1fr}.review-pagination .button{padding-inline:.4rem}.review-pagination{gap:.3rem}.review-meters dt{min-height:2.2em}.review-data-nav .button{min-height:40px}}
 
 /* Validation reads like a two-column receipt, then stacks each pair on a phone. */

@@ -88,7 +88,7 @@
   .today-view>* {width:100%}
   .today-view .section-head h1 {font-size:clamp(1.85rem,7vw,2.5rem)}
   .today-balance {padding:12px 13px 0}
-  .balance-stamp {padding:5px 7px;font-size:.75rem}
+  .balance-stamp {padding:5px 7px}
   .balance-details .hero-foot {grid-template-columns:repeat(2,minmax(0,1fr))}
   .today-quick .today-section-head {margin-bottom:3px}
   .today-quick .today-section-head h2 {font-size:.9rem}
@@ -99,7 +99,6 @@
   .today-list .panel-head h2 {font-size:1.08rem}
   .today-list .due-list button {min-height:46px;gap:5px;padding-block:4px}
   .today-list .due-list button span:nth-child(2) strong {font-size:.84rem}
-  .due-list button span:nth-child(2) small {font-size:.75rem}
   .due-list .money {font-size:.9rem}
   .today-list .entry-row {min-height:46px;gap:5px;padding-block:4px}
   .today-list .row-title strong {font-size:.84rem}

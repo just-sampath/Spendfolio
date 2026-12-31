@@ -43,7 +43,7 @@
   border:1px solid var(--line-2);border-inline-start:3px solid var(--action-edge);
   padding:12px;border-radius:9px;background:var(--well);
 }
-.settlement-preview strong {display:block;overflow-wrap:anywhere}
+.settlement-preview strong {overflow-wrap:anywhere}
 .settlement-preview strong,.settlement-preview .eyebrow {display:block;margin-bottom:3px}
 .settlement-preview p {grid-column:1/-1;color:var(--muted);font-size:.82rem}
 .settlement-remaining {text-align:end}
