@@ -315,31 +315,27 @@ test('valid bytes with wrong HTML, script or stylesheet MIME cannot activate',as
     assert.equal(worker.caches.get(cacheName(buildResult.source))!.has(origin+name),false)
   }
 })
-test('actual corrupt bytes fail readiness; cached scripts cannot bypass verification with a copied marker',async()=>{
+test('actual corrupt bytes fail readiness and are never used, for scripts and reader data alike',async()=>{
   const buildResult=await build({'index.html':'one','assets/app.js':'script','assets/reader.wasm':'reader binary'})
   const site={...buildResult.files},worker=start({...buildResult,files:site})
   await worker.run('install')
-  const files=worker.caches.get(cacheName(buildResult.source))!,js=origin+'assets/app.js',data=origin+'assets/reader.wasm'
-  const marker='x-spendfolio-build-digest',copied=files.get(js)!.headers.get(marker)!
-  assert.ok(copied)
-  files.set(js,stored('wrong cached script',200,'text/javascript',{[marker]:copied}))
-  assert.equal(await worker.message('offline-files'),false)
-  site['assets/app.js']='wrong host script'
-  assert.equal((await worker.fetch(js))?.status,503)
-  assert.equal(files.has(js),false)
-  site['assets/app.js']='script'
-  assert.equal(await body((await worker.fetch(js))!),'script')
-
-  // Data responses are stamped on verified writes; a headerless replacement
-  // cannot be mistaken for the verified response on a routine reader request.
-  files.set(data,stored('corrupt binary',200,'application/wasm'))
-  assert.equal(await worker.message('offline-files'),false)
-  assert.equal(await body((await worker.fetch(data))!),'reader binary')
-  assert.ok(files.get(data)!.headers.get(marker))
-  files.set(data,stored('different binary',200,'application/wasm',{[marker]:files.get(data)!.headers.get(marker)!}))
-  assert.equal(await worker.message('offline-files'),false,'readiness hashes data as well as scripts')
-  assert.equal(await worker.message('repair-offline-files'),true)
-  assert.equal(await body(files.get(data)!),'reader binary')
+  const files=worker.caches.get(cacheName(buildResult.source))!
+  for(const [name,type,bytes] of [['assets/app.js','text/javascript','script'],['assets/reader.wasm','application/wasm','reader binary']]){
+    // Damage changes the bytes that were stored, but not the headers that were stored with them.
+    const url=origin+name,damage=()=>files.set(url,stored('damaged',200,type,Object.fromEntries(files.get(url)?.headers??[])))
+    damage()
+    assert.equal(await worker.message('offline-files'),false)
+    site[name]='wrong host file'
+    assert.equal((await worker.fetch(url))?.status,503)
+    assert.equal(files.has(url),false)
+    site[name]=bytes
+    assert.equal(await body((await worker.fetch(url))!),bytes)
+    damage()
+    assert.equal(await body((await worker.fetch(url))!),bytes)
+    damage()
+    assert.equal(await worker.message('repair-offline-files'),true)
+    assert.equal(await body(files.get(url)!),bytes)
+  }
 })
 test('a stored file that can no longer be read is downloaded again and checked before use',async()=>{
   const buildResult=await build({'index.html':'one','assets/app.js':'script','assets/reader.wasm':'reader binary'})
@@ -380,7 +376,6 @@ test('offline OCR data accepts only the built gzip bytes and their exact decoded
   assert.equal(await saved.text(),plain)
   assert.equal(saved.headers.get('content-encoding'),null)
   assert.equal(saved.headers.get('content-length'),null)
-  assert.equal(saved.headers.get('x-spendfolio-build-digest'),(await raw.fetch(url))!.headers.get('x-spendfolio-build-digest'))
 
   for(const stale of ['stale OCR bytes',new Uint8Array(gzipSync('stale OCR bytes'))]){
     const wrong=start({...built,files:{...built.files,[reader]:stale}},origin,undefined,{headers})
