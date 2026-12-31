@@ -101,7 +101,6 @@ test('choosing recent purchase B after entering older purchase A applies the ₹
         label: 'Refund',
         day: DEMO_DATE,
       },
-      ledger,
       {
         ...entryDefaults(req, data),
         mode: req.entryKind,
@@ -225,7 +224,7 @@ test('conflicting original-purchase references reject in every linked entry mapp
   for (const mode of ['refund', 'cashback', 'card-payment', 'settle-in', 'settle-out'] as const) {
     const req = { kind: 'entry', entryKind: mode, account: 'card' } as const
     await assert.rejects(
-      entryCommand(conflicting, base, ledger, {
+      entryCommand(conflicting, base, {
         ...entryDefaults(req, data),
         mode,
         automaticLabel: false,

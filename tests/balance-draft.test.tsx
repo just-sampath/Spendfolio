@@ -93,7 +93,6 @@ test('an Income account draft cannot redirect a confirmed ₹150 adjustment from
   const { command, attachment } = await entryCommand(
     f,
     { operation: 'balance-draft-entry', record: 'balance-draft-record', label: 'Synthetic adjustment', day: DEMO_DATE },
-    ledger,
     {
       ...entryDefaults(req, data),
       mode: req.entryKind,

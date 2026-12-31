@@ -11,7 +11,7 @@ import type {
   Reversed,
   Rollup,
 } from '../domain/model'
-import { sameImportPeriod, specialStatementRow, statementImportId } from '../domain/statement-import'
+import { sameImportPeriod, statementImportId } from '../domain/statement-import'
 import type { StatementImport } from '../domain/statement-import'
 import { canonical, must, sum, today } from '../domain/math'
 import { cardDelta } from '../domain/statements'
@@ -22,10 +22,9 @@ import {
   movementEvidence,
   overlaps,
   reduceReview,
-  replayRecordedReviewChild,
+  reviewChild,
   reviewId,
   sameCycle,
-  sourceRow,
   targetBill,
   targetEntry,
   validateMovement,
@@ -34,7 +33,6 @@ import {
 import { dayDistance } from '../domain/statement-rows'
 import type { StatementReconciliation, StatementReviewCommand } from '../domain/statement-reconciliation'
 import { reviewEmiActual, reviewLineage } from '../domain/statement-reconciliation-work'
-import { planWrite } from '../domain/ledger'
 import { expandedCommands, planOperation } from '../domain/journal-operations'
 import { planStatementSession } from '../domain/statement-session'
 import { referenceTerms, term } from './references'
@@ -47,52 +45,6 @@ interface Event<T> {
 }
 type BillCommand = Extract<Command, { type: 'statement' | 'statement-withdraw' }>
 type Linked = Pick<Reader, 'document' | 'entry'>
-/** A fixed historic purchase shape had no issuer provenance bit. Verify every
- * financial field and only recognize old counter-movement audits here, never
- * in live matching or posting. Missing provenance must not authorize moving
- * an actual installment to a different journal date. */
-function historicalCounterMovement(
-  source: StatementImport,
-  review: StatementReviewCommand,
-  saved: Command | undefined,
-) {
-  const a = review.action
-  if (
-    a.type !== 'post' ||
-    a.posting.kind !== 'purchase' ||
-    saved?.type !== 'purchase' ||
-    saved.issuerImport !== undefined ||
-    a.rows.length !== 1 ||
-    a.rows[0].component !== undefined
-  )
-    return false
-  const row = sourceRow(source, a.rows[0].row),
-    p = a.posting
-  if (
-    row.kind !== 'purchase' ||
-    row.direction !== 'charge' ||
-    !specialStatementRow(row) ||
-    p.day !== row.day ||
-    p.day > review.day ||
-    p.category === 'fees' ||
-    Object.keys(p).some((k) => !['kind', 'day', 'time', 'label', 'category', 'shares', 'project'].includes(k))
-  )
-    return false
-  const prior: Command = {
-    type: 'purchase',
-    id: review.id + ':posting',
-    day: p.day,
-    time: p.time,
-    manual: true,
-    label: p.label.trim(),
-    funding: [{ account: source.card, amount: row.amount }],
-    category: p.category,
-    shares: p.shares ?? [],
-    ...(p.project ? { project: p.project } : {}),
-  }
-  return canonical(prior) === canonical(saved)
-}
-
 /** Authenticate current review documents by replaying their compact decision
  * history, and validate the actual movements, statement witnesses, and CAS
  * children independently. Live amounts/row status are never trusted from a backup. */
@@ -230,8 +182,7 @@ export class ReviewIntegrity {
       )
       validateReviewCommand(c, s, old)
       const child = this.children.get(c.id) ?? [],
-        historic = child.length === 1 && historicalCounterMovement(s, c, child[0].command)
-      const expected = historic ? child[0].command : replayRecordedReviewChild(s, old, c)
+        expected = reviewChild(s, old, c)
       need(
         expected
           ? child.length === 1 && child[0].revision === revision && canonical(child[0].command) === canonical(expected)
@@ -558,46 +509,9 @@ export async function verifyStatementSessions(
       patch = planned.patch
       steps = planned.steps
     } else {
-      const staged =
-        c.type === 'statement-review' &&
-        c.action.type === 'post' &&
-        c.action.posting.kind === 'purchase' &&
-        saved.length === 1
-          ? await replay.document<StatementImport>(c.importId)
-          : undefined
-      const savedCommand = saved[0]?.command
-      const previous = staged ? await replay.document<StatementReconciliation>(reviewId(staged.id)) : undefined
-      if (
-        staged &&
-        previous &&
-        !staged.discarded &&
-        c.type === 'statement-review' &&
-        c.action.type === 'post' &&
-        savedCommand &&
-        historicalCounterMovement(staged, c, savedCommand)
-      ) {
-        validateReviewCommand(c, staged, previous)
-        const rows = new Set(c.action.rows.map((x) => x.row))
-        need(
-          !previous.decisions.some((d) => isReviewLink(d) && d.rows.some((ref) => rows.has(ref.row))),
-          'An archived counter-movement would replace a prior live decision.',
-        )
-        for (const origin of previous.origins)
-          if (origin.rows.some((row) => rows.has(row)))
-            need(
-              !(await reviewLineage(replay, origin.entry)).current,
-              'An archived counter-movement duplicated an existing posting.',
-            )
-        patch = await planWrite(replay, savedCommand)
-        must(patch.entry, 'Book integrity: A historical purchase has no actual posting. Nothing was replaced.')
-        validateMovement(staged, c.action.rows, c.action.posting.kind, patch.entry)
-        patch.docs.push(reduceReview(staged, previous, c, movementEvidence(patch.entry, staged.card)))
-        steps = [{ command: savedCommand, parent: c.id }]
-      } else {
-        const expanded = await expandedCommands(replay, c)
-        patch = await planOperation(replay, c, expanded)
-        steps = expanded.map((command) => ({ command, parent: c.id }))
-      }
+      const expanded = await expandedCommands(replay, c)
+      patch = await planOperation(replay, c, expanded)
+      steps = expanded.map((command) => ({ command, parent: c.id }))
     }
     const savedById = new Map(saved.map((s) => [s.command!.id, s]))
     need(

@@ -16,7 +16,6 @@ import type {
 } from './model'
 import { must, validDay, label, key, today } from './math'
 import { assertStatementCheckpoints } from './ledger/checkpoints'
-import { occurrencePaid } from './ledger/renewals'
 import { planWrite } from './ledger'
 import { undoable } from './ledger/kinds'
 import { live, paidCard } from './statements'
@@ -204,7 +203,7 @@ async function replay(r: Reader, id: Id, deleted: Entry): Promise<Command> {
       if (entry.nextCycle?.length) command.nextCycle = entry.nextCycle
       else delete command.nextCycle
       if (command.subscription || command.holding) {
-        const due = occurrencePaid(entry, original)?.due
+        const due = entry.occurrence?.due
         command.pastRenewal = true
         if (command.subscription) command.subscriptionDue = due
         else command.holdingDue = due

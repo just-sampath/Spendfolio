@@ -1401,10 +1401,9 @@ export async function validateIntegrity(
   }
   need(hidden.size === deletions.size * 2, 'A hidden entry has no deletion record.')
   for (const s of claims.values()) {
-    const q = s.q // An earlier version accepted a plan on a corrected purchase. The postings balance,
-    // so that book still opens; new ones are refused.
+    const q = s.q
     need(
-      !q.reversed || (!q.refunded && !q.cashback && q.shares.every((s) => !s.settled)),
+      !q.reversed || (!q.refunded && !q.cashback && !q.plans.length && q.shares.every((s) => !s.settled)),
       'A reversal cannot erase a dependent purchase or settled share.',
     )
     need(
@@ -2167,11 +2166,12 @@ export async function validateIntegrity(
     if (x.undo) need(next === 0, 'Issuer rounding cancellation did not remove the previous net amount.')
     roundingNet.set(key, next)
   }
-  // Old, over-rounded books remain restorable so the user can correct them;
-  // never let a declared adjustment differ from the actual source postings.
   for (const d of bills.values()) {
     const expected = roundingNet.get(canonical([d.id, d.close])) ?? 0
-    need(expected === (d.roundingDelta ?? 0), 'Issuer rounding does not agree with its audit postings.')
+    need(
+      Math.abs(expected) <= 100 && expected === (d.roundingDelta ?? 0),
+      'Issuer rounding does not agree with its audit postings.',
+    )
   }
   for (const [id, a] of linkAudits) {
     need(

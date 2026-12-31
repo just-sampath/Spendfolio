@@ -530,24 +530,8 @@ export function reviewChild(
   previous: StatementReconciliation | undefined,
   cmd: StatementReviewCommand,
 ): Command | undefined {
-  if (cmd.action.type === 'post') requireSupportedRows(source, cmd.action.rows, cmd.action.posting.kind)
-  return deriveReviewChild(source, previous, cmd)
-}
-/** Reproduce an already recorded child exactly. This is only for authenticated
- * audit replay, not permission to create or trust a new live match. */
-export function replayRecordedReviewChild(
-  source: StatementImport,
-  previous: StatementReconciliation | undefined,
-  cmd: StatementReviewCommand,
-): Command | undefined {
-  return deriveReviewChild(source, previous, cmd)
-}
-function deriveReviewChild(
-  source: StatementImport,
-  previous: StatementReconciliation | undefined,
-  cmd: StatementReviewCommand,
-): Command | undefined {
   const a = cmd.action
+  if (a.type === 'post') requireSupportedRows(source, a.rows, a.posting.kind)
   if (a.type === 'record-bill') {
     const id = targetBill(cmd)!,
       name = issuerNames[source.data.issuer] + ' · ' + previous!.cycle.close

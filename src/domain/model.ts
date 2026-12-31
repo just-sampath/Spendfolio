@@ -320,7 +320,7 @@ export interface Obligation {
   source: Id
   day: Day
   label: string
-  kind: 'share' | 'lend' | 'borrow' | 'opening' | 'adjustment' | 'legacy'
+  kind: 'share' | 'lend' | 'borrow' | 'opening' | 'adjustment'
   original: Paise
   remaining: Paise
   purchase?: Id

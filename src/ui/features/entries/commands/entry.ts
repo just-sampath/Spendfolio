@@ -2,7 +2,7 @@ import { hasFormRowCount } from '../../../shared/form-data'
 import { checkEditorSubmission, entryField, refundShareField } from '../field-contract'
 import type { Command, Entry, Claim, SimpleCommand, Statement, Subscription, Holding } from '../../../../domain/model'
 import { must, parseMoney, sum } from '../../../../domain/math'
-import { occurrencePaid, renewalDue } from '../../../../domain/ledger/renewals'
+import { renewalDue } from '../../../../domain/ledger/renewals'
 import type { FormBase } from './meta'
 import { entryMeta } from './meta'
 import type { formMeta } from './meta'
@@ -16,7 +16,6 @@ import {
   readReceipt,
   readLinkedPurchase,
 } from './read'
-import type { Ledger } from '../../../../data/repository'
 import type { EntryMode } from '../../../shared/types'
 
 export const inPrintedBill = 'in-printed-bill'
@@ -51,12 +50,7 @@ interface CreditChoices {
   manualRefund: boolean
 }
 
-async function purchaseCommand(
-  f: FormData,
-  m: PostingMeta,
-  reader: Pick<Ledger, 'recorded'>,
-  choices: PurchaseChoices,
-): Promise<Command> {
+function purchaseCommand(f: FormData, m: PostingMeta, choices: PurchaseChoices): Command {
   const { sub, insurance, renewed, dup, useReward, discount, rewardCard, rewardPoints } = choices
   const gross = amount(f, entryField.amount),
     net = useReward ? gross - (discount ?? NaN) : gross
@@ -82,11 +76,9 @@ async function purchaseCommand(
     return { person, amount: parseMoney(portions[index]) }
   })
   // A corrected renewal pays the date it paid before, unless a later one was recorded since.
-  const schedule = sub ?? insurance,
-    before = renewed && dup && !dup.occurrence ? await reader.recorded(dup.id) : undefined
-  const again =
-      renewed && dup && schedule && !(sub && sub.status !== 'active') ? renewalDue(dup, schedule, before) : undefined,
-    due = renewed ? (again ?? (dup && occurrencePaid(dup, before)?.due)) : schedule?.next
+  const schedule = sub ?? insurance
+  const again = renewed && dup && schedule && !(sub && sub.status !== 'active') ? renewalDue(dup, schedule) : undefined,
+    due = renewed ? (again ?? dup?.occurrence?.due) : schedule?.next
   const nextCycle = values(f, entryField.nextCycle).filter((card) => funding.some((x) => x.account === card))
   return {
     ...m,
@@ -211,7 +203,6 @@ function correction(command: Command, base: ReturnType<typeof formMeta>, origina
 export async function entryCommand(
   f: FormData,
   base: FormBase,
-  reader: Pick<Ledger, 'recorded'>,
   choices: PurchaseChoices &
     CreditChoices & {
       mode: EntryMode
@@ -233,7 +224,7 @@ export async function entryCommand(
   let command: Command
   switch (mode) {
     case 'purchase':
-      command = await purchaseCommand(f, m, reader, choices)
+      command = purchaseCommand(f, m, choices)
       break
     case 'income':
     case 'refund':

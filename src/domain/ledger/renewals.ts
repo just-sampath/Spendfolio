@@ -1,4 +1,4 @@
-import type { Command, Entry, Id, Subscription, Deletion, Holding, Day } from '../model'
+import type { Entry, Id, Subscription, Deletion, Holding, Day } from '../model'
 import { addMonths, dueDay, must } from '../math'
 import type { Write } from './write'
 
@@ -11,26 +11,19 @@ const keepDay = (d: Subscription | Holding, day: number) => {
 /** The due date that follows one, on the schedule's own rhythm. */
 const dueAfter = (d: Subscription | Holding, due: Day): Day | undefined =>
   monthsBetween(d) ? addMonths(due, monthsBetween(d), dueDay(due, d.anchorDay)) : undefined
-/** Which due date a renewal paid. Entries from an earlier version kept it only in
- * the command that recorded them. */
-export const occurrencePaid = (paid: Entry, command?: Command): Entry['occurrence'] => {
-  const due =
-    paid.occurrence?.due ?? (command?.type === 'purchase' ? (command.subscriptionDue ?? command.holdingDue) : undefined)
-  return paid.occurrence ?? (due ? { due } : undefined)
-}
 /** The date that becomes due again when this renewal or premium is taken back.
- * Undefined when a later one was recorded since, so the schedule stays as it is. */
-export function renewalDue(paid: Entry, d: Subscription | Holding, command?: Command): Day | undefined {
-  const occurrence = occurrencePaid(paid, command)
-  if (d.lastPaid !== paid.day) return undefined
-  if (occurrence) return d.next === (occurrence.next ?? dueAfter(d, occurrence.due)) ? occurrence.due : undefined
-  return d.next && monthsBetween(d) ? addMonths(d.next, -monthsBetween(d), dueDay(d.next, d.anchorDay)) : paid.day
+ * Undefined when it paid no due date, or a later one was recorded since, so the
+ * schedule stays as it is. */
+export function renewalDue(paid: Entry, d: Subscription | Holding): Day | undefined {
+  const occurrence = paid.occurrence
+  if (!occurrence || d.lastPaid !== paid.day) return undefined
+  return d.next === (occurrence.next ?? dueAfter(d, occurrence.due)) ? occurrence.due : undefined
 }
 /** Taking back the latest renewal makes that date due again. An older one leaves
  * the schedule where it is. */
 export const rewindRenewal = async (write: Write, original: Entry, reversal: Entry) => {
   const d = await requireRecurring(write, original.linked!),
-    due = renewalDue(original, d, original.occurrence ? undefined : await write.reader.recorded?.(original.id))
+    due = renewalDue(original, d)
   if (!due) return
   const day = dueDay(due, d.anchorDay)
   d.next = due

@@ -134,7 +134,6 @@ test('a draft moved between entry types and card closing dates cannot move the w
       day: DEMO_DATE,
       label: 'Synthetic split',
     },
-    ledger,
     {
       ...entryDefaults(req, data),
       mode: req.entryKind,

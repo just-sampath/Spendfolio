@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { bill, Book, cardBook, emi, pay, spend } from './support/book'
 import { figures } from './support/figures'
 import { remainingBill } from '../src/domain/math'
-import type { Claim, Deletion, Subscription } from '../src/domain/model'
+import type { Claim, Deletion, Plan, Statement, Subscription } from '../src/domain/model'
 
 const DAY='2026-12-20'
 const remove=(b:Book,entry:string,id='delete-'+entry)=>b.run({id,type:'delete',day:DAY,entry})
@@ -105,11 +105,10 @@ test('deleting a renewal moves only its own due date, and any order of restoring
   const c=await subscribed('paused');await c.run({id:'fix',type:'correct',day:DAY,entry:'dec',replacement:{id:'fix:corrected',day:'2026-12-15',label:'Assistant',...spend(400_00),category:'tools',subscription:'sub',subscriptionDue:'2026-12-05',pastRenewal:true}})
   assert.equal((await sub(c)).next,'2027-01-05');await c.restorable()
 })
-test('a renewal saved by the earlier version without its due date is told apart by its command',async()=>{
-  const b=await subscribed('active','2026-12-12')
-  for(const id of ['oct','nov','dec']){const {occurrence:_occurrence,...e}=(await b.ledger.entry(id))!;await b.adapter.compareAndWrite(await b.adapter.revision(),[{store:'entries',id,value:e,bucket:e.day.slice(0,7),order:e.day.slice(-2)+':'+id}])}
-  await remove(b,'oct');assert.equal((await sub(b)).next,'2027-01-05');await restore(b,'oct');assert.equal((await sub(b)).next,'2027-01-05')
-  await remove(b,'dec');assert.equal((await sub(b)).next,'2026-12-05');await restore(b,'dec');assert.equal((await sub(b)).next,'2027-01-05')
+test('a renewal that paid no due date leaves the schedule alone when it is deleted and restored',async()=>{
+  const b=await subscribed();await b.run({id:'extra',...spend(100_00),day:'2026-12-15',category:'tools',subscription:'sub',pastRenewal:true})
+  assert.equal((await b.ledger.entry('extra'))!.occurrence,undefined)
+  await remove(b,'extra');assert.equal((await sub(b)).next,'2027-01-05');await restore(b,'extra');assert.equal((await sub(b)).next,'2027-01-05');await b.restorable()
 })
 test('points and categories come back as they were spent, after a new rate or an archived category',async()=>{
   const b=await cardBook(),program=(value:number)=>({type:'reward-program',program:{type:'reward-program',id:'reward-program:card',card:'card',name:'Points',checkout:{points:4,value}}})
@@ -146,4 +145,22 @@ test('restore uses the recorded action day: day 31 makes no changes, and day 30 
   assert.equal(await book.balance('card'),-9553)
   assert.deepEqual(figures(book),before)
   await book.restorable()
+})
+
+test('a backup is refused when a deleted purchase still has a repayment plan',async()=>{
+  const b=await cardBook();await b.run({id:'phone',...spend(6000_00),day:'2026-11-05'});await b.run(emi('p','phone',6000_00,2))
+  await b.run({type:'plan-cancel',day:DAY,plan:'p'});await remove(b,'phone');await b.restorable()
+  const docs=b.adapter.records.get('documents')!
+  delete (docs.get('p') as Plan).cancelled;(docs.get('phone') as Claim).plans=['p']
+  await assert.rejects(b.restorable(),/reversal cannot erase a dependent purchase/)
+})
+test('a backup is refused when a bill’s rounding adds up to more than one rupee',async()=>{
+  const b=await cardBook();await b.run(spend(100_00));await b.run(bill(100_90,{rounding:true}));await b.restorable()
+  const docs=b.adapter.records.get('documents')!,saved=()=>docs.get('bill') as Statement
+  // Hide the first adjustment from the app, so that it posts a second one on top.
+  const current=await b.bill();delete current.roundingDelta;delete current.roundingEntry
+  await b.adapter.compareAndWrite(await b.adapter.revision(),[{store:'documents',id:'bill',value:current,bucket:'statement',order:'bill'}])
+  await b.run(bill(101_80,{rounding:true}));assert.equal(saved().roundingDelta,90)
+  saved().roundingDelta=180
+  await assert.rejects(b.restorable(),/Issuer rounding does not agree/)
 })

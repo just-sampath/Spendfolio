@@ -286,22 +286,26 @@ export function useEntryController({
         requireBalanceAccount(mode, balance.balanceAccount, f)
         if (['refund', 'cashback', 'card-payment', 'settle-in', 'settle-out'].includes(mode))
           requirePurchaseSelection(f, sources.purchaseLink, req.purchase)
-        const { command, attachment } = await entryCommand(f, { ...base, day: formDate }, p.ledger, {
-          ...defaults,
-          mode,
-          automaticLabel,
-          correct: req.action === 'correct',
-          obligation: req.obligation,
-          purchase: req.purchase,
-          statements: data.statements,
-          claim,
-          refundReady,
-          manualRefund,
-          useReward,
-          discount,
-          rewardCard,
-          rewardPoints,
-        })
+        const { command, attachment } = await entryCommand(
+          f,
+          { ...base, day: formDate },
+          {
+            ...defaults,
+            mode,
+            automaticLabel,
+            correct: req.action === 'correct',
+            obligation: req.obligation,
+            purchase: req.purchase,
+            statements: data.statements,
+            claim,
+            refundReady,
+            manualRefund,
+            useReward,
+            discount,
+            rewardCard,
+            rewardPoints,
+          },
+        )
         await p.ledger.command(command, attachment)
       },
       () => after(mode === 'amend' ? 'Entry details saved' : 'Entry recorded'),

@@ -85,7 +85,6 @@ async function saveExpense(p: ScreenProps, markup: string, title: string, note: 
   const { command, attachment } = await entryCommand(
     f,
     { operation, record: operation + ':record', day: DEMO_DATE, label: 'Expense' },
-    p.ledger,
     {
       ...entryDefaults(req, p.data),
       mode: 'purchase',

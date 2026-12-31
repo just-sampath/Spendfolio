@@ -144,7 +144,7 @@ test('rendered purchase saves ₹600 own, ₹400 owed and the note from a ₹1,0
     'share-value': '400.00',
   })
   const before = (await p.ledger.document<Account>('mira'))!.balance
-  const entry = await save(p, await entryCommand(data, base, p.ledger, entryOptions(p, req)), {
+  const entry = await save(p, await entryCommand(data, base, entryOptions(p, req)), {
     type: 'purchase',
     day: '2026-11-30',
     time,
@@ -166,7 +166,7 @@ test('one everyday note supplies the journal label without losing complete detai
   const note = 'A'.repeat(99) + '🪴 after a long first line\nSecond line of the actual note'
   const data = readControls(p, req, { amount: '91.37', category: 'food', time, note, merchant: 'Distinct merchant' })
   assert.equal(data.get(entryField.title), '')
-  const entry = await save(p, await entryCommand(data, base, p.ledger, entryOptions(p, req)), {
+  const entry = await save(p, await entryCommand(data, base, entryOptions(p, req)), {
     type: 'purchase',
     label: 'A'.repeat(99),
     note,
@@ -180,7 +180,7 @@ test('an intentionally blank everyday note is valid and falls back to the entry 
   const p = await workspace()
   const req: EntryRequest = { kind: 'entry', entryKind: 'income', account: 'main' }
   const data = readControls(p, req, { amount: '7.01', time })
-  const entry = await save(p, await entryCommand(data, base, p.ledger, entryOptions(p, req)), {
+  const entry = await save(p, await entryCommand(data, base, entryOptions(p, req)), {
     type: 'income', label: base.label, amount: 701, note: undefined,
   })
   assert.equal(entry?.amount, 701)
@@ -231,7 +231,7 @@ test('drifted note, missing or mismatched split fields cannot post a partial pur
   const revision = await p.ledger.adapter.revision()
   for (const malformed of changes) {
     await assert.rejects(async () => {
-      const { command, attachment } = await entryCommand(malformed, base, p.ledger, entryOptions(p, req))
+      const { command, attachment } = await entryCommand(malformed, base, entryOptions(p, req))
       await p.ledger.command(command, attachment)
     }, /fields do not match|matching share amount|Complete every funding/)
     assert.equal(await p.ledger.adapter.revision(), revision)
@@ -251,7 +251,7 @@ test('date-bearing editors reject lost, empty or impossible dates rather than us
   const req: EntryRequest = { kind: 'entry', entryKind: 'purchase', account: account.id }
   const scenarios: { name: string; data: FormData; prepare: (data: FormData) => unknown; timed?: boolean; titled?: boolean }[] = [
     { name: 'entry', data: readControls(p, req, { title: 'Receipt', time, amount: '13.02', category: 'food' }),
-      prepare: (data) => entryCommand(data, base, p.ledger, entryOptions(p, req)), timed: true },
+      prepare: (data) => entryCommand(data, base, entryOptions(p, req)), timed: true },
     { name: 'account opening', data: readControls(p, { kind: 'account' }, { title: 'New account', time, opening: '123.07' }),
       prepare: (data) => accountCommand(data, base, 'bank'), timed: true },
     { name: 'reward points', data: readControls(p, { kind: 'rewards', account: 'card' }, {points:'2'}),
@@ -336,10 +336,10 @@ test('required numeric or text controls cannot silently become zero or a generic
   const req: EntryRequest = {kind:'entry',entryKind:'income',account:'main'}
   const data = readControls(p, req, {amount:'7.32',time,note:'Saved exact note'})
   data.delete(entryField.note)
-  await assert.rejects(entryCommand(data, base, p.ledger, entryOptions(p, req)), /note field is missing/)
+  await assert.rejects(entryCommand(data, base, entryOptions(p, req)), /note field is missing/)
   data.set(entryField.note,'Saved exact note')
   data.delete(entryField.title)
-  await assert.rejects(entryCommand(data, base, p.ledger, entryOptions(p, req)), /entry description/)
+  await assert.rejects(entryCommand(data, base, entryOptions(p, req)), /entry description/)
   const cardPlan = p.data.plans.find((x) => x.id === 'display-emi')!
   const rows = cardPlan.installments.filter((x) => !x.actual)
   const requote = readControls(p,{kind:'requote',id:cardPlan.id})
@@ -483,10 +483,10 @@ for (const [mode, entryCase] of Object.entries(entryCases) as [EntryMode, EntryC
     if (amountField) {
       const typed = data.get(amountField)!
       data.set(amountField, '')
-      await assert.rejects(entryCommand(data, base, ledger, entryOptions(p, req, claim)), /rupees/)
+      await assert.rejects(entryCommand(data, base, entryOptions(p, req, claim)), /rupees/)
       data.set(amountField, typed)
     } else assert.ok(mode === 'reversal' || mode === 'amend', mode + ' needs an amount')
-    const entry = await save(p, await entryCommand(data, base, ledger, entryOptions(p, req, claim)), {
+    const entry = await save(p, await entryCommand(data, base, entryOptions(p, req, claim)), {
       type: mode,
       time,
       ...entryCase.expected,
@@ -874,7 +874,7 @@ test('a purchase with no saved friends submits an explicit zero share count', as
   const req: EntryRequest = { kind: 'entry', entryKind: 'purchase', account: 'main' }
   const data = readControls(solo, req, { title: 'Coffee', amount: '172.09', time, category: 'food' })
   assert.equal(data.get(entryField.shareCount), '0')
-  const entry = await save(p, await entryCommand(data, base, p.ledger, entryOptions(p, req)), {
+  const entry = await save(p, await entryCommand(data, base, entryOptions(p, req)), {
     type: 'purchase',
     shares: [],
     funding: [{ account: 'main', amount: 17209 }],
@@ -891,14 +891,14 @@ test('a card payment cannot silently lose both fields of an entire funding row',
   split.set(entryField.fundCount, '2')
   split.append(entryField.fundAccount, 'cash')
   split.append(entryField.fundValue, '122.09')
-  const { command } = await entryCommand(split, base, p.ledger, entryOptions(p, req))
+  const { command } = await entryCommand(split, base, entryOptions(p, req))
   assert.equal(command.type, 'card-payment')
   assert.deepEqual(command.funding, [
     { account: 'main', amount: 90051 },
     { account: 'cash', amount: 12209 },
   ])
   data.set(entryField.fundCount, '2')
-  await assert.rejects(entryCommand(data, base, p.ledger, entryOptions(p, req)), /Complete every funding/)
+  await assert.rejects(entryCommand(data, base, entryOptions(p, req)), /Complete every funding/)
 })
 
 test('manual EMI bill and close distinguish missing components from confirmed blank and zero', async () => {
@@ -999,7 +999,7 @@ test('unused category, schedule and refund row keys are rejected rather than ign
   const refund = readControls(p, req, { title: 'Refund', amount: '10', time })
   const claim = await p.ledger.document<Claim>('stand')
   refund.set(refundShareField('not-a-purchase-share'), '5.50')
-  await assert.rejects(entryCommand(refund, base, p.ledger, entryOptions(p, req, claim)), /fields do not match/)
+  await assert.rejects(entryCommand(refund, base, entryOptions(p, req, claim)), /fields do not match/)
 })
 
 test('entry editor amount feedback preserves normal, signed, and absolute-zero input rules', () => {
