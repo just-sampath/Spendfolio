@@ -6,7 +6,7 @@
 }
 .fast-entry-modal .modal-inner {display:flex;flex-direction:column;max-height:inherit;min-height:0}
 .fast-entry-modal .modal-head {flex:none}
-.fast-entry-modal .modal-head h2 {font:760 clamp(1.28rem,2.6vw,1.75rem)/1.12 var(--text);letter-spacing:-.025em}
+.fast-entry-modal .modal-head h2 {font:var(--weight-semibold) var(--type-panel-heading)/1.12 var(--text);letter-spacing:-.025em}
 .fast-entry {display:flex;flex-direction:column;min-height:0;overflow:hidden;padding:0}
 .fast-entry>.entry-tape {
   container-type:inline-size;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
@@ -22,21 +22,21 @@
 .fast-entry .entry-type:has(.entry-type-menu[open])>.segmented {grid-column:1/-1}
 .entry-type-options {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-sm)}
 .entry-type-options fieldset {display:flex;flex-direction:column;gap:5px;min-width:0;padding:0;border:0;margin:0}
-.entry-type-options legend {font-size:.75rem;font-weight:730;color:var(--muted);margin-bottom:4px}
+.entry-type-options legend {font-size:var(--type-caption);font-weight:var(--weight-semibold);color:var(--muted);margin-bottom:4px}
 .entry-type-options button {text-align:left;overflow-wrap:anywhere}
 .fast-entry .fast-amount {
   padding:var(--space-md);margin:0;min-width:0;
   background:var(--well);border:1px solid var(--line);border-radius:var(--corner-panel);
 }
 .fast-amount .field {position:relative;gap:3px}
-.fast-amount .field>span {font-size:.77rem;color:var(--soft-ink);font-weight:720}
-.fast-amount .field::after {content:"₹";position:absolute;left:2px;top:27px;pointer-events:none;font:730 1.75rem/1 var(--figures);color:var(--muted)}
+.fast-amount .field>span {font-size:var(--type-caption);color:var(--soft-ink);font-weight:var(--weight-semibold)}
+.fast-amount .field::after {content:"₹";position:absolute;left:2px;top:27px;pointer-events:none;font:var(--weight-semibold) var(--type-page-heading)/1 var(--figures);color:var(--muted)}
 .fast-amount input {
   background:transparent;border:0;border-radius:var(--corner-small);min-height:58px;width:100%;
-  padding:2px 3px 3px 34px;text-align:right;font:760 clamp(2.15rem,8vw,3.35rem)/1.1 var(--figures);
+  padding:2px 3px 3px 34px;text-align:right;font:var(--weight-display) var(--type-display)/1.1 var(--figures);
   letter-spacing:-.025em;font-variant-numeric:tabular-nums;
 }
-.fast-amount input::placeholder {color:var(--muted);opacity:.75;font-weight:500}
+.fast-amount input::placeholder {color:var(--muted);opacity:.75;font-weight:var(--weight-semibold)}
 .fast-amount input:focus-visible {outline-offset:1px}
 .fast-amount input[aria-invalid=true] {background:var(--error-bg);box-shadow:inset 0 -2px var(--error)}
 .fast-entry .entry-primary-fields {min-width:0}
@@ -49,7 +49,7 @@
 .fast-entry .entry-primary-fields>.field:only-child>small {grid-column:2}
 .fast-entry .fast-funding {border:0;background:transparent;padding:0;gap:3px}
 .fast-entry .fast-funding .form-set-head {min-height:44px}
-.fast-entry .fast-funding .form-set-head>span {font-weight:740}
+.fast-entry .fast-funding .form-set-head>span {font-weight:var(--weight-semibold)}
 .fast-entry .fast-funding .form-set-head .text-button {min-height:44px;padding:0 3px}
 .fast-entry .fast-funding:has(.single-fund)>small {display:none}
 .fast-entry .repeat-row.single-fund {grid-template-columns:1fr;margin-top:0}
@@ -59,21 +59,21 @@
 .fast-entry .entry-switches {display:flex;align-items:center;gap:var(--space-sm);min-width:0;padding-top:1px}
 .entry-switches>button {flex:none}
 .fast-entry .pick-template {display:flex;gap:6px;flex-wrap:nowrap;overflow:auto;min-width:0;scrollbar-width:thin;padding:1px 0 4px}
-.fast-entry .pick-template .badge {flex:none;min-height:44px;border:1px solid var(--line-2);background:var(--key);color:var(--ink);border-radius:var(--corner-control);padding-inline:12px;font-size:.8rem}
+.fast-entry .pick-template .badge {flex:none;min-height:44px;border:1px solid var(--line-2);background:var(--key);color:var(--ink);border-radius:var(--corner-control);padding-inline:12px;font-size:var(--type-caption)}
 .fast-entry .pick-template .badge:enabled:hover {background:var(--well)}
 .fast-entry .form-details {background:var(--panel);border-color:var(--line);border-radius:var(--corner-control)}
 .fast-entry .form-details>summary {min-height:44px;line-height:1.35}
 .fast-entry .form-details>.form-grid {padding:5px 0 12px}
 .fast-entry .fast-details .form-set {border:0;background:transparent;padding:0}
-.allocation-hint {font-size:.78rem;color:var(--sage-deep);padding-top:4px;font-weight:650;overflow-wrap:anywhere;line-height:1.45}
+.allocation-hint {font-size:var(--type-caption);color:var(--sage-deep);padding-top:4px;font-weight:var(--weight-semibold);overflow-wrap:anywhere;line-height:1.45}
 .allocation-warn {color:var(--error)}
-.field-error {margin:5px 0 1px;color:var(--error);font-size:.85rem;font-weight:690}
+.field-error {margin:5px 0 1px;color:var(--error);font-size:var(--type-body);font-weight:var(--weight-semibold)}
 .fast-entry>.notice {margin:0 12px 6px;align-self:stretch;flex:none}
 
 .temporal-heading {display:flex;align-items:center;justify-content:space-between;min-block-size:44px;gap:3px}
-.temporal-heading label {display:inline-flex;gap:5px;align-items:center;font-weight:735;color:var(--soft-ink)}
+.temporal-heading label {display:inline-flex;gap:5px;align-items:center;font-weight:var(--weight-semibold);color:var(--soft-ink)}
 .temporal-heading label svg {flex:none;color:var(--muted)}
-.temporal-shortcut {min-inline-size:44px;min-block-size:44px;color:var(--link);font-weight:700;background:transparent;border-radius:6px;padding:4px}
+.temporal-shortcut {min-inline-size:44px;min-block-size:44px;color:var(--link);font-weight:var(--weight-semibold);background:transparent;border-radius:var(--corner-small);padding:4px}
 .temporal-shortcut:hover {background:var(--well)}
 .temporal-field {gap:1px}
 .temporal-field input {width:100%;font-variant-numeric:tabular-nums}
@@ -86,17 +86,17 @@
   padding:var(--space-sm) var(--space-lg) max(11px,env(safe-area-inset-bottom));
   background:var(--deck);border-top:1px solid var(--line-2);border-radius:0;
 }
-.fast-entry .modal-foot .button.primary {min-width:0;max-width:100%;font-size:.92rem;overflow-wrap:anywhere}
+.fast-entry .modal-foot .button.primary {min-width:0;max-width:100%;font-size:var(--type-body);overflow-wrap:anywhere}
 .fast-entry .modal-foot .save-actions {display:flex;align-items:stretch;gap:var(--space-sm);width:100%}
 .fast-entry .modal-foot .save-actions>.primary {flex:1}
 .fast-entry .modal-foot .save-actions>p {display:none}
 .fast-entry .calculator-deck {display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-sm)}
 .entry-keypad-actions {display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
-.entry-keypad-actions button {min-height:44px;font-size:.78rem;background:transparent}
+.entry-keypad-actions button {min-height:44px;font-size:var(--type-caption);background:transparent}
 .calculator-keys {display:grid;min-width:0;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(48px,.72fr);gap:6px}
 .calculator-keys .button {
   padding:0;min-width:0;min-height:44px;background:var(--panel);
-  font:740 1.42rem/1.05 var(--figures);
+  font:var(--weight-display) var(--type-panel-heading)/1.05 var(--figures);
   border-color:var(--line-2);box-shadow:0 1px 0 var(--edge);border-radius:var(--corner-control);
 }
 .calculator-keys button:enabled:active {box-shadow:none}
@@ -106,7 +106,7 @@
   .fast-entry .entry-type {grid-template-columns:minmax(0,1fr)}
   .entry-type-menu {min-width:0}
   .entry-type-options {grid-template-columns:repeat(2,minmax(0,1fr))}
-  .fast-entry .fast-amount input {font-size:clamp(2.15rem,9vw,2.85rem)}
+  .fast-entry .fast-amount input {font-size:var(--type-display)}
   .fast-entry .repeat-row {grid-template-columns:minmax(0,1.35fr) minmax(75px,.8fr) auto}
   .fast-entry .repeat-row.single-fund {grid-template-columns:1fr}
 }
@@ -137,11 +137,11 @@
   }
   .fast-entry-modal .modal-inner {height:100%}
   .fast-entry-modal .modal-head {min-height:54px;padding:max(6px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 6px max(12px,env(safe-area-inset-left))}
-  .fast-entry-modal .modal-head .eyebrow {font-size:var(--text-min)}
+  .fast-entry-modal .modal-head .eyebrow {font-size:var(--type-caption)}
   .fast-entry {flex:1}
   .fast-entry>.entry-tape {padding:10px max(12px,env(safe-area-inset-right)) 12px max(12px,env(safe-area-inset-left))}
-  .fast-entry .entry-tape :is(input,select,textarea) {font-size:max(1rem,16px)}
-  .fast-entry .entry-tape .fast-amount input {font-size:clamp(2.15rem,8.5vw,2.95rem)}
+  .fast-entry .entry-tape :is(input,select,textarea) {font-size:max(var(--type-value),var(--type-value))}
+  .fast-entry .entry-tape .fast-amount input {font-size:var(--type-display)}
   .fast-entry .modal-foot {padding-inline:max(10px,env(safe-area-inset-left)) max(10px,env(safe-area-inset-right))}
 }
 @media(max-height:540px) {
@@ -150,6 +150,6 @@
   .calculator-keys .button,.entry-keypad-actions button {min-height:40px}
 }
 @media(max-width:365px) {
-  .fast-entry .entry-type>.segmented button {font-size:.77rem}
-  .fast-entry .calculator-deck .save-actions button {padding-inline:9px;font-size:.85rem}
+  .fast-entry .entry-type>.segmented button {font-size:var(--type-caption)}
+  .fast-entry .calculator-deck .save-actions button {padding-inline:9px;font-size:var(--type-body)}
 }

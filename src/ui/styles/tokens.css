@@ -13,9 +13,15 @@
   --text:"Reddit Sans Variable","Segoe UI",system-ui,sans-serif;
   --figures:"Reddit Sans Condensed Variable",var(--text);
   --display:var(--text);
+  /* Use these roles across features. rem preserves the reader's text size.
+     Reserve display for a headline amount, not for page or record names. */
+  --type-caption:.75rem; --type-secondary:.8125rem; --type-body:.875rem;
+  --type-value:1rem; --type-panel-heading:1.25rem; --type-page-heading:1.75rem;
+  --type-display:clamp(2rem,4vw,3.25rem);
+  --weight-regular:400; --weight-medium:500; --weight-semibold:600; --weight-display:700;
   --key-time:100ms;
-  --text-min:.75rem; --field-text-min:0rem;
-  --touch-size:44px; --corner-small:7px; --corner-control:10px; --corner-panel:15px;
+  --field-text-min:0rem;
+  --touch-size:44px; --corner-small:7px; --corner-control:10px; --corner-panel:15px; --corner-pill:999px;
   --space-xs:4px; --space-sm:8px; --space-md:12px; --space-lg:16px; --space-xl:24px;
   --feature-surface:#23443b; --feature-ink:#f5fbf7; --feature-muted:#c5dfd1; --feature-line:#628276; --feature-well:#31584d; --feature-link:#f7d77c;
 }
