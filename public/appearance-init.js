@@ -1,5 +1,5 @@
 // Apply the non-financial appearance preference before paint, without inline script.
-// Keep the preference and status-bar colors aligned with src/ui/shared/appearance.ts.
+// Keep the preference and status-bar colors aligned with src/ui/shared/device/appearance.ts.
 (() => {
   let saved
   try {

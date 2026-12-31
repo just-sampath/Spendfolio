@@ -4,7 +4,7 @@ import { fmt } from '../../../domain/core/math'
 import { openShare } from '../../../domain/ledger/obligations'
 import { Badge, Money } from '../../shared/components/panels'
 import { ReadNotice, useRead } from '../../shared/components/reading'
-import type { ScreenProps } from '../../shared/types'
+import type { ScreenProps } from '../../shared/core/types'
 import { Button } from '../../shared/components/button'
 
 export function PlanParticipants({

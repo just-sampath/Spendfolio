@@ -2,7 +2,7 @@ import { ChevronDown, CreditCard, PiggyBank, Users, Wallet } from 'lucide-react'
 import { balances } from '../../../data/core/queries'
 import { sum } from '../../../domain/core/math'
 import { LedgerSum, Money } from '../../shared/components/panels'
-import type { ScreenProps } from '../../shared/types'
+import type { ScreenProps } from '../../shared/core/types'
 
 export function BalanceHero({
   accounts,

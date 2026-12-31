@@ -17,7 +17,7 @@ The offline shell caches local program and engine files, not documents or extrac
 
 ## Source contract for V3 and V4
 
-See [the domain types](../src/domain/statements/statement-import.ts), [repository](../src/data/core/repository.ts), and [PDF adapter](../src/data/statement-pdf). Keep the structured source evidence immutable. Use a separate record for reconciliation decisions and analytical provenance.
+See [the domain types](../src/domain/statements/statement-import.ts), [repository](../src/data/core/repository.ts), and [PDF adapter](../src/data/statements/statement-pdf). Keep the structured source evidence immutable. Use a separate record for reconciliation decisions and analytical provenance.
 
 | Field | Promise |
 | --- | --- |

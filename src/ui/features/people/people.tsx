@@ -5,9 +5,9 @@ import type { Obligation } from '../../../domain/core/model'
 import { dateName, fmt } from '../../../domain/core/math'
 import { Add, Empty, Money, Panel, Section } from '../../shared/components/panels'
 import { ReadNotice, useRead } from '../../shared/components/reading'
-import type { ScreenProps } from '../../shared/types'
-import { useScreenState } from '../../shared/screen-history'
-import { QueryRows } from '../entries/entry-list'
+import type { ScreenProps } from '../../shared/core/types'
+import { useScreenState } from '../../shared/core/screen-history'
+import { QueryRows } from '../entries/list/entry-list'
 import { Button } from '../../shared/components/button'
 
 const oldestFirst = (a: Obligation, b: Obligation) =>

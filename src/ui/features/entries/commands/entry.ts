@@ -1,5 +1,5 @@
-import { asks, hasFormRowCount } from '../../../shared/form-data'
-import type { SubmittedForm } from '../../../shared/form-data'
+import { asks, hasFormRowCount } from '../../../shared/forms/form-data'
+import type { SubmittedForm } from '../../../shared/forms/form-data'
 import { checkEditorSubmission, entryField, refundShareField } from '../field-contract'
 import type {
   Account,
@@ -28,7 +28,7 @@ import {
   openBills,
   nextBillCards,
 } from './read'
-import type { EntryMode } from '../../../shared/types'
+import type { EntryMode } from '../../../shared/core/types'
 
 export const inPrintedBill = 'in-printed-bill'
 /** Only its owner knows which side of the close a closing-day payment fell on. */

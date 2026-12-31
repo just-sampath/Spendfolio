@@ -2,8 +2,8 @@ import type { CardComponents, Claim } from '../../../../domain/core/model'
 import { must, parseMoney } from '../../../../domain/core/math'
 import { emiParts } from '../../../../domain/statements/statement-reconciliation'
 import type { ReviewPosting } from '../../../../domain/statements/statement-reconciliation'
-import { checkFormFields, fieldText, ticked } from '../../../shared/form-data'
-import type { SubmittedForm } from '../../../shared/form-data'
+import { checkFormFields, fieldText, ticked } from '../../../shared/forms/form-data'
+import type { SubmittedForm } from '../../../shared/forms/form-data'
 import {
   statementField as field,
   statementFundingAccount,

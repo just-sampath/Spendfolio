@@ -17,7 +17,7 @@ Bun 1.5.0 and Node 22.13 or newer. The pinned Bun version in `package.json` is c
 ```sh
 bun install --frozen-lockfile
 bun run dev                    # http://localhost:5173, then "Explore with sample data"
-bun test tests/undo.test.ts    # one test file
+bun test tests/ledger/undo.test.ts    # one test file
 bun run format                 # formats src, except CSS
 bun run check                  # types
 bun run lint
@@ -26,7 +26,7 @@ bun run test                   # all fast tests
 bun run build
 ```
 
-- Don't run a bare `bun test` across the whole repo: tests that use the browser database shim need separate processes. `bun run verify:quick tests/undo.test.ts` checks a named test file instead of the default money selection. It does not replace the final full run.
+- Don't run a bare `bun test` across the whole repo: tests that use the browser database shim need separate processes. `bun run verify:quick tests/ledger/undo.test.ts` checks a named test file instead of the default money selection. It does not replace the final full run.
 - Vite builds the app, because Bun's own bundler leaves out the background workers.
 
 ## How much to check
@@ -46,12 +46,14 @@ A new or changed money rule needs a test. Layout and wording don't. If the task 
 - `src/domain`: money rules, without React, browser storage or styles. `core` has the arithmetic and the types that nearly every file uses. The rest go by subject: `ledger` (one file for each family of commands), `statements`, `cards` and `planning`.
 - `src/data`: `core` has the vault and what reads and saves it. The rest go by subject: `integrity` (the checks on a restored book), `statements` (with the PDF reader), `cards`, `reports` and `demo`.
 - Put a new file in the folder of its subject. It goes in `core` only when nearly everything uses it.
-- `src/ui/features/<area>`: the screens, each area with its own styles. Forms go in `entries/forms`. The function that turns a form into a command goes in the area's `commands` folder.
-- `src/ui/shared`: only what two or more areas use. `src/ui/shell`: the frame, navigation and unlocking.
+- `src/ui/features/<area>`: the screens, each area with its own styles. Forms go in `entries/forms`, under their subject. The function that turns a form into a command goes in the area's `commands` folder.
+- `src/ui/shared`: only what two or more areas use. `core` has the types, labels and errors, `forms` reads and saves a form, `device` deals with the browser and the phone, and `components` has what is drawn.
+- `src/ui/shell`: the frame. `navigation`, `lock` (unlocking and locking) and `workspace` (what the open book needs), put together by `app.tsx`.
+- `tests`: one folder for each subject, like the code, with `forms` for what a form saves and `app` for everything around it. `support` and `fixtures` are shared.
 
 A feature may use `shared`, `entries` and `statements`, and no other feature. Lint checks this for relative imports only, so don't add an alias such as `@/`.
 
-To add a screen, form, command or kind of record, start with its type: `Route` or `FormRequest` in `src/ui/shared/types.ts`, `Command` or `Document` in `src/domain/core/model.ts`. `bun run check` then names the files that must handle it. Keep every list of kinds typed like this, and name the ids that a form needs.
+To add a screen, form, command or kind of record, start with its type: `Route` or `FormRequest` in `src/ui/shared/core/types.ts`, `Command` or `Document` in `src/domain/core/model.ts`. `bun run check` then names the files that must handle it. Keep every list of kinds typed like this, and name the ids that a form needs.
 
 ## Money
 
@@ -63,10 +65,10 @@ To add a screen, form, command or kind of record, start with its type: `Route` o
 ## React
 
 - Use component state, native form fields read on submit, and plain CSS. There is no router, store, or query, form or style library.
-- Read with `useRead` and `ReadNotice` (`src/ui/shared/components/reading.tsx`). Save with `useSave` (`src/ui/shared/save.ts`) or `FormShell`. Don't write loading, busy or error flags by hand.
+- Read with `useRead` and `ReadNotice` (`src/ui/shared/components/reading.tsx`). Save with `useSave` (`src/ui/shared/forms/save.ts`) or `FormShell`. Don't write loading, busy or error flags by hand.
 - A figure is read, still being read, or failed. Never show a missing one as zero, or one under another account, month, card or plan.
 - Draw every control with `src/ui/shared/components/button.tsx` and `inputs.tsx`. Lint refuses a native one anywhere else.
-- Use the feature's typed field contract for a form's controls, draft and command parser. Do not invent a literal `name` in JSX. Read the form with `submittedForm` and `asks` (`src/ui/shared/form-data.ts`), which stop the save when a control that should be there is missing. If a control is drawn only sometimes, pass `asks` the same condition. Add or update a save test when changing a control; confirm the saved ledger record, not just the submitted field. Reject incomplete repeated rows, and preserve the difference between a blank field and zero.
+- Use the feature's typed field contract for a form's controls, draft and command parser. Do not invent a literal `name` in JSX. Read the form with `submittedForm` and `asks` (`src/ui/shared/forms/form-data.ts`), which stop the save when a control that should be there is missing. If a control is drawn only sometimes, pass `asks` the same condition. Add or update a save test when changing a control; confirm the saved ledger record, not just the submitted field. Reject incomplete repeated rows, and preserve the difference between a blank field and zero.
 - For repeated amounts, bind the submitted columns to the rendered row count or exact row IDs. Test a whole missing row, not just one missing cell. A blank amount can be an intentional zero; an absent required control cannot.
 - Handle every failed read, or write down why it is safe to ignore. If a save worked and the refresh failed, say both.
 - Ask for today's date when the user acts (`todayForAction`), not when the screen was drawn. The sample book keeps its own date.

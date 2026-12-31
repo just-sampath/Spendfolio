@@ -9,17 +9,17 @@
       "count": 1
     }
   },
-  "src/ui/features/entries/editor-controls.tsx": {
+  "src/ui/features/entries/fields/editor-controls.tsx": {
     "max-lines-per-function": {
       "count": 1
     }
   },
-  "src/ui/features/entries/entry-list.tsx": {
+  "src/ui/features/entries/list/entry-list.tsx": {
     "max-lines-per-function": {
       "count": 1
     }
   },
-  "src/ui/features/entries/forms/entry-form.tsx": {
+  "src/ui/features/entries/forms/entry/entry-form.tsx": {
     "max-lines-per-function": {
       "count": 1
     }
@@ -29,52 +29,52 @@
       "count": 1
     }
   },
-  "src/ui/features/statements/bill-box.tsx": {
+  "src/ui/features/statements/review/bill-box.tsx": {
     "max-lines-per-function": {
       "count": 1
     }
   },
-  "src/ui/features/statements/bulk-missing.tsx": {
+  "src/ui/features/statements/validate/bulk-missing.tsx": {
     "max-lines-per-function": {
       "count": 1
     }
   },
-  "src/ui/features/statements/import-dialog.tsx": {
+  "src/ui/features/statements/import/import-dialog.tsx": {
     "max-lines-per-function": {
       "count": 1
     }
   },
-  "src/ui/features/statements/issuer-conversion.tsx": {
+  "src/ui/features/statements/emi/issuer-conversion.tsx": {
     "max-lines-per-function": {
       "count": 1
     }
   },
-  "src/ui/features/statements/issuer-installment.tsx": {
+  "src/ui/features/statements/emi/issuer-installment.tsx": {
     "max-lines-per-function": {
       "count": 1
     }
   },
-  "src/ui/features/statements/post-form.tsx": {
+  "src/ui/features/statements/posting/post-form.tsx": {
     "max-lines-per-function": {
       "count": 1
     }
   },
-  "src/ui/features/statements/row-editor.tsx": {
+  "src/ui/features/statements/rows/row-editor.tsx": {
     "max-lines-per-function": {
       "count": 1
     }
   },
-  "src/ui/features/statements/statement-evidence.tsx": {
+  "src/ui/features/statements/import/statement-evidence.tsx": {
     "max-lines-per-function": {
       "count": 1
     }
   },
-  "src/ui/features/statements/statement-reconciliation.tsx": {
+  "src/ui/features/statements/review/statement-reconciliation.tsx": {
     "max-lines-per-function": {
       "count": 1
     }
   },
-  "src/ui/features/statements/statement-validate.tsx": {
+  "src/ui/features/statements/validate/statement-validate.tsx": {
     "max-lines-per-function": {
       "count": 1
     }

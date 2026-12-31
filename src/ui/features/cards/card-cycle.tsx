@@ -1,10 +1,10 @@
 import { cardMovementSelection } from '../../../data/cards/card-activity'
 import { dateName } from '../../../domain/core/math'
 import { Field, Panel } from '../../shared/components/panels'
-import type { ScreenProps } from '../../shared/types'
+import type { ScreenProps } from '../../shared/core/types'
 import { MonthInput } from '../../shared/components/month-control'
-import { QueryRows } from '../entries/entry-list'
-import { useScreenState } from '../../shared/screen-history'
+import { QueryRows } from '../entries/list/entry-list'
+import { useScreenState } from '../../shared/core/screen-history'
 import { Select } from '../../shared/components/inputs'
 
 /** The remembered choice, unless the list no longer offers it, as after its bill is withdrawn. */

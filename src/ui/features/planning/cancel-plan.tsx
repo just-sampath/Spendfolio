@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { newId } from '../../../domain/core/math'
 import { Confirm } from '../../shared/components/confirm'
-import type { ScreenProps } from '../../shared/types'
+import type { ScreenProps } from '../../shared/core/types'
 import { Button } from '../../shared/components/button'
 
 /** For a plan that nothing has been posted against yet. */

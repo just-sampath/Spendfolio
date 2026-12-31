@@ -4,7 +4,7 @@ import type { ReportRollup } from '../../../data/reports/report-scope'
 import { monthName } from '../../../domain/core/math'
 import { Button } from '../../shared/components/button'
 import { Money, Panel } from '../../shared/components/panels'
-import type { ScreenProps } from '../../shared/types'
+import type { ScreenProps } from '../../shared/core/types'
 
 export function MonthReport({ rolls, openMonth }: { rolls: ReportRollup[]; openMonth: (month: string) => void }) {
   return (

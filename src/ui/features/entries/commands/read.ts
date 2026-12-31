@@ -1,5 +1,5 @@
-import { asks, choice, fieldText, hasFormRowCount, sentValue, textColumn } from '../../../shared/form-data'
-import type { SubmittedForm } from '../../../shared/form-data'
+import { asks, choice, fieldText, hasFormRowCount, sentValue, textColumn } from '../../../shared/forms/form-data'
+import type { SubmittedForm } from '../../../shared/forms/form-data'
 import type { EntryField } from '../field-contract'
 import { emiOffers, entryField, firstPeriodNames, listed } from '../field-contract'
 import type { Account, Attachment, ActualBill, CardTerms, Funding, Statement } from '../../../../domain/core/model'

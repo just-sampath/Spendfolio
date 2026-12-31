@@ -5,8 +5,8 @@ import { Button } from '../../shared/components/button'
 import { Bars } from '../../shared/components/cash-chart'
 import { CategoryIcon } from '../../shared/components/category-icon'
 import { Empty, LedgerSum, Money, Panel } from '../../shared/components/panels'
-import { iconStyle } from '../../shared/tint'
-import type { ScreenProps } from '../../shared/types'
+import { iconStyle } from '../../shared/components/tint'
+import type { ScreenProps } from '../../shared/core/types'
 
 type ReportTotals = ReturnType<typeof reportTotals>
 

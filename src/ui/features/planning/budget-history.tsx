@@ -3,8 +3,8 @@ import { fmt, monthEnd, monthName } from '../../../domain/core/math'
 import { monthRolls } from '../../../data/core/queries'
 import { Panel } from '../../shared/components/panels'
 import { ReadNotice, useRead } from '../../shared/components/reading'
-import type { ScreenProps } from '../../shared/types'
-import { useScreenState } from '../../shared/screen-history'
+import type { ScreenProps } from '../../shared/core/types'
+import { useScreenState } from '../../shared/core/screen-history'
 import { Button } from '../../shared/components/button'
 
 /** What each budgeted month spent against its target. Its months are read only while it is open. */

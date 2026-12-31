@@ -4,7 +4,7 @@ import { changeInPercent } from '../../../domain/planning/upcoming'
 import { Button } from '../../shared/components/button'
 import { Bars } from '../../shared/components/cash-chart'
 import { Money, Panel } from '../../shared/components/panels'
-import type { ScreenProps } from '../../shared/types'
+import type { ScreenProps } from '../../shared/core/types'
 
 /** A month that is still being read, or failed, has no figure to show. */
 const MonthAmount = ({ missing, value }: { missing: boolean; value: number }) =>

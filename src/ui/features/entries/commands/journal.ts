@@ -1,7 +1,7 @@
 import { parseMoney, remainingMinimum } from '../../../../domain/core/math'
 import type { Command, Id, Statement } from '../../../../domain/core/model'
-import { asks, checkFormFields, fieldText } from '../../../shared/form-data'
-import type { SubmittedForm } from '../../../shared/form-data'
+import { asks, checkFormFields, fieldText } from '../../../shared/forms/form-data'
+import type { SubmittedForm } from '../../../shared/forms/form-data'
 import { entryField } from '../field-contract'
 
 export const deleteCommand = (id: Id, entry: Id, day: string): Command => ({

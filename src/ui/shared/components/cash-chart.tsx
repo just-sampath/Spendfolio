@@ -1,7 +1,7 @@
 import { ChevronDown } from 'lucide-react'
 import { fmt, monthName, trailingSixMonths } from '../../../domain/core/math'
 import type { Rollup } from '../../../domain/core/model'
-import { chartAxis } from '../chart'
+import { chartAxis } from './chart'
 
 export function Bars({
   rolls,

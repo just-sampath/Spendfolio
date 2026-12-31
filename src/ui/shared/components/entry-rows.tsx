@@ -1,10 +1,10 @@
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronRight } from 'lucide-react'
 import type { Account, Entry } from '../../../domain/core/model'
 import { dateName } from '../../../domain/core/math'
-import { iconStyle } from '../tint'
+import { iconStyle } from './tint'
 import { CategoryIcon } from './category-icon'
 import { Badge, Money } from './panels'
-import { entryNames, voidedNames } from '../labels'
+import { entryNames, voidedNames } from '../core/labels'
 import { Button } from './button'
 
 export function EntryList({

@@ -2,7 +2,7 @@
 
 Every test uses fictional, integer-paise data. The names in the last column identify runnable regression cases, not inferred success from a screenshot. Run `npm test` and `npm run build` on the release candidate; no real bank statement or account is required.
 
-Abbreviations: **V** = `tests/statement-validate.test.ts`; **I** = `tests/statement-issuer.test.ts`; **R** = `tests/statement-reconciliation.test.ts`; **L** = `tests/statement-ledger-recovery.test.ts`; **P** = `tests/statement-ledger-proof.test.ts`; **S** = `tests/statement-settlement-regressions.test.ts`; **A1/A2** = `tests/statement-recovery-adversarial-01.test.ts` / `02.test.ts`. Existing card analytics, archive, return-fee and ordinary ledger suites also remain part of the gate.
+Abbreviations: **V** = `tests/statements/statement-validate.test.ts`; **I** = `tests/statements/statement-issuer.test.ts`; **R** = `tests/statements/statement-reconciliation.test.ts`; **L** = `tests/statements/statement-ledger-recovery.test.ts`; **P** = `tests/statements/statement-ledger-proof.test.ts`; **S** = `tests/statements/statement-settlement-regressions.test.ts`; **A1/A2** = `tests/statements/statement-recovery-adversarial-01.test.ts` / `02.test.ts`. Existing card analytics, archive, return-fee and ordinary ledger suites also remain part of the gate.
 
 | # | Financial or interaction invariant | Exact regression evidence / shared guard |
 |---:|---|---|

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import type { SubmittedForm } from '../../src/ui/shared/form-data'
+import type { SubmittedForm } from '../../src/ui/shared/forms/form-data'
 
 type HtmlElement = {
   getAttribute(name: string): string | null
