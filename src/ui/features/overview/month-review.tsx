@@ -1,5 +1,5 @@
 import { ArrowDownLeft, ArrowRight, ArrowUpRight } from 'lucide-react'
-import { addMonths, FIRST_MONTH, monthEnd, monthName, sum } from '../../../domain/core/math'
+import { addMonths, FIRST_MONTH, monthName, sum } from '../../../domain/core/math'
 import { changeInPercent } from '../../../domain/planning/upcoming'
 import { Button } from '../../shared/components/button'
 import { Bars } from '../../shared/components/cash-chart'
@@ -29,7 +29,7 @@ export function MonthReview({
     old = months.find((r) => r.month === previousMonth)
   const compare = changeInPercent(roll?.spend, old?.spend)
   const quiet = !missingMonth && !cashMoved(cashMonths(months, month))
-  const openInsights = () => navigate('reports', { from: month + '-01', through: monthEnd(month) })
+  const openInsights = () => navigate('reports', { from: month + '-01' })
   return (
     <div className="today-trends">
       <div className="today-metrics">

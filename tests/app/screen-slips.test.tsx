@@ -18,6 +18,7 @@ import type { reportTotals } from '../../src/data/reports/report-scope'
 import { journalRange, Reports } from '../../src/ui/features/reports/reports'
 import { ScreenMemory } from '../../src/ui/shared/core/screen-history'
 import type { FormRequest, ScreenProps } from '../../src/ui/shared/core/types'
+import { screens } from '../../src/ui/shell/navigation/screens'
 import { loadWorkspace } from '../../src/ui/shell/workspace/load-workspace'
 import { screen } from '../support/entry-steps'
 import { elements, find, settled } from '../support/open-form'
@@ -177,7 +178,8 @@ test('Insights follows today, and another month only from the link that shows it
   const browsing = { ...p, month: '2026-11' }
   const dates = async (props: ScreenProps) =>
     String(named((await settled(() => Reports(props))).tree, 'Section')[0].props.description).split(',')[0]
-  assert.equal(await dates(browsing), '1 Dec 2026 – 31 Dec 2026')
+  for (const initialFilters of [undefined, { from: '' }])
+    assert.equal(await dates({ ...browsing, initialFilters }), '1 Dec 2026 – 31 Dec 2026')
   const links: [route: string, filters?: Filters][] = []
   const today = (await settled(() => Overview({ ...browsing, navigate: (...link) => links.push(link) }))).tree
   const review = (await settled(() => redraw(named(today, 'MonthReview')[0]))).tree
@@ -189,6 +191,7 @@ test('Insights follows today, and another month only from the link that shows it
   assert.equal(links.length, 2)
   for (const [route, initialFilters] of links) {
     assert.equal(route, 'reports')
+    assert.ok(screens.reports.filters, 'the month of a link reaches the screen')
     assert.equal(await dates({ ...browsing, initialFilters }), '1 Nov 2026 – 30 Nov 2026')
   }
 })

@@ -39,7 +39,7 @@ export function journalRange(month: string, range: ReportRange) {
 export function Reports(p: ScreenProps) {
   const [view, setView] = useScreenState<'spending' | 'cash' | 'report'>('view', 'spending')
   // The month on Today and Activity is not shown here, so only a link that names one brings it along.
-  const openedMonth = (p.initialFilters?.from ?? p.day).slice(0, 7)
+  const openedMonth = (p.initialFilters?.from || p.day).slice(0, 7)
   // Dates chosen in Report builder apply to every view. Until then each view has its own.
   const [chosen, setChosen] = useScreenState<ReportRange | undefined>('report-range', undefined)
   const range = useMemo(
