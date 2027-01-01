@@ -85,6 +85,7 @@ export function Budgets(p: ScreenProps) {
                       role="progressbar"
                       aria-label={label}
                       aria-valuenow={Math.round(progress)}
+                      aria-valuetext={fmt(spent) + ' of ' + fmt(b.amount)}
                     >
                       <span style={{ width: progress + '%' }} />
                     </div>

@@ -26,7 +26,8 @@ const missing: Record<string, string> = {
 /** A form's own message comes first, then the most basic thing that is wrong. */
 export function fieldMessage(control: CheckedControl): string {
   const { type, validity } = control
-  const amount = control.inputMode === 'decimal' && Boolean(control.pattern)
+  // The entry form's own keypad turns the phone's keyboard off with `none`.
+  const amount = Boolean(control.pattern) && ['decimal', 'none'].includes(control.inputMode ?? '')
   if (validity.customError) return control.validationMessage
   if (validity.badInput) return type === 'number' ? 'Enter a number.' : `Enter the whole ${type}.`
   if (validity.valueMissing)
@@ -34,8 +35,10 @@ export function fieldMessage(control: CheckedControl): string {
       missing[type] ??
       (amount ? 'Enter an amount.' : control.inputMode === 'decimal' ? 'Enter a number.' : 'Fill this in.')
     )
-  if (validity.patternMismatch)
-    return amount ? 'Enter an amount with no more than two decimal places.' : `Enter ${control.maxLength} digits.`
+  if (validity.patternMismatch) {
+    if (amount) return 'Enter an amount with no more than two decimal places.'
+    return (control.maxLength ?? 0) > 0 ? `Enter ${control.maxLength} digits.` : control.validationMessage
+  }
   if (validity.tooShort) return `Use at least ${control.minLength} characters.`
   const limit = (value = '') => (type === 'date' ? dateName(value, true) : value)
   if (validity.rangeUnderflow)

@@ -212,7 +212,7 @@ export function Activity(p: ScreenProps) {
             inspect={p.inspect}
             totals={totals}
             clear={added.length ? clearFilters : undefined}
-            hint={all ? undefined : 'Only these dates are shown. Tick All months to see the rest.'}
+            hint={all ? undefined : 'Tick All months to look outside these dates.'}
             filters={{
               search: q,
               kind: (kind as Entry['kind']) || undefined,

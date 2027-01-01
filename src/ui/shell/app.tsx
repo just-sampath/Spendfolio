@@ -227,7 +227,7 @@ function MoneyBook({
           <div className="top-actions">
             {/* Insights has dates of its own, which this would seem to change. */}
             {route !== 'reports' && <MonthControl month={month} onMonthChange={setMonth} />}
-            <div className="mobile-tools">
+            <nav className="mobile-tools" aria-label="More pages">
               <Button
                 tone="icon"
                 aria-label="Insights"
@@ -244,10 +244,10 @@ function MoneyBook({
               >
                 <LockKeyhole size={18} />
               </Button>
-              <Button tone="icon" aria-label="More sections" onClick={auxiliary}>
+              <Button tone="icon" aria-label="More sections" aria-haspopup="dialog" onClick={auxiliary}>
                 <Menu size={19} />
               </Button>
-            </div>
+            </nav>
             <Button tone="primary" className="header-add" onClick={() => open({ kind: 'entry' })}>
               <Plus size={18} /> New entry
             </Button>

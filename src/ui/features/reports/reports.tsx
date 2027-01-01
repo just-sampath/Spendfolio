@@ -64,6 +64,11 @@ export function Reports(p: ScreenProps) {
     if (dateProblem || !rolls?.length || read.updating) return
     download(new Blob([reportCsv(rolls)], { type: 'text/csv' }), 'spendfolio-report.csv')
   }
+  const dateNotice = (
+    <p className="notice error" role="status">
+      {dateProblem}
+    </p>
+  )
   return (
     <>
       <Section
@@ -100,6 +105,7 @@ export function Reports(p: ScreenProps) {
       {view === 'report' && (
         <ReportScopeForm
           range={range}
+          problem={dateProblem && dateNotice}
           setRange={setChosen}
           resetRange={chosen && (() => setChosen(undefined))}
           merchant={merchant}
@@ -114,9 +120,7 @@ export function Reports(p: ScreenProps) {
         />
       )}
       {dateProblem ? (
-        <p className="notice error" role="status">
-          {dateProblem}
-        </p>
+        view !== 'report' && dateNotice
       ) : (
         <ReadNotice read={read} loading="Preparing report on this device…" updating="Updating totals…" />
       )}

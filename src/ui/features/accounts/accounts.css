@@ -9,7 +9,8 @@
 .record-list .account-open~.account-actions {position:relative;gap:14px}
 /* Where a row has no room for one line, the smaller buttons sit under the amount. */
 @container(max-width:619px) {
-  .account-open {grid-row:span 2;align-self:center}
-  .record-list .account-open~.money {padding-top:6px}
+  .record-list li:has(>.account-open)>.squared {align-self:start;margin-top:4px}
+  .account-open {grid-row:span 2;align-self:start}
+  .record-list .account-open~.money {align-self:start;padding-top:4px}
   .record-list .account-open~.account-actions {grid-column:3;justify-content:flex-end;margin-bottom:-4px}
 }

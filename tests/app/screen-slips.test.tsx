@@ -176,7 +176,7 @@ test('dates in the wrong order show no figures and no chart, and cannot be expor
   const wrong = [pressed('Report builder'), chosenDates('Through', '2026-01-01')]
   for (const view of ['Report builder', 'Cash flow', 'Spending']) {
     const { tree, html } = await settled(() => Reports(p), [...wrong, pressed(view)])
-    assert.match(html, /Through must be on or after From\./)
+    assert.equal(html.split('Through must be on or after From.').length, 2)
     assert.match(html, /<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*Export totals CSV/)
     for (const part of ['CashFlow', 'ReportFigures', 'CategorySpending', 'MonthReport']) assert.equal(named(tree, part).length, 0, part)
   }
