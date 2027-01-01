@@ -106,7 +106,7 @@ export function Accounts(p: ScreenProps) {
           <Money value={b.receivable - b.payable} />
         </div>
       </div>
-      <div className="collection">
+      <div className="account-groups">
         {groups.map((g) => (
           <Panel
             key={g.title}

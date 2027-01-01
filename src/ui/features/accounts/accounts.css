@@ -7,8 +7,16 @@
 .record-list li:has(>.account-open) {position:relative;border-radius:var(--corner-small)}
 @media(hover:hover){.record-list li:has(>.account-open:hover) {background:var(--well)}}
 .record-list .account-open~.account-actions {position:relative;gap:14px}
+/* Two columns where both have room for a row on one line. */
+.account-groups {columns:580px;column-gap:20px}
+.account-groups>.panel {break-inside:avoid}
+.account-groups>.panel:not(:last-child) {margin-bottom:16px}
+@container(min-width:540px) {
+  .account-groups .record-list {grid-template-columns:39px minmax(0,1fr) auto auto}
+  .account-groups .account-actions {grid-column:auto;justify-content:flex-end;flex-wrap:nowrap}
+}
 /* Where a row has no room for one line, the smaller buttons sit under the amount. */
-@container(max-width:619px) {
+@container(max-width:539px) {
   .record-list li:has(>.account-open)>.squared {align-self:start;margin-top:4px}
   .account-open {grid-row:span 2;align-self:start}
   .record-list .account-open~.money {align-self:start;padding-top:4px}
