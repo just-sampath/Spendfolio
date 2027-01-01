@@ -4,7 +4,8 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { DEMO_DATE, DEMO_MONTH, demoBook } from '../../src/data/demo/demo'
 import type { Filters } from '../../src/data/core/queries'
-import { dateName, monthEnd, trailingSixMonths } from '../../src/domain/core/math'
+import { billTotal } from '../../src/domain/cards/card-emi'
+import { dateName, fmt, monthEnd, sum, trailingSixMonths } from '../../src/domain/core/math'
 import type { Holding, Plan } from '../../src/domain/core/model'
 import { upcoming } from '../../src/domain/planning/upcoming'
 import { Accounts } from '../../src/ui/features/accounts/accounts'
@@ -122,6 +123,30 @@ test('a month of the report is narrowed only by an end that was entered', () => 
   assert.deepEqual(range('2028-02-05', '2028-02-20'), { from: '2028-02-05', through: '2028-02-20' })
   assert.deepEqual(range('2028-02-05', ''), { from: '2028-02-05', through: '2028-02-29' })
   assert.deepEqual(range('', '2028-02-20'), { from: '2028-02-01', through: '2028-02-20' })
+})
+
+test('GST that came on a later bill stays out of an instalment whose own bill is paid', () => {
+  const row = display.installments.find((installment) => installment.actual)!
+  const actual = row.actual!
+  const bill = p.data.statements.find((statement) => statement.id === actual.statement)!
+  const drawn = (laterTax?: NonNullable<typeof actual.laterTax>) => {
+    const installments = display.installments.map((each) =>
+      each.id === row.id ? { ...each, actual: { ...actual, laterTax } } : each,
+    )
+    const statements = [{ ...bill, paid: bill.total, creditApplied: 0 }]
+    const html = renderToStaticMarkup(
+      createElement(Plans, withData({ plans: [{ ...display, installments }], statements })),
+    )
+    return html.split('role="row"').find((part) => part.includes('Posted ' + dateName(actual.day, true)))!
+  }
+  const charge = billTotal(actual)
+  const usual = drawn()
+  assert.ok(usual.includes(fmt(charge)) && usual.includes('Bill paid'))
+  const taxed = drawn({ entry: 'later-gst', day: '2027-01-14', amount: 18_00 })
+  assert.ok(taxed.includes(fmt(charge)))
+  assert.ok(taxed.includes('Original bill paid'))
+  assert.match(taxed, /GST billed separately <[^>]*>₹18\.00<\/[^>]*>, 14 Jan 2027/)
+  assert.ok(!taxed.includes(fmt(sum([charge, 18_00]))))
 })
 
 const pressed = (label: string) => (tree: unknown) =>

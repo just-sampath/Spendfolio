@@ -9,4 +9,4 @@ export const budgetSpent = (
 ) => (budget.category === 'all' ? (roll?.spend ?? 0) : (roll?.categories[budget.category] ?? 0))
 /** What is left of a budget. It is below zero once the spending has gone over. */
 export const budgetLeft = (budget: Pick<Budget, 'amount' | 'category'>, roll: Parameters<typeof budgetSpent>[1]) =>
-  budget.amount - budgetSpent(budget, roll)
+  sum([budget.amount, -budgetSpent(budget, roll)])

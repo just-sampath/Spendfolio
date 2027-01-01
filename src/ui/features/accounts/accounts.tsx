@@ -74,7 +74,7 @@ export function Accounts(p: ScreenProps) {
   const b = balances(active)
   const reconcilable = new Set(ownAccounts(p.data).map((account) => account.id))
   const groups = [
-    { title: 'Money you can use', items: active.filter((a) => liquidKinds.includes(a.kind)) },
+    { title: 'Bank, cash and wallets', items: active.filter((a) => liquidKinds.includes(a.kind)) },
     { title: 'Credit cards', items: active.filter((a) => a.kind === 'card'), route: 'cards' as const },
     { title: 'Loans', items: active.filter((a) => a.kind === 'loan'), route: 'plans' as const },
     {
@@ -90,7 +90,7 @@ export function Accounts(p: ScreenProps) {
       <Section title="Accounts." action={<Add label="New account" click={() => p.open({ kind: 'account' })} />} />
       <div className="number-band">
         <div>
-          <small>Money you can use</small>
+          <small>Bank, cash and wallets</small>
           <Money value={b.cash} />
         </div>
         <div>

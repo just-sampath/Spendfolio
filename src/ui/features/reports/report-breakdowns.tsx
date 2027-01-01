@@ -35,7 +35,7 @@ export function BalanceBreakdown({ accounts }: { accounts: ScreenProps['data']['
     >
       <ul className="simple-list">
         {[
-          ['Money you can use', b.cash],
+          ['Bank, cash and wallets', b.cash],
           ['Holdings', b.holdings],
           ['Credit card balances', b.cards],
           ['Loan balances', b.loans],

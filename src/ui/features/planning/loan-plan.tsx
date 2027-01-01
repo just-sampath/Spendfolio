@@ -117,19 +117,19 @@ function LoanSchedule({
             due={i.due}
             note={installmentPaid(i) > 0 && <small>{fmt(installmentPaid(i))} paid</small>}
           >
-            <span role="cell" data-label="Principal">
+            <span role="cell" aria-colindex={2} data-label="Principal">
               <Money value={i.principal} />
             </span>
-            <span role="cell" data-label="Interest">
+            <span role="cell" aria-colindex={3} data-label="Interest">
               <Money value={i.interest} />
             </span>
-            <span role="cell" data-label="Fees">
+            <span role="cell" aria-colindex={4} data-label="Fees">
               <Money value={i.fee} />
             </span>
-            <span role="cell" className="schedule-total">
+            <span role="cell" aria-colindex={5} className="schedule-total">
               <Money value={installmentDue(i)} />
             </span>
-            <span role="cell">
+            <span role="cell" aria-colindex={6}>
               {installmentDue(i) ? (
                 <Button
                   size="compact"

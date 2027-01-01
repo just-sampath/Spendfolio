@@ -1,5 +1,5 @@
 import type { ScheduleRevision } from '../../../domain/core/model'
-import { dateName, fmt, principalLeft, remainingBill, sum } from '../../../domain/core/math'
+import { dateName, fmt, principalLeft, remainingBill } from '../../../domain/core/math'
 import { billTotal, cardQuote, expectedRow, offerNames, offersQuoteCancel } from '../../../domain/cards/card-emi'
 import { Badge, LedgerSum, Money, Panel } from '../../shared/components/panels'
 import { ReadNotice, useRead } from '../../shared/components/reading'
@@ -148,7 +148,7 @@ function CardSchedule({
           const actual = i.actual,
             row = actual ?? expectedRow(i)
           const linked = bills.find((s) => s.id === actual?.statement),
-            delayedTax = actual?.laterTax?.amount ?? 0
+            settled = linked !== undefined && remainingBill(linked) === 0
           return (
             <ScheduleRow
               key={i.id}
@@ -170,36 +170,41 @@ function CardSchedule({
                   {actual?.issuerDay && actual.issuerDay !== actual.day && (
                     <small>Counts on {dateName(actual.day, true)}</small>
                   )}
+                  {actual?.laterTax && (
+                    <small>
+                      GST billed separately <Money value={actual.laterTax.amount} />,{' '}
+                      {dateName(actual.laterTax.day, true)}
+                    </small>
+                  )}
                 </>
               }
             >
-              <span role="cell" data-label="Principal">
+              <span role="cell" aria-colindex={2} data-label="Principal">
                 <Money value={row.principal} />
                 {i.prior && i.prior.principal !== row.principal && <small>Previously {fmt(i.prior.principal)}</small>}
               </span>
-              <span role="cell" data-label="Interest + GST">
+              <span role="cell" aria-colindex={3} data-label="Interest + GST">
                 <Money value={row.interest} />
-                <small>
-                  +{fmt(sum([row.interestGst, delayedTax]))}
-                  {actual?.laterTax ? ', including ' + fmt(delayedTax) + ' billed separately on a later statement' : ''}
-                </small>
+                <small>+{fmt(row.interestGst)}</small>
               </span>
-              <span role="cell" data-label="Fees + GST">
+              <span role="cell" aria-colindex={4} data-label="Fees + GST">
                 <Money value={row.fee} />
                 <small>+{fmt(row.feeGst)}</small>
               </span>
-              <span role="cell" className="schedule-total">
-                <Money value={sum([billTotal(row), delayedTax])} />
+              <span role="cell" aria-colindex={5} className="schedule-total">
+                <Money value={billTotal(row)} />
                 {row.adjustment !== 0 && (
                   <small>
                     <Money value={row.adjustment} /> rounding
                   </small>
                 )}
               </span>
-              <span role="cell">
+              <span role="cell" aria-colindex={6}>
                 {actual ? (
-                  <Badge tone={linked && remainingBill(linked) === 0 ? 'green' : 'soft'}>
-                    {linked && remainingBill(linked) === 0 ? (linked.creditApplied ? 'Cleared' : 'Paid') : 'Posted'}
+                  <Badge tone={settled ? 'green' : 'soft'}>
+                    {settled
+                      ? (actual.laterTax ? 'Original bill ' : 'Bill ') + (linked.creditApplied ? 'cleared' : 'paid')
+                      : 'Posted'}
                   </Badge>
                 ) : plan.emiAccount && !plan.closed ? (
                   <Button

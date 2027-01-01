@@ -24,7 +24,7 @@ const accountWords: Partial<Record<Workspace['accounts'][number]['kind'], Return
 const postingWords: Record<Extract<FormRequest, { kind: 'card-emi-post' }>['entryKind'], FormWords> = {
   convert: { title: 'Confirm card conversion', action: 'Save conversion', saved: 'Conversion saved' },
   bill: { title: 'Record issuer instalment', action: 'Save instalment', saved: 'Instalment saved' },
-  offset: { title: 'Record cashback or clawback', action: 'Save cashback', saved: 'Cashback saved' },
+  offset: { title: 'Record cashback or clawback', action: 'Save adjustment', saved: 'Cashback adjustment saved' },
   close: { title: 'Record issuer closure', action: 'Save closure', saved: 'EMI closure saved' },
 }
 type Listed = Exclude<FormMode, 'entry' | 'account' | 'card-emi-post'>

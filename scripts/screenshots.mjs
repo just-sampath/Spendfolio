@@ -32,7 +32,7 @@ const shots=[
   {key:'final-phone-entry',width:390,height:844,action:p=>expense(p,true)},
   {key:'final-phone-entry-details',width:390,height:844,action:expense},
   {key:'final-phone-card-dark',width:430,height:930,theme:'dark',nav:'Credit cards',ready:'Statement left to pay'},
-  {key:'final-tablet-portrait-accounts',width:800,height:1280,nav:'Accounts',ready:'Money you can use'},
+  {key:'final-tablet-portrait-accounts',width:800,height:1280,nav:'Accounts',ready:'Bank, cash and wallets'},
   {key:'final-tablet-landscape-emi',width:1280,height:800,nav:'Plans & EMIs',action:async p=>{
     await p.getByRole('button',{name:/Studio display/}).click()
     await p.getByRole('region',{name:'Linked purchase ownership'}).waitFor()
