@@ -43,6 +43,8 @@ test('a long loan and a book larger than one backup line restore exactly',async(
     assert.ok(longest<=LINE_LIMIT,'longest line '+longest)
     const schedule=await ledger.document<Plan>('home')
     assert.ok(schedule)
+    // A book full of receipts can pass any round number, and its own backup must still restore.
+    Object.defineProperty(file,'size',{value:5*1024**3})
     restored=await restoreVault(file,phrase,true)
     const replay=new Ledger(restored)
     assert.equal((await replay.document<Account>('loan'))!.balance,-30_00_000_00)
