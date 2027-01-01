@@ -14,6 +14,7 @@ import { Cards, offeredCycle } from '../../src/ui/features/cards/cards'
 import { Holdings } from '../../src/ui/features/holdings/holdings'
 import { Overview } from '../../src/ui/features/overview/overview'
 import { Plans } from '../../src/ui/features/planning/plans'
+import type { reportTotals } from '../../src/data/reports/report-scope'
 import { journalRange, Reports } from '../../src/ui/features/reports/reports'
 import { ScreenMemory } from '../../src/ui/shared/core/screen-history'
 import type { FormRequest, ScreenProps } from '../../src/ui/shared/core/types'
@@ -170,6 +171,27 @@ test('Insights opens on this month, and dates that were chosen reach every view'
   assert.equal(await dates([...chosen, pressed('Spending')]), own)
   assert.equal(await dates([...chosen, pressed('Cash flow')]), own)
   assert.equal(await dates([...chosen, pressed('Use the usual dates'), pressed('Spending')]), month)
+})
+
+test('what is left out in Report builder is left out only there', async () => {
+  const unticked = (tree: unknown) => {
+    const tick = named(tree, 'Tick').find((element) => element.props.children === 'Personal spending')!
+    ;(tick.props.onChange as (event: unknown) => void)({ target: { checked: false } })
+  }
+  const drawn = async (...steps: ((tree: unknown) => void)[]) => (await settled(() => Reports(p), steps)).tree
+  const shown = async (view: string, part: string, ...steps: ((tree: unknown) => void)[]) =>
+    named(await drawn(...steps, pressed(view)), part)[0].props.totals as ReturnType<typeof reportTotals>
+  const builder = [pressed('Report builder'), unticked]
+  assert.ok((await shown('Spending', 'ReportFigures')).spend > 0)
+  for (const [view, part] of [
+    ['Spending', 'ReportFigures'],
+    ['Cash flow', 'CashFlow'],
+  ])
+    assert.deepEqual(await shown(view, part, ...builder), await shown(view, part), view)
+  const narrowed = await shown('Report builder', 'OtherFigures', ...builder)
+  const whole = await shown('Report builder', 'OtherFigures')
+  assert.equal(narrowed.spend, 0)
+  assert.equal(narrowed.cashFlow, whole.cashFlow)
 })
 
 test('dates in the wrong order show no figures and no chart, and cannot be exported', async () => {

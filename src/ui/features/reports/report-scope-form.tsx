@@ -126,6 +126,10 @@ export function ReportScopeForm({
               </Tick>
             ))}
           </div>
+          <p className="caption">
+            Refunds, cashback and rewards go with personal spending. Cash flow and loan contributions always count every
+            entry.
+          </p>
         </fieldset>
         <p className="caption">
           Mixed funding allocates personal spending by actual funded proportions, to the paise. Refunds follow the

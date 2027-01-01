@@ -50,8 +50,7 @@ export function OtherFigures({ totals }: { totals: ReportTotals }) {
       </ul>
       <p className="caption">
         Reimbursements and loan contributions are not income, and reimbursements do not lower your spending a second
-        time. Income and spending count only what is ticked in Report builder. Cash flow leaves out opening balances and
-        adjustments.
+        time. Cash flow leaves out opening balances and adjustments.
       </p>
     </Panel>
   )

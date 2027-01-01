@@ -5,6 +5,7 @@ import { allocate, sum } from '../../domain/core/math'
 import type { Ledger } from '../core/repository'
 import type { Filters } from '../core/queries'
 
+/** What a report can leave out. Cash flow and loan contributions are never narrowed by it. */
 export type ReportMeasure = 'income' | 'spend' | 'reimbursements'
 export interface ReportRollup extends Rollup {
   reimbursements?: number
@@ -68,6 +69,20 @@ export async function makeReportProjection(book: Ledger, f: Filters) {
   return async (roll: ReportRollup, e: Entry) => {
     const kind = e.kind === 'reversal' ? e.reversalKind : e.kind
     const reversed = e.kind === 'reversal'
+    // No measure stands for these, so they count every entry whatever is chosen.
+    const cash = ids.size
+      ? e.cashIn || e.cashOut || kind === 'transfer'
+        ? sum(
+            e.legs
+              .filter((l) => ids.has(l.account) && liquidKinds.includes(accounts.get(l.account)?.kind ?? 'person'))
+              .map((l) => l.delta),
+          )
+        : 0
+      : e.cashIn - e.cashOut
+    roll.cashIn = sum([roll.cashIn, Math.max(0, cash)])
+    roll.cashOut = sum([roll.cashOut, Math.max(0, -cash)])
+    if (e.kind === 'loan-contribution')
+      roll.loanContributions = sum([roll.loanContributions ?? 0, attributable(e.amount, e, ids, 'in', accounts)])
     const spend = e.spend ? attributable(e.spend, e, ids, (kind === 'refund') !== reversed ? 'in' : 'out', accounts) : 0
     const incoming = attributable(e.income, e, ids, reversed ? 'out' : 'in', accounts)
     const recovered = attributable(await reimbursement(e), e, ids, reversed ? 'out' : 'in', accounts)
@@ -78,8 +93,6 @@ export async function makeReportProjection(book: Ledger, f: Filters) {
       (measures.has('reimbursements') && recovered !== 0)
     if (!matches) return
     roll.entries++
-    if (e.kind === 'loan-contribution')
-      roll.loanContributions = sum([roll.loanContributions ?? 0, attributable(e.amount, e, ids, 'in', accounts)])
     if (measures.has('income')) roll.income = sum([roll.income, incoming])
     if (measures.has('spend')) {
       roll.spend = sum([roll.spend, spend])
@@ -97,17 +110,6 @@ export async function makeReportProjection(book: Ledger, f: Filters) {
     }
     if (measures.has('reimbursements')) roll.reimbursements = sum([roll.reimbursements ?? 0, recovered])
     roll.net = sum([roll.income, -roll.spend])
-    const cash = ids.size
-      ? e.cashIn || e.cashOut || kind === 'transfer'
-        ? sum(
-            e.legs
-              .filter((l) => ids.has(l.account) && liquidKinds.includes(accounts.get(l.account)?.kind ?? 'person'))
-              .map((l) => l.delta),
-          )
-        : 0
-      : e.cashIn - e.cashOut
-    roll.cashIn = sum([roll.cashIn, Math.max(0, cash)])
-    roll.cashOut = sum([roll.cashOut, Math.max(0, -cash)])
   }
 }
 

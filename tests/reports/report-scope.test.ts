@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Ledger,MemoryAdapter } from '../../src/data/core/repository'
 import { monthReports,queryEvents } from '../../src/data/core/queries'
+import { reportTotals } from '../../src/data/reports/report-scope'
+import type { ReportMeasure } from '../../src/data/reports/report-scope'
 import type { Command } from '../../src/domain/core/model'
 
 const day='2026-06-01'
@@ -35,6 +37,23 @@ test('report measures and mixed funding conserve exact personal paise; reimburse
   assert.equal(ab.reimbursements,270)
   assert.equal(ab.cashIn-ab.cashOut,a.cashIn-a.cashOut+b.cashIn-b.cashOut)
   assert.equal(ab.entries,10)
+})
+test('cash flow and loan contributions are the same whichever measures are chosen',async()=>{
+ const l=await fixture()
+ await l.command({...meta('open-loan'),type:'account',account:{type:'account',id:'loan',name:'loan',kind:'loan',balance:0},opening:-5000})
+ const row={id:'loan-1',due:'2026-07-01',principal:5000,interest:0,fee:0,paidPrincipal:0,paidInterest:0,paidFee:0}
+ await l.command({...meta('loan-plan'),type:'plan',plan:{type:'plan',id:'loan-plan',name:'Loan',debt:'loan',certainty:'exact',noCost:false,subsidy:0,installments:[row]}})
+ await l.command({...meta('share'),type:'loan-contribution',plan:'loan-plan',account:'a',amount:700})
+ const money=async(measures?:ReportMeasure[],accounts?:string[])=>{
+  const t=reportTotals(await monthReports(l,{report:true,from:day,through:day,measures,accounts}))
+  return [t.cashIn,t.cashOut,t.cashFlow,t.loanContributions]
+ }
+ const choices:ReportMeasure[][]=[['income','reimbursements'],['income'],['spend'],['reimbursements'],[]]
+ for(const accounts of [undefined,['a'],['card']]){
+  const whole=await money(undefined,accounts)
+  if(!accounts)assert.deepEqual(whole,[2000+101+270+123+700,500+123+400,2000+101+270+123+700-500-123-400,700])
+  for(const measures of choices)assert.deepEqual(await money(measures,accounts),whole,measures.join())
+ }
 })
 test('measure selection and known merchant exact case-folded lookup',async()=>{
  const l=await fixture()

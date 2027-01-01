@@ -50,8 +50,15 @@ export function Reports(p: ScreenProps) {
     [measures, setMeasures] = useScreenState<ReportMeasure[]>('report-measures', allMeasures),
     [merchant, setMerchant] = useScreenState('report-merchant', '')
   const filters = useMemo<Filters>(
-    () => ({ ...range, accounts: accountIds, report: true, measures, merchant: merchant || undefined }),
-    [range, accountIds, measures, merchant],
+    () => ({
+      ...range,
+      accounts: accountIds,
+      report: true,
+      // Only Report builder shows what is ticked, so only its own figures follow it.
+      measures: view === 'report' ? measures : allMeasures,
+      merchant: merchant || undefined,
+    }),
+    [range, accountIds, view, measures, merchant],
   )
   const read = useRollupRead(p.ledger, dateProblem ? undefined : JSON.stringify(filters), p.rev, filters)
   const rolls = read.value
