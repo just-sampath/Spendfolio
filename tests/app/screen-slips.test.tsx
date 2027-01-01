@@ -194,14 +194,14 @@ test('Insights follows today, and another month only from the link that shows it
 })
 
 test('what is left out in Report builder is left out only there', async () => {
-  const unticked = (tree: unknown) => {
-    const tick = named(tree, 'Tick').find((element) => element.props.children === 'Personal spending')!
+  const unticked = (label: string) => (tree: unknown) => {
+    const tick = named(tree, 'Tick').find((element) => element.props.children === label)!
     ;(tick.props.onChange as (event: unknown) => void)({ target: { checked: false } })
   }
   const drawn = async (...steps: ((tree: unknown) => void)[]) => (await settled(() => Reports(p), steps)).tree
   const shown = async (view: string, part: string, ...steps: ((tree: unknown) => void)[]) =>
     named(await drawn(...steps, pressed(view)), part)[0].props.totals as ReturnType<typeof reportTotals>
-  const builder = [pressed('Report builder'), unticked]
+  const builder = [pressed('Report builder'), unticked('Personal spending')]
   assert.ok((await shown('Spending', 'ReportFigures')).spend > 0)
   for (const [view, part] of [
     ['Spending', 'ReportFigures'],
@@ -212,6 +212,11 @@ test('what is left out in Report builder is left out only there', async () => {
   const whole = await shown('Report builder', 'OtherFigures')
   assert.equal(narrowed.spend, 0)
   assert.equal(narrowed.cashFlow, whole.cashFlow)
+  assert.ok(whole.cashback > 0)
+  for (const label of ['Income', 'Reimbursements']) {
+    const { spend, refund, cashback } = await shown('Report builder', 'OtherFigures', pressed('Report builder'), unticked(label))
+    assert.deepEqual([spend, refund, cashback], [whole.spend, whole.refund, whole.cashback], label)
+  }
 })
 
 test('dates in the wrong order show no figures and no chart, and cannot be exported', async () => {

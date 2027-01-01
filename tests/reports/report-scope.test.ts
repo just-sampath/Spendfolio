@@ -5,6 +5,7 @@ import { monthReports,queryEvents } from '../../src/data/core/queries'
 import { reportTotals } from '../../src/data/reports/report-scope'
 import type { ReportMeasure } from '../../src/data/reports/report-scope'
 import type { Command } from '../../src/domain/core/model'
+import { cardBook, emi, spend } from '../support/book'
 
 const day='2026-06-01'
 const meta=(id:string)=>({id,label:id,day})
@@ -54,6 +55,34 @@ test('cash flow and loan contributions are the same whichever measures are chose
   if(!accounts)assert.deepEqual(whole,[2000+101+270+123+700,500+123+400,2000+101+270+123+700-500-123-400,700])
   for(const measures of choices)assert.deepEqual(await money(measures,accounts),whole,measures.join())
  }
+})
+test('refunds, cashback and rewards go with personal spending, whatever else is left out',async()=>{
+ const b=await cardBook()
+ await b.account('friend','person')
+ await b.run({type:'reward-program',program:{type:'reward-program',id:'reward-program:card',card:'card',name:'Points',checkout:{points:1,value:100},statement:{points:1,value:100,minimumPoints:1}}})
+ await b.run({type:'reward',card:'card',points:100,kind:'earn'})
+ await b.run({...spend(500_00),id:'buy',shares:[{person:'friend',amount:200_00}]})
+ const kinds:[Record<string,unknown>,Partial<ReturnType<typeof reportTotals>>][]=[
+  [{type:'refund',account:'card',amount:50_00,purchase:'buy',allocation:{own:0,shares:[{person:'friend',amount:50_00}]}},{refund:50_00}],
+  [{type:'cashback',account:'card',amount:25_00},{cashback:25_00}],
+  [{type:'reward-credit',card:'card',points:10,amount:10_00},{rewardCredits:10_00}],
+  [{...spend(0),funding:[],checkout:7_00,redemption:{card:'card',points:7}},{rewardSavings:7_00}],
+ ]
+ const totals=async(measures?:ReportMeasure[])=>reportTotals(await monthReports(b.ledger,{report:true,from:'2026-12-01',through:'2026-12-31',measures}))
+ const extras=({refund,cashback,rewardCredits,rewardSavings}:ReturnType<typeof reportTotals>)=>({refund,cashback,rewardCredits,rewardSavings})
+ let expected=extras(await totals())
+ assert.deepEqual(expected,{refund:0,cashback:0,rewardCredits:0,rewardSavings:0})
+ const offer=emi('offer','buy',500_00,5,'2026-12-01')
+ Object.assign(offer.plan.cardTerms,{offer:'cashback',offset:30_00})
+ await b.run(offer)
+ kinds.push([{type:'emi-offset',plan:'offer',account:'card',amount:30_00,clawback:false},{cashback:55_00}],[{type:'emi-offset',plan:'offer',account:'card',amount:5_00,clawback:true},{cashback:50_00}])
+ for(const [command,change] of kinds){
+  await b.run(command);expected={...expected,...change}
+  for(const measures of [undefined,['income','spend'],['spend','reimbursements'],['spend']] as (ReportMeasure[]|undefined)[])assert.deepEqual(extras(await totals(measures)),expected,command.type+' '+measures)
+  assert.deepEqual(extras(await totals(['income','reimbursements'])),{refund:0,cashback:0,rewardCredits:0,rewardSavings:0})
+ }
+ const counted=async(measures?:ReportMeasure[])=>(await monthReports(b.ledger,{report:true,from:'2026-12-01',through:'2026-12-31',measures}))[0].entries
+ assert.equal(await counted(['spend']),1+kinds.length)
 })
 test('measure selection and known merchant exact case-folded lookup',async()=>{
  const l=await fixture()

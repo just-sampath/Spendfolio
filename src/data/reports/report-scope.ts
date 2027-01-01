@@ -84,29 +84,30 @@ export async function makeReportProjection(book: Ledger, f: Filters) {
     if (e.kind === 'loan-contribution')
       roll.loanContributions = sum([roll.loanContributions ?? 0, attributable(e.amount, e, ids, 'in', accounts)])
     const spend = e.spend ? attributable(e.spend, e, ids, (kind === 'refund') !== reversed ? 'in' : 'out', accounts) : 0
+    const refund = attributable(e.refund, e, ids, reversed ? 'out' : 'in', accounts)
+    const cashback = attributable(e.cashback, e, ids, e.cashback < 0 ? 'out' : 'in', accounts)
+    const savings =
+      e.rewardUse && kind === 'purchase'
+        ? attributable((reversed ? -1 : 1) * e.rewardUse.value, e, ids, reversed ? 'in' : 'out', accounts)
+        : 0
+    const credit = e.kind === 'reward-credit' ? attributable(e.amount, e, ids, 'in', accounts) : 0
     const incoming = attributable(e.income, e, ids, reversed ? 'out' : 'in', accounts)
     const recovered = attributable(await reimbursement(e), e, ids, reversed ? 'out' : 'in', accounts)
     const matches =
       measures.size === allMeasures.length ||
       (measures.has('income') && incoming !== 0) ||
-      (measures.has('spend') && spend !== 0) ||
+      (measures.has('spend') && [spend, refund, cashback, savings, credit].some((amount) => amount !== 0)) ||
       (measures.has('reimbursements') && recovered !== 0)
-    if (!matches) return
-    roll.entries++
+    if (matches) roll.entries++
     if (measures.has('income')) roll.income = sum([roll.income, incoming])
     if (measures.has('spend')) {
       roll.spend = sum([roll.spend, spend])
       if (e.category && spend) roll.categories[e.category] = sum([roll.categories[e.category] ?? 0, spend])
       if (spend) roll.days[e.day] = sum([roll.days[e.day] ?? 0, spend])
-      roll.refund = sum([roll.refund, attributable(e.refund, e, ids, reversed ? 'out' : 'in', accounts)])
-      roll.cashback = sum([roll.cashback, attributable(e.cashback, e, ids, e.cashback < 0 ? 'out' : 'in', accounts)])
-      if (e.rewardUse && kind === 'purchase')
-        roll.rewardSavings = sum([
-          roll.rewardSavings ?? 0,
-          attributable((reversed ? -1 : 1) * e.rewardUse.value, e, ids, reversed ? 'in' : 'out', accounts),
-        ])
-      if (e.kind === 'reward-credit')
-        roll.rewardCredits = sum([roll.rewardCredits ?? 0, attributable(e.amount, e, ids, 'in', accounts)])
+      roll.refund = sum([roll.refund, refund])
+      roll.cashback = sum([roll.cashback, cashback])
+      roll.rewardSavings = sum([roll.rewardSavings ?? 0, savings])
+      roll.rewardCredits = sum([roll.rewardCredits ?? 0, credit])
     }
     if (measures.has('reimbursements')) roll.reimbursements = sum([roll.reimbursements ?? 0, recovered])
     roll.net = sum([roll.income, -roll.spend])
