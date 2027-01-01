@@ -105,6 +105,8 @@ export function showFieldMessages(root: Document) {
           const asked = control.isConnected && message.dataset.mode === modeOf(control)
           if (asked && control.willValidate && !control.validity.valid) {
             message.textContent = fieldMessage(control)
+            // A hint that came or went with the change has written over the link to the message.
+            describe(control, message.id, true)
             continue
           }
           message.remove()
