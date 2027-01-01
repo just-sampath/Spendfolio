@@ -154,8 +154,8 @@ export function RowEditor({
                 {rowNames[state.status]}: {state.decision.reason}
               </p>
               <p className="caption">
-                Clear this saved decision to reopen the row. Its earlier decision stays in the review history; no
-                journal entry will change.
+                Clear this saved decision to reopen the row. Its earlier decision stays in the review history; no entry
+                will change.
               </p>
               <Button
                 size="compact"

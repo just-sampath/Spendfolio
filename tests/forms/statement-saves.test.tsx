@@ -424,7 +424,7 @@ test('a row links an existing entry without posting, and clearing the link keeps
 
   const clearing = await ui.rowEditor(review, 'row:1', [ui.tick('Remove only this review decision.')])
   assert.deepEqual(ui.captions(clearing.html), [
-    'Remove only this review decision. Do not take back or change the journal entry.',
+    'Remove only this review decision. Do not take back or change the entry.',
   ])
   await ui.press(review, clearing.tree, 'Clear decision')
   assert.deepEqual((await review.stored()).decisions, [])

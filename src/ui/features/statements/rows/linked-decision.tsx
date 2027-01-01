@@ -51,7 +51,7 @@ export function LinkedDecision({
         </p>
       )}
       <Tick checked={accept} onChange={(e) => setAccept(e.target.checked)} disabled={disabled}>
-        Remove only this review decision. Do not take back or change the journal entry.
+        Remove only this review decision. Do not take back or change the entry.
       </Tick>
       <Button size="compact" disabled={disabled || !accept} onClick={() => clear()}>
         Clear decision
