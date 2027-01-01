@@ -143,6 +143,17 @@
   .calculator-keys .key-backspace {grid-column:auto;grid-row:auto;align-self:stretch}
   .calculator-keys .button,.entry-keypad-actions button {min-height:40px}
 }
+/* A tablet held sideways is too low for a form above its keypad, so they sit side by side. */
+@media(pointer:coarse) and (min-width:900px) and (max-width:1359px) and (max-height:820px) {
+  .fast-entry-modal:has(.calculator-deck) {width:min(960px,calc(100% - 30px))}
+  .fast-entry:has(.calculator-deck) {display:grid;grid-template:minmax(0,1fr) auto/minmax(0,1fr) 340px}
+  .fast-entry:has(.calculator-deck)>.entry-tape {grid-area:1/1}
+  .fast-entry:has(.calculator-deck)>.notice {grid-area:2/1}
+  .fast-entry .modal-foot.calculator-deck {grid-area:1/2/3/3;grid-template:auto auto minmax(0,1fr)/minmax(0,1fr);border-top:0;border-left:1px solid var(--line-2);overflow:auto}
+  .fast-entry .calculator-deck .calculator-keys {grid-template-columns:repeat(3,minmax(0,1fr)) minmax(48px,.72fr)}
+  .fast-entry .calculator-deck .key-backspace {grid-area:1/4/5/5}
+  .fast-entry .calculator-deck .save-actions {grid-row:3;align-self:end}
+}
 @media(max-width:365px) {
   .fast-entry .entry-type>.segmented button {font-size:var(--text-12)}
   .fast-entry .calculator-deck .save-actions button {padding-inline:9px}

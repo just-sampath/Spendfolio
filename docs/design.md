@@ -21,6 +21,7 @@ Spendfolio uses one visual language across the private book: a quiet reading sur
 
 ## Controls
 
+- On a tablet held sideways the amount keypad sits beside the entry form, so that it covers no field.
 - Every target is at least 44 by 44px on a phone. Below 356px the brand mark gives up its place in the top bar, because Today is also in the bar below.
 - Hover styles apply only where there is a mouse, so nothing stays lit after a tap. The page you are on is marked in the sidebar, the bottom bar and the top bar.
 - A field that stops a save says why under the field, in the app's own words (`src/ui/shared/forms/field-messages.ts`). One listener covers every form.
