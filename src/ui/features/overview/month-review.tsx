@@ -1,5 +1,5 @@
 import { ArrowDownLeft, ArrowRight, ArrowUpRight } from 'lucide-react'
-import { addMonths, FIRST_MONTH, monthName, sum } from '../../../domain/core/math'
+import { addMonths, FIRST_MONTH, monthEnd, monthName, sum } from '../../../domain/core/math'
 import { changeInPercent } from '../../../domain/planning/upcoming'
 import { Button } from '../../shared/components/button'
 import { Bars } from '../../shared/components/cash-chart'
@@ -29,12 +29,13 @@ export function MonthReview({
     old = months.find((r) => r.month === previousMonth)
   const compare = changeInPercent(roll?.spend, old?.spend)
   const quiet = !missingMonth && !cashMoved(cashMonths(months, month))
+  const openInsights = () => navigate('reports', { from: month + '-01', through: monthEnd(month) })
   return (
     <div className="today-trends">
       <div className="today-metrics">
         <div className="today-section-head">
           <h2>Month in review</h2>
-          <Button tone="text" onClick={() => navigate('reports')}>
+          <Button tone="text" onClick={openInsights}>
             See insights <ArrowRight size={15} />
           </Button>
         </div>
@@ -72,7 +73,7 @@ export function MonthReview({
         title="Cash flow"
         caption={monthName(month)}
         action={
-          <Button tone="icon" className="plain" aria-label="Open reports" onClick={() => navigate('reports')}>
+          <Button tone="icon" className="plain" aria-label="Open reports" onClick={openInsights}>
             <ArrowUpRight size={20} />
           </Button>
         }

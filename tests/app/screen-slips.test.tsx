@@ -173,6 +173,26 @@ test('Insights opens on this month, and dates that were chosen reach every view'
   assert.equal(await dates([...chosen, pressed('Use the usual dates'), pressed('Spending')]), month)
 })
 
+test('Insights follows today, and another month only from the link that shows it', async () => {
+  const browsing = { ...p, month: '2026-11' }
+  const dates = async (props: ScreenProps) =>
+    String(named((await settled(() => Reports(props))).tree, 'Section')[0].props.description).split(',')[0]
+  assert.equal(await dates(browsing), '1 Dec 2026 – 31 Dec 2026')
+  const links: [route: string, filters?: Filters][] = []
+  const today = (await settled(() => Overview({ ...browsing, navigate: (...link) => links.push(link) }))).tree
+  const review = (await settled(() => redraw(named(today, 'MonthReview')[0]))).tree
+  for (const label of ['See insights', 'Open reports'])
+    (
+      find(review, (props) => [props['aria-label'], props.children].flat().some((each) => String(each).trim() === label))
+        .props.onClick as () => void
+    )()
+  assert.equal(links.length, 2)
+  for (const [route, initialFilters] of links) {
+    assert.equal(route, 'reports')
+    assert.equal(await dates({ ...browsing, initialFilters }), '1 Nov 2026 – 30 Nov 2026')
+  }
+})
+
 test('what is left out in Report builder is left out only there', async () => {
   const unticked = (tree: unknown) => {
     const tick = named(tree, 'Tick').find((element) => element.props.children === 'Personal spending')!
@@ -205,7 +225,7 @@ test('dates in the wrong order show no figures and no chart, and cannot be expor
 })
 
 test('the cash chart of a range without an end runs to the last month that has entries', async () => {
-  const opened = { ...p, month: '2026-08' }
+  const opened = { ...p, initialFilters: { from: '2026-08-01' } }
   const chart = async (...steps: ((tree: unknown) => void)[]) =>
     named((await settled(() => Reports(opened), [pressed('Report builder'), ...steps])).tree, 'CashFlow')[0].props.month
   assert.equal(await chart(), '2026-08')

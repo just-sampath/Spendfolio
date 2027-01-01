@@ -58,7 +58,7 @@ export const screens: Record<Route, Screen> = {
   subscriptions: { name: 'Subscriptions', Icon: Repeat2, menu: 'Plan ahead', under: 'planning', View: Subscriptions },
   holdings: { name: 'Holdings & insurance', Icon: Landmark, menu: 'Book', under: 'accounts', View: Holdings },
   budgets: { name: 'Budgets & reserves', Icon: ClipboardList, menu: 'Plan ahead', under: 'planning', View: Budgets },
-  reports: { name: 'Insights', Icon: BarChart3, menu: 'Review & protect', primary: true, View: Reports },
+  reports: { name: 'Insights', Icon: BarChart3, menu: 'Review & protect', primary: true, filters: true, View: Reports },
   'card-analytics': {
     name: 'Card analytics',
     Icon: ChartPie,
