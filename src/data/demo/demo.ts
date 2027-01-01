@@ -322,7 +322,7 @@ export async function demoBook(adapter: Adapter = new MemoryAdapter()) {
     },
   })
   await command({
-    ...meta('2026-12-19', 'Display installment · 01'),
+    ...meta('2026-12-19', 'Display instalment · 01'),
     type: 'emi-bill',
     plan: 'display-emi',
     installment: displayQuote.installments[0].id,
@@ -363,7 +363,7 @@ export async function demoBook(adapter: Adapter = new MemoryAdapter()) {
   })
   const edu = await l.document<Plan>('edu-emi')
   await command({
-    ...meta('2026-12-09', 'Education installment · 01'),
+    ...meta('2026-12-09', 'Education instalment · 01'),
     type: 'emi-payment',
     plan: 'edu-emi',
     installment: edu!.installments[0].id,

@@ -22,7 +22,7 @@ export function Sidebar({
       <Button tone="bare" className="app-brand" onClick={() => navigate('overview')} aria-label="Spendfolio, Today">
         <Mark />
         <span>
-          Spendfolio<small>MONEY BOOK</small>
+          Spendfolio<small>Money book</small>
         </span>
       </Button>
       <nav aria-label="Main navigation" className="desk-nav">
@@ -41,7 +41,7 @@ export function Sidebar({
         <span className="secure-pip" />
         <div>
           <strong>{demo ? 'Sample book' : 'Private vault'}</strong>
-          <small>{demo ? 'Synthetic data · not saved' : 'Encrypted on this device'}</small>
+          <small>{demo ? 'Sample data, not saved' : 'Encrypted on this device'}</small>
         </div>
         <Button tone="icon" aria-label={demo ? 'Exit sample workspace' : 'Lock vault'} onClick={lock}>
           {demo ? <ArrowLeft size={16} /> : <LockKeyhole size={16} />}

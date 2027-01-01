@@ -1,12 +1,11 @@
 import {
-  CalendarClock,
+  ReceiptIndianRupee,
   ChevronRight,
   CreditCard,
   FolderOpen,
   Landmark,
   ListChecks,
   Repeat2,
-  Shield,
   Users,
 } from 'lucide-react'
 import { Section, Panel } from '../../shared/components/panels'
@@ -32,9 +31,9 @@ export function Planning({ navigate }: Pick<ScreenProps, 'navigate'>) {
       items: [
         {
           label: 'Plans & EMIs',
-          detail: 'Issuer postings, loan payments and remaining schedules',
+          detail: 'Card EMIs, loan payments and what is left to pay',
           route: 'plans',
-          Icon: CalendarClock,
+          Icon: ReceiptIndianRupee,
         },
         {
           label: 'Credit cards',
@@ -59,14 +58,18 @@ export function Planning({ navigate }: Pick<ScreenProps, 'navigate'>) {
           route: 'budgets',
           Icon: ListChecks,
         },
-        { label: 'Holdings', detail: 'Savings, deposits and recorded valuations', route: 'holdings', Icon: Landmark },
-        { label: 'Insurance', detail: 'Premiums, payments and next renewal', route: 'holdings', Icon: Shield },
+        {
+          label: 'Holdings & insurance',
+          detail: 'Deposits, investments, policies and their dates',
+          route: 'holdings',
+          Icon: Landmark,
+        },
       ],
     },
   ] as const
   return (
     <>
-      <Section eyebrow="PLAN AHEAD" title="Plans" description="Everything that needs your attention after today." />
+      <Section title="Plans" />
       <div className="planning-grid">
         {sections.map((section) => (
           <Panel title={section.title} key={section.title}>

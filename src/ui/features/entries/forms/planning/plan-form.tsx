@@ -32,10 +32,7 @@ export function PlanForm({ form, label }: { form: FormProps<Extract<FormRequest,
   return (
     <FormShell
       form={form}
-      title={label}
       ready={true}
-      action="Save"
-      saved="Saved to your money book"
       command={(f) => {
         requirePurchaseSelection(f, purchaseLink, req.purchase)
         return planCommand(f, base, cardMode, certainty, req.purchase)
@@ -51,7 +48,7 @@ export function PlanForm({ form, label }: { form: FormProps<Extract<FormRequest,
               items={accOpts(own.filter((a) => a.kind === 'card' || a.kind === 'loan'))}
             />
           </Field>
-          <Field label="Schedule source">
+          <Field label="Schedule source" wide="phone">
             <Select value={certainty} onChange={(e) => setCertainty(e.target.value as typeof certainty)}>
               <option value="exact">Exact lender schedule</option>
               <option value="estimated">Estimate from totals</option>
@@ -85,7 +82,7 @@ export function PlanForm({ form, label }: { form: FormProps<Extract<FormRequest,
             <Rows day={formDate} card={cardMode} />
           ) : (
             <>
-              <Field label="Installments">
+              <Field label="Instalments">
                 <NumberInput name={entryField.count} min={1} max={360} defaultValue={6} required />
               </Field>
               <Field label="First due">

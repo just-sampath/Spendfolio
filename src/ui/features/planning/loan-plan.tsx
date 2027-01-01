@@ -7,6 +7,7 @@ import type { ScreenProps } from '../../shared/core/types'
 import { Button } from '../../shared/components/button'
 import { CancelPlan } from './cancel-plan'
 import { PlanParticipants } from './plan-participants'
+import { ScheduleRow } from './schedule-row'
 
 export function LoanPlan({
   ledger,
@@ -24,10 +25,9 @@ export function LoanPlan({
     <>
       <Panel
         title={plan.name}
-        eyebrow="REPAYMENT SCHEDULE"
         action={
           <Badge tone={plan.certainty === 'exact' ? 'green' : 'amber'}>
-            {plan.certainty === 'exact' ? 'Exact · entered manually' : 'Estimated'}
+            {plan.certainty === 'exact' ? 'Exact, entered by hand' : 'Estimated'}
           </Badge>
         }
       >
@@ -42,9 +42,9 @@ export function LoanPlan({
           </div>
         </div>
         <p className="muted">
-          {accounts.find((a) => a.id === plan.debt)?.name} ·{' '}
-          {plan.installments.filter((i) => !installmentDue(i)).length} of {plan.installments.length} paid
-          {plan.noCost ? ' · No-cost EMI · ' + fmt(plan.subsidy) + ' interest offset recorded' : ''}
+          {accounts.find((a) => a.id === plan.debt)?.name}, {plan.installments.filter((i) => !installmentDue(i)).length}{' '}
+          of {plan.installments.length} paid
+          {plan.noCost ? '. No-cost EMI with ' + fmt(plan.subsidy) + ' interest offset recorded' : ''}
         </p>
         {accounts.find((a) => a.id === plan.debt)?.kind === 'loan' && !plan.noCost && (
           <>
@@ -63,10 +63,10 @@ export function LoanPlan({
             </div>
             {plan.loanTerms && (
               <p className="muted">
-                Monthly estimate · {(plan.loanTerms.aprBps / 100).toFixed(2)}% APR · EMI {fmt(plan.loanTerms.emi)} ·
-                rate effective {dateName(plan.loanTerms.effective, true)}
+                Monthly estimate at {(plan.loanTerms.aprBps / 100).toFixed(2)}% APR, EMI {fmt(plan.loanTerms.emi)}, rate
+                from {dateName(plan.loanTerms.effective, true)}
                 {plan.loanTerms.asOf && plan.loanTerms.asOf !== plan.loanTerms.effective
-                  ? ' · Forecast as of ' + dateName(plan.loanTerms.asOf, true)
+                  ? ', forecast as of ' + dateName(plan.loanTerms.asOf, true)
                   : ''}
               </p>
             )}
@@ -100,11 +100,10 @@ function LoanSchedule({
   return (
     <Panel
       className="separate schedule-panel"
-      title="Installments"
-      eyebrow="PLANNED AND ACTUAL"
+      title="Instalments"
       action={<Badge>{plan.installments.length} total</Badge>}
     >
-      <div className="schedule-table" role="table" aria-label="Installment schedule">
+      <div className="schedule-table" role="table" aria-label="Instalment schedule">
         <div className="schedule-cols schedule-heading" role="row">
           {['Due date', 'Principal', 'Interest', 'Fees', 'Outstanding', 'Status'].map((x) => (
             <span key={x} role="columnheader">
@@ -113,28 +112,28 @@ function LoanSchedule({
           ))}
         </div>
         {plan.installments.map((i) => (
-          <div className="schedule-cols" role="row" key={i.id}>
-            <strong role="cell">
-              {dateName(i.due, true)}
-              <small>{fmt(installmentPaid(i))} paid</small>
-            </strong>
-            <span role="cell" data-label="Principal">
+          <ScheduleRow
+            key={i.id}
+            due={i.due}
+            note={installmentPaid(i) > 0 && <small>{fmt(installmentPaid(i))} paid</small>}
+          >
+            <span role="cell" aria-colindex={2} data-label="Principal">
               <Money value={i.principal} />
             </span>
-            <span role="cell" data-label="Interest">
+            <span role="cell" aria-colindex={3} data-label="Interest">
               <Money value={i.interest} />
             </span>
-            <span role="cell" data-label="Fees">
+            <span role="cell" aria-colindex={4} data-label="Fees">
               <Money value={i.fee} />
             </span>
-            <span role="cell" data-label="Outstanding">
+            <span role="cell" aria-colindex={5} className="schedule-total">
               <Money value={installmentDue(i)} />
             </span>
-            <span role="cell">
+            <span role="cell" aria-colindex={6}>
               {installmentDue(i) ? (
                 <Button
                   size="compact"
-                  aria-label={'Pay installment due ' + dateName(i.due, true)}
+                  aria-label={'Record instalment due ' + dateName(i.due, true)}
                   onClick={() =>
                     open({
                       kind: plan.loanTerms ? 'loan-payment' : 'installment',
@@ -149,7 +148,7 @@ function LoanSchedule({
                 <Badge tone="green">Paid</Badge>
               )}
             </span>
-          </div>
+          </ScheduleRow>
         ))}
       </div>
       <ReadNotice
@@ -165,20 +164,20 @@ function LoanSchedule({
             .map((h) => (
               <details key={h.id} className="schedule-history-item">
                 <summary>
-                  {dateName(h.day, true)} ·{' '}
+                  {dateName(h.day, true)},{' '}
                   {h.previousLoanTerms
-                    ? (h.previousLoanTerms.aprBps / 100).toFixed(2) + '% prior APR'
-                    : 'Prior manual schedule'}{' '}
-                  · {h.previous.length} rows
+                    ? (h.previousLoanTerms.aprBps / 100).toFixed(2) + '% earlier APR'
+                    : 'earlier manual schedule'}
+                  , {h.previous.length} rows
                 </summary>
                 <ul className="simple-list">
                   {h.previous.map((i) => (
                     <li key={i.id}>
                       <span>
-                        {dateName(i.due, true)} · {installmentDue(i) ? 'Forecast at revision' : 'Paid at revision'}
+                        {dateName(i.due, true)}, {installmentDue(i) ? 'forecast at revision' : 'paid at revision'}
                       </span>
                       <span>
-                        Principal {fmt(i.principal)} · Interest {fmt(i.interest)} · Fees {fmt(i.fee)} · Paid{' '}
+                        Principal {fmt(i.principal)}, interest {fmt(i.interest)}, fees {fmt(i.fee)}, paid{' '}
                         {fmt(sum([i.paidPrincipal, i.paidInterest, i.paidFee]))}
                       </span>
                     </li>

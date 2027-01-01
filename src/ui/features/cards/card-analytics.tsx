@@ -1,6 +1,6 @@
 import { ReadNotice, useRead } from '../../shared/components/reading'
 import { useEffect, useMemo, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import {
   ArrowLeft,
   ArrowDownRight,
@@ -50,7 +50,7 @@ import { Button } from '../../shared/components/button'
 import { Select, Tick } from '../../shared/components/inputs'
 
 const sourceLabels: Record<SourceStatus, string> = {
-  staged: 'Staged source',
+  staged: 'Saved, not checked',
   'in-review': 'Review in progress',
   'needs-attention': 'Needs attention',
   reconciled: 'Reconciled',
@@ -77,8 +77,14 @@ const dateRange = (start: string, end: string) =>
   dateName(start, start.slice(0, 4) !== end.slice(0, 4)) + ' to ' + dateName(end, true)
 const signedMoney = (n: number) => (n > 0 ? '+' + analyticsMoney(n) : analyticsMoney(n))
 const monthDays = (w?: ActivityWindow) => (w?.through ? dayOffset(w.start, w.through) + 1 : 0)
-function Amount({ n }: { n?: number }) {
-  return <span className="money">{n === undefined ? '—' : analyticsMoney(n)}</span>
+function Amount({ n, large }: { n?: number; large?: boolean }) {
+  const text = n === undefined ? '—' : analyticsMoney(n)
+  if (!large) return <span className="money">{text}</span>
+  return (
+    <span className="money large" style={{ '--length': text.length } as CSSProperties}>
+      {text}
+    </span>
+  )
 }
 function AmountRows({
   rows,
@@ -121,16 +127,22 @@ function Chart({
   step: number
   mode: CardPeriodMode
 }) {
-  const scale = Math.max(1, ...[...now.trend.values(), ...(then?.trend.values() ?? [])].map((x) => Math.abs(x)))
-  const groups = Array.from({ length: Math.ceil(n / step) }, (_, i) => ({
-    title: i * step + 1 + '–' + Math.min((i + 1) * step, n),
-    current: now.trend.get(i) ?? 0,
-    previous: then?.trend.get(i) ?? 0,
-  }))
+  const values = [...now.trend.values(), ...(then?.trend.values() ?? [])],
+    lowest = Math.min(0, ...values),
+    scale = Math.max(1, Math.max(0, ...values) - lowest)
+  const groups = Array.from({ length: Math.ceil(n / step) }, (_, i) => {
+    const first = i * step + 1,
+      last = Math.min((i + 1) * step, n)
+    return {
+      title: first === last ? String(first) : first + '–' + last,
+      current: now.trend.get(i) ?? 0,
+      previous: then?.trend.get(i) ?? 0,
+    }
+  })
   if (now.trend.has(-1) || then?.trend.has(-1))
     groups.unshift({ title: 'Carried', current: now.trend.get(-1) ?? 0, previous: then?.trend.get(-1) ?? 0 })
   return (
-    <Panel className="ca-panel ca-chart" title="Spending over the period" eyebrow="AFTER REFUNDS">
+    <Panel className="ca-panel ca-chart" title="Spending over the period" caption="After refunds">
       {!groups.length || (!now.trend.size && !then?.trend.size) ? (
         <p className="ca-inline-empty">No recorded spending to plot for this view.</p>
       ) : (
@@ -148,7 +160,12 @@ function Chart({
           <div
             className="ca-plot"
             aria-hidden="true"
-            style={{ gridTemplateColumns: 'repeat(' + groups.length + ',minmax(0,1fr))' }}
+            style={
+              {
+                gridTemplateColumns: 'repeat(' + groups.length + ',minmax(0,1fr))',
+                '--zero': (-lowest / scale) * 100 + '%',
+              } as CSSProperties
+            }
           >
             {groups.map((g) => (
               <div className="ca-plot-col" key={g.title}>
@@ -157,7 +174,7 @@ function Chart({
                     <i
                       className={v < 0 ? 'negative' : ''}
                       key={i}
-                      style={{ height: (Math.abs(v) / scale) * 48 + '%' }}
+                      style={{ height: (Math.abs(v) / scale) * 100 + '%' }}
                     />
                   ))}
                 </div>
@@ -168,8 +185,8 @@ function Chart({
           <p className="ca-detail-text">
             {mode === 'calendar'
               ? 'Days of the month.'
-              : 'Days from each cycle start. Earlier charges carried onto a cycle are shown separately, on their original dates in the ledger.'}{' '}
-            Bars below the line mean refunds or reversals exceeded spending.
+              : 'Days from each cycle start. Earlier charges carried onto a cycle are shown separately, on their original dates in the ledger.'}
+            {lowest < 0 && ' Bars below the line mean refunds or reversals exceeded spending.'}
           </p>
           <details className="ca-values-details">
             <summary>
@@ -211,7 +228,7 @@ function Distribution({ summary, name }: { summary: AnalyticsSummary; name: (kin
   const rows = summary.groups[kind],
     scale = Math.max(1, Math.abs(rows[0]?.amount ?? 0))
   return (
-    <Panel className="ca-panel ca-breakdown" title="Where it went" eyebrow="AFTER REFUNDS">
+    <Panel className="ca-panel ca-breakdown" title="Where it went" caption="After refunds">
       <div className="ca-tabs compact" role="group" aria-label="Spending breakdown">
         {(Object.keys(labels) as Breakdown[]).map((x) => (
           <Button
@@ -265,9 +282,9 @@ function BillAmounts({ bill }: { bill?: BillFacts }) {
         { label: 'Billed', value: bill?.total },
         { label: 'Paid', value: bill?.paid },
         { label: 'Issuer credits applied', value: bill?.credits },
-        { label: 'Left to pay', value: bill?.remaining },
+        { label: 'Left to pay', value: bill?.remaining, open: Boolean(bill?.remaining) },
       ].map((x) => (
-        <div key={x.label} role="group" aria-label={x.label}>
+        <div key={x.label} role="group" aria-label={x.label} className={x.open ? 'open-bill' : undefined}>
           <span>{x.label}</span>
           <Amount n={x.value} />
         </div>
@@ -287,7 +304,7 @@ function CurrentCard({ c, name }: { c: CardPosition; name: string }) {
           </span>
           <div>
             <h3>{name}</h3>
-            <p>{b ? `Latest bill · closed ${readDay(b.close)} · due ${readDay(b.due)}` : 'No issuer bill recorded'}</p>
+            <p>{b ? `Latest bill, closed ${readDay(b.close)}, due ${readDay(b.due)}` : 'No issuer bill recorded'}</p>
           </div>
         </div>
         {b && (
@@ -329,11 +346,11 @@ function CurrentCard({ c, name }: { c: CardPosition; name: string }) {
       {earlier && (
         <details className="ca-values-details">
           <summary>
-            Selected bill settlement · closed {readDay(earlier.close)} <ChevronDown size={15} />
+            Settlement of the selected bill, closed {readDay(earlier.close)} <ChevronDown size={15} />
           </summary>
           <p className="ca-detail-text">
-            {dateRange(earlier.start, earlier.close)} · Due {readDay(earlier.due)}. Payments and credits reflect the
-            live bill, not its balance on closing day.
+            {dateRange(earlier.start, earlier.close)}, due {readDay(earlier.due)}. Payments and credits reflect the live
+            bill, not its balance on closing day.
           </p>
           <BillAmounts bill={earlier} />
         </details>
@@ -346,7 +363,7 @@ function EvidenceCard({ item, name, open }: { item: SourceFacts; name: string; o
   const b = item.bill,
     applied = b?.status === 'attached' ? b : undefined
   const flags = item.flags.map((f) => issueLabels[f])
-  const resolution = `${number(item.matched.rows)} of ${number(item.rows)} rows linked or posted · ${number(item.matched.movements)} distinct card movements`
+  const resolution = `${number(item.matched.rows)} of ${number(item.rows)} rows linked or posted, ${number(item.matched.movements)} distinct card movements`
   const close = item.cycle?.close ?? (!item.undated ? item.period.close : undefined),
     start = item.cycle?.start ?? (!item.undated ? item.period.start : undefined)
   return (
@@ -357,16 +374,16 @@ function EvidenceCard({ item, name, open }: { item: SourceFacts; name: string; o
         </span>
         <span>
           <strong>
-            {issuerNames[item.issuer]} · {name}
+            {issuerNames[item.issuer]}, {name}
           </strong>
           <small>
             {close ? (start ? dateRange(start, close) : 'Closed ' + readDay(close)) : 'No confirmed close to group by'}
             {item.cycle
-              ? ' · confirmed dates'
+              ? ', confirmed dates'
               : close
                 ? item.period.yearDerived?.length
-                  ? ' · source dates, year inferred'
-                  : ' · source dates'
+                  ? ', source dates, year inferred'
+                  : ', source dates'
                 : ''}
           </small>
         </span>
@@ -487,10 +504,10 @@ function SourceShelf({
   )
   const list = all ? data.sources : relevant
   return (
-    <Panel className="ca-panel ca-evidence" title="Statement evidence" eyebrow="IMPORTED STATEMENTS">
+    <Panel className="ca-panel ca-evidence" title="Statement evidence">
       <p className="ca-detail-text">
-        Staged figures and unresolved lines never add to actuals. A linked line is evidence for one card movement; only
-        a fully reconciled review establishes the source and bill together.
+        Saved statement figures and unresolved lines never add to actuals. A linked line is evidence for one card
+        movement; only a fully reconciled review establishes the source and bill together.
       </p>
       {list.length ? (
         <div className="ca-source-list">
@@ -514,7 +531,7 @@ function SourceShelf({
 
 function Benefits({ t, mode, available }: { t: CardTotals; mode: CardPeriodMode; available: boolean }) {
   return (
-    <Panel className="ca-panel" title="Rewards & cashback" eyebrow="CASHBACK AND POINTS">
+    <Panel className="ca-panel" title="Rewards & cashback">
       <AmountRows
         rows={[
           {
@@ -569,7 +586,7 @@ function SharedMoney({
   available: boolean
 }) {
   return (
-    <Panel className="ca-panel" title="The shared part" eyebrow="FRIENDS">
+    <Panel className="ca-panel" title="The shared part">
       <AmountRows
         rows={[
           {
@@ -621,7 +638,7 @@ function Installments({ summary, available }: { summary: AnalyticsSummary; avail
   const t = summary.totals,
     s = summary.planned
   return (
-    <Panel className="ca-panel ca-installments" title="EMIs & finance costs" eyebrow="INSTALLMENTS">
+    <Panel className="ca-panel ca-instalments" title="EMIs & finance costs">
       <div className="ca-two">
         <section>
           <h3>Actually posted</h3>
@@ -818,7 +835,7 @@ function AnalyticsResult({
         : `Closes in ${monthName(request.month)}`
   const context = calendar
     ? dates?.through
-      ? range + (dates.through < dates.end ? ' · month to date' : '')
+      ? range + (dates.through < dates.end ? ', month to date' : '')
       : `No booked dates in ${monthName(request.month)} yet`
     : hasCurrent
       ? range
@@ -828,12 +845,12 @@ function AnalyticsResult({
       <div className="ca-dates">
         <CalendarDays size={16} />
         <span>
-          <strong>{context}</strong>{' '}
+          <strong>{context}</strong>,{' '}
           {calendar
-            ? '· Local transaction dates'
+            ? 'by transaction date'
             : request.card
-              ? '· Issuer billing placement'
-              : '· Latest known close per card in this month'}
+              ? 'as the issuer billed it'
+              : 'latest known close of each card in this month'}
         </span>
       </div>
       <ActivityFilters
@@ -860,7 +877,7 @@ function AnalyticsResult({
                 <span>
                   {x.current
                     ? dateRange(x.current.start, x.current.end) +
-                      (x.current.cycle?.bill ? ' · recorded bill' : ' · confirmed dates only')
+                      (x.current.cycle?.bill ? ', recorded bill' : ', confirmed dates only')
                     : 'No known close in this month'}
                 </span>
                 <small>
@@ -880,12 +897,12 @@ function AnalyticsResult({
         </details>
       )}
       <div className="ca-headline-grid">
-        <article className="ca-anchor" role="group" aria-label="Your net card spending">
+        <article className="ca-anchor feature-balance" role="group" aria-label="Your net card spending">
           <p className="ca-anchor-kicker">
             <CreditCard size={17} /> Your net card spending
           </p>
           <p className="ca-anchor-num">
-            <Amount n={now.counts.records ? t.ownSpend : undefined} />
+            <Amount n={now.counts.records ? t.ownSpend : undefined} large />
           </p>
           <p className="ca-anchor-caption">Your funded share, less your refunds, plus posted finance costs.</p>
           <div className="ca-delta">
@@ -897,9 +914,9 @@ function AnalyticsResult({
             )}
             {prior ? (
               <span>
-                vs {analyticsMoney(prior.totals.ownSpend)}{' '}
+                vs {analyticsMoney(prior.totals.ownSpend)}
                 {calendar && priorDates?.through
-                  ? ` · ${dateRange(priorDates.start, priorDates.through)}`
+                  ? `, ${dateRange(priorDates.start, priorDates.through)}`
                   : ' in the previous adjacent cycles'}
               </span>
             ) : (
@@ -925,9 +942,9 @@ function AnalyticsResult({
           </header>
           <ul>
             {[
-              ['reconciled', 'Reconciled-source movements', now.counts.reconciled],
-              ['matched', 'Linked, review not complete', now.counts.matched],
-              ['ledger', 'Ledger only', now.counts.ledger],
+              ['reconciled', 'Matched to a statement', now.counts.reconciled],
+              ['matched', 'Linked, still to check', now.counts.matched],
+              ['ledger', 'Only in your book', now.counts.ledger],
             ].map(([kind, label, n]) => (
               <li key={kind}>
                 <span className={'ca-status-dot ' + kind} />
@@ -1002,7 +1019,7 @@ function AnalyticsResult({
         <Chart now={now} then={prior} n={n} step={step} mode={request.mode} />
         <Distribution summary={now} name={name} />
       </div>
-      <Panel className="ca-panel ca-positions" title="Bills and card position" eyebrow="TODAY">
+      <Panel className="ca-panel ca-positions" title="Bills and card position" caption="As of today">
         <p className="ca-detail-text">
           Current ledger position as of {readDay(request.today)}. The latest bill’s paid and remaining amounts reflect
           later payments and credits. Unbilled activity isn’t a second amount due.
@@ -1064,9 +1081,7 @@ export default function CardAnalytics(p: ScreenProps) {
   return (
     <div className="card-analytics">
       <Section
-        eyebrow="CREDIT CARD ANALYTICS"
         title="Card analytics"
-        description="Separate what you spent, what the issuer billed, and what you still owe."
         action={
           <Button onClick={() => p.navigate('cards', selection ? { account: selection } : undefined)}>
             <ArrowLeft size={17} /> Back to cards
@@ -1137,7 +1152,7 @@ export default function CardAnalytics(p: ScreenProps) {
               </Field>
             )}
             <p className="ca-private">
-              <LockKeyhole size={15} /> Read-only · on this device
+              <LockKeyhole size={15} /> Read-only
             </p>
           </div>
           <ReadNotice read={read} loading="Reading the selected period from your vault…" retry="Retry analytics" />

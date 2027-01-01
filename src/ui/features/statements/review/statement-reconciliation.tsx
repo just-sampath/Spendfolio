@@ -112,20 +112,10 @@ function StatementReview({
             provisional={view?.provisionalCycle}
           />
           <div className="review-data-nav" aria-label="Statement review view">
-            <Button
-              tone={!showSource ? 'primary' : 'secondary'}
-              size="compact"
-              aria-pressed={!showSource}
-              onClick={() => sourceOpen(false)}
-            >
-              Review ledger
+            <Button size="compact" aria-pressed={!showSource} onClick={() => sourceOpen(false)}>
+              Review
             </Button>
-            <Button
-              tone={showSource ? 'primary' : 'secondary'}
-              size="compact"
-              aria-pressed={showSource}
-              onClick={() => sourceOpen(true)}
-            >
+            <Button size="compact" aria-pressed={showSource} onClick={() => sourceOpen(true)}>
               <FileText size={15} /> Source PDF evidence
             </Button>
             {canUndo && (

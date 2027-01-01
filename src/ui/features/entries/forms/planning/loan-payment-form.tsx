@@ -28,14 +28,7 @@ export function LoanPaymentForm({
   const formDate = base.day
 
   return (
-    <FormShell
-      form={form}
-      title={req.id ? 'Edit ' + label.toLowerCase() : label}
-      ready={true}
-      action="Save"
-      saved="Saved to your money book"
-      command={(f) => loanPaymentCommand(f, base, plan)}
-    >
+    <FormShell form={form} ready={true} command={(f) => loanPaymentCommand(f, base, plan)}>
       {
         <>
           <NameField initial={'Loan repayment'} caption={'Description'} />

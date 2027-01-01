@@ -28,14 +28,7 @@ export function BudgetForm({
     ))
 
   return (
-    <FormShell
-      form={form}
-      title={req.id ? 'Edit ' + label.toLowerCase() : label}
-      ready={true}
-      action="Save"
-      saved="Saved to your money book"
-      command={(f) => budgetCommand(f, base, budget)}
-    >
+    <FormShell form={form} ready={true} command={(f) => budgetCommand(f, base, budget)}>
       {
         <>
           <Field label="Budget scope">

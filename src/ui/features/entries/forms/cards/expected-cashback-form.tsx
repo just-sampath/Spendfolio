@@ -17,23 +17,14 @@ export function ExpectedCashbackForm({
   label: string
 }) {
   const { p, req } = form
-  const title = 'Expected cashback'
-  const base = { ...useFormBase(p, title), day: p.day }
+  const base = { ...useFormBase(p, 'Expected cashback'), day: p.day }
   const read = useRead(req.purchase, p.ledger, () =>
     p.ledger.document<CashbackExpectation>('cashback-expectation:' + req.purchase),
   )
   const expectation = read.value
   const ready = !read.loading && !read.error
   return (
-    <FormShell
-      form={form}
-      title={title}
-      ready={ready}
-      action="Save"
-      saved="Saved to your money book"
-      command={(f) => expectedCashbackCommand(f, base, req.purchase)}
-      footer="On-device records only"
-    >
+    <FormShell form={form} ready={ready} command={(f) => expectedCashbackCommand(f, base, req.purchase)}>
       {!ready && (
         <div className="wide">
           <ReadNotice read={read} loading="Reading expectation…" />

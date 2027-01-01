@@ -4,10 +4,12 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { DEMO_DATE, DEMO_MONTH, demoBook } from '../../src/data/demo/demo'
 import type { Filters } from '../../src/data/core/queries'
-import { monthEnd } from '../../src/domain/core/math'
+import { billTotal } from '../../src/domain/cards/card-emi'
+import { dateName, fmt, monthEnd, sum, trailingSixMonths } from '../../src/domain/core/math'
 import type { Holding, Plan } from '../../src/domain/core/model'
 import { upcoming } from '../../src/domain/planning/upcoming'
 import { Accounts } from '../../src/ui/features/accounts/accounts'
+import { Activity } from '../../src/ui/features/activity/activity'
 import { Cards, offeredCycle } from '../../src/ui/features/cards/cards'
 import { Holdings } from '../../src/ui/features/holdings/holdings'
 import { Overview } from '../../src/ui/features/overview/overview'
@@ -124,21 +126,121 @@ test('a month of the report is narrowed only by an end that was entered', () => 
   assert.deepEqual(range('', '2028-02-20'), { from: '2028-02-01', through: '2028-02-20' })
 })
 
+test('GST that came on a later bill stays out of an instalment whose own bill is paid', () => {
+  const row = display.installments.find((installment) => installment.actual)!
+  const actual = row.actual!
+  const bill = p.data.statements.find((statement) => statement.id === actual.statement)!
+  const drawn = (laterTax?: NonNullable<typeof actual.laterTax>) => {
+    const installments = display.installments.map((each) =>
+      each.id === row.id ? { ...each, actual: { ...actual, laterTax } } : each,
+    )
+    const statements = [{ ...bill, paid: bill.total, creditApplied: 0 }]
+    const html = renderToStaticMarkup(
+      createElement(Plans, withData({ plans: [{ ...display, installments }], statements })),
+    )
+    return html.split('role="row"').find((part) => part.includes('Posted ' + dateName(actual.day, true)))!
+  }
+  const charge = billTotal(actual)
+  const usual = drawn()
+  assert.ok(usual.includes(fmt(charge)) && usual.includes('Bill paid'))
+  const taxed = drawn({ entry: 'later-gst', day: '2027-01-14', amount: 18_00 })
+  assert.ok(taxed.includes(fmt(charge)))
+  assert.ok(taxed.includes('Original bill paid'))
+  assert.match(taxed, /GST billed separately <[^>]*>₹18\.00<\/[^>]*>, 14 Jan 2027/)
+  assert.ok(!taxed.includes(fmt(sum([charge, 18_00]))))
+})
+
+const pressed = (label: string) => (tree: unknown) =>
+  (find(tree as Drawn, (props) => props.children === label).props.onClick as () => void)()
+const chosenDates = (which: 'From' | 'Through', value: string) => (tree: unknown) => {
+  const inputs = [...elements(tree as Drawn)].filter((element) => element.props.type === 'date')
+  ;(inputs[which === 'From' ? 0 : 1].props.onChange as (event: unknown) => void)({ target: { value } })
+}
+
+test('Insights opens on this month, and dates that were chosen reach every view', async () => {
+  const dates = async (steps: ((tree: unknown) => void)[]) =>
+    String(named((await settled(() => Reports(p), steps)).tree, 'Section')[0].props.description).split(',')[0]
+  const month = dateName(DEMO_MONTH + '-01', true) + ' – ' + dateName(monthEnd(DEMO_MONTH), true)
+  const half = dateName(trailingSixMonths(DEMO_MONTH)[0] + '-01', true) + ' – ' + dateName(monthEnd(DEMO_MONTH), true)
+  assert.equal(await dates([]), month)
+  assert.equal(await dates([pressed('Cash flow')]), half)
+  assert.equal(await dates([pressed('Report builder')]), half)
+  const chosen = [pressed('Report builder'), chosenDates('From', '2026-11-05')]
+  const own = dateName('2026-11-05', true) + ' – ' + dateName(monthEnd(DEMO_MONTH), true)
+  assert.equal(await dates([...chosen, pressed('Spending')]), own)
+  assert.equal(await dates([...chosen, pressed('Cash flow')]), own)
+  assert.equal(await dates([...chosen, pressed('Use the usual dates'), pressed('Spending')]), month)
+})
+
+test('dates in the wrong order show no figures and no chart, and cannot be exported', async () => {
+  const wrong = [pressed('Report builder'), chosenDates('Through', '2026-01-01')]
+  for (const view of ['Report builder', 'Cash flow', 'Spending']) {
+    const { tree, html } = await settled(() => Reports(p), [...wrong, pressed(view)])
+    assert.equal(html.split('Through must be on or after From.').length, 2)
+    assert.match(html, /<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*Export totals CSV/)
+    for (const part of ['CashFlow', 'ReportFigures', 'CategorySpending', 'MonthReport']) assert.equal(named(tree, part).length, 0, part)
+  }
+})
+
+test('the cash chart of a range without an end runs to the last month that has entries', async () => {
+  const opened = { ...p, month: '2026-08' }
+  const chart = async (...steps: ((tree: unknown) => void)[]) =>
+    named((await settled(() => Reports(opened), [pressed('Report builder'), ...steps])).tree, 'CashFlow')[0].props.month
+  assert.equal(await chart(), '2026-08')
+  assert.equal(await chart(chosenDates('Through', '')), DEMO_MONTH)
+  assert.equal(await chart(chosenDates('Through', '2026-10-09')), '2026-10')
+  assert.equal(await chart(chosenDates('From', '2027-02-01'), chosenDates('Through', '')), '2027-02')
+})
+
+type Choice = [control: string, value: string]
+/** Activity as a link opens it, after some choices, with what it asks the book for. */
+async function activity(initialFilters: Filters | undefined, choices: Choice[], clear = false) {
+  const steps = choices.map(([label, value]) => (tree: unknown) => {
+    const field = (props: Record<string, unknown>) => props.label === label || props['aria-label'] === label
+    const control = find(find(tree as Drawn, field), (props) => typeof props.onChange === 'function')
+    ;(control.props.onChange as (event: unknown) => void)({ target: { value } })
+  })
+  const list = (tree: unknown) => named(tree, 'QueryRows')[0].props as { filters: Filters; clear?: (event: unknown) => void }
+  if (clear) steps.push((tree) => list(tree).clear!({ detail: 1 }))
+  const { tree } = await settled(() => Activity({ ...p, initialFilters }), steps)
+  const { filters, clear: offered } = list(tree)
+  return { filters: Object.fromEntries(Object.entries(filters).filter(([, value]) => value)), offered: Boolean(offered) }
+}
+
+test('Clear filters undoes what was added in Activity, and keeps the dates and the scope a link opened with', async () => {
+  const month = { from: DEMO_MONTH + '-01', through: monthEnd(DEMO_MONTH), order: 'new' }
+  const added: Choice[] = [['Search entries', 'nothing like it'], ['Type', 'purchase'], ['Category', 'food']]
+  // A month with no entries has no filter to clear.
+  assert.deepEqual(await activity(undefined, []), { filters: month, offered: false })
+  assert.equal((await activity(undefined, added)).offered, true)
+  assert.deepEqual(await activity(undefined, added, true), { filters: month, offered: false })
+
+  const link: Filters = { from: '2026-11-05', through: '2026-12-08', accounts: ['main', 'cash'], category: 'food', linked: 'some-entry' }
+  const opening = { ...link, order: 'new' }
+  assert.deepEqual(await activity(link, []), { filters: opening, offered: false })
+  for (const choices of [added, [['Account', 'card']], [['Category', 'home']]] as Choice[][])
+    assert.deepEqual(await activity(link, choices, true), { filters: opening, offered: false })
+  // A filter that was taken off stays off.
+  const { category: _, ...wider } = opening
+  assert.deepEqual(await activity(link, [['Category', ''], ['Search entries', 'x']], true), { filters: wider, offered: false })
+})
+
+test('Activity does not search dates in the wrong order', async () => {
+  const link = { from: '2026-12-08', through: '2026-11-05' }
+  const { tree, html } = await settled(() => Activity({ ...p, initialFilters: link }))
+  assert.match(html, /Through must be on or after From\./)
+  assert.equal(named(tree, 'QueryRows').length, 0)
+})
+
 test('a month journal keeps its own end when Through is blank', async () => {
   const opened: (Filters | undefined)[] = []
   const props: ScreenProps = { ...p, navigate: (_, filters) => opened.push(filters) }
-  const through = (value: string) => (tree: unknown) => {
-    const inputs = [...elements(tree as Drawn)].filter((element) => element.props.type === 'date')
-    ;(inputs[1].props.onChange as (event: unknown) => void)({ target: { value } })
-  }
-  const from = (value: string) => (tree: unknown) => {
-    const inputs = [...elements(tree as Drawn)].filter((element) => element.props.type === 'date')
-    ;(inputs[0].props.onChange as (event: unknown) => void)({ target: { value } })
-  }
+  const through = (value: string) => chosenDates('Through', value)
+  const from = (value: string) => chosenDates('From', value)
   const journal = async (steps: ((tree: unknown) => void)[]) => {
-    const { tree } = await settled(() => Reports(props), steps)
+    const { tree } = await settled(() => Reports(props), [pressed('Report builder'), ...steps])
     const buttons = [...elements(tree as Drawn)].filter(
-      (element) => element.props.children === 'Journal (all entry types)',
+      (element) => element.props.children === 'View entries',
     )
     opened.length = 0
     ;(buttons.at(-1)!.props.onClick as () => void)()

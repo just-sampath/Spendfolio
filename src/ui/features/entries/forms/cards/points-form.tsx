@@ -22,14 +22,7 @@ export function PointsForm({
   const formDate = base.day
 
   return (
-    <FormShell
-      form={form}
-      title={label}
-      ready={true}
-      action="Save"
-      saved="Saved to your money book"
-      command={(f) => pointsCommand(f, base)}
-    >
+    <FormShell form={form} ready={true} command={(f) => pointsCommand(f, base)}>
       {
         <>
           <NameField initial={'Points earned'} caption={'Description'} />

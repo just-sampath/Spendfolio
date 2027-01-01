@@ -25,14 +25,7 @@ export function LoanContributionForm({
   const formDate = base.day
 
   return (
-    <FormShell
-      form={form}
-      title={req.id ? 'Edit ' + label.toLowerCase() : label}
-      ready={true}
-      action="Save"
-      saved="Saved to your money book"
-      command={(f) => loanContributionCommand(f, base, plan)}
-    >
+    <FormShell form={form} ready={true} command={(f) => loanContributionCommand(f, base, plan)}>
       {
         <>
           <NameField initial={'Family loan contribution'} caption={'Contributor / description'} />

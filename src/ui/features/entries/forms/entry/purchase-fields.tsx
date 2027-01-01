@@ -94,7 +94,7 @@ export function PurchaseExtras({
           <summary>
             Points used at checkout <ChevronDown size={15} />
           </summary>
-          <Field label="Redeem from">
+          <Field label="Redeem from" wide="phone">
             <Select
               value={rewardCard}
               onChange={(e) => {
@@ -107,7 +107,7 @@ export function PurchaseExtras({
                 .filter((x) => x.checkout && data.accounts.some((a) => a.id === x.card && !a.archived))
                 .map((x) => (
                   <option key={x.id} value={x.card}>
-                    {x.name} · {data.accounts.find((a) => a.id === x.card)?.name}
+                    {x.name}, {data.accounts.find((a) => a.id === x.card)?.name}
                   </option>
                 ))}
             </Select>
@@ -116,7 +116,7 @@ export function PurchaseExtras({
             <>
               <p className="caption">
                 {sum(data.rewards.filter((r) => r.card === rewardCard).map((r) => r.points)).toLocaleString('en-IN')}{' '}
-                points recorded · {checkoutProgram?.checkout?.points} points ={' '}
+                points recorded, {checkoutProgram?.checkout?.points} points ={' '}
                 {fmt(checkoutProgram?.checkout?.value ?? 0)}
               </p>
               <Field label="Points used">

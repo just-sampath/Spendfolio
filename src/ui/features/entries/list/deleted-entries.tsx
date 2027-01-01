@@ -115,7 +115,7 @@ export function RecentlyDeleted({
                       <Button tone="bare" className="deleted-entry" onClick={() => inspect(e)}>
                         <strong>{e.label}</strong>
                         <small>
-                          {dateName(e.day, true)} · Kept until {dateName(restorableUntil(d.day))}
+                          {dateName(e.day, true)}, kept until {dateName(restorableUntil(d.day))}
                         </small>
                       </Button>
                       <Money value={e.amount} />

@@ -41,9 +41,9 @@ async function convertedPlan(book: Book) {
   await book.run({ type: 'emi-convert', plan: 'phone', day: '2026-10-05' })
 }
 const existingPlan = () => confirmedReview(statement([principalRow, interestRow]), convertedPlan)
-const chooseInstallment = ui.set('Installment on an existing plan', 'phone|phone:0')
-const remainingLabel = "Issuer's remaining principal after this installment (₹), if known"
-const checkedTerms = 'I checked the issuer terms and actual amount for this installment.'
+const chooseInstallment = ui.set('Instalment on an existing plan', 'phone|phone:0')
+const remainingLabel = "Issuer's remaining principal after this instalment (₹), if known"
+const checkedTerms = 'I checked the issuer terms and actual amount for this instalment.'
 const timeCaptions = ['Printed transaction date', 'Local transaction time']
 
 test('an installment on an existing plan is recorded with its lines, typed time and remaining principal', async () => {
@@ -55,13 +55,13 @@ test('an installment on an existing plan is recorded with its lines, typed time 
     ui.tick('I checked the issuer terms'),
   ])
   assert.deepEqual(ui.captions(form.html), [
-    'Installment on an existing plan',
+    'Instalment on an existing plan',
     ...timeCaptions,
     remainingLabel,
     checkedTerms,
   ])
 
-  const [stored, ...others] = await added(book, () => ui.press(review, form.tree, 'Record actual installment'))
+  const [stored, ...others] = await added(book, () => ui.press(review, form.tree, 'Record actual instalment'))
   assert.equal(others.length, 0)
   assert.deepEqual(
     [stored.kind, stored.day, stored.time, stored.timeFilled, stored.linked, stored.installment, stored.spend],
@@ -114,9 +114,9 @@ const running = [
 ]
 const termLabels = [
   'EMI name',
-  'Unbilled principal before installment (₹)',
-  'This installment number',
-  'Total installments',
+  'Unbilled principal before instalment (₹)',
+  'This instalment number',
+  'Total instalments',
   'Annual interest (%)',
   'Fee in this schedule (₹)',
   'GST rate (%)',
@@ -128,7 +128,7 @@ test('a running EMI is brought in with its opening principal and this installmen
   const form = await installmentForm(review, [
     ui.click('Bring in running EMI'),
     ui.set('EMI name', 'Running phone EMI'),
-    ui.set('Unbilled principal before installment (₹)', '12223.58'),
+    ui.set('Unbilled principal before instalment (₹)', '12223.58'),
     ui.set('Annual interest (%)', '15'),
     ui.set('Fee in this schedule (₹)', '0'),
     ui.set('GST rate (%)', '18'),
@@ -191,10 +191,10 @@ test('a conversion keeps the purchase in spending and records its first installm
   )
   assert.deepEqual(ui.captions(form.html), [
     'Original purchase',
-    'First installment on this statement',
+    'First instalment on this statement',
     'EMI name',
     'Original principal converted (₹)',
-    'Total installments',
+    'Total instalments',
     'Annual interest (%)',
     'Fee in this schedule (₹)',
     'GST rate (%)',
@@ -237,7 +237,7 @@ async function taxForm(review: Review, steps: Step[]) {
   return settled(() => IssuerTax(props), [...steps, onceRead(ui.tick('I checked this GST'))])
 }
 const taxCaptions = [
-  'Earlier installment to link',
+  'Earlier instalment to link',
   ...timeCaptions,
   'I checked this GST and its earlier interest. Keep the original printed expense date.',
 ]
@@ -288,7 +288,7 @@ test('later GST is kept on its printed date and on the installment that it belon
 
 test('later GST for an installment outside the book records only the GST', async () => {
   const { book, review } = await confirmedReview(lateTax())
-  const form = await taxForm(review, [onceRead(ui.set('Earlier installment to link', 'unlinked'))])
+  const form = await taxForm(review, [onceRead(ui.set('Earlier instalment to link', 'unlinked'))])
   assert.deepEqual(ui.captions(form.html), taxCaptions)
   const [stored] = await added(book, () => ui.press(review, form.tree, 'Record issuer GST'))
   assert.deepEqual(

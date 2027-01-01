@@ -81,7 +81,7 @@ export function CardFields({ day }: { day: string }) {
       <Field label="Booking date">
         <DateInput name={entryField.booking} defaultValue={day} required />
       </Field>
-      <Field label="First-period basis">
+      <Field label="First-period basis" wide="phone">
         <Select name={entryField.basis}>
           {Object.entries(firstPeriodNames).map(([id, name]) => (
             <option key={id} value={id}>
@@ -112,7 +112,7 @@ export function CardFields({ day }: { day: string }) {
 }
 export const postingTitles: Record<'convert' | 'bill' | 'offset' | 'close', string> = {
   convert: 'Confirm card conversion',
-  bill: 'Post issuer installment',
+  bill: 'Post issuer instalment',
   offset: 'Post cashback or clawback',
   close: 'Post issuer closure',
 }
@@ -135,7 +135,7 @@ export function CardPosting({
   const expected = row ? expectedRow(row) : undefined
   return (
     <>
-      <Field label="Ledger description" wide>
+      <Field label="Description" wide>
         <TextInput
           name={entryField.title}
           defaultValue={plan.name + ' · ' + postingTitles[mode]}
@@ -156,7 +156,7 @@ export function CardPosting({
       )}
       {mode === 'offset' && (
         <>
-          <Field label="Account credited or charged">
+          <Field label="Account credited or charged" wide="phone">
             <Select name={entryField.offsetAccount} defaultValue={plan.debt} required>
               {accounts
                 .filter((a) => liquidKinds.includes(a.kind) || a.kind === 'card')
@@ -197,14 +197,14 @@ export function CardPosting({
             hint="Only an issuer-confirmed difference up to ₹1."
           />
           <Amt label="Reported remaining unbilled principal" name={entryField.remaining} />
-          <Field label="Statement covering the posting">
+          <Field label="Statement covering the posting" wide="phone">
             <Select name={entryField.actualStatement}>
               <option value="">Link it later from the entry</option>
               {statements
                 .filter((s) => s.card === plan.debt)
                 .map((s) => (
                   <option value={s.id} key={s.id}>
-                    {s.name} · {dateName(s.close)}
+                    {s.name}, {dateName(s.close)}
                   </option>
                 ))}
             </Select>

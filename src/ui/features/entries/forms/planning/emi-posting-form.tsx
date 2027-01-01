@@ -1,4 +1,4 @@
-import { CardPosting, postingTitles } from '../../fields/card-fields'
+import { CardPosting } from '../../fields/card-fields'
 import type { FormRequest } from '../../../../shared/core/types'
 import type { FormProps } from '../form-shell'
 import { useFormBase, FormShell } from '../form-shell'
@@ -19,14 +19,7 @@ export function EmiPostingForm({
   const formDate = base.day
 
   return (
-    <FormShell
-      form={form}
-      title={postingTitles[req.entryKind] ?? label}
-      ready={true}
-      action="Save"
-      saved="Saved to your money book"
-      command={(f) => emiPostingCommand(f, base, req.entryKind, plan, installment)}
-    >
+    <FormShell form={form} ready={true} command={(f) => emiPostingCommand(f, base, req.entryKind, plan, installment)}>
       {plan?.cardTerms ? (
         <CardPosting
           plan={plan}

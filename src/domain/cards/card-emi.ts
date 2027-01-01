@@ -5,8 +5,8 @@ const Q = 100_000_000_000_000n
 const roundDiv = (a: bigint, b: bigint) => (a + b / 2n) / b
 export const offerNames: Record<CardTerms['offer'], string> = {
   regular: 'Regular EMI / post-purchase conversion',
-  upfront: 'No Cost EMI · upfront merchant discount',
-  cashback: 'No Cost EMI · separate cashback',
+  upfront: 'No Cost EMI, upfront merchant discount',
+  cashback: 'No Cost EMI, separate cashback',
   zero: 'True 0% interest',
 }
 export const taxOn = (paise: number, bps: number) => Number(roundDiv(BigInt(paise) * BigInt(bps), 10_000n))
@@ -76,12 +76,12 @@ export function estimateCardEmi(terms: CardTerms, count: number, first: string) 
   validateTerms(terms)
   validDay(first)
   must(first >= terms.booking, 'The first due date cannot precede booking.')
-  must(Number.isInteger(count) && count >= 1 && count <= 360, 'Choose between 1 and 360 installments.')
+  must(Number.isInteger(count) && count >= 1 && count <= 360, 'Choose between 1 and 360 instalments.')
   const financed = terms.checkout - terms.down
   const base = split(financed, count)
   must(
     base.every((x) => x > 0),
-    'The amount is too small for that many installments.',
+    'The amount is too small for that many instalments.',
   )
   const rs = rates(terms, count)
   const inferred = terms.offer === 'upfront' ? Number(roundDiv(pv(base.map(BigInt), rs), Q)) : financed

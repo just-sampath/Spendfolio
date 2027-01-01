@@ -61,7 +61,7 @@ export function readTerms(f: SubmittedForm): CardTerms {
 }
 export function readActual(f: SubmittedForm, day: string): ActualBill {
   const actualAmount = (field: EntryField) => {
-    must(f.data.has(field), 'Complete every actual installment component.')
+    must(f.data.has(field), 'Complete every actual instalment component.')
     return amountOrZero(f, field)
   }
   return {
@@ -138,7 +138,7 @@ export async function readReceipt(
   if (!required && (!(file instanceof File) || !file.size)) return
   must(
     file instanceof File && file.size && receiptTypes.includes(file.type) && file.size <= MAX_RECEIPT,
-    'Choose a JPEG, PNG, WebP or PDF receipt under 5 MiB.',
+    'Choose a JPEG, PNG, WebP or PDF receipt under 5 MB.',
   )
   return {
     id: 'receipt:' + operation,

@@ -3,6 +3,7 @@ import { ChevronRight } from 'lucide-react'
 import { dateName } from '../../../domain/core/math'
 import { Add, Badge, Empty, Money, Panel, Section } from '../../shared/components/panels'
 import { reminderState } from '../../shared/device/reminders'
+import { cadenceNames } from '../../shared/core/labels'
 import type { ScreenProps } from '../../shared/core/types'
 import { Button } from '../../shared/components/button'
 
@@ -17,10 +18,8 @@ export function Subscriptions(p: ScreenProps) {
   return (
     <>
       <Section
-        eyebrow="THINGS THAT RENEW"
         title="Subscriptions."
-        description="Keep an intentional list of the software and services you pay for."
-        action={<Add label="Add subscription" click={() => p.open({ kind: 'subscription' })} />}
+        action={<Add label="New subscription" click={() => p.open({ kind: 'subscription' })} />}
       />
       <div className="number-band halved">
         <div>
@@ -28,7 +27,7 @@ export function Subscriptions(p: ScreenProps) {
           <strong>{active.length}</strong>
         </div>
         <div>
-          <small>Monthly equivalent · estimate</small>
+          <small>Monthly equivalent, estimated</small>
           <Money value={monthly} />
         </div>
       </div>
@@ -45,7 +44,7 @@ export function Subscriptions(p: ScreenProps) {
           </Button>
         </div>
       )}
-      <Panel title="Renewal calendar" eyebrow="NO AUTOMATIC POSTINGS">
+      <Panel title="Renewal calendar" caption="Nothing is recorded until you do it">
         {records.length ? (
           <ul className="statement-list roomy">
             {records.map((s) => (
@@ -53,18 +52,20 @@ export function Subscriptions(p: ScreenProps) {
                 <div>
                   <strong>{s.name}</strong>
                   <small>
-                    {p.data.catalog.categories.find((c) => c.id === s.category)?.name} ·{' '}
+                    {p.data.catalog.categories.find((c) => c.id === s.category)?.name},{' '}
                     {p.data.accounts.find((a) => a.id === s.account)?.name}
                   </small>
                   <small>
-                    {s.lastPaid ? 'Last recorded ' + dateName(s.lastPaid, true) + ' · ' : ''}
-                    {s.cadence}
+                    {cadenceNames[s.cadence]}
+                    {s.lastPaid ? ', last recorded ' + dateName(s.lastPaid, true) : ''}
                   </small>
                 </div>
                 <div>
-                  <Badge tone={s.status === 'active' ? (s.next < p.day ? 'amber' : 'green') : 'soft'}>
-                    {s.status === 'active' ? (s.next < p.day ? 'Pending · overdue' : 'Pending') : s.status}
-                  </Badge>
+                  {s.status !== 'active' ? (
+                    <Badge tone="soft">{s.status === 'paused' ? 'Paused' : 'Cancelled'}</Badge>
+                  ) : (
+                    s.next < p.day && <Badge tone="amber">Overdue</Badge>
+                  )}
                   <small>Next: {dateName(s.next, true)}</small>
                 </div>
                 <Money value={s.amount} />

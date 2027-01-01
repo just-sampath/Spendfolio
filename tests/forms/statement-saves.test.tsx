@@ -58,7 +58,7 @@ async function assertPosted(review: Review, stored: Entry, as: string, delta: nu
     [stored.id, stored.day, delta],
   )
 }
-const common = ['Posting type', 'Ledger description', 'Effective date', 'Local transaction time']
+const common = ['Posting type', 'Description', 'Effective date', 'Local transaction time']
 const confirmation = 'I checked the type, date, time and amount. This is not already in the ledger. Post and link this movement.'
 
 test('a purchase keeps its printed date and time, category, trip and exact paise', async () => {
@@ -328,7 +328,7 @@ async function emiForm(review: Review, refs: Parameters<typeof PostForm>[0]['ref
   const start = [ui.set('Posting type', 'emi'), ui.set('Converted card EMI', 'phone')]
   return settled(() => PostForm(props), [...start, ...steps, ui.tick('Post and link this movement.')])
 }
-const emiCaptions = [...common, 'Converted card EMI', 'Installment to post']
+const emiCaptions = [...common, 'Converted card EMI', 'Instalment to post']
 const remaining = "Issuer's remaining principal (₹), if known"
 
 test('a billed EMI keeps each typed component and the issuer’s remaining principal', async () => {
@@ -424,7 +424,7 @@ test('a row links an existing entry without posting, and clearing the link keeps
 
   const clearing = await ui.rowEditor(review, 'row:1', [ui.tick('Remove only this review decision.')])
   assert.deepEqual(ui.captions(clearing.html), [
-    'Remove only this review decision. Do not take back or change the journal entry.',
+    'Remove only this review decision. Do not take back or change the entry.',
   ])
   await ui.press(review, clearing.tree, 'Clear decision')
   assert.deepEqual((await review.stored()).decisions, [])

@@ -37,10 +37,10 @@ export function SettlementPreview({
   return (
     <div className="settlement-preview wide" role="group" aria-label="Linked settlement">
       <div>
-        <span className="eyebrow">{settlement.remaining > 0 ? 'REIMBURSEMENT' : 'REPAYMENT'}</span>
+        <small>{settlement.remaining > 0 ? 'Reimbursement' : 'Repayment'}</small>
         <strong>{settlement.label}</strong>
         <small>
-          {accounts.find((a) => a.id === settlement.person)?.name} · {dateName(settlement.day, true)}
+          {accounts.find((a) => a.id === settlement.person)?.name}, {dateName(settlement.day, true)}
         </small>
       </div>
       <div className="settlement-remaining">
@@ -58,12 +58,10 @@ export function EntryAmountField({
   changeAmount,
   amountInput,
   amountMethod,
-  amountProblem,
   adjusting,
-}: Pick<
-  EntryState,
-  'entryDefault' | 'changeAmount' | 'amountInput' | 'amountMethod' | 'amountProblem' | 'adjusting'
-> & { mode: EntryMode }) {
+}: Pick<EntryState, 'entryDefault' | 'changeAmount' | 'amountInput' | 'amountMethod' | 'adjusting'> & {
+  mode: EntryMode
+}) {
   return (
     <Amount
       key={amountSlot(mode)}
@@ -82,7 +80,6 @@ export function EntryAmountField({
       onValue={changeAmount}
       inputRef={amountInput}
       inputMode={amountMethod === 'keypad' ? 'none' : 'decimal'}
-      error={amountProblem}
       suffix={
         mode === 'valuation'
           ? 'Enter the confirmed value; only its difference is posted.'

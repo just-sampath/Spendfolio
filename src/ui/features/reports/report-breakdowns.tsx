@@ -9,13 +9,13 @@ import type { ScreenProps } from '../../shared/core/types'
 export function MonthReport({ rolls, openMonth }: { rolls: ReportRollup[]; openMonth: (month: string) => void }) {
   return (
     <Panel className="separate" title="Report by month">
-      <ul className="simple-list">
+      <ul className="simple-list aligned">
         {rolls.map((r) => (
           <li key={r.month}>
             <strong>{monthName(r.month)}</strong>
             <Money value={r.spend} />
             <Button tone="text" onClick={() => openMonth(r.month)}>
-              Journal (all entry types)
+              View entries
             </Button>
           </li>
         ))}
@@ -30,12 +30,12 @@ export function BalanceBreakdown({ accounts }: { accounts: ScreenProps['data']['
     <Panel
       className="separate"
       title="Balance breakdown"
-      eyebrow="CURRENT, NOT PERIOD-END"
+      caption="Balances today, not at the end of the range"
       action={<Globe2 className="subtle-icon" size={22} />}
     >
       <ul className="simple-list">
         {[
-          ['Liquid accounts', b.cash],
+          ['Bank, cash and wallets', b.cash],
           ['Holdings', b.holdings],
           ['Credit card balances', b.cards],
           ['Loan balances', b.loans],

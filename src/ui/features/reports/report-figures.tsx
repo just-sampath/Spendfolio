@@ -1,4 +1,3 @@
-import { ArrowDownLeft, ArrowUpRight } from 'lucide-react'
 import type { ReportRollup, reportTotals } from '../../../data/reports/report-scope'
 import { sum } from '../../../domain/core/math'
 import { Button } from '../../shared/components/button'
@@ -10,58 +9,57 @@ import type { ScreenProps } from '../../shared/core/types'
 
 type ReportTotals = ReturnType<typeof reportTotals>
 
+/** The three figures that answer where the money went. */
 export function ReportFigures({ totals }: { totals: ReportTotals }) {
   return (
-    <>
-      <div className="number-band">
-        <div>
-          <small>Income in period</small>
-          <Money value={totals.income} />
-        </div>
-        <div>
-          <small>Personal spending</small>
-          <Money value={totals.spend} />
-        </div>
-        <div>
-          <small>Cashback</small>
-          <Money value={totals.cashback} />
-        </div>
-        <div>
-          <small>Refunds</small>
-          <Money value={totals.refund} />
-        </div>
+    <div className="number-band">
+      <div>
+        <small>Income</small>
+        <Money value={totals.income} />
       </div>
-      <div className="number-band">
-        <div>
-          <small>Purchase reimbursements</small>
-          <Money value={totals.reimbursements} />
-        </div>
-        <div>
-          <small>Net income less personal spending</small>
-          <Money value={totals.net} />
-        </div>
-        <div>
-          <small>Loan contributions (not income)</small>
-          <Money value={totals.loanContributions} />
-        </div>
-        <div>
-          <small>Net liquid cash flow</small>
-          <Money value={totals.cashFlow} />
-        </div>
+      <div>
+        <small>Personal spending</small>
+        <Money value={totals.spend} />
       </div>
+      <div>
+        <small>Income less personal spending</small>
+        <Money value={totals.net} />
+      </div>
+    </div>
+  )
+}
+
+export function OtherFigures({ totals }: { totals: ReportTotals }) {
+  return (
+    <Panel title="Also in this period">
+      <ul className="simple-list">
+        {(
+          [
+            ['Refunds', totals.refund],
+            ['Cashback', totals.cashback],
+            ['Purchase reimbursements', totals.reimbursements],
+            ['Loan contributions', totals.loanContributions],
+            ['Net liquid cash flow', totals.cashFlow],
+          ] as const
+        ).map(([label, value]) => (
+          <li key={label}>
+            <span>{label}</span>
+            <Money value={value} />
+          </li>
+        ))}
+      </ul>
       <p className="caption">
-        Reimbursements are collections of purchase shares, not income or a second reduction of personal spending. Net
-        income less personal spending includes only the checked income and spending measures; the cash flow shows actual
-        liquid account movements of matching entries, excluding opening balances and adjustments. Earmarked external
-        loan contributions are reported separately and never as salary or ordinary income.
+        Reimbursements and loan contributions are not income, and reimbursements do not lower your spending a second
+        time. Income and spending count only what is ticked in Report builder. Cash flow leaves out opening balances and
+        adjustments.
       </p>
-    </>
+    </Panel>
   )
 }
 
 export function RewardBenefits({ savings, credits }: { savings: number; credits: number }) {
   return (
-    <Panel title="Realised reward benefits" className="separate">
+    <Panel title="Rewards received" className="separate">
       <div className="number-band halved">
         <div>
           <small>Checkout reward savings</small>
@@ -93,11 +91,8 @@ export function CashFlow({
   totals: ReportTotals | undefined
 }) {
   return (
-    <Panel title="Cash flow" eyebrow="LAST SIX MONTHS IN RANGE" className="chart-panel">
+    <Panel title="Cash flow" caption="Last six months of the range" className="chart-panel">
       <Bars rolls={rolls} month={month} fromMonth={fromMonth} large />
-      <p className="caption">
-        <ArrowDownLeft size={15} /> Green: cash in <ArrowUpRight size={15} /> Slate: cash out
-      </p>
       {totals && (
         <LedgerSum
           label="Net liquid cash flow"
@@ -129,12 +124,12 @@ export function CategorySpending({
     .sort((a, b) => b.amount - a.amount)
   const maximum = Math.max(1, ...totals.map((c) => Math.abs(c.amount)))
   return (
-    <Panel title="Where you spent" eyebrow="PERSONAL SHARE, NET OF REFUNDS">
+    <Panel title="Where you spent" caption="Your share, after refunds">
       {totals.length ? (
         <ul className="budget-list report-cats">
           {totals.map((c) => (
             <li key={c.id}>
-              <Button tone="bare" onClick={() => openCategory(c.id)} aria-label={'View journal for ' + c.name}>
+              <Button tone="bare" onClick={() => openCategory(c.id)} aria-label={'View entries for ' + c.name}>
                 <span className="entry-icon" style={iconStyle(c.tint)}>
                   <CategoryIcon name={c.icon} />
                 </span>

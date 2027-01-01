@@ -4,6 +4,7 @@ import type { LaterOpening } from '../../../../domain/statements/statement-recon
 import { fmt } from '../../../../domain/core/math'
 import { signed, day } from './review-labels'
 import { Button } from '../../../shared/components/button'
+import { Money } from '../../../shared/components/panels'
 import { Tick } from '../../../shared/components/inputs'
 
 export function OpeningBox({
@@ -33,8 +34,8 @@ export function OpeningBox({
       {before ? (
         <>
           <p>
-            The card will start at {fmt(before.balance)} on {day(before.day)} instead, the balance before this
-            statement.
+            The card will start at <Money value={before.balance} /> on {day(before.day)} instead, the balance before
+            this statement.
             {before.derived &&
               ' The statement does not print that balance. It is the total due less every row on it.'}{' '}
             Then record every row here, and add anything newer than the statement yourself.

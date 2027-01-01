@@ -110,8 +110,8 @@ export function TermsFields({
       {issuerLoan && (
         <p className="caption">
           The PDF prints {fmt(issuerLoan.original)} originally financed, {fmt(issuerLoan.remaining)} remaining,{' '}
-          {issuerLoan.months} installments and {issuerLoan.rateBps / 100}% APR. Confirm which balance was left before
-          this installment.
+          {issuerLoan.months} instalments and {issuerLoan.rateBps / 100}% APR. Confirm which balance was left before
+          this instalment.
         </p>
       )}
       <TermField {...shared} term="name" label="EMI name" type="text" />
@@ -119,14 +119,14 @@ export function TermsFields({
         <TermField
           {...shared}
           term="booked"
-          label={conversion ? 'Original principal converted (₹)' : 'Unbilled principal before installment (₹)'}
+          label={conversion ? 'Original principal converted (₹)' : 'Unbilled principal before instalment (₹)'}
           locked={conversion}
         />
         {!conversion && (
           <TermField
             {...shared}
             term="first"
-            label="This installment number"
+            label="This instalment number"
             type="numeric"
             locked={Boolean(proof?.index)}
           />
@@ -134,7 +134,7 @@ export function TermsFields({
         <TermField
           {...shared}
           term="months"
-          label="Total installments"
+          label="Total instalments"
           type="numeric"
           locked={Boolean(proof?.count || issuerLoan)}
         />
@@ -164,7 +164,7 @@ export function SplitFields({
   return (
     <div className="review-issuer-split">
       <p className="caption">
-        {estimate ? 'Terms estimate: ' + fmt(billTotal(estimate)) + ' · ' : ''}On statement: {fmt(amount)}. Copy the
+        {estimate ? 'Terms estimate: ' + fmt(billTotal(estimate)) + '. ' : ''}On statement: {fmt(amount)}. Copy the
         actual split from your issuer; the estimate alone does not post anything.
       </p>
       <div className="review-date-grid two">
@@ -185,7 +185,7 @@ export function SplitFields({
           {actual
             ? 'Confirmed split: ' +
               fmt(billTotal(actual)) +
-              (billTotal(actual) === amount ? ' · matches the printed amount' : ' · must equal the printed amount')
+              (billTotal(actual) === amount ? ', matches the printed amount' : ', must equal the printed amount')
             : 'Check the component amounts.'}
         </span>
         {estimate && (

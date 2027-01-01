@@ -32,14 +32,7 @@ export function SubscriptionForm({
   const formDate = base.day
 
   return (
-    <FormShell
-      form={form}
-      title={req.id ? 'Edit ' + label.toLowerCase() : label}
-      ready={true}
-      action="Save"
-      saved="Saved to your money book"
-      command={(f) => subscriptionCommand(f, base)}
-    >
+    <FormShell form={form} ready={true} command={(f) => subscriptionCommand(f, base)}>
       {
         <>
           <NameField initial={sub?.name} />

@@ -31,14 +31,7 @@ export function TemplateForm({
   const cards = data.accounts.filter((a) => a.kind === 'card')
 
   return (
-    <FormShell
-      form={form}
-      title={req.id ? 'Edit ' + label.toLowerCase() : label}
-      ready={true}
-      action="Save"
-      saved="Saved to your money book"
-      command={(f) => templateCommand(f, base)}
-    >
+    <FormShell form={form} ready={true} command={(f) => templateCommand(f, base)}>
       {
         <>
           <NameField initial={template?.name} />

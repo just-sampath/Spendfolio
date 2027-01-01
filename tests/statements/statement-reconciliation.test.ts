@@ -590,7 +590,7 @@ test('a card added with today’s dues cannot count its last statement twice; mo
   const before=await check(b,now)
   assert.equal(before.status,'needs-attention');assert.ok(before.flags.includes('later-opening'))
   assert.deepEqual(before.opening,{days:[{day:'2026-12-20',amount:-800_00}],corrections:[],before:{day:'2026-10-31',balance:-200_00,amount:-200_00}})
-  await assert.rejects(post(b,now,1,expense()),/opening balance of -₹800\.00 is dated 20 Dec 2026/)
+  await assert.rejects(post(b,now,1,expense()),/opening balance of −₹800\.00 is dated 20 Dec 2026/)
   assert.equal(await b.balance('card'),-800_00)
   await moveOpening(b,now)
   assert.equal((await check(b,now)).opening,undefined);assert.equal(await b.balance('card'),-200_00)
@@ -671,7 +671,7 @@ test('a later balance correction that may already hold a row stops it; a small u
   const b=await cardBook(),first=await b.run(spend(500_00,{day:'2026-11-05'}))
   await b.run({type:'reconcile',day:'2026-12-10',account:'card',reported:-800_00})
   const s=source([charge(500_00),charge(300_00,'2026-11-20')]);await stage(b,s);await cover(b,s);await link(b,s,1,first)
-  await assert.rejects(post(b,s,2,expense('2026-11-20')),/balance correction of -₹300\.00 on 10 Dec 2026/)
+  await assert.rejects(post(b,s,2,expense('2026-11-20')),/balance correction of −₹300\.00 on 10 Dec 2026/)
   const wrong=(await b.ledger.movements('card','2026-12-10','2026-12-10'))[0]
   await b.run({type:'delete',day:on,entry:wrong.id});await post(b,s,2,expense('2026-11-20'))
   await act(b,s,{type:'record-bill'});assert.equal(await b.balance('card'),-800_00);assert.equal((await check(b,s)).status,'reconciled')

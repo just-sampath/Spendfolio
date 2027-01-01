@@ -12,6 +12,7 @@ export function RecentEntries({
   error,
   navigate,
   inspect,
+  open,
 }: {
   recent: ScreenProps['data']['recent']
   accounts: ScreenProps['data']['accounts']
@@ -20,6 +21,7 @@ export function RecentEntries({
   error: string | undefined
   navigate: ScreenProps['navigate']
   inspect: ScreenProps['inspect']
+  open: ScreenProps['open']
 }) {
   return (
     <Panel
@@ -36,7 +38,11 @@ export function RecentEntries({
       ) : recent.length ? (
         <EntryList items={recent.slice(0, 3)} accounts={accounts} categories={categories} inspect={inspect} />
       ) : (
-        <Empty title="Nothing recorded this month" description="Add an entry whenever money moves." />
+        <Empty
+          title="Nothing recorded this month"
+          description="Add an entry whenever money moves."
+          action={<Button onClick={() => open({ kind: 'entry' })}>Add entry</Button>}
+        />
       )}
     </Panel>
   )

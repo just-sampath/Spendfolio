@@ -1,6 +1,6 @@
 import { upcoming } from '../../../domain/planning/upcoming'
 import { CirclePlus, Plus } from 'lucide-react'
-import { dateName } from '../../../domain/core/math'
+import { longDate } from '../../../domain/core/math'
 import type { ScreenProps } from '../../shared/core/types'
 import { Badge, Empty, Money, Panel, Section } from '../../shared/components/panels'
 import { CategoryIcon } from '../../shared/components/category-icon'
@@ -18,7 +18,7 @@ export function Overview(p: ScreenProps) {
     <div className="today-view">
       <Section
         title="Today"
-        eyebrow={dateName(p.day, true)}
+        description={longDate(p.day, true)}
         action={<Badge tone={p.demo ? 'amber' : 'green'}>{p.demo ? 'Sample book' : 'Private vault'}</Badge>}
       />
       {!data.accounts.length && (
@@ -71,17 +71,20 @@ export function Overview(p: ScreenProps) {
           </Button>
         </div>
       </section>
-      <ComingUp queue={queue} navigate={navigate} />
-      <RecentEntries
-        recent={data.recent}
-        accounts={data.accounts}
-        categories={data.catalog.categories}
-        missingMonth={missingMonth}
-        error={workspaceRead?.error}
-        navigate={navigate}
-        inspect={inspect}
-      />
-      <MonthReview months={data.months} month={month} missingMonth={missingMonth} navigate={navigate} />
+      <div className="today-next">
+        <ComingUp queue={queue} navigate={navigate} />
+        <RecentEntries
+          recent={data.recent}
+          accounts={data.accounts}
+          categories={data.catalog.categories}
+          missingMonth={missingMonth}
+          error={workspaceRead?.error}
+          navigate={navigate}
+          inspect={inspect}
+          open={open}
+        />
+      </div>
+      <MonthReview months={data.months} month={month} missingMonth={missingMonth} navigate={navigate} open={open} />
     </div>
   )
 }

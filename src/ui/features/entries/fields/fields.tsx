@@ -60,7 +60,7 @@ export function LinkedPurchase({
   ).filter((e) => !e.voided)
   const refOptions = linkable.map((e) => (
     <option value={e.id} key={e.id}>
-      {dateName(e.day)} · {e.label} · {fmt(e.amount)}
+      {dateName(e.day)}, {e.label}, {fmt(e.amount)}
     </option>
   ))
   return (
@@ -114,7 +114,7 @@ export function NoteField({ initial }: { initial?: string }) {
       <TextArea
         name={entryField.note}
         rows={2}
-        placeholder="What was this for?…"
+        placeholder="What was this for?"
         maxLength={2000}
         defaultValue={initial}
       />
@@ -194,7 +194,7 @@ export function BillField({
             )}
             {options.map(({ bill, value }) => (
               <option key={bill.id} value={value}>
-                {bill.name} · {bill === closed ? 'Paid after close' : dateName(bill.close)}
+                {bill.name}, {bill === closed ? 'paid after close' : dateName(bill.close)}
               </option>
             ))}
             {printedOption && <option value={printedOption}>Already in the bill that closed that day</option>}

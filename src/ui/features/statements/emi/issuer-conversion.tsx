@@ -178,14 +178,14 @@ export function IssuerConversion({
               <option value="">Choose the purchase</option>
               {matches.map((x) => (
                 <option key={x.id} value={x.id}>
-                  {x.label} · {date(x.day)} · {fmt(x.amount)}
+                  {x.label}, {date(x.day)}, {fmt(x.amount)}
                 </option>
               ))}
             </Select>
           </Field>
           <Field
-            label="First installment on this statement"
-            hint="Only installments supported by the printed loan or purchase details are listed. If the first installment is on a later bill, verify it there."
+            label="First instalment on this statement"
+            hint="Only instalments supported by the printed loan or purchase details are listed. If the first instalment is on a later bill, verify it there."
           >
             <Select
               value={actualRow}
@@ -197,22 +197,22 @@ export function IssuerConversion({
                 setSplit(undefined)
               }}
             >
-              <option value="">Do not post an installment from this statement</option>
+              <option value="">Do not post an instalment from this statement</option>
               {actualRow && !selected && (
                 <option value={actualRow} disabled>
-                  The installment you chose is no longer available
+                  The instalment you chose is no longer available
                 </option>
               )}
               {possible.map((x) => (
                 <option key={x.row.id} value={x.row.id}>
-                  {x.row.description} · {date(x.row.day)} · {fmt(amountFor(view.source, x.refs))}
+                  {x.row.description}, {date(x.row.day)}, {fmt(amountFor(view.source, x.refs))}
                 </option>
               ))}
             </Select>
           </Field>
           {buyer && !possible.length && (
             <p className="caption">
-              There is no confirmed first installment on this statement. This records the conversion credit only.
+              There is no confirmed first instalment on this statement. This records the conversion credit only.
             </p>
           )}
           <TermsFields
@@ -240,7 +240,7 @@ export function IssuerConversion({
           {selected && (
             <div className="review-issuer-split">
               <p className="caption">
-                First installment printed {date(selected.row.day)}
+                First instalment printed {date(selected.row.day)}
                 {fieldTime(view, selected.row).timeFilled
                   ? ' at ' + displayTime(rowTime(view, selected.row)) + ', filled in'
                   : ' at ' + rowTime(view, selected.row)}

@@ -105,7 +105,7 @@ export async function planCatalog(write: Write, command: CommandOf<'catalog'>): 
     for (const cat of command.categories) {
       label(cat.name, 80)
       label(cat.icon, 40)
-      must(tinted(cat.tint), 'Choose a valid category color.')
+      must(tinted(cat.tint), 'Choose a valid category colour.')
     }
     for (const previous of c.categories)
       must(

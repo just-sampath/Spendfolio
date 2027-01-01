@@ -1,6 +1,6 @@
 import { useRead } from '../../shared/components/reading'
 import { useSyncExternalStore } from 'react'
-import { dateName, today } from '../../../domain/core/math'
+import { today } from '../../../domain/core/math'
 import { VaultAdapter } from '../../../data/core/vault'
 import { Panel, Section } from '../../shared/components/panels'
 import { download } from '../../shared/device/download'
@@ -17,7 +17,6 @@ import { useVaultOperation } from './use-vault-operation'
 
 export function Settings({
   ledger,
-  day,
   demo,
   data,
   remindersFailed,
@@ -26,7 +25,7 @@ export function Settings({
   lock,
   activate,
   appearance,
-}: Pick<ScreenProps, 'ledger' | 'day' | 'demo' | 'remindersFailed' | 'open' | 'saved'> & {
+}: Pick<ScreenProps, 'ledger' | 'demo' | 'remindersFailed' | 'open' | 'saved'> & {
   data: Pick<ScreenProps['data'], 'accounts' | 'catalog' | 'templates'>
   lock: () => void
   activate: (a: VaultAdapter) => void
@@ -63,11 +62,7 @@ export function Settings({
   const { deviceRead, deviceBusy, enableDevice, disableDevice, cancelDevice } = useDeviceUnlock(adapter, vaultOperation)
   return (
     <>
-      <Section
-        eyebrow="ON THIS DEVICE"
-        title="Vault"
-        description="Protect your book, control its appearance, and keep a recoverable copy."
-      />
+      <Section title="Vault" />
       {error && !restore && (
         <div className="notice error" role="alert">
           <p>{error}</p>
@@ -96,7 +91,7 @@ export function Settings({
         </p>
       )}
       <div className="overview-grid settings-grid">
-        <Panel title="Privacy & backup" eyebrow="LOCAL VAULT">
+        <Panel title="Privacy & backup">
           <p className="muted">
             No account, server sync or analytics. Financial records and receipts are encrypted in this browser. Clearing
             site data can remove your vault.
@@ -148,7 +143,7 @@ export function Settings({
           cancel={cancelRestore}
         />
       )}
-      <p className="caption bottom-cap">Local edition 1.0 · INR paise · {dateName(day, true)}</p>
+      <p className="caption bottom-cap">Version 1.0</p>
     </>
   )
 }

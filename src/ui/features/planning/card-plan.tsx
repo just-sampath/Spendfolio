@@ -1,5 +1,5 @@
 import type { ScheduleRevision } from '../../../domain/core/model'
-import { dateName, fmt, principalLeft, remainingBill, sum } from '../../../domain/core/math'
+import { dateName, fmt, principalLeft, remainingBill } from '../../../domain/core/math'
 import { billTotal, cardQuote, expectedRow, offerNames, offersQuoteCancel } from '../../../domain/cards/card-emi'
 import { Badge, LedgerSum, Money, Panel } from '../../shared/components/panels'
 import { ReadNotice, useRead } from '../../shared/components/reading'
@@ -7,6 +7,7 @@ import type { ScreenProps } from '../../shared/core/types'
 import { Button } from '../../shared/components/button'
 import { CancelPlan } from './cancel-plan'
 import { PlanParticipants } from './plan-participants'
+import { ScheduleRow } from './schedule-row'
 
 export function CardPlan({
   ledger,
@@ -32,13 +33,12 @@ export function CardPlan({
     <>
       <Panel
         title={plan.name}
-        eyebrow="INDIAN CREDIT CARD EMI"
         action={
           <Badge tone={plan.staleQuote || plan.certainty !== 'exact' ? 'amber' : 'green'}>
             {plan.staleQuote
               ? 'Needs updated lender rows'
               : plan.certainty === 'exact'
-                ? 'Exact · entered manually'
+                ? 'Exact, entered by hand'
                 : 'Estimated offer'}
           </Badge>
         }
@@ -46,7 +46,7 @@ export function CardPlan({
         <div className="plan-kind">
           <Badge>{offerNames[t.offer]}</Badge>
           <span>
-            {(t.aprBps / 100).toFixed(2)}% APR · {(t.gstBps / 100).toFixed(2)}% GST setting
+            {(t.aprBps / 100).toFixed(2)}% APR, {(t.gstBps / 100).toFixed(2)}% GST setting
           </span>
         </div>
         <div className="plan-totals">
@@ -77,13 +77,13 @@ export function CardPlan({
           />
         </section>
         <p className="caption">
-          {fmt(t.checkout)} eligible checkout · {fmt(t.down)} down · {fmt(t.booked)} booked
+          {fmt(t.checkout)} eligible checkout, {fmt(t.down)} down, {fmt(t.booked)} booked.
           {t.offer === 'upfront'
-            ? ' · ' + fmt(t.offset) + ' offset built into checkout'
+            ? ' The checkout amount already includes the ' + fmt(t.offset) + ' offset.'
             : t.offer === 'cashback'
-              ? ' · ' + fmt(t.offset) + ' promised cashback, ' + fmt(quote.credited) + ' posted'
+              ? ' ' + fmt(t.offset) + ' cashback promised, ' + fmt(quote.credited) + ' posted.'
               : ''}
-          .{t.offerDate ? ' Offer date ' + dateName(t.offerDate, true) + '.' : ''}
+          {t.offerDate ? ' Offer date ' + dateName(t.offerDate, true) + '.' : ''}
           {t.offer === 'cashback'
             ? ' Projected cost without unposted cashback: ' + fmt(quote.realizedEstimate) + '.'
             : ''}
@@ -104,17 +104,13 @@ export function CardPlan({
               {plan.emiAccount ? 'Update remaining schedule' : 'Change instalments'}
             </Button>
           )}
-          {!plan.emiAccount && !plan.closed && (
-            <Button tone="primary" onClick={() => show('convert')}>
-              Confirm issuer conversion
-            </Button>
-          )}
+          {!plan.emiAccount && !plan.closed && <Button onClick={() => show('convert')}>Confirm card conversion</Button>}
           {offersQuoteCancel(plan) && (
             <CancelPlan key={plan.id} ledger={ledger} todayForAction={todayForAction} saved={saved} plan={plan} quote />
           )}
-          {t.offer === 'cashback' && <Button onClick={() => show('offset')}>Post cashback or clawback</Button>}
+          {t.offer === 'cashback' && <Button onClick={() => show('offset')}>Record cashback or clawback</Button>}
           {plan.emiAccount && !plan.closed && unbilled > 0 && (
-            <Button onClick={() => show('close')}>Post issuer closure</Button>
+            <Button onClick={() => show('close')}>Record issuer closure</Button>
           )}
           {plan.closed && <Badge tone="green">Closed {dateName(plan.closed, true)}</Badge>}
         </div>
@@ -139,13 +135,8 @@ function CardSchedule({
   )
   const history = historyRead.value
   return (
-    <Panel
-      className="separate"
-      title="Installments"
-      eyebrow="ISSUER · SCHEDULED VS ACTUAL"
-      action={<Badge>{plan.installments.length} rows</Badge>}
-    >
-      <div className="schedule-table card-schedule" role="table" aria-label="Installment schedule">
+    <Panel className="separate" title="Instalments" action={<Badge>{plan.installments.length} rows</Badge>}>
+      <div className="schedule-table card-schedule" role="table" aria-label="Instalment schedule">
         <div className="schedule-cols schedule-heading" role="row">
           {['Due / posted', 'Principal', 'Interest + GST', 'Fees + GST', 'Card charge', 'Issuer status'].map((x) => (
             <span key={x} role="columnheader">
@@ -157,64 +148,77 @@ function CardSchedule({
           const actual = i.actual,
             row = actual ?? expectedRow(i)
           const linked = bills.find((s) => s.id === actual?.statement),
-            delayedTax = actual?.laterTax?.amount ?? 0
+            settled = linked !== undefined && remainingBill(linked) === 0
           return (
-            <div className="schedule-cols" role="row" key={i.id}>
-              <strong role="cell">
-                {dateName(i.due, true)}
-                <small>
-                  {actual
-                    ? 'Posted ' + dateName(actual.issuerDay ?? actual.day, true)
-                    : plan.closed
-                      ? 'Closed before posting'
-                      : i.roundingDelta
-                        ? 'Final rounding ' + fmt(i.roundingDelta)
-                        : 'Scheduled'}
-                </small>
-                {actual?.issuerDay && actual.issuerDay !== actual.day && (
-                  <small>Counts on {dateName(actual.day, true)}</small>
-                )}
-              </strong>
-              <span role="cell" data-label="Principal">
+            <ScheduleRow
+              key={i.id}
+              due={i.due}
+              note={
+                <>
+                  {actual ? (
+                    <small>Posted {dateName(actual.issuerDay ?? actual.day, true)}</small>
+                  ) : plan.closed ? (
+                    <small>Closed before posting</small>
+                  ) : (
+                    plan.emiAccount && <small>Scheduled</small>
+                  )}
+                  {!actual && !plan.closed && i.roundingDelta !== undefined && i.roundingDelta !== 0 && (
+                    <small>
+                      Final rounding <Money value={i.roundingDelta} />
+                    </small>
+                  )}
+                  {actual?.issuerDay && actual.issuerDay !== actual.day && (
+                    <small>Counts on {dateName(actual.day, true)}</small>
+                  )}
+                  {actual?.laterTax && (
+                    <small>
+                      GST billed separately <Money value={actual.laterTax.amount} />,{' '}
+                      {dateName(actual.laterTax.day, true)}
+                    </small>
+                  )}
+                </>
+              }
+            >
+              <span role="cell" aria-colindex={2} data-label="Principal">
                 <Money value={row.principal} />
                 {i.prior && i.prior.principal !== row.principal && <small>Previously {fmt(i.prior.principal)}</small>}
               </span>
-              <span role="cell" data-label="Interest + GST">
+              <span role="cell" aria-colindex={3} data-label="Interest + GST">
                 <Money value={row.interest} />
-                <small>
-                  +{fmt(sum([row.interestGst, delayedTax]))}
-                  {actual?.laterTax ? ' · includes ' + fmt(delayedTax) + ' billed separately on a later statement' : ''}
-                </small>
+                <small>+{fmt(row.interestGst)}</small>
               </span>
-              <span role="cell" data-label="Fees + GST">
+              <span role="cell" aria-colindex={4} data-label="Fees + GST">
                 <Money value={row.fee} />
                 <small>+{fmt(row.feeGst)}</small>
               </span>
-              <span role="cell" data-label="Card charge">
-                <Money value={sum([billTotal(row), delayedTax])} />
-                {row.adjustment !== 0 && <small>{fmt(row.adjustment)} rounding</small>}
+              <span role="cell" aria-colindex={5} className="schedule-total">
+                <Money value={billTotal(row)} />
+                {row.adjustment !== 0 && (
+                  <small>
+                    <Money value={row.adjustment} /> rounding
+                  </small>
+                )}
               </span>
-              <span role="cell">
+              <span role="cell" aria-colindex={6}>
                 {actual ? (
-                  <Badge tone={linked && remainingBill(linked) === 0 ? 'green' : 'soft'}>
-                    {linked && remainingBill(linked) === 0 ? (linked.creditApplied ? 'Cleared' : 'Paid') : 'Posted'}
+                  <Badge tone={settled ? 'green' : 'soft'}>
+                    {settled
+                      ? (actual.laterTax ? 'Original bill ' : 'Bill ') + (linked.creditApplied ? 'cleared' : 'paid')
+                      : 'Posted'}
                   </Badge>
                 ) : plan.emiAccount && !plan.closed ? (
-                  <>
-                    <Badge>Scheduled</Badge>
-                    <Button
-                      size="compact"
-                      onClick={() => post(i.id)}
-                      aria-label={'Post installment due ' + dateName(i.due, true)}
-                    >
-                      Record posting
-                    </Button>
-                  </>
+                  <Button
+                    size="compact"
+                    onClick={() => post(i.id)}
+                    aria-label={'Record instalment due ' + dateName(i.due, true)}
+                  >
+                    Record
+                  </Button>
                 ) : (
                   <Badge>{plan.closed ? 'Closed' : 'Forecast'}</Badge>
                 )}
               </span>
-            </div>
+            </ScheduleRow>
           )
         })}
       </div>
@@ -231,16 +235,16 @@ function CardSchedule({
             .map((h) => (
               <details key={h.id} className="schedule-history-item">
                 <summary>
-                  {dateName(h.day, true)} · {h.previous.length} prior rows
+                  {dateName(h.day, true)}, {h.previous.length} earlier rows
                 </summary>
                 <ul className="simple-list">
                   {h.previous.map((i) => (
                     <li key={i.id}>
                       <span>
-                        {dateName(i.due, true)} · {i.actual ? 'Posted' : 'Forecast at revision'}
+                        {dateName(i.due, true)}, {i.actual ? 'posted' : 'forecast at revision'}
                       </span>
                       <span>
-                        Principal {fmt((i.actual ?? expectedRow(i)).principal)} · Total{' '}
+                        Principal {fmt((i.actual ?? expectedRow(i)).principal)}, total{' '}
                         {fmt(billTotal(i.actual ?? expectedRow(i)))}
                       </span>
                     </li>

@@ -53,11 +53,11 @@ export function IssuerTax({ ledger, view, row, disabled, act }: Props & { ledger
         <div>
           <strong>GST on earlier EMI interest</strong>
           <p className="caption">
-            {fmt(row.amount)} expense on {date(row.day)} · billed on this statement. This does not change principal.
+            {fmt(row.amount)} expense on {date(row.day)}, billed on this statement. This does not change principal.
           </p>
         </div>
       </header>
-      <ReadNotice read={read} loading="Checking earlier issuer installment evidence…" />
+      <ReadNotice read={read} loading="Checking earlier issuer instalment evidence…" />
       {result?.duplicate && (
         <p className="notice">
           This may already have been charged on{' '}
@@ -67,7 +67,7 @@ export function IssuerTax({ ledger, view, row, disabled, act }: Props & { ledger
       )}
       {result && !result.duplicate && (
         <>
-          <Field label="Earlier installment to link">
+          <Field label="Earlier instalment to link">
             <Select
               value={pick}
               required
@@ -80,11 +80,11 @@ export function IssuerTax({ ledger, view, row, disabled, act }: Props & { ledger
               <option value="">Choose after checking the original interest</option>
               {result.choices.map((c) => (
                 <option key={choiceId(c.plan, c.installment.id)} value={choiceId(c.plan, c.installment.id)}>
-                  {c.plan.name} · {date(c.actual.issuerDay ?? c.actual.day)} · Interest {fmt(c.actual.interest)}
+                  {c.plan.name}, {date(c.actual.issuerDay ?? c.actual.day)}, interest {fmt(c.actual.interest)}
                 </option>
               ))}
               {!result.choices.length && (
-                <option value="unlinked">Earlier installment is outside this book: record GST only</option>
+                <option value="unlinked">Earlier instalment is outside this book: record GST only</option>
               )}
             </Select>
           </Field>

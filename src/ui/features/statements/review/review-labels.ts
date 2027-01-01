@@ -9,7 +9,7 @@ import { staleReview } from '../../../../data/core/repository'
 import { errorText } from '../../../shared/core/errors'
 
 export const statusNames = {
-  staged: 'Staged only',
+  staged: 'Saved, not checked',
   'in-review': 'In review',
   'needs-attention': 'Needs attention',
   reconciled: 'Reconciled',

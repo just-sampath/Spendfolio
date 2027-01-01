@@ -1,4 +1,5 @@
 import { useContext, useEffect, useLayoutEffect, useState } from 'react'
+import type { MouseEvent } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { afterClose } from '../../../../data/cards/card-activity'
 import { onNextBill } from '../../../../domain/statements/bill-position'
@@ -10,7 +11,7 @@ import type { Account, Catalog, Entry } from '../../../../domain/core/model'
 import { dateName, fmt, sum } from '../../../../domain/core/math'
 import { Empty, Money } from '../../../shared/components/panels'
 import { EntryList } from '../../../shared/components/entry-rows'
-import { entryNames, voidedNames } from '../../../shared/core/labels'
+import { entryNameInline, voidedNames } from '../../../shared/core/labels'
 import { ReadNotice } from '../../../shared/components/reading'
 import { useRollupRead } from '../../../shared/components/rollup-read'
 import { ScreenMemory } from '../../../shared/core/screen-history'
@@ -24,6 +25,10 @@ type QueryProps = {
   inspect: (entry: Entry) => void
   filters: Filters
   empty?: string
+  /** Given while there are filters to clear. */
+  clear?: (event: MouseEvent) => void
+  /** What else to try when nothing is found. */
+  hint?: string
   totals?: boolean
   movementAccount?: string
   movementCycle?: MovementCycle
@@ -87,9 +92,9 @@ function QueryTotals({
         <div className="matched-summary" role="status">
           <strong>{sum(aggregate.map((row) => row.entries))} matched entries</strong>
           <span>
-            Own spending {fmt(sum(aggregate.map((row) => row.spend)))} · Income{' '}
-            {fmt(sum(aggregate.map((row) => row.income)))} · Cash in {fmt(sum(aggregate.map((row) => row.cashIn)))} ·
-            Cash out {fmt(sum(aggregate.map((row) => row.cashOut)))}
+            Own spending {fmt(sum(aggregate.map((row) => row.spend)))}, income{' '}
+            {fmt(sum(aggregate.map((row) => row.income)))}, cash in {fmt(sum(aggregate.map((row) => row.cashIn)))}, cash
+            out {fmt(sum(aggregate.map((row) => row.cashOut)))}
             <small>
               All matches, not just the displayed page. Refunds reduce personal spending. Entries you corrected or took
               back on their own date stay listed, but are not counted.
@@ -137,7 +142,9 @@ function QueryPage({
   scope,
   queryKey,
   waiting,
-  empty = 'No matching entries',
+  empty = 'No entries match',
+  clear,
+  hint = 'Entries that match this view will appear here.',
   movementAccount,
   movementCycle,
 }: QueryProps & { scope: string; queryKey: string; waiting: boolean }) {
@@ -193,7 +200,7 @@ function QueryPage({
                   request: undefined,
                   failure: {
                     request,
-                    message: error instanceof Error && error.message ? error.message : 'Could not read the ledger.',
+                    message: error instanceof Error && error.message ? error.message : 'Could not read your entries.',
                   },
                 }
               : previous,
@@ -256,13 +263,13 @@ function QueryPage({
                         <strong>{entry.label}</strong>
                         <small>
                           {dateName(entry.day, true)}
-                          {entry.time ? ' · ' + entry.time : ''} · {entryNames[entry.kind]}
+                          {entry.time ? ', ' + entry.time : ''}, {entryNameInline(entry.kind)}
                           {afterClose(entry, movementCycle?.after)
-                            ? ' · After statement close'
+                            ? ', after statement close'
                             : onNextBill(entry, movementAccount)
-                              ? ' · On the next bill'
+                              ? ', on the next bill'
                               : ''}
-                          {gone ? ' · ' + voidedNames[gone] : ''}
+                          {gone ? ', ' + voidedNames[gone].toLowerCase() : ''}
                         </small>
                       </span>
                       <Money value={delta} className={delta > 0 ? 'positive' : ''} />
@@ -278,13 +285,13 @@ function QueryPage({
         </div>
       )}
       {!rows.length && !loading && !error && (
-        <Empty title={empty} description="Entries that match this view will appear here." />
+        <Empty title={empty} description={hint} action={clear && <Button onClick={clear}>Clear filters</Button>} />
       )}
       <div className="query-foot" aria-live="polite">
         {updating
           ? 'Updating entries…'
           : loading
-            ? 'Reading the ledger…'
+            ? 'Reading entries…'
             : rows.length > 0
               ? rows.length + ' entries shown'
               : ''}

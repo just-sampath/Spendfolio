@@ -26,7 +26,7 @@ const errors: Record<StatementPdfCode, string> = {
   password: 'This issuer PDF needs a password. Enter it to open the file on this device.',
   'wrong-password': 'That password did not open this PDF. Try the issuer’s password again.',
   'invalid-file': 'This file is not a readable PDF. Download the original statement from your issuer and try again.',
-  'too-big': 'This PDF exceeds the 24 MiB on-device limit.',
+  'too-big': 'This PDF exceeds the 24 MB limit.',
   'too-many-pages': 'This PDF exceeds the 36-page on-device limit.',
   'too-many-rows': 'This statement exceeds the 1,500-row on-device limit.',
   limit:
@@ -209,7 +209,7 @@ export function ImportDialog({
       } else {
         const { command, item } = stageStatement(preview, { id: newId(), ...staging })
         await ledger.command(command)
-        stored(item, 'Statement saved for review. No transactions posted.')
+        stored(item, 'Statement saved. Your entries and balances have not changed.')
       }
     } catch (err) {
       setProblem(errorText(err))
@@ -229,7 +229,8 @@ export function ImportDialog({
           <p className="notice">
             <LockKeyhole size={14} />{' '}
             <span>
-              <strong>{cardName}</strong> · Read and save locally. The PDF and its password are not saved.
+              <strong>{cardName}</strong>. The statement is read and saved on this device. The PDF and its password are
+              not saved.
             </span>
           </p>
           {!preview ? (
@@ -246,7 +247,7 @@ export function ImportDialog({
               </Field>
               <p className="caption wide">
                 HDFC, SBI Card, Scapia / Federal Bank, Slice and supported INR layouts. Up to{' '}
-                {MAX_IMPORT_BYTES / (1024 * 1024)} MiB and 36 pages.
+                {MAX_IMPORT_BYTES / (1024 * 1024)} MB and 36 pages.
               </p>
               {password && (
                 <Field label="PDF password" wide>

@@ -199,7 +199,7 @@ test('a verified conversion credit cannot choose another loan’s first installm
   const original=(await b.ledger.entry(purchase))!
   assert.deepEqual(conversionFirstOptions(s,s.data.rows[0],original).map(x=>x.row.id),['row:2'])
   const terms={name:'Nova loan',booked:12000_00,months:3,first:1,rateBps:0,fee:0,taxBps:1800},rev=await b.adapter.revision()
-  await assert.rejects(save(b,s,{type:'convert',row:'row:1',purchase,terms,time:'00:30',timeFilled:true,posting:{rows:[{row:'row:3',component:'principal'}],time:'00:00'}}),/selected first installment/)
+  await assert.rejects(save(b,s,{type:'convert',row:'row:1',purchase,terms,time:'00:30',timeFilled:true,posting:{rows:[{row:'row:3',component:'principal'}],time:'00:00'}}),/selected first instalment/)
   assert.equal(await b.adapter.revision(),rev);assert.equal(await b.balance('card'),-12000_00);assert.equal((await b.ledger.list<Plan>('plan')).length,0)
   await save(b,s,{type:'convert',row:'row:1',purchase,terms,time:'00:30',timeFilled:true,posting:{rows:[{row:'row:2',component:'principal'}],time:'00:00'}})
   assert.equal((await b.ledger.list<Plan>('plan'))[0].issuerLoan,'90113');assert.equal(await b.balance('card'),-4000_00);await b.restorable()

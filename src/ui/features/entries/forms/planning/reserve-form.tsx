@@ -22,14 +22,7 @@ export function ReserveForm({
   const liquid = data.accounts.filter((a) => liquidKinds.includes(a.kind))
 
   return (
-    <FormShell
-      form={form}
-      title={req.id ? 'Edit ' + label.toLowerCase() : label}
-      ready={true}
-      action="Save"
-      saved="Saved to your money book"
-      command={(f) => reserveCommand(f, base)}
-    >
+    <FormShell form={form} ready={true} command={(f) => reserveCommand(f, base)}>
       {
         <>
           <NameField initial={reserve?.name} />

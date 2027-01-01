@@ -30,8 +30,8 @@ const kinds: Record<StatementRowKind, string> = {
   cashback: 'Cashback',
   fees: 'Fee or interest',
   emi: 'EMI',
-  'other-credit': 'Credit · type unconfirmed',
-  'other-charge': 'Charge · type unconfirmed',
+  'other-credit': 'Credit, type unconfirmed',
+  'other-charge': 'Charge, type unconfirmed',
 }
 
 export function StatementEvidence({ data }: { data: ParsedStatement }) {
@@ -49,11 +49,10 @@ export function StatementEvidence({ data }: { data: ParsedStatement }) {
     <div className="import-evidence">
       <header className="import-evidence-heading">
         <div>
-          <p className="eyebrow">SOURCE STATEMENT</p>
           <h3>{issuerNames[data.issuer]}</h3>
           <p className="caption">
-            {data.pages.length} {data.pages.length === 1 ? 'page' : 'pages'} · {data.rows.length} rows
-            {scans ? ' · ' + scans + ' read as scans' : ''}
+            {data.pages.length} {data.pages.length === 1 ? 'page' : 'pages'}, {data.rows.length} rows
+            {scans ? ', ' + scans + ' read as scans' : ''}
           </p>
         </div>
         <Badge tone={a.status === 'figures-match' ? 'green' : 'amber'}>
@@ -180,8 +179,8 @@ export function StatementEvidence({ data }: { data: ParsedStatement }) {
                 <th scope="row">
                   {row.description}
                   <small>
-                    {kinds[displayedStatementKind(row)]} · Page {row.page}
-                    {data.pages[row.page - 1] === 'ocr' ? ' · scan' : ''}
+                    {kinds[displayedStatementKind(row)]}, page {row.page}
+                    {data.pages[row.page - 1] === 'ocr' ? ', scan' : ''}
                   </small>
                 </th>
                 <td>

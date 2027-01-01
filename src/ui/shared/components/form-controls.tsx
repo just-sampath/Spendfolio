@@ -1,14 +1,14 @@
-import { useId } from 'react'
 import type { ReactNode, Ref } from 'react'
 import { rupees } from '../../../domain/core/math'
 import { Field } from './panels'
 import { DecimalInput, Select } from './inputs'
 
 const opc = (amount: number | undefined) => (amount !== undefined ? rupees(amount) : '')
+/** The pattern lets through what `parseMoney` reads, so an amount can be pasted as the app shows it. */
 export const amountInputProps = {
   inputMode: 'decimal' as const,
   placeholder: '0.00',
-  pattern: '-?[0-9,]+([.][0-9]{1,2})?',
+  pattern: '\\s*((-|−)?(₹\\s*)?|₹\\s*(-|−))[0-9,]+([.][0-9]{1,2})?\\s*',
 }
 
 export const optionBlank = <option value="">Choose…</option>
@@ -57,7 +57,6 @@ export function NativeAmount<Name extends string>({
   onValue,
   inputRef,
   inputMode = amountInputProps.inputMode,
-  error,
 }: {
   label: string
   name: Name
@@ -68,9 +67,7 @@ export function NativeAmount<Name extends string>({
   onValue?: (raw: string) => void
   inputRef?: Ref<HTMLInputElement>
   inputMode?: 'decimal' | 'none'
-  error?: string
 }) {
-  const id = useId()
   const input = (
     <DecimalInput
       ref={inputRef}
@@ -80,8 +77,6 @@ export function NativeAmount<Name extends string>({
       placeholder={prominent ? '—' : amountInputProps.placeholder}
       defaultValue={opc(initial)}
       required={required}
-      aria-invalid={error ? true : undefined}
-      aria-describedby={error ? id : undefined}
       onInput={(e) => onValue?.(e.currentTarget.value)}
     />
   )
@@ -90,16 +85,5 @@ export function NativeAmount<Name extends string>({
       {input}
     </Field>
   )
-  return prominent ? (
-    <div className="fast-amount wide">
-      {field}
-      {error && (
-        <p className="field-error" id={id} role="alert">
-          {error}
-        </p>
-      )}
-    </div>
-  ) : (
-    field
-  )
+  return prominent ? <div className="fast-amount wide">{field}</div> : field
 }

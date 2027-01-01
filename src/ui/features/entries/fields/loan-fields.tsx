@@ -73,11 +73,13 @@ export function LoanPaymentDates({
               checked={covers === 'instalment'}
               onChange={() => pick('instalment')}
             />{' '}
-            The instalment of {fmt(installmentDue(row!))} due {dateName(upcoming, true)}, paid early
+            <span>
+              The instalment of {fmt(installmentDue(row!))} due {dateName(upcoming, true)}, paid early
+            </span>
           </label>
           <label className="check">
-            <RadioInput name={entryField.covers} checked={covers === 'extra'} onChange={() => pick('extra')} /> An extra
-            payment. The {dateName(upcoming)} instalment is still to come
+            <RadioInput name={entryField.covers} checked={covers === 'extra'} onChange={() => pick('extra')} />{' '}
+            <span>An extra payment. The {dateName(upcoming)} instalment is still to come</span>
           </label>
         </fieldset>
       )}

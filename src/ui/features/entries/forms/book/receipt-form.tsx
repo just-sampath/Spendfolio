@@ -15,19 +15,10 @@ export function ReceiptForm({
 }) {
   const { p, req } = form
   const day = p.day
-  const title = 'Attach a receipt'
-  const base = { ...useFormBase(p, title), day }
+  const base = { ...useFormBase(p, 'Attach a receipt'), day }
 
   return (
-    <FormShell
-      form={form}
-      title={title}
-      ready={true}
-      action="Save"
-      saved="Encrypted attachment saved"
-      command={(f) => receiptCommand(f, base, req.source)}
-      footer="Only confirmed, on-device records"
-    >
+    <FormShell form={form} ready={true} command={(f) => receiptCommand(f, base, req.source)}>
       {' '}
       <>
         <p className="notice wide">

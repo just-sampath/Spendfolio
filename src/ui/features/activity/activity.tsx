@@ -1,8 +1,11 @@
-import { ChevronDown, ListFilter, Search, SlidersHorizontal, Wallet } from 'lucide-react'
+import { useRef } from 'react'
+import type { MouseEvent } from 'react'
+import { ChevronDown, Search } from 'lucide-react'
 import type { Filters } from '../../../data/core/queries'
 import type { Entry } from '../../../domain/core/model'
 import { monthEnd } from '../../../domain/core/math'
-import { Add, Field, Money, Panel, Section } from '../../shared/components/panels'
+import { Field, Money, Panel, Section } from '../../shared/components/panels'
+import { rangeProblem } from '../../shared/core/errors'
 import { entryNames } from '../../shared/core/labels'
 import { RecentlyDeleted } from '../entries/list/deleted-entries'
 import type { ScreenProps } from '../../shared/core/types'
@@ -41,24 +44,34 @@ export function Activity(p: ScreenProps) {
   const { all, range } = period
   const [totals, setTotals] = useScreenState('totals', Boolean(p.initialFilters))
   const [optionsOpen, setOptionsOpen] = useScreenState('filter-options', false)
+  const dateProblem = all ? undefined : rangeProblem(range)
+  const searchInput = useRef<HTMLInputElement>(null)
+  const filters = [
+    { value: q, set: setQ, opening: init.search },
+    { value: kind, set: setKind, opening: init.kind },
+    { value: acc, set: setAcc, opening: init.account },
+    { value: category, set: setCategory, opening: init.category },
+    { value: merchant, set: setMerchant, opening: init.merchant },
+    { value: tag, set: setTag, opening: init.tag },
+  ]
+  // What was added here. The dates and the scope that a link opened with are not filters to clear.
+  const added = filters.filter(({ value, opening = '' }) => value && value !== opening)
+  const clearFilters = (event: MouseEvent) => {
+    for (const { set, opening = '' } of added) set(opening)
+    // Choosing an account took the place of the accounts that a link opened with.
+    if (added.some(({ set }) => set === setAcc)) setInitialAccounts(init.accounts ?? [])
+    // The button is about to go. A keyboard goes on from the search, without opening one on a phone.
+    if (event.detail === 0) searchInput.current?.focus({ preventScroll: true })
+  }
   return (
     <>
-      <Section
-        eyebrow="JOURNAL"
-        title="Activity."
-        description="Every movement, in one dependable ledger."
-        action={
-          <div className="toolbar inline">
-            <Button onClick={() => p.open({ kind: 'batch' })}>Batch entry</Button>
-            <Add label="New entry" click={() => p.open({ kind: 'entry' })} />
-          </div>
-        }
-      />
+      <Section title="Activity." action={<Button onClick={() => p.open({ kind: 'batch' })}>Batch entry</Button>} />
       <Panel className="flush filter-panel">
         <div className="activity-filters">
           <label className="searchbox">
             <Search size={18} />
             <TextInput
+              ref={searchInput}
               autoComplete="off"
               aria-label="Search entries"
               placeholder="Search name, note or tag"
@@ -66,21 +79,18 @@ export function Activity(p: ScreenProps) {
               onChange={(e) => setQ(e.target.value)}
             />
           </label>
-          <label className="compact-select">
-            <ListFilter size={16} />
-            <Select aria-label="Entry type" value={kind} onChange={(e) => setKind(e.target.value)}>
-              <option value="">All entry types</option>
+          <Field label="Type">
+            <Select value={kind} onChange={(e) => setKind(e.target.value)}>
+              <option value="">All types</option>
               {Object.entries(entryNames).map(([id, name]) => (
                 <option key={id} value={id}>
                   {name}
                 </option>
               ))}
             </Select>
-          </label>
-          <label className="compact-select">
-            <Wallet size={16} />
+          </Field>
+          <Field label="Account">
             <Select
-              aria-label="Filter account"
               value={acc}
               onChange={(e) => {
                 setAcc(e.target.value)
@@ -94,10 +104,9 @@ export function Activity(p: ScreenProps) {
                 </option>
               ))}
             </Select>
-          </label>
-          <label className="compact-select">
-            <SlidersHorizontal size={16} />
-            <Select aria-label="Filter category" value={category} onChange={(e) => setCategory(e.target.value)}>
+          </Field>
+          <Field label="Category">
+            <Select value={category} onChange={(e) => setCategory(e.target.value)}>
               <option value="">All categories</option>
               {p.data.catalog.categories.map((c) => (
                 <option key={c.id} value={c.id}>
@@ -105,7 +114,14 @@ export function Activity(p: ScreenProps) {
                 </option>
               ))}
             </Select>
-          </label>
+          </Field>
+          <Field label="Sort by">
+            <Select value={sort} onChange={(e) => setSort(e.target.value as Filters['order'])}>
+              <option value="new">Newest first</option>
+              <option value="old">Oldest first</option>
+              <option value="amount">Largest amount</option>
+            </Select>
+          </Field>
         </div>
         <details
           className="filter-options"
@@ -113,7 +129,7 @@ export function Activity(p: ScreenProps) {
           onToggle={(event) => setOptionsOpen(event.currentTarget.open)}
         >
           <summary>
-            Merchant, tag, dates and report scope <ChevronDown size={16} aria-hidden="true" />
+            More filters <ChevronDown size={16} aria-hidden="true" />
           </summary>
           <div className="toolbar report-controls">
             <Field label="Merchant">
@@ -155,13 +171,8 @@ export function Activity(p: ScreenProps) {
             All months
           </Tick>
           <Tick checked={totals} onChange={(e) => setTotals(e.target.checked)}>
-            Full matching totals
+            Show totals
           </Tick>
-          <Select aria-label="Sort entries" value={sort} onChange={(e) => setSort(e.target.value as Filters['order'])}>
-            <option value="new">Newest first</option>
-            <option value="old">Oldest first</option>
-            <option value="amount">Largest amount</option>
-          </Select>
         </div>
         {initialAccounts.length > 0 && (
           <div className="activity-control">
@@ -179,26 +190,34 @@ export function Activity(p: ScreenProps) {
             <Money value={p.data.accounts.find((a) => a.id === acc)!.balance} />
           </div>
         )}
-        <QueryRows
-          ledger={p.ledger}
-          rev={p.rev}
-          accounts={p.data.accounts}
-          categories={p.data.catalog.categories}
-          inspect={p.inspect}
-          totals={totals}
-          filters={{
-            search: q,
-            kind: (kind as Entry['kind']) || undefined,
-            account: acc || undefined,
-            accounts: initialAccounts.length ? initialAccounts : undefined,
-            category: category || undefined,
-            merchant: merchant || undefined,
-            tag: tag || undefined,
-            linked: linked || undefined,
-            order: sort,
-            ...(!all ? range : {}),
-          }}
-        />
+        {dateProblem ? (
+          <p className="notice error" role="status">
+            {dateProblem}
+          </p>
+        ) : (
+          <QueryRows
+            ledger={p.ledger}
+            rev={p.rev}
+            accounts={p.data.accounts}
+            categories={p.data.catalog.categories}
+            inspect={p.inspect}
+            totals={totals}
+            clear={added.length ? clearFilters : undefined}
+            hint={all ? undefined : 'Tick All months to look outside these dates.'}
+            filters={{
+              search: q,
+              kind: (kind as Entry['kind']) || undefined,
+              account: acc || undefined,
+              accounts: initialAccounts.length ? initialAccounts : undefined,
+              category: category || undefined,
+              merchant: merchant || undefined,
+              tag: tag || undefined,
+              linked: linked || undefined,
+              order: sort,
+              ...(!all ? range : {}),
+            }}
+          />
+        )}
         <RecentlyDeleted
           ledger={p.ledger}
           day={p.day}

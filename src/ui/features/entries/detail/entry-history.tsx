@@ -31,7 +31,7 @@ export function EntryHistory({
       ))}
       {amendments.map((a) => (
         <p key={a.id} className="caption">
-          {dateName(a.day, true)} · Previous description: {a.previous.label}
+          {dateName(a.day, true)}. Previous description: {a.previous.label}
         </p>
       ))}
     </div>

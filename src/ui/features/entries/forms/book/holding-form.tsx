@@ -23,14 +23,7 @@ export function HoldingForm({
   const holders = data.accounts.filter((a) => holdingKinds.includes(a.kind))
 
   return (
-    <FormShell
-      form={form}
-      title={req.id ? 'Edit ' + label.toLowerCase() : label}
-      ready={true}
-      action="Save"
-      saved="Saved to your money book"
-      command={(f) => holdingCommand(f, base)}
-    >
+    <FormShell form={form} ready={true} command={(f) => holdingCommand(f, base)}>
       {
         <>
           <NameField initial={hold?.name} />

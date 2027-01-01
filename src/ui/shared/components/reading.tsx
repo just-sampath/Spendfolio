@@ -30,7 +30,7 @@ export function useRead<T>(id: string | undefined, version: unknown, read: (sign
         if (!controller.signal.aborted)
           setFailed({
             request,
-            message: error instanceof Error && error.message ? error.message : 'Could not read the ledger.',
+            message: error instanceof Error && error.message ? error.message : 'Could not read your book.',
           })
       })
     // Some readers cannot be cancelled; their late result is still ignored.

@@ -15,8 +15,7 @@ import { DateInput, Select } from '../../../../shared/components/inputs'
 export function RequoteForm({ form }: { form: FormProps<Extract<FormRequest, { kind: 'requote' }>>; label: string }) {
   const { p, req } = form
   const day = p.day
-  const title = 'Change remaining instalments'
-  const base = { ...useFormBase(p, title), day }
+  const base = { ...useFormBase(p, 'Change remaining instalments'), day }
   const next = useRef(2)
   const plan = p.data.plans.find((a) => a.id === req.id)
   const [pendingRows, setPendingRows] = useState<Installment[]>(() => plan?.installments.filter((r) => !r.actual) ?? [])
@@ -50,15 +49,7 @@ export function RequoteForm({ form }: { form: FormProps<Extract<FormRequest, { k
     })
 
   return (
-    <FormShell
-      form={form}
-      title={title}
-      ready={true}
-      action="Save"
-      saved="Saved to your audit history"
-      command={(f) => requoteCommand(f, base, pendingRows, plan)}
-      footer="Only confirmed, on-device records"
-    >
+    <FormShell form={form} ready={true} command={(f) => requoteCommand(f, base, pendingRows, plan)}>
       {' '}
       <>
         <p className="notice wide">
@@ -74,7 +65,7 @@ export function RequoteForm({ form }: { form: FormProps<Extract<FormRequest, { k
         {pendingRows.map((row, i) => (
           <fieldset className="wide schedule-editor" key={row.id}>
             <legend>
-              Instalment {i + 1} · {dateName(row.due, true)}
+              Instalment {i + 1}, {dateName(row.due, true)}
             </legend>
             <Field label="Due date">
               <DateInput required name={scheduleField('due', row.id)} defaultValue={row.due} />

@@ -39,12 +39,13 @@ interface Props {
   saving: boolean
   discardGuard?: MutableRefObject<(() => boolean) | undefined>
 }
+/** What a record is called when its form leaves the name out. The form's own title is in form-words.ts. */
 const forms: Record<FormMode, string> = {
   entry: 'New entry',
   account: 'Account',
   project: 'Trip or project',
   plan: 'Repayment plan',
-  installment: 'Record installment payment',
+  installment: 'Record instalment payment',
   statement: 'Card statement',
   rewards: 'Reward points',
   subscription: 'Subscription',

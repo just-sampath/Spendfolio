@@ -123,7 +123,7 @@ export function emiPostingCommand(
     }
   const actual = readActual(f, meta.day)
   if (mode === 'close') return { ...meta, type: 'emi-close', plan: plan.id, actual }
-  must(installment, 'Choose an installment.')
+  must(installment, 'Choose an instalment.')
   return { ...meta, type: 'emi-bill', plan: plan.id, installment: installment.id, actual }
 }
 export function loanReviseCommand(f: SubmittedForm, base: FormBase, plan?: Plan): Command {
@@ -182,7 +182,7 @@ export function installmentCommand(
   plan?: Plan,
   installment?: Installment,
 ): Command {
-  must(plan && installment, 'Choose an installment first.')
+  must(plan && installment, 'Choose an instalment first.')
   const meta = labeledDatedFormMeta(f, base, ['title'])
   return {
     ...meta,

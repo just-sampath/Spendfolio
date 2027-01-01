@@ -28,7 +28,6 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
     originalRead,
     originalEntry,
     amountInput,
-    setAmountProblem,
     keypadOpen,
     setKeypadOpen,
     formRef,
@@ -52,9 +51,9 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
       )}
       {mode === 'reversal' ? (
         <p className="notice wide">
-          This adds a separate reversing entry for <strong>{originalEntry?.label ?? 'the selected posting'}</strong>.
-          The original stays visible, marked as reversed. Keep its own date if it never happened. Use the day the money
-          came back if it did.
+          This adds a separate reversing entry for <strong>{originalEntry?.label ?? 'the selected entry'}</strong>. The
+          original stays visible, marked as reversed. Keep its own date if it never happened. Use the day the money came
+          back if it did.
         </p>
       ) : null}
       <div className="form-grid wide" key={needsOriginal ? mode + originalEntry?.id : 'entry'}>
@@ -66,7 +65,6 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
             changeAmount={state.changeAmount}
             amountInput={amountInput}
             amountMethod={state.amountMethod}
-            amountProblem={state.amountProblem}
             adjusting={state.adjusting}
           />
         )}
@@ -115,7 +113,7 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
         {req.action === 'correct' && (
           <>
             <p className="notice wide">
-              The original remains in history. A compensating entry and the corrected posting save atomically.
+              The original remains in history. An entry that cancels it and the corrected one are saved together.
               {samePoints
                 ? ' The points it used are filled in again. Clear them if none were used.'
                 : spent
@@ -140,6 +138,7 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
       <form
         autoComplete="off"
         ref={formRef}
+        data-mode={mode}
         onSubmit={submit}
         onFocusCapture={(event) => {
           const target = event.target as HTMLElement
@@ -152,24 +151,6 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
               target instanceof HTMLTextAreaElement)
           )
             setKeypadOpen(false)
-        }}
-        onInvalidCapture={(e) => {
-          const input = amountInput.current
-          if (fast && input && !input.validity.valid) {
-            e.preventDefault()
-            if ((e.target as EventTarget) === input) {
-              setAmountProblem(input.validationMessage)
-              requestAnimationFrame(() => {
-                if (input.isConnected) input.focus()
-              })
-            }
-            return
-          }
-          let parent = (e.target as HTMLElement).parentElement
-          while (parent) {
-            if (parent instanceof HTMLDetailsElement) parent.open = true
-            parent = parent.parentElement
-          }
         }}
         className={'entry-form ' + (fast ? 'fast-entry' : '')}
       >

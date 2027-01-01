@@ -15,8 +15,7 @@ import { DateInput, Select, TextInput, TimeInput } from '../../../../shared/comp
 export function BatchForm({ form }: { form: FormProps<Extract<FormRequest, { kind: 'batch' }>>; label: string }) {
   const { p } = form
   const day = p.day
-  const title = 'Batch manual entry'
-  const base = { ...useFormBase(p, title), day }
+  const base = { ...useFormBase(p, 'Batch manual entry'), day }
   const next = useRef(2),
     [rows, setRows] = useState([0, 1])
   const categories = p.data.catalog.categories.filter((c) => !c.archived)
@@ -30,15 +29,7 @@ export function BatchForm({ form }: { form: FormProps<Extract<FormRequest, { kin
   ))
 
   return (
-    <FormShell
-      form={form}
-      title={title}
-      ready={true}
-      action="Save batch"
-      saved="All batch entries saved together"
-      command={(f) => batchCommand(f, base, rows)}
-      footer="Only confirmed, on-device records"
-    >
+    <FormShell form={form} ready={true} command={(f) => batchCommand(f, base, rows)}>
       {' '}
       <>
         <p className="notice wide">
@@ -86,7 +77,7 @@ function BatchRow({
   const [kind, setKind] = useState('purchase')
   return (
     <fieldset className="wide batch-row">
-      <legend>Posting {number}</legend>
+      <legend>Entry {number}</legend>
       <Field label={'Type ' + number}>
         <Select name={batchField('kind', id)} value={kind} onChange={(e) => setKind(e.target.value)}>
           <option value="purchase">Expense</option>
@@ -104,7 +95,7 @@ function BatchRow({
         <TextInput required name={batchField('label', id)} maxLength={100} />
       </Field>
       {finance('Amount ' + number + ' (₹)', batchField('amount', id))}
-      <Field label={'Account ' + number}>
+      <Field label={'Account ' + number} wide="phone">
         <Select required name={batchField('account', id)}>
           <option value="">Choose…</option>
           {options}
@@ -122,7 +113,7 @@ function BatchRow({
         </Field>
       )}
       {kind === 'transfer' && (
-        <Field label={'To account ' + number}>
+        <Field label={'To account ' + number} wide="phone">
           <Select required name={batchField('to', id)}>
             <option value="">Choose…</option>
             {options}
@@ -131,7 +122,7 @@ function BatchRow({
       )}
       {removable && (
         <Button tone="text" onClick={remove}>
-          Remove posting {number}
+          Remove entry {number}
         </Button>
       )}
     </fieldset>

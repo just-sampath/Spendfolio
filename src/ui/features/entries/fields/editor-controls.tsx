@@ -38,7 +38,7 @@ export function TintPicker({
       <summary aria-label={label}>
         <span className="tint-preview" style={{ background: tint }} aria-hidden="true" />
         <span>
-          {compact ? 'Color' : label}
+          {compact ? 'Colour' : label}
           <small>{display}</small>
         </span>
         <ChevronDown size={15} aria-hidden="true" />
@@ -60,7 +60,7 @@ export function TintPicker({
           ))}
         </div>
         <label className="custom-tint">
-          <Palette size={16} aria-hidden="true" /> Custom color
+          <Palette size={16} aria-hidden="true" /> Custom colour
           <input name={name} type="color" value={tint} onChange={(e) => setTint(e.target.value)} />
         </label>
       </div>
@@ -202,7 +202,7 @@ export function IconPicker({ name, initial, label }: { name: EntryField; initial
             {results.length ? (
               results.map((g) => (
                 <div key={g.label} className="icon-library-group" role="group" aria-label={g.label}>
-                  <p className="eyebrow">{g.label}</p>
+                  <p className="caption">{g.label}</p>
                   <div className="category-icons">
                     {g.icons.map(({ id, name }) => (
                       <Button

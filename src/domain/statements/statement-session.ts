@@ -158,7 +158,7 @@ export function validateStatementSession(cmd: StatementSessionCommand) {
     if (a.posting) {
       must(
         Array.isArray(a.posting.rows) && a.posting.rows.length > 0 && a.posting.rows.length <= 24,
-        'Select the actual printed installment.',
+        'Select the actual printed instalment.',
       )
       validTime(a.posting.time)
     }
@@ -638,18 +638,18 @@ export async function planStatementSession(
           rows.every(
             (r) => Boolean(installmentEvidence(source, r)) || (a.posting!.rows.length > 1 && r.kind === 'fees'),
           )),
-      'Choose an actual issuer installment, not a purchase marked eligible for EMI.',
+      'Choose an actual issuer instalment, not a purchase marked eligible for EMI.',
     )
     const evidence = first ? installmentEvidence(source, first) : undefined,
       loan = evidence?.identity ?? evidence?.reference,
       terms = { ...a.terms, ...(loan ? { reference: loan } : {}) }
     must(
       !evidence?.count || evidence.count === terms.months,
-      'The confirmed schedule must use the printed installment count.',
+      'The confirmed schedule must use the printed instalment count.',
     )
     must(
       !evidence?.index || evidence.index === terms.first,
-      'The confirmed installment number must match the statement.',
+      'The confirmed instalment number must match the statement.',
     )
     const newPlanId = id() + ':plan'
     ordinal--
@@ -675,7 +675,7 @@ export async function planStatementSession(
       )
     }
     if (a.type === 'adopt') {
-      must(first, 'Select the first installment recorded in this book.')
+      must(first, 'Select the first instalment recorded in this book.')
       const accepted = [evidence?.identity, evidence?.reference]
         .filter((x): x is string => Boolean(x))
         .map(normalizeMerchant)
@@ -706,7 +706,7 @@ export async function planStatementSession(
                 !sameNarration &&
                 !unresolvedAlternative &&
                 !(ids.size === 0 && normalizeMerchant(p.name) === identity),
-          'A matching issuer plan may already exist. Link or distinguish its next installment instead of opening a second loan.',
+          'A matching issuer plan may already exist. Link or distinguish its next instalment instead of opening a second loan.',
         )
       }
       const p = confirmedIssuerPlan(terms, source.card, first.day, newPlanId),
@@ -764,7 +764,7 @@ export async function planStatementSession(
           : undefined
       must(
         !first || chosen,
-        'The selected first installment does not match this conversion credit and original purchase.',
+        'The selected first instalment does not match this conversion credit and original purchase.',
       )
       const printedRef = loanReference(credit.description),
         reference = chosen?.evidence.identity ?? chosen?.evidence.reference ?? printedRef
@@ -777,7 +777,7 @@ export async function planStatementSession(
       )
       must(
         !chosen?.evidence.count || chosen.evidence.count === terms.months,
-        'Use the first installment’s printed total count.',
+        'Use the first instalment’s printed total count.',
       )
       const existing = plans.find((p) => p.purchase === original.id && !p.cancelled),
         exactTerms = { ...terms, reference },

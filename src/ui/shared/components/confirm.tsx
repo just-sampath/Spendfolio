@@ -33,19 +33,21 @@ export function Confirm({
       }}
       saving={busy}
     >
-      <div className="confirm-body">{children}</div>
-      {problem && (
-        <p className="notice error" role="alert">
-          {problem}
-        </p>
-      )}
-      <div className="modal-foot">
-        <Button disabled={busy} onClick={close}>
-          Keep it
-        </Button>
-        <Button tone={danger ? 'danger' : 'primary'} disabled={busy} onClick={confirm}>
-          {busy ? 'Saving…' : action}
-        </Button>
+      <div className="entry-form">
+        <div className="confirm-body">{children}</div>
+        {problem && (
+          <p className="notice error" role="alert">
+            {problem}
+          </p>
+        )}
+        <div className="modal-foot">
+          <Button disabled={busy} onClick={close}>
+            Keep it
+          </Button>
+          <Button tone={danger ? 'danger' : 'primary'} disabled={busy} onClick={confirm}>
+            {busy ? 'Saving…' : action}
+          </Button>
+        </div>
       </div>
     </Modal>
   )

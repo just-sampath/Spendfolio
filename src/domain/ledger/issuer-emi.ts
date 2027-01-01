@@ -70,7 +70,7 @@ export async function planEmiAdopt(write: Write, command: CommandOf<'emi-adopt'>
       command.first <= command.total &&
       command.total <= 360 &&
       p.installments.length === command.total - command.first + 1,
-    'The opening schedule must cover the confirmed remaining installments only.',
+    'The opening schedule must cover the confirmed remaining instalments only.',
   )
   let last = t.booking
   for (const i of p.installments) {
@@ -83,11 +83,11 @@ export async function planEmiAdopt(write: Write, command: CommandOf<'emi-adopt'>
   }
   unique(
     p.installments.map((i) => key(i.id)),
-    'Installment identifiers must be unique.',
+    'Instalment identifiers must be unique.',
   )
   must(
     sum(p.installments.map((i) => i.principal)) === t.booked && command.day >= t.booking,
-    'The opening principal must equal the amount still owed before that installment.',
+    'The opening principal must equal the amount still owed before that instalment.',
   )
   if (p.issuerLoan) {
     label(p.issuerLoan, 240)
@@ -122,7 +122,7 @@ export async function planEmiTax(write: Write, command: CommandOf<'emi-tax'>): P
   const amount = money(command.amount)
   must(
     command.issuerImport === true && Boolean(command.plan) === Boolean(command.installment),
-    'Choose an exact earlier billed installment or record the issuer tax by itself.',
+    'Choose an exact earlier billed instalment or record the issuer tax by itself.',
   )
   if (command.reference !== undefined) label(command.reference, 160)
   let plan: Plan | undefined
@@ -139,7 +139,7 @@ export async function planEmiTax(write: Write, command: CommandOf<'emi-tax'>): P
         actual.interest > 0 &&
         command.day >= (actual.issuerDay ?? actual.day) &&
         amount === taxOn(actual.interest, 1800),
-      'This tax must match unique, previously billed installment interest that has not already been taxed.',
+      'This tax must match unique, previously billed instalment interest that has not already been taxed.',
     )
     actual.laterTax = { entry: command.id, day: command.day, amount }
     write.put(plan)
@@ -247,14 +247,14 @@ export async function planIssuerCharge(write: Write, command: CommandOf<'emi-bil
     p.closeBill = actual
   } else {
     const row = p.installments.find((i) => i.id === command.installment)
-    must(row && !row.actual, 'That installment is already posted or does not exist.')
+    must(row && !row.actual, 'That instalment is already posted or does not exist.')
     const previous = clone(p.installments),
       previousStaleQuote = p.staleQuote ? true : undefined,
       previousIssuerLoan = p.issuerLoan
     if (command.issuerLoan !== undefined) {
       must(
         command.issuerImport === true && (!p.issuerLoan || p.issuerLoan === command.issuerLoan),
-        'That installment belongs to a different issuer loan.',
+        'That instalment belongs to a different issuer loan.',
       )
       label(command.issuerLoan, 240)
       must(

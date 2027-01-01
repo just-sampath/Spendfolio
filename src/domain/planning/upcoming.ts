@@ -51,7 +51,7 @@ export function upcoming(
             {
               id: p.id,
               label: p.name,
-              type: p.cardTerms ? 'Upcoming card EMI' : 'Installment due',
+              type: p.cardTerms ? 'Upcoming card EMI' : 'Instalment due',
               day: row.due,
               amount: p.cardTerms ? billTotal(expectedRow(row)) : installmentDue(row),
               route: 'plans' as const,

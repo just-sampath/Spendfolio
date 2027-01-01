@@ -23,14 +23,7 @@ export function LoanReviseForm({
   const formDate = base.day
 
   return (
-    <FormShell
-      form={form}
-      title={req.id ? 'Edit ' + label.toLowerCase() : label}
-      ready={true}
-      action="Save"
-      saved="Saved to your money book"
-      command={(f) => loanReviseCommand(f, base, plan)}
-    >
+    <FormShell form={form} ready={true} command={(f) => loanReviseCommand(f, base, plan)}>
       {
         <>
           <p className="notice wide">
@@ -73,7 +66,7 @@ export function LoanReviseForm({
           <Field label="Next forecast due date">
             <DateInput name={entryField.first} defaultValue={plan && nextLoanDue(plan, formDate)} required />
           </Field>
-          <Field label="Recalculate">
+          <Field label="Recalculate" wide="phone">
             <Select name={entryField.loanMode} defaultValue={plan?.loanTerms?.mode ?? 'tenure'}>
               {Object.entries(loanModeNames).map(([id, name]) => (
                 <option key={id} value={id}>

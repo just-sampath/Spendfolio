@@ -56,7 +56,7 @@ export function EmiGroup({
           {eligibleParts.map((candidate) => (
             <Field
               key={candidate.id}
-              label={'#' + number(candidate.id) + ' ' + candidate.description + ' · ' + fmt(candidate.amount)}
+              label={'#' + number(candidate.id) + ' ' + candidate.description + ', ' + fmt(candidate.amount)}
             >
               <Select
                 value={parts[candidate.id] ?? ''}
@@ -81,7 +81,7 @@ export function EmiGroup({
           ))}
           {validGroup && (
             <strong>
-              {refs.length} source {refs.length === 1 ? 'row' : 'rows'} · {fmt(groupAmount)} billed
+              {refs.length} source {refs.length === 1 ? 'row' : 'rows'}, {fmt(groupAmount)} billed
             </strong>
           )}
         </div>

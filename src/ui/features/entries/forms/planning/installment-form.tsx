@@ -29,10 +29,7 @@ export function InstallmentForm({
   return (
     <FormShell
       form={form}
-      title={label}
       ready={true}
-      action="Save"
-      saved="Saved to your money book"
       command={(f) => installmentCommand(f, base, data.statements, plan, installment)}
     >
       {
@@ -40,10 +37,10 @@ export function InstallmentForm({
           <p className="notice wide">
             <strong>{plan?.name}</strong>
             {installment
-              ? ' · ' + dateName(installment.due, true) + ' · ' + fmt(installmentDue(installment)) + ' outstanding'
+              ? ', ' + dateName(installment.due, true) + ', ' + fmt(installmentDue(installment)) + ' outstanding'
               : ''}
           </p>
-          <NameField initial={plan?.name ? plan.name + ' installment' : undefined} caption={'Description'} />
+          <NameField initial={plan?.name ? plan.name + ' instalment' : undefined} caption={'Description'} />
           <Field label="Date">
             <DateInput name={entryField.day} value={day} onChange={(event) => setDay(event.target.value)} required />
           </Field>

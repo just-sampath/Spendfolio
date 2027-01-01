@@ -24,7 +24,7 @@ export function StatementHistory({
 }) {
   const liveCount = liveStatementBills(bills).length
   return (
-    <Panel title="Statement history" className="separate" eyebrow="ISSUER SNAPSHOTS">
+    <Panel title="Statement history" className="separate">
       <ReadNotice
         read={closingRead}
         loading="Checking current closing balances…"
@@ -46,11 +46,11 @@ export function StatementHistory({
                 <div>
                   <strong>{statement.name}</strong>
                   <small>
-                    {dateName(statement.start)} to {dateName(statement.close)} · Due {dateName(statement.due)}
+                    {dateName(statement.start)} to {dateName(statement.close)}, due {dateName(statement.due)}
                   </small>
                   <small>
                     {saved ? 'Saved on close: ' : 'Recorded on close: '}
-                    {fmt(Math.max(0, -checked.ledger))} · Paid {fmt(statement.paid)} · Issuer credit{' '}
+                    {fmt(Math.max(0, -checked.ledger))}, paid {fmt(statement.paid)}, issuer credit{' '}
                     {fmt(statement.creditApplied ?? 0)}
                   </small>
                 </div>

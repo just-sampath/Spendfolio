@@ -151,7 +151,7 @@ function indexDocument(book: Book, d: Document) {
     for (const c of d.categories) {
       key(c.id)
       label(c.name)
-      need(/^#[a-f0-9]{6}$/i.test(c.tint), 'Invalid category color.')
+      need(/^#[a-f0-9]{6}$/i.test(c.tint), 'Invalid category colour.')
     }
     for (const m of d.months) validMonth(m)
   }
@@ -426,7 +426,7 @@ function checkPlan(book: Book, d: Plan) {
       money(n, true)
     need(
       i.paidPrincipal <= i.principal && i.paidInterest <= i.interest && i.paidFee <= i.fee,
-      'An installment is overpaid.',
+      'An instalment is overpaid.',
     )
     if (i.actual) {
       const a = i.actual
@@ -437,7 +437,7 @@ function checkPlan(book: Book, d: Plan) {
       for (const n of [a.principal, a.interest, a.interestGst, a.fee, a.feeGst]) money(n, true)
       integer(a.adjustment, 100)
       if (a.issuerDay)
-        need(sortedDay(a.issuerDay) && addDays(a.issuerDay, -1) === a.day, 'Invalid original issuer installment date.')
+        need(sortedDay(a.issuerDay) && addDays(a.issuerDay, -1) === a.day, 'Invalid original issuer instalment date.')
       if (a.laterTax) {
         key(a.laterTax.entry)
         money(a.laterTax.amount)
@@ -447,7 +447,7 @@ function checkPlan(book: Book, d: Plan) {
             !a.interestGst &&
             a.interest > 0 &&
             taxOn(a.interest, 1800) === a.laterTax.amount,
-          'Invalid separate installment interest tax.',
+          'Invalid separate instalment interest tax.',
         )
       }
     }

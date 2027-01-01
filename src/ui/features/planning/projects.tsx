@@ -1,6 +1,5 @@
-import { MapPin } from 'lucide-react'
 import { projectSlice } from '../../../data/core/queries'
-import { dateName, principalLeft, sum } from '../../../domain/core/math'
+import { longDate, principalLeft, sum } from '../../../domain/core/math'
 import { Add, Empty, Money, Panel, Section } from '../../shared/components/panels'
 import { ReadNotice } from '../../shared/components/reading'
 import type { ScreenProps } from '../../shared/core/types'
@@ -17,13 +16,12 @@ export function Projects(p: ScreenProps) {
   // One result covers all projects; select only the active project's slice.
   const read = useRollupRead(p.ledger, project ? 'all-project-rollups' : undefined, p.rev, {})
   const totals = project && read.value ? projectSlice(read.value, project.id) : undefined
+  const day = (date: string) => longDate(date, date.slice(0, 4) !== p.day.slice(0, 4))
   return (
     <>
       <Section
-        eyebrow="MONEY WITH A PURPOSE"
         title="Trips & projects."
-        description="See the complete cost of something, not just the individual transactions."
-        action={<Add label="New trip or project" click={() => p.open({ kind: 'project' })} />}
+        action={<Add tone="secondary" label="New trip or project" click={() => p.open({ kind: 'project' })} />}
       />
       {!project ? (
         <Panel>
@@ -43,11 +41,13 @@ export function Projects(p: ScreenProps) {
           </div>
           <div className="project-banner" style={{ '--project': project.color } as React.CSSProperties}>
             <div>
-              <span className="eyebrow">
-                <MapPin size={15} /> {project.kind === 'trip' ? 'TRIP' : 'PROJECT'} · {dateName(project.start)}
-                {project.end ? ' – ' + dateName(project.end) : ''}
-              </span>
               <h2>{project.name}</h2>
+              <p>
+                {project.kind === 'trip' ? 'Trip' : 'Project'},{' '}
+                {project.end
+                  ? day(project.start) + ' to ' + day(project.end)
+                  : (project.start > p.day ? 'starts ' : 'started ') + day(project.start)}
+              </p>
               <p>
                 {project.notes ??
                   (project.people.length ? project.people.length + ' people linked' : 'Personal project')}
@@ -97,7 +97,7 @@ export function Projects(p: ScreenProps) {
               <Button onClick={() => p.navigate('plans')}>View repayment plans</Button>
             )}
           </div>
-          <Panel title="Project activity" eyebrow="LINKED POSTINGS">
+          <Panel title="Project activity">
             <QueryRows
               ledger={p.ledger}
               rev={p.rev}

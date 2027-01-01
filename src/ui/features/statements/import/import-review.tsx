@@ -87,8 +87,8 @@ export function ImportReview({
       <StatementEvidence data={preview.data} />
       {roundingCandidate !== undefined && (
         <Tick checked={rounding} onChange={(e) => setRounding(e.target.checked)} disabled={saving}>
-          The issuer explicitly rounded the printed bill by {signed(roundingCandidate)}. Keep the difference in the
-          review.
+          The issuer explicitly rounded the printed bill by <span className="money">{signed(roundingCandidate)}</span>.
+          Keep the difference in the review.
         </Tick>
       )}
       {mismatch && (

@@ -420,7 +420,7 @@ async function ranked(
     if (!unavailable && kind === 'emi')
       try {
         const p = await r.document<Plan>(e.linked!)
-        must(p && e.installment, 'Choose a real issuer installment.')
+        must(p && e.installment, 'Choose a real issuer instalment.')
         await assertStatementInstallment(r, source, refs, p, e.installment)
       } catch {
         unavailable = 'emi-components'
@@ -1758,7 +1758,7 @@ export async function verifyReviewBefore(
     )
     if (as === 'emi') {
       const p = await r.document<Plan>(e.linked!)
-      must(p && e.installment, 'Choose an existing billed issuer installment.')
+      must(p && e.installment, 'Choose an existing billed issuer instalment.')
       await assertStatementInstallment(r, source, a.rows, p, e.installment, await reviewEmiActual(r, e, source.card))
     }
     validateMovement(source, a.rows, as, e, await reviewEmiActual(r, e, source.card))
@@ -1780,7 +1780,7 @@ export async function verifyReviewBefore(
       p = a.posting
     must(
       !checked.duplicate,
-      'This issuer tax may already be included in a verified installment. Check its existing components.',
+      'This issuer tax may already be included in a verified instalment. Check its existing components.',
     )
     if (p.plan)
       must(
@@ -1790,7 +1790,7 @@ export async function verifyReviewBefore(
     else
       must(
         !checked.choices.length,
-        'An earlier interest charge is identifiable; review that installment before recording separate issuer tax.',
+        'An earlier interest charge is identifiable; review that instalment before recording separate issuer tax.',
       )
   }
 
@@ -1874,7 +1874,7 @@ export async function verifyReviewBefore(
         : info.rows.length === 1 && emiParts.some((k) => actual[k] > 0 && actual[k] === info.rows[0].amount)
       must(
         !overlapsActual,
-        'An actual EMI may already include this component. Compare the full installment and link its component lines; do not post a standalone duplicate.',
+        'An actual EMI may already include this component. Compare the full instalment and link its component lines; do not post a standalone duplicate.',
       )
     }
   for (const origin of [...previous!.origins, ...(previous!.provenLinks ?? []).filter((p) => ctx.bills.has(p.bill))])

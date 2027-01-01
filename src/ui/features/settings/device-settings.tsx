@@ -19,11 +19,12 @@ const offlineText: Record<OfflineState, string> = {
   unsupported: 'This browser cannot keep the app for offline use.',
   off: 'Offline use is only set up in the published app.',
 }
+const megabytes = (bytes: number) => Math.max(0, bytes / 1_000_000).toFixed(1) + ' MB'
 function OfflineStatus() {
   const state = useSyncExternalStore(watchOffline, offlineState)
   return (
     <div className="device-status">
-      <p role="status">
+      <p className="caption" role="status">
         <Badge tone={state === 'ready' ? 'green' : state === 'checking' || state === 'off' ? 'soft' : 'amber'}>
           {state === 'ready' ? 'Offline ready' : state === 'checking' ? 'Checking' : 'Online only'}
         </Badge>{' '}
@@ -68,7 +69,7 @@ export function DeviceSettings({
       capacityRead.again()
       const saved = await navigator.storage.persist()
       const size =
-        typeof info.usage === 'number' ? (info.usage / 1024 / 1024).toFixed(1) + ' MiB used by this origin. ' : ''
+        typeof info.usage === 'number' ? 'About ' + megabytes(info.usage) + ' used by Spendfolio in this browser. ' : ''
       setStatus(
         size +
           (saved
@@ -100,7 +101,7 @@ export function DeviceSettings({
     }
   }
   return (
-    <Panel title="Appearance & device" eyebrow="BROWSER CONTROLS">
+    <Panel title="Appearance & device">
       <fieldset className="appearance-setting">
         <legend>Appearance</legend>
         <div className="segmented" role="group" aria-label="Appearance mode">
@@ -122,7 +123,9 @@ export function DeviceSettings({
         <p className="caption">System follows this device. This preference does not change your vault or backup.</p>
       </fieldset>
       <OfflineStatus />
-      {!installed && <p className="muted">To install it, use your browser’s Install app or Add to Home Screen menu.</p>}
+      {!installed && (
+        <p className="caption">To install it, use your browser’s Install app or Add to Home Screen menu.</p>
+      )}
       <div className="toolbar inline">
         <Button disabled={demo} onClick={storage}>
           <Database size={16} /> Keep storage
@@ -134,25 +137,24 @@ export function DeviceSettings({
       <ReadNotice read={capacityRead} />
       {capacity?.quota && capacity.usage !== undefined && (
         <p className="caption">
-          Browser estimate: {(capacity.usage / 1024 / 1024).toFixed(1)} MiB used ·{' '}
-          {((capacity.quota - capacity.usage) / 1024 / 1024).toFixed(0)} MiB available for this origin. Actual recovery
-          needs room for the existing and staged vault.
+          About {megabytes(capacity.usage)} used by Spendfolio in this browser, and about{' '}
+          {megabytes(capacity.quota - capacity.usage)} free. Restoring a backup needs room for both the current and the
+          restored book.
         </p>
       )}
       <p className="caption">
         {demo
-          ? 'Reminders work in your own book.'
+          ? 'Reminders work in your own book. They never record a payment.'
           : remindersFailed
             ? 'This browser would not show the last reminder. Renewals still appear under Coming up.'
             : {
-                on: 'Reminders are allowed. They appear for the subscriptions you choose, while Spendfolio is open.',
-                off: 'Reminders are off. Once allowed, they appear for the subscriptions you choose, while Spendfolio is open.',
+                on: 'Reminders are allowed. They appear for the subscriptions you choose, while Spendfolio is open. They never record a payment.',
+                off: 'Reminders are off. Once allowed, they appear for the subscriptions you choose, while Spendfolio is open. They never record a payment.',
                 blocked: 'Reminders are blocked for Spendfolio in this browser’s settings.',
                 unsupported: installed
                   ? 'This browser cannot show reminders.'
                   : 'This browser cannot show reminders. On an iPhone or iPad, add Spendfolio to the Home Screen first.',
-              }[reminderState()]}{' '}
-        It never records a payment automatically.
+              }[reminderState()]}
       </p>
     </Panel>
   )

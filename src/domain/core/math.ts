@@ -20,8 +20,14 @@ export function sum(values: Iterable<number>): Paise {
   for (const v of values) n = integer(n + integer(v))
   return n
 }
+/** An amount as it would be typed, from one copied from the app, which shows a true minus sign before the ₹. */
+export const typedAmount = (text: string) =>
+  text
+    .trim()
+    .replace('−', '-')
+    .replace(/^(-?)₹\s*/, '$1')
 export function parseMoney(text: string): Paise {
-  const raw = text.trim().replace(/^₹\s*/, '')
+  const raw = typedAmount(text)
   if (raw.includes(','))
     must(
       /^-?\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(raw) || /^-?\d{1,2}(,\d{2})*,\d{3}(\.\d{1,2})?$/.test(raw),
@@ -40,8 +46,9 @@ const inr = new Intl.NumberFormat('en-IN', {
   maximumFractionDigits: 2,
   minimumFractionDigits: 2,
 })
-/** Every amount shows its paise, so two figures always compare at a glance. */
-export const fmt = (n: Paise) => inr.format((n + 0) / 100)
+/** Every amount shows its paise, so two figures always compare at a glance. A negative one is written
+ * with a true minus sign, for reading only: files and typed amounts keep the plain hyphen. */
+export const fmt = (n: Paise) => inr.format((n + 0) / 100).replace('-', '−')
 export const newId = (): Id => crypto.randomUUID()
 export const FIRST_DAY = '1900-01-01',
   LAST_DAY = '2199-12-31'
@@ -116,6 +123,13 @@ const dateWithYearFormatter = new Intl.DateTimeFormat('en-IN', {
   timeZone: 'UTC',
 })
 const dateWithoutYearFormatter = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+const longDateFormatter = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'long', timeZone: 'UTC' })
+const longDateWithYearFormatter = new Intl.DateTimeFormat('en-IN', {
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+})
 
 export function monthName(month: string, year = true) {
   const formatter = year ? monthWithYearFormatter : monthWithoutYearFormatter
@@ -123,6 +137,11 @@ export function monthName(month: string, year = true) {
 }
 export function dateName(day: Day, withYear = false) {
   const formatter = withYear ? dateWithYearFormatter : dateWithoutYearFormatter
+  return formatter.format(new Date(day + 'T12:00:00Z'))
+}
+/** A date that stands on its own, with its month written out: 22 December 2026. */
+export function longDate(day: Day, withYear = false) {
+  const formatter = withYear ? longDateWithYearFormatter : longDateFormatter
   return formatter.format(new Date(day + 'T12:00:00Z'))
 }
 export const monthEnd = (month: string): Day =>

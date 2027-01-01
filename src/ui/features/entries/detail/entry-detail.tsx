@@ -55,7 +55,7 @@ export function Detail({
           <div>
             <Badge>{entryNames[current.kind]}</Badge>
             <p>
-              {dateName(current.day, true)} · {current.time ?? 'Time not recorded'}
+              {dateName(current.day, true)}, {current.time ?? 'time not recorded'}
             </p>
           </div>
           <Money value={current.amount} />
@@ -92,16 +92,10 @@ export function Detail({
             loading="Reading linked entry…"
           />
         )}
-        {current.kind === 'purchase' && (
-          <CashbackTracking
-            read={record.cashbackRead}
-            current={current}
-            open={open}
-            navigate={navigate}
-            openEntry={openEntry}
-          />
-        )}
         <EntryMovements current={current} accounts={data.accounts} />
+        {current.kind === 'purchase' && (
+          <CashbackTracking read={record.cashbackRead} current={current} navigate={navigate} openEntry={openEntry} />
+        )}
         {active && (
           <BillPosition
             ledger={ledger}

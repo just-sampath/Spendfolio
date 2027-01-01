@@ -24,14 +24,7 @@ export function ProjectForm({
   const people = data.accounts.filter((a) => a.kind === 'person')
 
   return (
-    <FormShell
-      form={form}
-      title={req.id ? 'Edit ' + label.toLowerCase() : label}
-      ready={true}
-      action="Save"
-      saved="Saved to your money book"
-      command={(f) => projectCommand(f, base, people)}
-    >
+    <FormShell form={form} ready={true} command={(f) => projectCommand(f, base, people)}>
       {
         <>
           <NameField initial={proj?.name} />
@@ -60,7 +53,7 @@ export function ProjectForm({
             <DateInput name={entryField.end} defaultValue={proj?.end} />
           </Field>
           <Amount label="Planned budget (₹)" name={entryField.goal} initial={proj?.goal} required={false} />
-          <TintPicker label="Accent color" name={entryField.color} initial={proj?.color ?? '#766589'} />
+          <TintPicker label="Accent colour" name={entryField.color} initial={proj?.color ?? '#766589'} />
           <fieldset className="wide check-grid">
             <legend>People involved</legend>
             {people.length ? (

@@ -113,7 +113,7 @@ export function reviewPosting(
     ? undefined
     : (Object.fromEntries(
         emiParts.map((key) => {
-          must(f.data.has(key), 'Complete every installment component field.')
+          must(f.data.has(key), 'Complete every instalment component field.')
           return [key, parseMoney(get(key) || '0')]
         }),
       ) as unknown as CardComponents)

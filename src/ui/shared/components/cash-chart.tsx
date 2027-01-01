@@ -1,7 +1,7 @@
 import { ChevronDown } from 'lucide-react'
-import { fmt, monthName, trailingSixMonths } from '../../../domain/core/math'
+import { fmt, monthName } from '../../../domain/core/math'
 import type { Rollup } from '../../../domain/core/model'
-import { chartAxis } from './chart'
+import { cashMonths, cashMoved, chartAxis } from './chart'
 
 export function Bars({
   rolls,
@@ -14,12 +14,8 @@ export function Bars({
   fromMonth?: string
   large?: boolean
 }) {
-  const items = trailingSixMonths(month)
-    .filter((chartMonth) => !fromMonth || chartMonth >= fromMonth)
-    .map((chartMonth) => {
-      const roll = rolls?.find((row) => row.month === chartMonth)
-      return { month: chartMonth, cashIn: roll?.cashIn ?? 0, cashOut: roll?.cashOut ?? 0 }
-    })
+  const items = cashMonths(rolls, month, fromMonth)
+  if (rolls && !cashMoved(items)) return <p className="muted">No cash moved in these months.</p>
   const { top, marks } = chartAxis(Math.max(0, ...items.flatMap(({ cashIn, cashOut }) => [cashIn, cashOut])))
   return (
     <>
@@ -62,6 +58,16 @@ export function Bars({
           ))}
         </div>
       </div>
+      {rolls && (
+        <div className="chart-foot">
+          <span>
+            <span className="dot green-dot" /> Cash in
+          </span>
+          <span>
+            <span className="dot violet-dot" /> Cash out
+          </span>
+        </div>
+      )}
       {rolls && items.length > 0 && (
         <details className="cash-chart-values">
           <summary>

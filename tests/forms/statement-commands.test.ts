@@ -65,7 +65,7 @@ test('an installment posts on its plan or comes in with the running EMI', () => 
       posting: {
         kind: 'emi',
         day: '2026-11-12',
-        label: 'Phone installment 2',
+        label: 'Phone instalment 2',
         plan: 'phone',
         installment: 'phone:0',
         time: '09:15',

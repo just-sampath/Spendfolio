@@ -112,8 +112,8 @@ export function RowEditor({
         {day(row.day)}
         {printedTime(row, view.source)
           ? ' at ' + (row.time === '00:00' ? row.time : displayTime(row.time!))
-          : ' · time not printed'}
-        {row.postedDay && ' · Posted ' + day(row.postedDay)} · Page {row.page}
+          : ', time not printed'}
+        {row.postedDay && ', posted ' + day(row.postedDay)}, page {row.page}
       </p>
       {unsupported && (
         <div className="notice">
@@ -130,7 +130,7 @@ export function RowEditor({
               : unsupported === 'return-fee-credit'
                 ? 'Check the original fee in Activity.'
                 : 'Check the original benefit in Activity or in the related EMI plan.'}{' '}
-            This line stays unresolved and will not record a purchase, installment or bank movement.
+            This line stays unresolved and will not record a purchase, instalment or bank movement.
           </p>
           <Button size="compact" disabled={disabled} onClick={() => manual('')}>
             Open Activity
@@ -154,8 +154,8 @@ export function RowEditor({
                 {rowNames[state.status]}: {state.decision.reason}
               </p>
               <p className="caption">
-                Clear this saved decision to reopen the row. Its earlier decision stays in the review history; no
-                journal entry will change.
+                Clear this saved decision to reopen the row. Its earlier decision stays in the review history; no entry
+                will change.
               </p>
               <Button
                 size="compact"
@@ -192,30 +192,15 @@ export function RowEditor({
           )}
           {!unsupported && (
             <div aria-label="Row decision" className="review-data-nav">
-              <Button
-                tone={mode === 'link' ? 'primary' : 'secondary'}
-                size="compact"
-                aria-pressed={mode === 'link'}
-                onClick={() => reset('link')}
-              >
+              <Button size="compact" aria-pressed={mode === 'link'} onClick={() => reset('link')}>
                 Link existing
               </Button>
               {!issuerInstallment && !issuerTax && (
-                <Button
-                  tone={mode === 'post' ? 'primary' : 'secondary'}
-                  size="compact"
-                  aria-pressed={mode === 'post'}
-                  onClick={() => reset('post')}
-                >
+                <Button size="compact" aria-pressed={mode === 'post'} onClick={() => reset('post')}>
                   Record new
                 </Button>
               )}
-              <Button
-                tone={mode === 'dismiss' ? 'primary' : 'secondary'}
-                size="compact"
-                aria-pressed={mode === 'dismiss'}
-                onClick={() => reset('dismiss')}
-              >
+              <Button size="compact" aria-pressed={mode === 'dismiss'} onClick={() => reset('dismiss')}>
                 Set aside
               </Button>
             </div>
@@ -271,8 +256,8 @@ export function RowEditor({
                         <div>
                           <strong>{c.entry.label}</strong>
                           <small>
-                            {entryNames[c.entry.kind]} · {day(c.entry.day)}
-                            {c.entry.time ? ' at ' + c.entry.time : ' · no time recorded'}
+                            {entryNames[c.entry.kind]}, {day(c.entry.day)}
+                            {c.entry.time ? ' at ' + c.entry.time : ', no time recorded'}
                           </small>
                           {c.as === 'payment' && c.entry.kind === 'emi-payment' && c.entry.spend > 0 && (
                             <small>
@@ -295,7 +280,7 @@ export function RowEditor({
                                     : c.exactDate
                                       ? 'Date agrees'
                                       : c.days + ' days from nearest source date'}
-                            {c.textContext && !c.ownedBy && !c.unavailable ? ' · related wording' : ''}
+                            {c.textContext && !c.ownedBy && !c.unavailable ? ', related wording' : ''}
                           </small>
                         </div>
                         <strong className="review-candidate-amount">{fmt(groupAmount)}</strong>

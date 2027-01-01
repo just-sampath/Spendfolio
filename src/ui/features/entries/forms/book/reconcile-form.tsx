@@ -1,9 +1,9 @@
 import { typedMoney } from '../../fields/entry-amount'
 import { entryField } from '../../field-contract'
 import { useState } from 'react'
-import { fmt, localTime, rupees } from '../../../../../domain/core/math'
+import { localTime, rupees } from '../../../../../domain/core/math'
 import { OwedCheck, owes, signHint } from '../../fields/owed-check'
-import { Field } from '../../../../shared/components/panels'
+import { Field, Money } from '../../../../shared/components/panels'
 import type { FormRequest } from '../../../../shared/core/types'
 import type { FormProps } from '../form-shell'
 import { useFormBase, FormShell } from '../form-shell'
@@ -18,25 +18,16 @@ export function ReconcileForm({
 }) {
   const { p, req } = form
   const day = p.day
-  const title = 'Reconcile account'
-  const base = { ...useFormBase(p, title), day }
+  const base = { ...useFormBase(p, 'Reconcile account'), day }
   const account = p.data.accounts.find((a) => a.id === req.account)
   const [reported, setReported] = useState(account ? rupees(account.balance) : '')
 
   return (
-    <FormShell
-      form={form}
-      title={title}
-      ready={true}
-      action="Confirm reconciliation"
-      saved="Saved to your audit history"
-      command={(f) => reconcileCommand(f, base, account)}
-      footer="Only confirmed, on-device records"
-    >
+    <FormShell form={form} ready={true} command={(f) => reconcileCommand(f, base, account)}>
       {' '}
       <>
         <p className="notice wide">
-          {account?.name} · Current recorded balance {fmt(account?.balance ?? 0)}. Enter the actual confirmed balance;
+          {account?.name}: recorded balance <Money value={account?.balance ?? 0} />. Enter the actual confirmed balance;
           Spendfolio records only the difference as a separate audited adjustment.
         </p>
         <Field label="Confirmed balance (₹)" hint={owes(account?.kind) ? signHint : undefined}>

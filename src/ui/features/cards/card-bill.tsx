@@ -1,6 +1,6 @@
 import { ArrowUpRight, CreditCard, FileText } from 'lucide-react'
 import { settlementPercent } from '../../../domain/cards/card-balance'
-import { dateName, fmt, remainingBill } from '../../../domain/core/math'
+import { dateName, remainingBill } from '../../../domain/core/math'
 import { LedgerSum, Money } from '../../shared/components/panels'
 import { ClosingDayPayments, ReleasedFromBill } from '../entries/fields/bill-date-effects'
 import type { ScreenProps } from '../../shared/core/types'
@@ -30,7 +30,11 @@ export function CardBill({
       <div className="card-due-main">
         <div>
           <p className="hero-label">{main ? 'Statement left to pay' : 'Statement not recorded'}</p>
-          {main ? <Money value={remainingBill(main)} className="net" /> : <p className="card-no-bill">No bill yet</p>}
+          {main ? (
+            <Money value={remainingBill(main)} className="net" large />
+          ) : (
+            <p className="card-no-bill">No bill yet</p>
+          )}
         </div>
         {main && (
           <div className="card-due-date">
@@ -52,14 +56,9 @@ export function CardBill({
           >
             <span style={{ width: settled + '%' }} />
           </div>
-          <div className="card-bill-note">
-            <span>
-              {fmt(main.paid)} paid · {fmt(main.creditApplied ?? 0)} issuer credit of {fmt(main.total)}
-            </span>
-            <span>
-              {dateName(main.start)} – {dateName(main.close, true)}
-            </span>
-          </div>
+          <p className="card-bill-note">
+            {dateName(main.start)} – {dateName(main.close, true)}
+          </p>
         </>
       )}
       {main && (
