@@ -138,6 +138,7 @@ export function EntryForm({ form }: { form: FormProps<EntryRequest> }) {
       <form
         autoComplete="off"
         ref={formRef}
+        data-mode={mode}
         onSubmit={submit}
         onFocusCapture={(event) => {
           const target = event.target as HTMLElement

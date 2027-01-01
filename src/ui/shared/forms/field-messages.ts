@@ -8,6 +8,7 @@ export type CheckedControl = Pick<Control, 'type' | 'validationMessage'> & {
   pattern?: string
   min?: string
   max?: string
+  step?: string
   minLength?: number
   maxLength?: number
 }
@@ -36,7 +37,7 @@ export function fieldMessage(control: CheckedControl): string {
       (amount ? 'Enter an amount.' : control.inputMode === 'decimal' ? 'Enter a number.' : 'Fill this in.')
     )
   if (validity.patternMismatch) {
-    if (amount) return 'Enter an amount with no more than two decimal places.'
+    if (amount) return 'Enter an amount like 1,250.50.'
     return (control.maxLength ?? 0) > 0 ? `Enter ${control.maxLength} digits.` : control.validationMessage
   }
   if (validity.tooShort) return `Use at least ${control.minLength} characters.`
@@ -45,12 +46,18 @@ export function fieldMessage(control: CheckedControl): string {
     return type === 'date' ? `Choose ${limit(control.min)} or later.` : `Enter ${limit(control.min)} or more.`
   if (validity.rangeOverflow)
     return type === 'date' ? `Choose ${limit(control.max)} or earlier.` : `Enter ${limit(control.max)} or less.`
-  if (validity.stepMismatch) return 'Enter a number with fewer decimal places.'
+  if (validity.stepMismatch)
+    return Number(control.step || 1) % 1 ? 'Enter a number with fewer decimal places.' : 'Enter a whole number.'
   return control.validationMessage
 }
 
+const sameChoice = (one: Control, other: Control) =>
+  one.type === 'radio' && other.type === 'radio' && one.name === other.name && one.form === other.form
+const modeOf = (control: Control) => control.form?.dataset.mode ?? ''
+
 /** Writes the app's own message under each field that stops a save, in place of the browser's bubble.
- * One listener serves every form, so a new field needs nothing. The checks stay the browser's own. */
+ * One listener serves every form, so a new field needs nothing. The checks stay the browser's own.
+ * A form that becomes another one in place says which it is in `data-mode`, and its messages go when that changes. */
 export function showFieldMessages(root: Document) {
   const shown = new Map<Control, HTMLElement>()
   let first: Control | undefined
@@ -66,14 +73,19 @@ export function showFieldMessages(root: Document) {
     event.preventDefault()
     for (let part = control.parentElement; part; part = part.parentElement)
       if (part instanceof HTMLDetailsElement) part.open = true
-    let message = shown.get(control)
+    // The browser refuses every option of a choice, and the choice needs one message.
+    const choice = [...shown.keys()].find((other) => sameChoice(other, control))
+    let message = shown.get(choice ?? control)
     if (!message?.isConnected) {
       message = root.createElement('small')
       message.className = 'field-error'
       message.id = 'field-error-' + ++messages
-      ;(control.closest('.check') ?? control).after(message)
-      shown.set(control, message)
+      const group = control.type === 'radio' && control.closest('fieldset')
+      if (group) group.append(message)
+      else (control.closest('.check') ?? control).after(message)
     }
+    shown.set(control, message)
+    message.dataset.mode = modeOf(control)
     message.textContent = fieldMessage(control)
     control.setAttribute('aria-invalid', 'true')
     describe(control, message.id, true)
@@ -90,7 +102,8 @@ export function showFieldMessages(root: Document) {
     if (shown.size)
       requestAnimationFrame(() => {
         for (const [control, message] of shown) {
-          if (control.isConnected && control.willValidate && !control.validity.valid) {
+          const asked = control.isConnected && message.dataset.mode === modeOf(control)
+          if (asked && control.willValidate && !control.validity.valid) {
             message.textContent = fieldMessage(control)
             continue
           }

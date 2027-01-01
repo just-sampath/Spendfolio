@@ -4,10 +4,11 @@ import { Field } from './panels'
 import { DecimalInput, Select } from './inputs'
 
 const opc = (amount: number | undefined) => (amount !== undefined ? rupees(amount) : '')
+/** The pattern lets through what `parseMoney` reads, so an amount can be pasted as the app shows it. */
 export const amountInputProps = {
   inputMode: 'decimal' as const,
   placeholder: '0.00',
-  pattern: '-?[0-9,]+([.][0-9]{1,2})?',
+  pattern: '\\s*((-|−)?(₹\\s*)?|₹\\s*(-|−))[0-9,]+([.][0-9]{1,2})?\\s*',
 }
 
 export const optionBlank = <option value="">Choose…</option>

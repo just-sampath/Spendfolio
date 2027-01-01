@@ -1012,7 +1012,7 @@ test('unused category, schedule and refund row keys are rejected rather than ign
 
 test('entry editor amount feedback preserves normal, signed, and absolute-zero input rules', () => {
   assert.equal(entryAmountError('125.50', 'purchase'), '')
-  assert.match(entryAmountError('125.501', 'purchase'), /no more than two decimal places/)
+  assert.match(entryAmountError('125.501', 'purchase'), /Enter an amount like/)
   assert.match(entryAmountError('0', 'purchase'), /greater than zero/)
   assert.match(entryAmountError('', 'purchase'), /Enter an amount/)
   assert.equal(entryAmountError('-125.50', 'adjustment'), '')

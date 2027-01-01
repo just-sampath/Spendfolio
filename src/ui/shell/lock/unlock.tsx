@@ -43,7 +43,8 @@ export function Gate({ exists, initialProblem, activate, sample }: GateProps) {
               ? 'Your book is encrypted on this device.'
               : 'Choose a passphrase for your encrypted vault. No sign-up needed.'}
         </p>
-        <form className="form-grid" onSubmit={submit}>
+        {/* A new form for each, so that a typed passphrase and its messages stay behind. */}
+        <form key={mode} className="form-grid" onSubmit={submit}>
           {mode === 'restore' && (
             <Field label="Encrypted backup" wide>
               <FileInput name={unlockField.backup} accept=".spendfolio,application/x-spendfolio" required />

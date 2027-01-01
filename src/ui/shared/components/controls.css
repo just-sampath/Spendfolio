@@ -76,6 +76,7 @@ input[type=radio] {width:20px;height:20px;min-height:0;accent-color:var(--link);
 .field-error,.field small.field-error {color:var(--error);font-size:var(--text-13);font-weight:600;line-height:1.38}
 .form-grid>.field-error {grid-column:1/-1}
 .repeat-row>.field-error {grid-column:1/-1;order:1}
+.check-grid>.field-error {flex-basis:100%;padding-bottom:6px}
 .form-set {min-width:0;display:grid;gap:5px;border:1px solid var(--line);border-radius:var(--corner-control);padding:8px 10px;background:var(--well)}
 .form-set-head {display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--soft-ink);font-weight:600;font-size:var(--text-13)}
 .form-set-head>span {display:flex;align-items:center;gap:5px}
