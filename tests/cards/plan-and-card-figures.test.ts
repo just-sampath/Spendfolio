@@ -40,12 +40,15 @@ test('a schedule adds up what is unpaid, paid and set aside in paise', () => {
 
 test('Cancel is offered for a plan with nothing paid, and for a quote that was not converted', () => {
   const unpaid = { ...plan, installments: [row] }
-  assert.equal(offersPlanCancel(unpaid), true)
-  assert.equal(offersPlanCancel(plan), false)
+  assert.equal(offersPlanCancel(unpaid, 'loan'), true)
+  assert.equal(offersPlanCancel(plan, 'loan'), false)
+  // A card plan has no schedule to update. Only one that names no purchase can stop after a payment.
+  assert.equal(offersPlanCancel(plan, 'card'), true)
+  assert.equal(offersPlanCancel({ ...plan, purchase: 'phone' }, 'card'), false)
   for (const part of ['paidPrincipal', 'paidInterest', 'paidFee'] as const)
-    assert.equal(offersPlanCancel({ ...plan, installments: [{ ...row, [part]: 1 }] }), false)
-  assert.equal(offersPlanCancel({ ...unpaid, closed: '2026-12-01' }), false)
-  assert.equal(offersPlanCancel({ ...unpaid, loanTerms: {} as Plan['loanTerms'] }), false)
+    assert.equal(offersPlanCancel({ ...plan, installments: [{ ...row, [part]: 1 }] }, 'loan'), false)
+  assert.equal(offersPlanCancel({ ...unpaid, closed: '2026-12-01' }, 'card'), false)
+  assert.equal(offersPlanCancel({ ...unpaid, loanTerms: {} as Plan['loanTerms'] }, 'loan'), false)
   assert.equal(offersQuoteCancel(unpaid), true)
   assert.equal(offersQuoteCancel({ ...unpaid, emiAccount: 'emi' }), false)
   assert.equal(offersQuoteCancel({ ...unpaid, closed: '2026-12-01' }), false)

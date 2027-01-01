@@ -2,11 +2,22 @@ import { liquidKinds } from '../core/model'
 import type { Claim, Id, Plan, Reserve } from '../core/model'
 import { validateTerms } from '../cards/card-emi'
 import { installmentDue, key, label, money, must, sum, validDay, principalFree, principalLeft } from '../core/math'
-import { loanDueDay, loanReserveId, reviseLoan, remainingMonths } from '../planning/loans'
+import {
+  cancelsAfterPayment,
+  loanDueDay,
+  loanReserveId,
+  planPaid,
+  reviseLoan,
+  remainingMonths,
+} from '../planning/loans'
 import type { CommandOf, Write, Planned } from './write'
 import { SPEND, clone, unique, add, pay } from './write'
 import { settle } from './debts'
 import { oneSide, allocateBill } from './bill-links'
+
+/** What plans will still pay of the balance that their card or loan shows now. Principal that the issuer
+ * already converted is no longer in that balance: it has an account of its own. */
+const plannedFromBalance = (plans: Plan[]) => sum(plans.filter((plan) => !plan.emiAccount).map(principalLeft))
 
 export async function planRepaymentPlan(write: Write, command: CommandOf<'plan'>): Planned {
   const p = clone(command.plan)
@@ -71,6 +82,8 @@ export async function planRepaymentPlan(write: Write, command: CommandOf<'plan'>
       must(!i.actual, 'Enter posted rows only after converting.')
     }
   }
+  const others = await write.related<Plan>('plan', 'debt', debt.id)
+  const fits = sum([principal, plannedFromBalance(others)]) <= Math.max(0, -debt.balance)
   if (p.purchase) {
     const q = await write.requireDoc<Claim>(p.purchase, 'claim')
     must(!q.reversed, 'This purchase was corrected or deleted. Link the plan to the active purchase instead.')
@@ -83,21 +96,14 @@ export async function planRepaymentPlan(write: Write, command: CommandOf<'plan'>
         'The linked purchase must record the net checkout price for upfront offers, or the full posted checkout for other offers.',
       )
     }
+    must(
+      fits || !plannedFromBalance(others.filter((plan) => !plan.purchase)),
+      'A plan that names no purchase already covers this debt. Cancel that plan first, so the same money is not planned twice.',
+    )
     q.plans.push(p.id)
     write.put(q)
     if (!p.project) p.project = q.project
-  } else {
-    const existing = await write.reader.list<Plan>('plan')
-    const assigned = sum(
-      existing
-        .filter((x) => x.debt === debt.id && !x.cancelled)
-        .flatMap((x) => x.installments.map((i) => i.principal - i.paidPrincipal)),
-    )
-    must(
-      sum([principal, assigned]) <= Math.max(0, -debt.balance),
-      'Record the debt draw first, or reduce principal already linked to a plan.',
-    )
-  }
+  } else must(fits, 'Record the debt draw first, or reduce principal already linked to a plan.')
   write.put(p)
 }
 
@@ -110,7 +116,8 @@ export async function planPlanCancel(write: Write, command: CommandOf<'plan-canc
       !p.offsetNet &&
       !p.offsetPosted &&
       !p.loanTerms &&
-      p.installments.every((i) => !i.actual && !i.paidPrincipal && !i.paidInterest && !i.paidFee),
+      p.installments.every((i) => !i.actual) &&
+      (!planPaid(p) || cancelsAfterPayment(p, (await write.account(p.debt)).kind)),
     'This plan already has real postings, so it cannot be cancelled. Update its remaining schedule instead.',
   )
   must(

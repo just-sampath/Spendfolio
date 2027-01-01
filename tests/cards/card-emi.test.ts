@@ -137,3 +137,41 @@ test('a backup with more of a purchase on EMI than the card paid is refused',asy
     await assert.rejects(b.restorable(),/Invalid purchase plans/)
   }
 })
+/** A plan for debt on the card that names no purchase. */
+const standalone=(id:string,amount:number)=>{
+  const {plan,...command}=emi(id,'',amount,2,'2026-12-05')
+  const {purchase:_,cardTerms:__,...rest}=plan
+  return {...command,plan:rest}
+}
+const twice=/already covers this debt/,tooMuch=/Record the debt draw first/
+test('a card debt is on one plan, whether or not the plan names its purchase',async()=>{
+  const b=await cardBook()
+  await b.run({...spend(i(100)),id:'buy',day:'2026-11-05'})
+  await b.run(standalone('alone',i(100)));const before=await b.balance('bank')
+  await assert.rejects(b.run(emi('linked','buy',i(100),2)),twice)
+  const small=emi('linked','buy',2,2);Object.assign(small.plan.cardTerms,{checkout:i(100),payInFull:i(100)})
+  await assert.rejects(b.run(small),twice)
+  await b.run({type:'emi-payment',day:'2026-12-05',plan:'alone',installment:'alone:0',funding:[{account:'bank',amount:i(50)}],id:'paid'})
+  await assert.rejects(b.run(emi('linked','buy',i(100),2)),twice)
+  // The way out keeps the payment, and nothing is planned for the rest until the purchase has its EMI.
+  await b.run({type:'plan-cancel',day:'2026-12-06',plan:'alone'})
+  assert.equal(await b.balance('card'),-i(50));assert.equal(await b.balance('bank'),before-i(50));assert.equal(principalLeft(await b.plan('alone')),0)
+  await assert.rejects(b.run({type:'emi-payment',day:'2026-12-06',plan:'alone',installment:'alone:1',funding:[{account:'bank',amount:i(50)}]}),/cancelled/)
+  await b.restorable()
+  await b.run(emi('linked','buy',i(100),2))
+  await assert.rejects(b.run(standalone('again',2)),tooMuch)
+  await b.restorable()
+})
+test('other debt on the card keeps its own plan before, beside and after a conversion',async()=>{
+  const b=await cardBook()
+  await b.run({...spend(i(100)),id:'buy',day:'2026-11-05'});await b.run({...spend(i(60)),id:'other',day:'2026-11-06'})
+  await b.run(standalone('first',i(40)));await b.run(emi('linked','buy',i(100),2))
+  await assert.rejects(b.run(standalone('second',i(20)+2)),tooMuch)
+  await b.run({type:'emi-convert',day:'2026-11-07',plan:'linked'})
+  assert.equal(await b.balance('card'),-i(60))
+  await assert.rejects(b.run(standalone('second',i(20)+2)),tooMuch)
+  await b.run(standalone('second',i(20)))
+  for(const id of ['first','second'])await b.run({type:'emi-payment',day:'2026-12-05',plan:id,installment:id+':0',funding:[{account:'bank',amount:id==='first'?i(20):i(10)}]})
+  assert.equal(await b.balance('card'),-i(30));assert.equal(await b.balance('emi:linked'),-i(100))
+  await b.restorable()
+})

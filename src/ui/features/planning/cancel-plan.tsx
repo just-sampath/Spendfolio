@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { newId } from '../../../domain/core/math'
+import { planPaid } from '../../../domain/planning/loans'
 import { Confirm } from '../../shared/components/confirm'
 import type { ScreenProps } from '../../shared/core/types'
 import { Button } from '../../shared/components/button'
 
-/** For a plan that nothing has been posted against yet. */
+/** For a plan that nothing has been posted against yet, or what is left of one that can stop after a payment. */
 export function CancelPlan({
   ledger,
   todayForAction,
@@ -48,7 +49,8 @@ export function CancelPlan({
             {plan.name} leaves your plans.{' '}
             {quote
               ? 'The purchase stays on the card in full, and you can add another quote for it later.'
-              : 'What you owe stays as it is, and you can add the right plan for it later.'}
+              : (planPaid(plan) ? 'Payments already recorded stay. ' : '') +
+                'What you owe stays as it is, and you can add the right plan for it later.'}
           </p>
         </Confirm>
       )}
