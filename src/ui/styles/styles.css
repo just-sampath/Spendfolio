@@ -114,10 +114,10 @@ dl,dd,dt {margin:0}
 .entry-list li+li,.record-list li+li,.statement-list li+li,.simple-list li+li {border-top:1px solid var(--line)}
 .entry-list {container:entries/inline-size}
 /* On a narrow list the day sits under the amount, so that the name has the room. */
-.entry-row {display:grid;grid-template:"icon title amount next" auto "icon title date next" auto/33px minmax(0,1fr) auto 11px;gap:0 8px;width:100%;min-height:55px;align-items:center;padding:8px 2px;color:var(--ink);text-align:left;background:transparent}
+.entry-row {display:grid;grid-template:"icon title amount next" auto "icon title date next" 1fr/33px minmax(0,1fr) auto 11px;gap:0 8px;width:100%;min-height:55px;align-items:center;padding:11px 2px;color:var(--ink);text-align:left;background:transparent}
 .entry-row .entry-icon {grid-area:icon}
 .row-title {grid-area:title}
-.row-date {grid-area:date;text-align:right}
+.row-date {grid-area:date;align-self:start;text-align:right}
 .row-date :is(.row-day,.row-time) {display:inline}
 .row-amount {grid-area:amount}
 .entry-row:not(:has(.row-date)) .row-amount {grid-row:1/-1}
@@ -125,7 +125,7 @@ dl,dd,dt {margin:0}
 .row-chevron {grid-area:next}
 @container entries (min-width:560px) {
   .entry-row {grid-template:"icon title date amount next" auto/33px minmax(0,1fr) minmax(4.5rem,auto) minmax(6.5rem,auto) 11px}
-  .row-date {text-align:left}
+  .row-date {align-self:center;text-align:left}
   .row-date :is(.row-day,.row-time) {display:block}
 }
 @container entries (min-width:760px) {

@@ -75,7 +75,7 @@ export function EntryList({
                 <span className="row-date">
                   <time className="row-day" dateTime={displayedDay}>
                     {dateName(displayedDay)}
-                  </time>
+                  </time>{' '}
                   {e.time && (
                     <time className="row-time" dateTime={e.time}>
                       {e.time}

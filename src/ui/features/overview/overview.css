@@ -89,7 +89,7 @@
   .quick-template {flex:none;max-width:260px}
   .today-list {padding:8px 10px 3px}
   .today-list .due-list button {min-height:46px;gap:5px;padding-block:4px}
-  .today-list .entry-row {min-height:46px;gap:5px;padding-block:4px}
+  .today-list .entry-row {min-height:46px;gap:0 5px;padding-block:7px}
   .today-list .entry-row .entry-icon {width:30px;height:30px}
   .today-next {gap:10px}
   .today-trends {display:grid;grid-template-columns:minmax(0,1fr);gap:10px;grid-template-areas:"metrics" "trend"}
