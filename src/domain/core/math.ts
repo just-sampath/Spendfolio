@@ -186,14 +186,14 @@ export const principalLeft = (p: Plan) =>
     : p.cardTerms
       ? Math.max(0, p.cardTerms.booked - sum(p.installments.flatMap((i) => (i.actual ? [i.actual.principal] : []))))
       : sum(p.installments.map((r) => r.principal - r.paidPrincipal))
-/** What is left of a purchase to put on a plan with this card or loan. An issuer EMI takes the amount
- * that was booked: its rows are forecasts, and change when an instalment differs from them. */
-export const principalFree = (q: Claim, debt: Id, plans: Plan[]) =>
+/** What is left of a purchase, given its plans, to put on another with this card or loan. An issuer EMI takes
+ * the amount that was booked: its rows are forecasts, and change when an instalment differs from them. */
+export const principalFree = (purchase: Claim, debt: Id, plans: Plan[]) =>
   sum([
-    ...q.funding.filter((f) => f.account === debt).map((f) => f.amount),
+    ...purchase.funding.filter((source) => source.account === debt).map((source) => source.amount),
     ...plans
-      .filter((p) => p.debt === debt)
-      .map((p) => -(p.cardTerms ? p.cardTerms.booked : sum(p.installments.map((r) => r.principal)))),
+      .filter((plan) => plan.debt === debt && !plan.cancelled)
+      .map((plan) => -(plan.cardTerms ? plan.cardTerms.booked : sum(plan.installments.map((row) => row.principal)))),
   ])
 export const remainingBill = (s: Statement) => Math.max(0, s.total - s.paid - (s.creditApplied ?? 0))
 export const remainingMinimum = (s: Statement) =>

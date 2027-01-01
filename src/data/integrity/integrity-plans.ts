@@ -211,12 +211,12 @@ export function checkPlans(book: Book) {
   for (const p of book.plans.values()) checkPlanPostings(book, p)
   for (const { q } of book.claims.values()) {
     const plans = q.plans.map((id) => {
-      const p = book.plans.get(id)
-      must(p?.purchase === q.id, fail('Plan purchase link is not reciprocal.'))
-      return p
+      const plan = book.plans.get(id)
+      must(plan?.purchase === q.id, fail('Plan purchase link is not reciprocal.'))
+      return plan
     })
-    for (const p of plans)
-      need(principalFree(q, p.debt, plans) >= 0, 'More of a purchase is on plans than its card or loan paid.')
+    for (const plan of plans)
+      need(principalFree(q, plan.debt, plans) >= 0, 'More of a purchase is on plans than its card or loan paid.')
   }
   checkLoanReserves(book)
 }

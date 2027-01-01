@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { billTotal, cardQuote, estimateCardEmi, expectedRow } from '../../src/domain/cards/card-emi'
-import { principalLeft, sum } from '../../src/domain/core/math'
+import { principalFree, principalLeft, sum } from '../../src/domain/core/math'
 import type { Account, CardTerms, Claim, Command, Plan } from '../../src/domain/core/model'
 import { Ledger, MemoryAdapter } from '../../src/data/core/repository'
 import { cardBook, emi, posting, spend } from '../support/book'
@@ -113,7 +113,11 @@ test('a purchase goes on EMI once, whatever its instalments turned out to be',as
 test('the part of a purchase that is not on EMI can still be converted after a smaller instalment',async()=>{
   const {b,another}=await partlyConverted(i(60),3,i(5))
   await assert.rejects(another(i(40)+1),/did not fund enough/)
-  await another(i(40));await b.run({type:'emi-convert',day:'2026-12-06',plan:'two'})
+  await another(i(40))
+  const claim=(await b.ledger.document<Claim>('buy'))!,plans=[await b.plan('one'),await b.plan('two')]
+  assert.equal(principalFree(claim,'card',plans),0)
+  assert.equal(principalFree(claim,'card',[plans[0],{...plans[1],cancelled:'2026-12-06'}]),i(40))
+  await b.run({type:'emi-convert',day:'2026-12-06',plan:'two'})
   assert.equal(await b.balance('card'),-i(5));assert.equal(await b.balance('emi:one'),-i(55));assert.equal(await b.balance('emi:two'),-i(40))
   await b.restorable()
 })
@@ -128,4 +132,8 @@ test('a backup with more of a purchase on EMI than the card paid is refused',asy
   documents.set('buy',{...claims[0],plans:['one','gone']})
   documents.set('two',plan);documents.set('other',claims[1])
   await assert.rejects(b.restorable(),/link is not reciprocal/)
+  for(const plans of [undefined,'one',['one','one']]){
+    documents.set('buy',{...claims[0],plans})
+    await assert.rejects(b.restorable(),/Invalid purchase plans/)
+  }
 })
