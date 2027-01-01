@@ -1,4 +1,4 @@
-import { money, must, principalLeft, sum } from '../../domain/core/math'
+import { money, must, principalFree, principalLeft, sum } from '../../domain/core/math'
 import { liquidKinds } from '../../domain/core/model'
 import { issuerCashbackThroughDates } from '../../domain/ledger/issuer-offsets'
 import { loanReserveId } from '../../domain/planning/loans'
@@ -209,6 +209,15 @@ export async function checkLoanCommand(book: Book, c: Command, actual: SourceMet
 /** Schedules against their postings, then the cash earmarked for loans. */
 export function checkPlans(book: Book) {
   for (const p of book.plans.values()) checkPlanPostings(book, p)
+  for (const { q } of book.claims.values()) {
+    const plans = q.plans.map((id) => {
+      const p = book.plans.get(id)
+      must(p?.purchase === q.id, fail('Plan purchase link is not reciprocal.'))
+      return p
+    })
+    for (const p of plans)
+      need(principalFree(q, p.debt, plans) >= 0, 'More of a purchase is on plans than its card or loan paid.')
+  }
   checkLoanReserves(book)
 }
 

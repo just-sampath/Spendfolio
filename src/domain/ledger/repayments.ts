@@ -1,7 +1,7 @@
 import { liquidKinds } from '../core/model'
 import type { Claim, Id, Plan, Reserve } from '../core/model'
 import { validateTerms } from '../cards/card-emi'
-import { installmentDue, key, label, money, must, sum, validDay, principalLeft } from '../core/math'
+import { installmentDue, key, label, money, must, sum, validDay, principalFree, principalLeft } from '../core/math'
 import { loanDueDay, loanReserveId, reviseLoan, remainingMonths } from '../planning/loans'
 import type { CommandOf, Write, Planned } from './write'
 import { SPEND, clone, unique, add, pay } from './write'
@@ -74,10 +74,8 @@ export async function planRepaymentPlan(write: Write, command: CommandOf<'plan'>
   if (p.purchase) {
     const q = await write.requireDoc<Claim>(p.purchase, 'claim')
     must(!q.reversed, 'This purchase was corrected or deleted. Link the plan to the active purchase instead.')
-    const financed = sum(q.funding.filter((x) => x.account === p.debt).map((x) => x.amount))
     const plans = await Promise.all(q.plans.map((id) => write.requireDoc<Plan>(id, 'plan')))
-    const allocated = sum(plans.filter((x) => x.debt === p.debt).flatMap((x) => x.installments.map((i) => i.principal)))
-    must(sum([principal, allocated]) <= financed, 'That debt source did not fund enough of this purchase.')
+    must(principal <= principalFree(q, p.debt, plans), 'That debt source did not fund enough of this purchase.')
     if (p.cardTerms) {
       const t = p.cardTerms
       must(
