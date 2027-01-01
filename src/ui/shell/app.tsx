@@ -225,7 +225,8 @@ function MoneyBook({
             <span className="top-section">{current.name}</span>
           </div>
           <div className="top-actions">
-            <MonthControl month={month} onMonthChange={setMonth} />
+            {/* Insights has dates of its own, which this would seem to change. */}
+            {route !== 'reports' && <MonthControl month={month} onMonthChange={setMonth} />}
             <div className="mobile-tools">
               <Button
                 tone="icon"

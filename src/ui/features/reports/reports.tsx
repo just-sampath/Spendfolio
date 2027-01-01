@@ -7,6 +7,7 @@ import { dateName, dayInRange, monthEnd, trailingSixMonths } from '../../../doma
 import { download } from '../../shared/device/download'
 import { Section } from '../../shared/components/panels'
 import { ReadNotice } from '../../shared/components/reading'
+import { rangeProblem } from '../../shared/core/errors'
 import type { ScreenProps } from '../../shared/core/types'
 import { useRollupRead } from '../../shared/components/rollup-read'
 import { useScreenState } from '../../shared/core/screen-history'
@@ -44,9 +45,7 @@ export function Reports(p: ScreenProps) {
     () => chosen ?? usualRange(openedMonth, view === 'spending' ? 1 : 6),
     [chosen, openedMonth, view],
   )
-  const throughValid = dayInRange(range.through)
-  const incompleteDate = Boolean((range.from && !dayInRange(range.from)) || (range.through && !throughValid))
-  const chartMonth = throughValid ? range.through.slice(0, 7) : p.month
+  const dateProblem = rangeProblem(range)
   const [accountIds, setAccountIds] = useScreenState<string[]>('report-accounts', []),
     [measures, setMeasures] = useScreenState<ReportMeasure[]>('report-measures', allMeasures),
     [merchant, setMerchant] = useScreenState('report-merchant', '')
@@ -54,11 +53,15 @@ export function Reports(p: ScreenProps) {
     () => ({ ...range, accounts: accountIds, report: true, measures, merchant: merchant || undefined }),
     [range, accountIds, measures, merchant],
   )
-  const read = useRollupRead(p.ledger, incompleteDate ? undefined : JSON.stringify(filters), p.rev, filters)
+  const read = useRollupRead(p.ledger, dateProblem ? undefined : JSON.stringify(filters), p.rev, filters)
   const rolls = read.value
   const figures = rolls ? reportTotals(rolls) : undefined
+  // With no Through the range runs to the last month that has entries.
+  const chartMonth = range.through
+    ? range.through.slice(0, 7)
+    : [range.from.slice(0, 7), rolls?.at(-1)?.month ?? '', openedMonth].sort()[2]
   const exportTotals = () => {
-    if (!rolls || read.updating) return
+    if (dateProblem || !rolls?.length || read.updating) return
     download(new Blob([reportCsv(rolls)], { type: 'text/csv' }), 'spendfolio-report.csv')
   }
   return (
@@ -75,7 +78,7 @@ export function Reports(p: ScreenProps) {
           (merchant ? ', ' + merchant : '')
         }
         action={
-          <Button disabled={!rolls?.length || read.updating} onClick={exportTotals}>
+          <Button disabled={Boolean(dateProblem) || !rolls?.length || read.updating} onClick={exportTotals}>
             <ArrowDownToLine size={17} /> Export totals CSV
           </Button>
         }
@@ -110,9 +113,9 @@ export function Reports(p: ScreenProps) {
           monthsCovered={rolls && !read.updating ? rolls.length : undefined}
         />
       )}
-      {incompleteDate ? (
+      {dateProblem ? (
         <p className="notice error" role="status">
-          Choose a valid date.
+          {dateProblem}
         </p>
       ) : (
         <ReadNotice read={read} loading="Preparing report on this device…" updating="Updating totals…" />
@@ -130,7 +133,7 @@ export function Reports(p: ScreenProps) {
           />
         )}
         <div className="collection">
-          {view !== 'spending' && (
+          {view !== 'spending' && !dateProblem && (
             <CashFlow
               rolls={rolls}
               month={chartMonth}
@@ -144,7 +147,7 @@ export function Reports(p: ScreenProps) {
           )}
         </div>
       </div>
-      {view === 'report' && !incompleteDate && (
+      {view === 'report' && !dateProblem && (
         <>
           {rolls && (
             <MonthReport

@@ -9,6 +9,7 @@ import { dateName, fmt, monthEnd, sum, trailingSixMonths } from '../../src/domai
 import type { Holding, Plan } from '../../src/domain/core/model'
 import { upcoming } from '../../src/domain/planning/upcoming'
 import { Accounts } from '../../src/ui/features/accounts/accounts'
+import { Activity } from '../../src/ui/features/activity/activity'
 import { Cards, offeredCycle } from '../../src/ui/features/cards/cards'
 import { Holdings } from '../../src/ui/features/holdings/holdings'
 import { Overview } from '../../src/ui/features/overview/overview'
@@ -169,6 +170,65 @@ test('Insights opens on this month, and dates that were chosen reach every view'
   assert.equal(await dates([...chosen, pressed('Spending')]), own)
   assert.equal(await dates([...chosen, pressed('Cash flow')]), own)
   assert.equal(await dates([...chosen, pressed('Use the usual dates'), pressed('Spending')]), month)
+})
+
+test('dates in the wrong order show no figures and no chart, and cannot be exported', async () => {
+  const wrong = [pressed('Report builder'), chosenDates('Through', '2026-01-01')]
+  for (const view of ['Report builder', 'Cash flow', 'Spending']) {
+    const { tree, html } = await settled(() => Reports(p), [...wrong, pressed(view)])
+    assert.match(html, /Through must be on or after From\./)
+    assert.match(html, /<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*Export totals CSV/)
+    for (const part of ['CashFlow', 'ReportFigures', 'CategorySpending', 'MonthReport']) assert.equal(named(tree, part).length, 0, part)
+  }
+})
+
+test('the cash chart of a range without an end runs to the last month that has entries', async () => {
+  const opened = { ...p, month: '2026-08' }
+  const chart = async (...steps: ((tree: unknown) => void)[]) =>
+    named((await settled(() => Reports(opened), [pressed('Report builder'), ...steps])).tree, 'CashFlow')[0].props.month
+  assert.equal(await chart(), '2026-08')
+  assert.equal(await chart(chosenDates('Through', '')), DEMO_MONTH)
+  assert.equal(await chart(chosenDates('Through', '2026-10-09')), '2026-10')
+  assert.equal(await chart(chosenDates('From', '2027-02-01'), chosenDates('Through', '')), '2027-02')
+})
+
+type Choice = [control: string, value: string]
+/** Activity as a link opens it, after some choices, with what it asks the book for. */
+async function activity(initialFilters: Filters | undefined, choices: Choice[], clear = false) {
+  const steps = choices.map(([label, value]) => (tree: unknown) => {
+    const control = find(tree as Drawn, (props) => props['aria-label'] === label)
+    ;(control.props.onChange as (event: unknown) => void)({ target: { value } })
+  })
+  const list = (tree: unknown) => named(tree, 'QueryRows')[0].props as { filters: Filters; clear?: (event: unknown) => void }
+  if (clear) steps.push((tree) => list(tree).clear!({ detail: 1 }))
+  const { tree } = await settled(() => Activity({ ...p, initialFilters }), steps)
+  const { filters, clear: offered } = list(tree)
+  return { filters: Object.fromEntries(Object.entries(filters).filter(([, value]) => value)), offered: Boolean(offered) }
+}
+
+test('Clear filters undoes what was added in Activity, and keeps the dates and the scope a link opened with', async () => {
+  const month = { from: DEMO_MONTH + '-01', through: monthEnd(DEMO_MONTH), order: 'new' }
+  const added: Choice[] = [['Search entries', 'nothing like it'], ['Entry type', 'expense'], ['Filter category', 'food']]
+  // A month with no entries has no filter to clear.
+  assert.deepEqual(await activity(undefined, []), { filters: month, offered: false })
+  assert.equal((await activity(undefined, added)).offered, true)
+  assert.deepEqual(await activity(undefined, added, true), { filters: month, offered: false })
+
+  const link: Filters = { from: '2026-11-05', through: '2026-12-08', accounts: ['main', 'cash'], category: 'food', linked: 'some-entry' }
+  const opening = { ...link, order: 'new' }
+  assert.deepEqual(await activity(link, []), { filters: opening, offered: false })
+  for (const choices of [added, [['Filter account', 'card']], [['Filter category', 'home']]] as Choice[][])
+    assert.deepEqual(await activity(link, choices, true), { filters: opening, offered: false })
+  // A filter that was taken off stays off.
+  const { category: _, ...wider } = opening
+  assert.deepEqual(await activity(link, [['Filter category', ''], ['Search entries', 'x']], true), { filters: wider, offered: false })
+})
+
+test('Activity does not search dates in the wrong order', async () => {
+  const link = { from: '2026-12-08', through: '2026-11-05' }
+  const { tree, html } = await settled(() => Activity({ ...p, initialFilters: link }))
+  assert.match(html, /Through must be on or after From\./)
+  assert.equal(named(tree, 'QueryRows').length, 0)
 })
 
 test('a month journal keeps its own end when Through is blank', async () => {

@@ -1,4 +1,5 @@
 import { useContext, useEffect, useLayoutEffect, useState } from 'react'
+import type { MouseEvent } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { afterClose } from '../../../../data/cards/card-activity'
 import { onNextBill } from '../../../../domain/statements/bill-position'
@@ -24,8 +25,10 @@ type QueryProps = {
   inspect: (entry: Entry) => void
   filters: Filters
   empty?: string
-  /** Given when a filter could be hiding entries. */
-  clear?: () => void
+  /** Given while there are filters to clear. */
+  clear?: (event: MouseEvent) => void
+  /** What else to try when nothing is found. */
+  hint?: string
   totals?: boolean
   movementAccount?: string
   movementCycle?: MovementCycle
@@ -141,6 +144,7 @@ function QueryPage({
   waiting,
   empty = 'No entries match',
   clear,
+  hint = 'Entries that match this view will appear here.',
   movementAccount,
   movementCycle,
 }: QueryProps & { scope: string; queryKey: string; waiting: boolean }) {
@@ -281,13 +285,7 @@ function QueryPage({
         </div>
       )}
       {!rows.length && !loading && !error && (
-        <Empty
-          title={empty}
-          description={
-            clear ? 'Clear the filters to see everything.' : 'Entries that match this view will appear here.'
-          }
-          action={clear && <Button onClick={clear}>Clear filters</Button>}
-        />
+        <Empty title={empty} description={hint} action={clear && <Button onClick={clear}>Clear filters</Button>} />
       )}
       <div className="query-foot" aria-live="polite">
         {updating

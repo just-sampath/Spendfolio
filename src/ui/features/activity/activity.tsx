@@ -1,8 +1,11 @@
+import { useRef } from 'react'
+import type { MouseEvent } from 'react'
 import { ArrowUpDown, ChevronDown, ListFilter, Search, SlidersHorizontal, Wallet } from 'lucide-react'
 import type { Filters } from '../../../data/core/queries'
 import type { Entry } from '../../../domain/core/model'
 import { monthEnd } from '../../../domain/core/math'
 import { Field, Money, Panel, Section } from '../../shared/components/panels'
+import { rangeProblem } from '../../shared/core/errors'
 import { entryNames } from '../../shared/core/labels'
 import { RecentlyDeleted } from '../entries/list/deleted-entries'
 import type { ScreenProps } from '../../shared/core/types'
@@ -41,11 +44,24 @@ export function Activity(p: ScreenProps) {
   const { all, range } = period
   const [totals, setTotals] = useScreenState('totals', Boolean(p.initialFilters))
   const [optionsOpen, setOptionsOpen] = useScreenState('filter-options', false)
-  const filtered = !all || Boolean(q || kind || acc || category || initialAccounts.length || merchant || tag || linked)
-  const clearFilters = () => {
-    for (const clear of [setQ, setKind, setAcc, setCategory, setMerchant, setTag, setLinked]) clear('')
-    setInitialAccounts([])
-    setPeriod({ ...period, all: true })
+  const dateProblem = all ? undefined : rangeProblem(range)
+  const searchInput = useRef<HTMLInputElement>(null)
+  const filters = [
+    { value: q, set: setQ, opening: init.search },
+    { value: kind, set: setKind, opening: init.kind },
+    { value: acc, set: setAcc, opening: init.account },
+    { value: category, set: setCategory, opening: init.category },
+    { value: merchant, set: setMerchant, opening: init.merchant },
+    { value: tag, set: setTag, opening: init.tag },
+  ]
+  // What was added here. The dates and the scope that a link opened with are not filters to clear.
+  const added = filters.filter(({ value, opening = '' }) => value && value !== opening)
+  const clearFilters = (event: MouseEvent) => {
+    for (const { set, opening = '' } of added) set(opening)
+    // Choosing an account took the place of the accounts that a link opened with.
+    if (added.some(({ set }) => set === setAcc)) setInitialAccounts(init.accounts ?? [])
+    // The button is about to go. A keyboard goes on from the search, without opening one on a phone.
+    if (event.detail === 0) searchInput.current?.focus({ preventScroll: true })
   }
   return (
     <>
@@ -55,6 +71,7 @@ export function Activity(p: ScreenProps) {
           <label className="searchbox">
             <Search size={18} />
             <TextInput
+              ref={searchInput}
               autoComplete="off"
               aria-label="Search entries"
               placeholder="Search name, note or tag"
@@ -182,27 +199,34 @@ export function Activity(p: ScreenProps) {
             <Money value={p.data.accounts.find((a) => a.id === acc)!.balance} />
           </div>
         )}
-        <QueryRows
-          ledger={p.ledger}
-          rev={p.rev}
-          accounts={p.data.accounts}
-          categories={p.data.catalog.categories}
-          inspect={p.inspect}
-          totals={totals}
-          clear={filtered ? clearFilters : undefined}
-          filters={{
-            search: q,
-            kind: (kind as Entry['kind']) || undefined,
-            account: acc || undefined,
-            accounts: initialAccounts.length ? initialAccounts : undefined,
-            category: category || undefined,
-            merchant: merchant || undefined,
-            tag: tag || undefined,
-            linked: linked || undefined,
-            order: sort,
-            ...(!all ? range : {}),
-          }}
-        />
+        {dateProblem ? (
+          <p className="notice error" role="status">
+            {dateProblem}
+          </p>
+        ) : (
+          <QueryRows
+            ledger={p.ledger}
+            rev={p.rev}
+            accounts={p.data.accounts}
+            categories={p.data.catalog.categories}
+            inspect={p.inspect}
+            totals={totals}
+            clear={added.length ? clearFilters : undefined}
+            hint={all ? undefined : 'Only these dates are shown. Tick All months to see the rest.'}
+            filters={{
+              search: q,
+              kind: (kind as Entry['kind']) || undefined,
+              account: acc || undefined,
+              accounts: initialAccounts.length ? initialAccounts : undefined,
+              category: category || undefined,
+              merchant: merchant || undefined,
+              tag: tag || undefined,
+              linked: linked || undefined,
+              order: sort,
+              ...(!all ? range : {}),
+            }}
+          />
+        )}
         <RecentlyDeleted
           ledger={p.ledger}
           day={p.day}
