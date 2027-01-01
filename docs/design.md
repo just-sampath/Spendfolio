@@ -13,6 +13,7 @@ Spendfolio uses one visual language across the private book: a quiet reading sur
 - `tokens.css` holds the only text sizes: 12, 13, 14, 16, 20 and 28px. A large figure uses `<Money large>`, which sizes itself to its card. Weights are 400, 500 and 600, with 700 only for large figures. Selecting something never changes its weight.
 - Nothing is smaller than 12px, and text does not shrink on a phone. Phone fields use 16px so that the page does not zoom.
 - An amount never breaks across lines. The label or button beside it wraps.
+- An entry's name is always shown in full. Its row follows the width of its own list, not of the window.
 - Corners are 7, 10 or 15px, or a full pill. An inner corner is the outer one less the padding between them.
 - Every panel heading row has the same minimum height, with or without a button.
 - A selected switch is dark. Yellow marks only the main action.

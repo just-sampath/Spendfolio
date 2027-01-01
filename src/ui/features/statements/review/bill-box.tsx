@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { CircleAlert } from 'lucide-react'
 import type { ReviewView } from '../../../../domain/statements/statement-reconciliation-work'
-import { entryNames } from '../../../shared/core/labels'
+import { entryNameInline } from '../../../shared/core/labels'
 import { flags, format, signed, day } from './review-labels'
 import type { Save } from './review-labels'
 import { Button } from '../../../shared/components/button'
@@ -98,7 +98,7 @@ export function BillBox({ view, disabled, save }: { view: ReviewView; disabled: 
           <ul>
             {r.ledger.unmatched.slice(0, 30).map((e) => (
               <li key={e.entry}>
-                {day(e.day)}, {entryNames[e.kind].toLowerCase()}, <span className="money">{signed(e.delta)}</span>
+                {day(e.day)}, {entryNameInline(e.kind)}, <span className="money">{signed(e.delta)}</span>
               </li>
             ))}
           </ul>

@@ -36,6 +36,7 @@ The purpose of this ledger is to prevent a fix from repairing one example while 
 | A field's message outlives its question, or is said twice (one for each option of a choice, or "Enter an amount." still there after the entry type changed). | Give a choice one message. Start a new form when the question is a new one, or name what the form asks in `data-mode`. Refuse a save, then change the type and look again. | By hand, in New entry, a loan payment and the restore form |
 | An amount copied from the app is refused when it is pasted back (the true minus sign, the ₹). | Whatever `fmt` writes, `parseMoney` reads and an amount field lets through. | [Money parsing](../tests/ledger/ledger.test.ts) and [field messages](../tests/forms/field-messages.test.ts) |
 | A column shrinks to nothing in a part of the screen that is closed at first (the months of Budget history, one letter to a line). | Open every collapsed part before measuring a phone layout, and look for words broken across lines. | By hand, at 360px |
+| A row that follows the width of the window cuts its names in a narrow column (entries on a phone, and beside the open entry form). | Let a list measure itself, and give a name a second line before cutting it. Look with the entry form open as well. | By hand, at 384px, and at 1536px with New entry open |
 
 ## Review loop
 

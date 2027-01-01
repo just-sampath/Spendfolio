@@ -112,15 +112,34 @@ dl,dd,dt {margin:0}
 .summary-rail strong,.number-band>div>.money,.number-band>div>strong {font-size:var(--text-20);font-weight:700;display:block}
 .summary-rail small {display:block;color:var(--muted);font-size:var(--text-12);margin-top:2px}
 .entry-list li+li,.record-list li+li,.statement-list li+li,.simple-list li+li {border-top:1px solid var(--line)}
-.entry-row {display:grid;grid-template-columns:36px minmax(76px,1.6fr) minmax(min-content,.57fr) minmax(0,.85fr) minmax(max-content,.78fr) 11px;gap:8px;width:100%;min-height:55px;align-items:center;padding:8px 2px;color:var(--ink);text-align:left;background:transparent}
+.entry-list {container:entries/inline-size}
+/* On a narrow list the day sits under the amount, so that the name has the room. */
+.entry-row {display:grid;grid-template:"icon title amount next" auto "icon title date next" auto/33px minmax(0,1fr) auto 11px;gap:0 8px;width:100%;min-height:55px;align-items:center;padding:8px 2px;color:var(--ink);text-align:left;background:transparent}
+.entry-row .entry-icon {grid-area:icon}
+.row-title {grid-area:title}
+.row-date {grid-area:date;text-align:right}
+.row-date :is(.row-day,.row-time) {display:inline}
+.row-amount {grid-area:amount}
+.entry-row:not(:has(.row-date)) .row-amount {grid-row:1/-1}
+.row-account {grid-area:account;display:none}
+.row-chevron {grid-area:next}
+@container entries (min-width:560px) {
+  .entry-row {grid-template:"icon title date amount next" auto/33px minmax(0,1fr) minmax(4.5rem,auto) minmax(6.5rem,auto) 11px}
+  .row-date {text-align:left}
+  .row-date :is(.row-day,.row-time) {display:block}
+}
+@container entries (min-width:760px) {
+  .entry-row {grid-template:"icon title date account amount next" auto/33px minmax(0,1.6fr) minmax(4.5rem,.5fr) minmax(0,.85fr) minmax(6.5rem,.7fr) 11px}
+  .row-account {display:block}
+  .compact-account {display:none}
+}
 .entry-icon {display:inline-grid;place-items:center;width:34px;height:34px;border-radius:var(--corner-control);flex-shrink:0}
-.row-title,.row-account {min-width:0;overflow:hidden;text-overflow:ellipsis}
-.row-title strong,.row-amount strong {font-size:var(--text-13);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.row-title small,.row-amount small {display:block;font-size:var(--text-12);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row-title,.row-account {min-width:0;overflow-wrap:anywhere}
+.row-title strong,.row-title small,.row-amount small {display:block}
 .row-account,.row-date {color:var(--muted)}
-.row-account,.row-date time,.entry-accounting-day>span {white-space:nowrap}
+.row-date time,.entry-accounting-day>span {white-space:nowrap}
 .row-date {line-height:1.25}
-.row-day,.row-time,.entry-accounting-day {display:block}
+.entry-accounting-day {display:block}
 .entry-accounting-day {font-size:inherit}
 .row-amount {text-align:right;font-size:var(--text-13);font-weight:600}
 .row-amount .money {display:block}
@@ -193,18 +212,17 @@ dl,dd,dt {margin:0}
 .schedule-cols>span:not(:last-child,[role=columnheader]:first-child) {text-align:right}
 .schedule-toggle {display:none}
 .filter-panel {container-type:inline-size}
-.activity-filters {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding-bottom:10px}
+.activity-filters {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:end;padding-bottom:10px}
 .activity-filters .searchbox {grid-column:1/-1}
-.activity-filters select {text-overflow:ellipsis}
-@container(min-width:560px) {.activity-filters {grid-template-columns:repeat(4,minmax(0,1fr))}}
+@container(min-width:640px) {.activity-filters {grid-template-columns:repeat(4,minmax(0,1fr))}}
 @container(min-width:900px) {
   .activity-filters {grid-template-columns:minmax(0,1.6fr) repeat(4,minmax(0,1fr))}
   .activity-filters .searchbox {grid-column:auto}
 }
-.searchbox,.compact-select {border:1px solid var(--line-2);border-radius:var(--corner-control);background:var(--panel);display:flex;align-items:center;padding:0 10px;color:var(--soft-ink);gap:4px;min-width:0}
-.searchbox input,.compact-select select {border:0;width:100%;background:transparent;padding-left:3px}
-:is(.searchbox,.compact-select):has(:focus-visible) {outline:3px solid var(--focus);outline-offset:2px}
-:is(.searchbox,.compact-select) :focus-visible {outline:0}
+.searchbox {border:1px solid var(--line-2);border-radius:var(--corner-control);background:var(--panel);display:flex;align-items:center;padding:0 10px;color:var(--soft-ink);gap:4px;min-width:0}
+.searchbox input {border:0;width:100%;background:transparent;padding-left:3px}
+.searchbox:has(:focus-visible) {outline:3px solid var(--focus);outline-offset:2px}
+.searchbox :focus-visible {outline:0}
 .activity-control {display:flex;flex-wrap:wrap;align-items:center;gap:0 24px;padding-bottom:8px;border-bottom:1px solid var(--line)}
 .query-foot {display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:37px;font-size:var(--text-12);color:var(--muted)}
 .budget-list li {padding:6px 0}
@@ -276,8 +294,6 @@ dl,dd,dt {margin:0}
 }
 @media(max-width:1200px) {
   :root{--sidebar:194px;--content-pad:24px}
-  .entry-row {grid-template-columns:33px minmax(75px,1.7fr) minmax(min-content,.54fr) minmax(max-content,.8fr) 9px;gap:6px}
-  .row-account {display:none}
   .hero-foot {gap:7px}
   .hero-foot dt svg {width:12px}
 }
@@ -328,8 +344,6 @@ dl,dd,dt {margin:0}
   .hero-label {margin-top:24px}
   .hero-foot {grid-template-columns:repeat(2,1fr);gap:6px}
   .hero-foot dd {margin-top:2px}
-  .entry-row {grid-template-columns:33px minmax(60px,1fr) minmax(min-content,.35fr) max-content 7px;min-height:55px;gap:6px}
-  .entry-row .row-chevron {width:9px}
   .project-banner {display:block;padding:17px}
   .project-banner-amount {text-align:left;display:flex;gap:6px;align-items:baseline;flex-wrap:wrap;margin-top:11px}
   .record-list li .squared {width:32px;height:32px}
@@ -347,8 +361,6 @@ dl,dd,dt {margin:0}
 }
 @media(max-width:359px) {
   :root{--content-pad:10px}
-  .entry-row {grid-template-columns:31px minmax(55px,1fr) minmax(min-content,.35fr) max-content}
-  .row-chevron {display:none}
 }
 @media(prefers-reduced-motion:reduce) {
   *,*::before,*::after {animation-duration:.001ms!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
@@ -363,7 +375,6 @@ dl,dd,dt {margin:0}
   .manual-row>.icon-button {grid-area:1/2;place-self:end}
 }
 /* Existing book design: compact first-screen balances and reliable form actions. */
-.compact-account{display:none}
 .matched-summary{display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin:9px 0;padding:10px 12px;background:var(--quiet);border-radius:var(--corner-control);font-size:var(--text-12)}
 .matched-summary small{display:block;margin-top:3px}
 .filter-options{margin:6px 0 8px;border-bottom:1px solid var(--line);padding-bottom:5px;font-size:var(--text-13)}
@@ -378,7 +389,6 @@ dl,dd,dt {margin:0}
 .receipt-preview img{display:block;max-width:100%;width:auto;height:auto;max-height:60vh;object-fit:contain;margin-inline:auto;border-radius:var(--corner-small)}
 .audit-item{margin-top:7px;border-top:1px solid var(--line);padding-top:7px}
 .modal-foot{position:sticky;bottom:0;z-index:4;padding:10px 0 calc(8px + env(safe-area-inset-bottom))}
-@media(max-width:1200px){.compact-account{display:inline}}
 @media(max-width:700px){
   .section-head .head-action .toolbar{margin:0;gap:5px;justify-content:flex-end}
   .hero-foot{grid-template-columns:repeat(2,minmax(0,1fr))}

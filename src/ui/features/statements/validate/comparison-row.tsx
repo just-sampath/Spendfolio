@@ -8,7 +8,7 @@ import type { ReviewRowProjection } from '../../../../domain/statements/statemen
 import type { ValidationItem } from '../../../../domain/statements/statement-validation'
 import { Button } from '../../../shared/components/button'
 import { Badge } from '../../../shared/components/panels'
-import { entryNames } from '../../../shared/core/labels'
+import { entryNames, entryNameInline } from '../../../shared/core/labels'
 import { rowNames, rowNumber, displayTime, printedTime } from '../review/review-labels'
 import type { ValidatedRow } from '../review/review-labels'
 
@@ -91,7 +91,7 @@ function BookLine({
         <small className="validate-note">Counts in your book on {dateName(entry.day, true)}</small>
       )}
       <small className="validate-note">
-        {suggested ? 'Suggested: ' + entryNames[entry.kind].toLowerCase() : entryNames[entry.kind]}
+        {suggested ? 'Suggested: ' + entryNameInline(entry.kind) : entryNames[entry.kind]}
         {component !== undefined
           ? ', linked component of ' + fmt(Math.abs(total)) + ' total card movement'
           : amount !== entry.amount

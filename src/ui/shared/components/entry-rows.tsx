@@ -4,7 +4,7 @@ import { dateName } from '../../../domain/core/math'
 import { iconStyle } from './tint'
 import { CategoryIcon } from './category-icon'
 import { Badge, Money } from './panels'
-import { entryNames, voidedNames } from '../core/labels'
+import { entryNames, entryNameInline, voidedNames } from '../core/labels'
 import { Button } from './button'
 
 /** An expense is known by its category. Any other entry also says what it is. */
@@ -13,7 +13,7 @@ const rowKind = (entry: Entry, category: string | undefined) =>
     ? entryNames[entry.kind]
     : entry.kind === 'purchase'
       ? category
-      : category + ', ' + entryNames[entry.kind].toLowerCase()
+      : category + ', ' + entryNameInline(entry.kind)
 
 export function EntryList({
   items,

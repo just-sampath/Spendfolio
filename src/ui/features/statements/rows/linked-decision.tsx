@@ -3,7 +3,7 @@ import type { ReviewLink } from '../../../../domain/statements/statement-reconci
 import type { ReviewRowProjection } from '../../../../domain/statements/statement-reconciliation-work'
 import { Button } from '../../../shared/components/button'
 import { Tick } from '../../../shared/components/inputs'
-import { entryNames } from '../../../shared/core/labels'
+import { entryNameInline } from '../../../shared/core/labels'
 import { day } from '../review/review-labels'
 
 export function LinkedDecision({
@@ -42,7 +42,7 @@ export function LinkedDecision({
       ) : (
         <p>
           <Check size={16} /> {link.mode === 'post' ? 'Posted and linked' : 'Linked without reposting'},{' '}
-          {day(link.movement.day)}, {entryNames[link.movement.kind].toLowerCase()}
+          {day(link.movement.day)}, {entryNameInline(link.movement.kind)}
         </p>
       )}
       {link.rows.length > 1 && (

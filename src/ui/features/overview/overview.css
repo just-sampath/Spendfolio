@@ -42,7 +42,7 @@
 }
 @media(hover:hover){.quick-template:enabled:hover {background:var(--well);border-color:var(--muted)}}
 .quick-template .template-icon {display:grid;place-items:center;width:28px;height:28px;flex:none;border-radius:var(--corner-small);background:var(--quiet);color:var(--soft-ink)}
-.quick-template span:not(.money):not(.template-icon) {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.quick-template span:not(.money):not(.template-icon) {min-width:0;overflow-wrap:anywhere;text-align:left}
 .quick-template .money {font-weight:600;color:var(--ink);white-space:nowrap;flex:none}
 .quick-template.manage-template {background:transparent;border-color:transparent;color:var(--link);padding-inline:4px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
 .today-next {grid-area:next;align-self:stretch;display:flex;flex-direction:column;gap:var(--space-lg)}
@@ -86,7 +86,7 @@
   .balance-details .hero-foot {grid-template-columns:repeat(2,minmax(0,1fr))}
   .today-quick .today-section-head {margin-bottom:0}
   .quick-templates {flex-wrap:nowrap;overflow:auto;align-items:center;scrollbar-width:thin;overscroll-behavior-inline:contain}
-  .quick-template {flex:none;max-width:210px}
+  .quick-template {flex:none;max-width:260px}
   .today-list {padding:8px 10px 3px}
   .today-list .due-list button {min-height:46px;gap:5px;padding-block:4px}
   .today-list .entry-row {min-height:46px;gap:5px;padding-block:4px}

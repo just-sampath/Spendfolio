@@ -196,7 +196,8 @@ type Choice = [control: string, value: string]
 /** Activity as a link opens it, after some choices, with what it asks the book for. */
 async function activity(initialFilters: Filters | undefined, choices: Choice[], clear = false) {
   const steps = choices.map(([label, value]) => (tree: unknown) => {
-    const control = find(tree as Drawn, (props) => props['aria-label'] === label)
+    const field = (props: Record<string, unknown>) => props.label === label || props['aria-label'] === label
+    const control = find(find(tree as Drawn, field), (props) => typeof props.onChange === 'function')
     ;(control.props.onChange as (event: unknown) => void)({ target: { value } })
   })
   const list = (tree: unknown) => named(tree, 'QueryRows')[0].props as { filters: Filters; clear?: (event: unknown) => void }
@@ -208,7 +209,7 @@ async function activity(initialFilters: Filters | undefined, choices: Choice[], 
 
 test('Clear filters undoes what was added in Activity, and keeps the dates and the scope a link opened with', async () => {
   const month = { from: DEMO_MONTH + '-01', through: monthEnd(DEMO_MONTH), order: 'new' }
-  const added: Choice[] = [['Search entries', 'nothing like it'], ['Entry type', 'expense'], ['Filter category', 'food']]
+  const added: Choice[] = [['Search entries', 'nothing like it'], ['Type', 'purchase'], ['Category', 'food']]
   // A month with no entries has no filter to clear.
   assert.deepEqual(await activity(undefined, []), { filters: month, offered: false })
   assert.equal((await activity(undefined, added)).offered, true)
@@ -217,11 +218,11 @@ test('Clear filters undoes what was added in Activity, and keeps the dates and t
   const link: Filters = { from: '2026-11-05', through: '2026-12-08', accounts: ['main', 'cash'], category: 'food', linked: 'some-entry' }
   const opening = { ...link, order: 'new' }
   assert.deepEqual(await activity(link, []), { filters: opening, offered: false })
-  for (const choices of [added, [['Filter account', 'card']], [['Filter category', 'home']]] as Choice[][])
+  for (const choices of [added, [['Account', 'card']], [['Category', 'home']]] as Choice[][])
     assert.deepEqual(await activity(link, choices, true), { filters: opening, offered: false })
   // A filter that was taken off stays off.
   const { category: _, ...wider } = opening
-  assert.deepEqual(await activity(link, [['Filter category', ''], ['Search entries', 'x']], true), { filters: wider, offered: false })
+  assert.deepEqual(await activity(link, [['Category', ''], ['Search entries', 'x']], true), { filters: wider, offered: false })
 })
 
 test('Activity does not search dates in the wrong order', async () => {

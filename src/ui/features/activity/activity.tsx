@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import type { MouseEvent } from 'react'
-import { ArrowUpDown, ChevronDown, ListFilter, Search, SlidersHorizontal, Wallet } from 'lucide-react'
+import { ChevronDown, Search } from 'lucide-react'
 import type { Filters } from '../../../data/core/queries'
 import type { Entry } from '../../../domain/core/model'
 import { monthEnd } from '../../../domain/core/math'
@@ -79,58 +79,49 @@ export function Activity(p: ScreenProps) {
               onChange={(e) => setQ(e.target.value)}
             />
           </label>
-          <label className="compact-select">
-            <ListFilter size={16} />
-            <Select aria-label="Entry type" value={kind} onChange={(e) => setKind(e.target.value)}>
-              <option value="">Type</option>
+          <Field label="Type">
+            <Select value={kind} onChange={(e) => setKind(e.target.value)}>
+              <option value="">All types</option>
               {Object.entries(entryNames).map(([id, name]) => (
                 <option key={id} value={id}>
                   {name}
                 </option>
               ))}
             </Select>
-          </label>
-          <label className="compact-select">
-            <Wallet size={16} />
+          </Field>
+          <Field label="Account">
             <Select
-              aria-label="Filter account"
               value={acc}
               onChange={(e) => {
                 setAcc(e.target.value)
                 setInitialAccounts([])
               }}
             >
-              <option value="">Account</option>
+              <option value="">All accounts</option>
               {p.data.accounts.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}
                 </option>
               ))}
             </Select>
-          </label>
-          <label className="compact-select">
-            <SlidersHorizontal size={16} />
-            <Select aria-label="Filter category" value={category} onChange={(e) => setCategory(e.target.value)}>
-              <option value="">Category</option>
+          </Field>
+          <Field label="Category">
+            <Select value={category} onChange={(e) => setCategory(e.target.value)}>
+              <option value="">All categories</option>
               {p.data.catalog.categories.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
                 </option>
               ))}
             </Select>
-          </label>
-          <label className="compact-select">
-            <ArrowUpDown size={16} />
-            <Select
-              aria-label="Sort entries"
-              value={sort}
-              onChange={(e) => setSort(e.target.value as Filters['order'])}
-            >
-              <option value="new">Newest</option>
-              <option value="old">Oldest</option>
-              <option value="amount">Largest</option>
+          </Field>
+          <Field label="Sort by">
+            <Select value={sort} onChange={(e) => setSort(e.target.value as Filters['order'])}>
+              <option value="new">Newest first</option>
+              <option value="old">Oldest first</option>
+              <option value="amount">Largest amount</option>
             </Select>
-          </label>
+          </Field>
         </div>
         <details
           className="filter-options"

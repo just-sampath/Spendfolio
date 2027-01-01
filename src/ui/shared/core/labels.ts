@@ -38,6 +38,9 @@ export const entryNames: Record<Entry['kind'], string> = {
   'emi-tax': 'Delayed EMI interest GST',
   'statement-rounding': 'Issuer rounding adjustment',
 }
+/** The name in the middle of a line. */
+export const entryNameInline = (kind: Entry['kind']) =>
+  entryNames[kind].toLowerCase().replace(/\b(emi|gst)\b/g, (word) => word.toUpperCase())
 export const cadenceNames: Record<Subscription['cadence'] | NonNullable<Holding['cadence']>, string> = {
   once: 'Once',
   monthly: 'Monthly',

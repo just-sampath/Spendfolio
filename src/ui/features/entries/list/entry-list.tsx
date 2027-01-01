@@ -11,7 +11,7 @@ import type { Account, Catalog, Entry } from '../../../../domain/core/model'
 import { dateName, fmt, sum } from '../../../../domain/core/math'
 import { Empty, Money } from '../../../shared/components/panels'
 import { EntryList } from '../../../shared/components/entry-rows'
-import { entryNames, voidedNames } from '../../../shared/core/labels'
+import { entryNameInline, voidedNames } from '../../../shared/core/labels'
 import { ReadNotice } from '../../../shared/components/reading'
 import { useRollupRead } from '../../../shared/components/rollup-read'
 import { ScreenMemory } from '../../../shared/core/screen-history'
@@ -263,7 +263,7 @@ function QueryPage({
                         <strong>{entry.label}</strong>
                         <small>
                           {dateName(entry.day, true)}
-                          {entry.time ? ', ' + entry.time : ''}, {entryNames[entry.kind].toLowerCase()}
+                          {entry.time ? ', ' + entry.time : ''}, {entryNameInline(entry.kind)}
                           {afterClose(entry, movementCycle?.after)
                             ? ', after statement close'
                             : onNextBill(entry, movementAccount)
