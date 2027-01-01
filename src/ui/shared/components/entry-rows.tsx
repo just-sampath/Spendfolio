@@ -68,7 +68,7 @@ export function EntryList({
                   {gone && <Badge>{voidedNames[gone]}</Badge>} {rowKind(e, category?.name)}
                   {e.timeFilled ? ', time filled in' : ''}
                   {e.shares?.length ? ', shared' : ''}
-                  <span className="compact-account">, {account?.name ?? 'Ledger'}</span>
+                  {account && <span className="compact-account">, {account.name}</span>}
                 </small>
               </span>
               {dates && (

@@ -135,7 +135,7 @@ export function CardPosting({
   const expected = row ? expectedRow(row) : undefined
   return (
     <>
-      <Field label="Ledger description" wide>
+      <Field label="Description" wide>
         <TextInput
           name={entryField.title}
           defaultValue={plan.name + ' · ' + postingTitles[mode]}

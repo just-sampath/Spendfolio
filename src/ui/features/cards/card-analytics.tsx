@@ -914,7 +914,7 @@ function AnalyticsResult({
             )}
             {prior ? (
               <span>
-                vs {analyticsMoney(prior.totals.ownSpend)}{' '}
+                vs {analyticsMoney(prior.totals.ownSpend)}
                 {calendar && priorDates?.through
                   ? `, ${dateRange(priorDates.start, priorDates.through)}`
                   : ' in the previous adjacent cycles'}

@@ -113,7 +113,7 @@ function StatementReview({
           />
           <div className="review-data-nav" aria-label="Statement review view">
             <Button size="compact" aria-pressed={!showSource} onClick={() => sourceOpen(false)}>
-              Review ledger
+              Review
             </Button>
             <Button size="compact" aria-pressed={showSource} onClick={() => sourceOpen(true)}>
               <FileText size={15} /> Source PDF evidence

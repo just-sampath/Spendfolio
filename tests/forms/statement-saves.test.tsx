@@ -58,7 +58,7 @@ async function assertPosted(review: Review, stored: Entry, as: string, delta: nu
     [stored.id, stored.day, delta],
   )
 }
-const common = ['Posting type', 'Ledger description', 'Effective date', 'Local transaction time']
+const common = ['Posting type', 'Description', 'Effective date', 'Local transaction time']
 const confirmation = 'I checked the type, date, time and amount. This is not already in the ledger. Post and link this movement.'
 
 test('a purchase keeps its printed date and time, category, trip and exact paise', async () => {

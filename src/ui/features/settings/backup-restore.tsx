@@ -218,8 +218,8 @@ export function RestoreDialog({
     <Modal title="Restore encrypted backup" close={close}>
       <form className="entry-form" onSubmit={restoreFrom}>
         <p className="notice">
-          A restore checks all encrypted records, reconstructs the journal and its indexes, and only then replaces the
-          active vault. Export the current vault first if you want to keep it.
+          A restore checks every record and rebuilds the whole book before it replaces the active vault. Export the
+          current vault first if you want to keep it.
         </p>
         <div className="form-grid">
           <Field label="Backup file" wide>

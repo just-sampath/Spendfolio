@@ -220,7 +220,7 @@ export function PostForm({
       </Field>
       {kind && (
         <>
-          <Field label="Ledger description">
+          <Field label="Description">
             <TextInput
               name={statementField.label}
               data-statement-draft=""
