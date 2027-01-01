@@ -302,9 +302,9 @@ dl,dd,dt {margin:0}
   .statement-list {grid-template-columns:minmax(0,1fr) fit-content(6.5rem) auto;column-gap:10px}
   .statement-list li:has(>.badge) {row-gap:6px}
   .statement-list li:has(>.badge)>div:first-child {grid-column:1/3}
-  .statement-list li>.badge {grid-area:2/1/auto/-1}
-  .statement-list li>.badge~button {grid-row:2}
+  .statement-list li>.badge {grid-area:2/1/auto/3}
   .statement-list li>button,.statement-list li>.inline-actions {grid-column:1/-1;justify-self:end}
+  .statement-list li>.badge~button {grid-area:2/3}
   .bar-view {min-height:150px}
   .bar-view.expanded {min-height:210px}
 }
@@ -462,7 +462,6 @@ dl,dd,dt {margin:0}
   .card-due-actions .button {padding:7px 9px}
   .participant {grid-template-columns:30px minmax(0,1fr);gap:6px 8px}
   .participant-status,.participant>.money {grid-column:2;justify-self:start;text-align:left;flex-wrap:wrap;flex-direction:row;align-items:center}
-  .card-schedule .schedule-cols>span[role=cell]:last-child {flex-wrap:wrap;gap:3px;align-items:flex-end}
 }
 @media(max-width:359px){.card-due-main{grid-template-columns:1fr}.card-due-date{text-align:left}}
 

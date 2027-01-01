@@ -30,7 +30,7 @@ export function BudgetHistory({
       {history ? (
         <>
           <ReadNotice read={historyRead} loading="Working out totals…" updating="Updating totals…" />
-          <ul className="simple-list aligned">
+          <ul className="simple-list">
             {displayMonths.map((month) => {
               const rows = budgets.filter((budget) => budget.month === month),
                 target = monthTarget(rows)
@@ -40,10 +40,12 @@ export function BudgetHistory({
                   : fmt(historyRead.value.find((rollup) => rollup.month === month)?.spend ?? 0)
               return (
                 <li key={month}>
-                  <strong>{monthName(month)}</strong>
-                  <span>
-                    Spent {spent}, target {fmt(target)}
-                  </span>
+                  <div>
+                    <strong>{monthName(month)}</strong>
+                    <small>
+                      Spent {spent}, target {fmt(target)}
+                    </small>
+                  </div>
                   <Button
                     tone="text"
                     onClick={() => navigate('activity', { from: month + '-01', through: monthEnd(month) })}

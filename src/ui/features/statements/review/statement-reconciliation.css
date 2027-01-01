@@ -125,8 +125,5 @@
 .review-issuer-panel .button.primary,.review-issuer-panel>.button{justify-self:start;min-height:44px}
 .review-issuer-panel .review-group-totals span{background:var(--panel)}
 .review-issuer-split{padding:.55rem;border-radius:var(--corner-small);background:var(--panel)}
-.validate-board button:focus-visible,.validate-bulk button:focus-visible,.review-issuer-panel button:focus-visible{
-  outline:2px solid var(--action);outline-offset:2px
-}
 
 .validate-sr-only{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}

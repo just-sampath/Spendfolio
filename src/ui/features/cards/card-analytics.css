@@ -111,7 +111,7 @@
 .ca-forecast {background:var(--well);padding:11px 12px;border-radius:var(--corner-small)}
 .ca-forecast .ca-inline-empty {padding:8px 0}
 .ca-values-details {border-bottom:1px solid var(--line);margin-top:4px}
-.ca-values-details summary {min-height:43px;font-size:var(--text-13);color:var(--link)}
+.ca-values-details summary {min-height:var(--touch-size);font-size:var(--text-13);color:var(--link)}
 
 .ca-source-list {display:grid;gap:7px;margin-top:10px}
 .ca-source {border:1px solid var(--line);border-radius:var(--corner-small);background:var(--paper)}
