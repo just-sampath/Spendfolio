@@ -326,6 +326,7 @@ function MoneyBook({
                     {route === 'settings' && (
                       <Settings
                         ledger={ledger}
+                        rev={rev}
                         demo={demo}
                         data={props.data}
                         remindersFailed={remindersFailed}

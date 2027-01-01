@@ -1,19 +1,29 @@
-import { useLayoutEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 
 export const appearanceModes = ['system', 'light', 'dark'] as const
 type Appearance = (typeof appearanceModes)[number]
 const preference = 'spendfolio-ui-appearance'
 
+const savedMode = (): Appearance => {
+  try {
+    const saved = localStorage.getItem(preference)
+    return saved === 'light' || saved === 'dark' ? saved : 'system'
+  } catch {
+    return 'system'
+  }
+}
+
 /** Non-financial preference only. The encrypted vault and backup do not depend on it. */
 export function useAppearance() {
-  const [mode, setMode] = useState<Appearance>(() => {
-    try {
-      const saved = localStorage.getItem(preference)
-      return saved === 'light' || saved === 'dark' ? saved : 'system'
-    } catch {
-      return 'system'
+  const [mode, setMode] = useState(savedMode)
+  useEffect(() => {
+    const changedInAnotherTab = (event: StorageEvent) => {
+      // There is no key when that tab cleared everything.
+      if (event.key === preference || event.key === null) setMode(savedMode())
     }
-  })
+    window.addEventListener('storage', changedInAnotherTab)
+    return () => window.removeEventListener('storage', changedInAnotherTab)
+  }, [])
   useLayoutEffect(() => {
     const media = matchMedia('(prefers-color-scheme: dark)')
     const apply = () => {
@@ -24,15 +34,19 @@ export function useAppearance() {
     }
     apply()
     media.addEventListener('change', apply)
+    return () => media.removeEventListener('change', apply)
+  }, [mode])
+  /** Only a choice made here is saved. Saving one that came from another tab could undo a newer one. */
+  const choose = (next: Appearance) => {
+    setMode(next)
     try {
-      if (mode === 'system') localStorage.removeItem(preference)
-      else localStorage.setItem(preference, mode)
+      if (next === 'system') localStorage.removeItem(preference)
+      else localStorage.setItem(preference, next)
     } catch {
       /* appearance also works without localStorage */
     }
-    return () => media.removeEventListener('change', apply)
-  }, [mode])
-  return { mode, setMode }
+  }
+  return { mode, choose }
 }
 
 /** Constrain a modal to the visible viewport when a software keyboard does not resize the layout viewport. */

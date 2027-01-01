@@ -12,10 +12,11 @@ import { CycleForm } from '../../src/ui/features/statements/review/cycle-form'
 import { OpeningBox } from '../../src/ui/features/statements/review/opening-box'
 import { PostForm } from '../../src/ui/features/statements/posting/post-form'
 import { StatementValidate } from '../../src/ui/features/statements/validate/statement-validate'
+import { StatementImportPreferences } from '../../src/ui/features/statements/import/statement-settings'
 import { UndoImport } from '../../src/ui/features/statements/import/undo-import'
 import { Book, emi, spend } from '../support/book'
 import { atClock } from '../support/clock'
-import { settled } from '../support/open-form'
+import { settled, submitForm } from '../support/open-form'
 import type { Step } from '../support/open-form'
 import { renderedForm } from '../support/rendered-form'
 import type { FilledFields } from '../support/rendered-form'
@@ -723,4 +724,24 @@ test('undoing an import takes back what it posted and leaves what was typed by h
   assert.equal((await review.stored()).bill, undefined)
   assert.ok((await book.ledger.document<Statement>(bill))!.withdrawn)
   await book.restorable()
+})
+
+test('a statement default that another tab changed is kept when only the other one is saved here', async () => {
+  const book = new Book(),
+    defaults = 'statement-preferences',
+    id = { type: defaults, id: defaults } as const,
+    form = () => StatementImportPreferences({ ledger: book.ledger, rev: 0, saved: () => {} })
+  const elsewhere = (missingTime: string, tolerance: number) =>
+    book.run({ type: defaults, preferences: { ...id, missingTime, tolerance } })
+  const window = 'Matching window (minutes either side)'
+  for (const [step, expected] of [
+    [ui.set('Time when the issuer prints none', '09:15'), { missingTime: '09:15', tolerance: 20 }],
+    [ui.set(window, '0'), { missingTime: '18:45', tolerance: 0 }],
+  ] as const) {
+    await elsewhere('00:30', 5)
+    const { tree } = await settled(form, [step])
+    await elsewhere('18:45', 20)
+    await submitForm(tree, { data: new FormData(), drawn: new Map() })
+    assert.deepEqual(await book.ledger.document(defaults), { ...id, ...expected })
+  }
 })
