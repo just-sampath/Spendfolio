@@ -52,7 +52,7 @@
 .today-list .panel-head h2 {font-size:var(--text-20);line-height:1.22}
 .due-list li+li {border-top:1px solid var(--line)}
 .due-list button {
-  display:grid;grid-template-columns:39px minmax(0,1fr) auto 14px;gap:var(--space-sm);
+  display:grid;grid-template-columns:max(39px,2.4375rem) minmax(0,1fr) auto 14px;gap:var(--space-sm);
   width:100%;min-height:54px;align-items:center;padding:6px 3px;color:var(--ink);
   background:transparent;text-align:left;border-radius:var(--corner-small);
 }
@@ -96,5 +96,5 @@
   .today-metrics {padding:8px 12px 12px}
 }
 @media(max-width:365px) {
-  .today-list .due-list button {grid-template-columns:33px minmax(0,1fr) auto 11px}
+  .today-list .due-list button {grid-template-columns:max(33px,2.0625rem) minmax(0,1fr) auto 11px}
 }
