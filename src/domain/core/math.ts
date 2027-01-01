@@ -1,4 +1,4 @@
-import type { Day, Id, Installment, Paise, Plan, Rollup, Statement } from './model'
+import type { Claim, Day, Id, Installment, Paise, Plan, Rollup, Statement } from './model'
 export const LIMIT = 100_000_000_000_000
 export class RuleError extends Error {
   override name = 'RuleError'
@@ -186,6 +186,15 @@ export const principalLeft = (p: Plan) =>
     : p.cardTerms
       ? Math.max(0, p.cardTerms.booked - sum(p.installments.flatMap((i) => (i.actual ? [i.actual.principal] : []))))
       : sum(p.installments.map((r) => r.principal - r.paidPrincipal))
+/** What is left of a purchase, given its plans, to put on another with this card or loan. An issuer EMI takes
+ * the amount that was booked: its rows are forecasts, and change when an instalment differs from them. */
+export const principalFree = (purchase: Claim, debt: Id, plans: Plan[]) =>
+  sum([
+    ...purchase.funding.filter((source) => source.account === debt).map((source) => source.amount),
+    ...plans
+      .filter((plan) => plan.debt === debt && !plan.cancelled)
+      .map((plan) => -(plan.cardTerms ? plan.cardTerms.booked : sum(plan.installments.map((row) => row.principal)))),
+  ])
 export const remainingBill = (s: Statement) => Math.max(0, s.total - s.paid - (s.creditApplied ?? 0))
 export const remainingMinimum = (s: Statement) =>
   Math.min(remainingBill(s), Math.max(0, s.minimum - s.paid - (s.minimumCreditApplied ?? 0)))

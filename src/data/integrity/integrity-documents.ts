@@ -88,6 +88,7 @@ function readClaim(book: Book, d: Claim) {
       new Set(d.funding.map((f) => f.account)).size === d.funding.length,
     'Invalid purchase allocations.',
   )
+  need(Array.isArray(d.plans) && new Set(d.plans).size === d.plans.length, 'Invalid purchase plans.')
   for (const f of d.funding) {
     key(f.account)
     money(f.amount)

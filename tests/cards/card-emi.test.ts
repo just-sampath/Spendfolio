@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { billTotal, cardQuote, estimateCardEmi, expectedRow } from '../../src/domain/cards/card-emi'
-import { principalLeft, sum } from '../../src/domain/core/math'
+import { principalFree, principalLeft, sum } from '../../src/domain/core/math'
 import type { Account, CardTerms, Claim, Command, Plan } from '../../src/domain/core/model'
 import { Ledger, MemoryAdapter } from '../../src/data/core/repository'
+import { cardBook, emi, posting, spend } from '../support/book'
 
 const i=(rupees:number)=>Math.round(rupees*100)
 const date='2026-05-03'
@@ -84,4 +85,55 @@ test('pending cashback is not money; refund does not foreclose; posted clawback 
   assert.equal(await bal(l,'emi:plan'),0);assert.equal(principalLeft(await get(l,plan.id)),0)
   assert.equal((await l.month('2026-05'))?.income,0)
   await assert.rejects(l.command({...transfer,id:'second-close'}),/before recording/)
+})
+/** ₹100 on a card, with `booked` of it converted and the first instalment billed at `billed`. */
+async function partlyConverted(booked:number,count:number,billed:number) {
+  const b=await cardBook()
+  const part=(id:string,amount:number,rows:number)=>{const c=emi(id,'buy',amount,rows);Object.assign(c.plan.cardTerms,{checkout:i(100),payInFull:i(100)});return c}
+  await b.run({...spend(i(100)),id:'buy',day:'2026-11-05'})
+  await b.run(part('one',booked,count));await b.run({type:'emi-convert',day:'2026-11-06',plan:'one'})
+  await b.run({type:'emi-bill',day:'2026-12-05',plan:'one',installment:'one:0',actual:posting('2026-12-05',billed)})
+  const another=(amount:number)=>b.run(part('two',amount,1))
+  return {b,another}
+}
+test('a purchase goes on EMI once, whatever its instalments turned out to be',async()=>{
+  const full=async()=>partlyConverted(i(100),5,i(60))
+  const revised=await full()
+  await revised.b.run({type:'requote',day:'2026-12-06',plan:'one',certainty:'exact',installments:emi('new','buy',i(40),2).plan.installments.map((row,n)=>({...row,due:'2027-0'+(n+1)+'-05'}))})
+  const closed=await full()
+  await closed.b.run({type:'emi-close',day:'2026-12-06',plan:'one',actual:posting('2026-12-06',i(40))})
+  for(const {b,another} of [await full(),revised,closed]){
+    const card=await b.balance('card')
+    await assert.rejects(another(i(40)),/did not fund enough/)
+    await assert.rejects(another(1),/did not fund enough/)
+    assert.equal(await b.balance('card'),card)
+    await b.restorable()
+  }
+})
+test('the part of a purchase that is not on EMI can still be converted after a smaller instalment',async()=>{
+  const {b,another}=await partlyConverted(i(60),3,i(5))
+  await assert.rejects(another(i(40)+1),/did not fund enough/)
+  await another(i(40))
+  const claim=(await b.ledger.document<Claim>('buy'))!,plans=[await b.plan('one'),await b.plan('two')]
+  assert.equal(principalFree(claim,'card',plans),0)
+  assert.equal(principalFree(claim,'card',[plans[0],{...plans[1],cancelled:'2026-12-06'}]),i(40))
+  await b.run({type:'emi-convert',day:'2026-12-06',plan:'two'})
+  assert.equal(await b.balance('card'),-i(5));assert.equal(await b.balance('emi:one'),-i(55));assert.equal(await b.balance('emi:two'),-i(40))
+  await b.restorable()
+})
+test('a backup with more of a purchase on EMI than the card paid is refused',async()=>{
+  const {b}=await partlyConverted(i(100),5,i(60))
+  await b.run({...spend(i(40)),id:'other',day:'2026-11-05'});await b.run(emi('two','other',i(40),2));await b.restorable()
+  const documents=b.adapter.records.get('documents')!,plan=documents.get('two') as Plan
+  const claims=['buy','other'].map(id=>documents.get(id) as Claim)
+  documents.set('two',{...plan,purchase:'buy'})
+  documents.set('buy',{...claims[0],plans:['one','two']});documents.set('other',{...claims[1],plans:[]})
+  await assert.rejects(b.restorable(),/on plans than its card/)
+  documents.set('buy',{...claims[0],plans:['one','gone']})
+  documents.set('two',plan);documents.set('other',claims[1])
+  await assert.rejects(b.restorable(),/link is not reciprocal/)
+  for(const plans of [undefined,'one',['one','one']]){
+    documents.set('buy',{...claims[0],plans})
+    await assert.rejects(b.restorable(),/Invalid purchase plans/)
+  }
 })

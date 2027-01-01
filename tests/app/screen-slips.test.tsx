@@ -14,9 +14,11 @@ import { Cards, offeredCycle } from '../../src/ui/features/cards/cards'
 import { Holdings } from '../../src/ui/features/holdings/holdings'
 import { Overview } from '../../src/ui/features/overview/overview'
 import { Plans } from '../../src/ui/features/planning/plans'
+import type { reportTotals } from '../../src/data/reports/report-scope'
 import { journalRange, Reports } from '../../src/ui/features/reports/reports'
 import { ScreenMemory } from '../../src/ui/shared/core/screen-history'
 import type { FormRequest, ScreenProps } from '../../src/ui/shared/core/types'
+import { screens } from '../../src/ui/shell/navigation/screens'
 import { loadWorkspace } from '../../src/ui/shell/workspace/load-workspace'
 import { screen } from '../support/entry-steps'
 import { elements, find, settled } from '../support/open-form'
@@ -172,6 +174,54 @@ test('Insights opens on this month, and dates that were chosen reach every view'
   assert.equal(await dates([...chosen, pressed('Use the usual dates'), pressed('Spending')]), month)
 })
 
+test('Insights follows today, and another month only from the link that shows it', async () => {
+  const browsing = { ...p, month: '2026-11' }
+  const dates = async (props: ScreenProps) =>
+    String(named((await settled(() => Reports(props))).tree, 'Section')[0].props.description).split(',')[0]
+  for (const initialFilters of [undefined, { from: '' }])
+    assert.equal(await dates({ ...browsing, initialFilters }), '1 Dec 2026 – 31 Dec 2026')
+  const links: [route: string, filters?: Filters][] = []
+  const today = (await settled(() => Overview({ ...browsing, navigate: (...link) => links.push(link) }))).tree
+  const review = (await settled(() => redraw(named(today, 'MonthReview')[0]))).tree
+  for (const label of ['See insights', 'Open reports'])
+    (
+      find(review, (props) => [props['aria-label'], props.children].flat().some((each) => String(each).trim() === label))
+        .props.onClick as () => void
+    )()
+  assert.equal(links.length, 2)
+  for (const [route, initialFilters] of links) {
+    assert.equal(route, 'reports')
+    assert.ok(screens.reports.filters, 'the month of a link reaches the screen')
+    assert.equal(await dates({ ...browsing, initialFilters }), '1 Nov 2026 – 30 Nov 2026')
+  }
+})
+
+test('what is left out in Report builder is left out only there', async () => {
+  const unticked = (label: string) => (tree: unknown) => {
+    const tick = named(tree, 'Tick').find((element) => element.props.children === label)!
+    ;(tick.props.onChange as (event: unknown) => void)({ target: { checked: false } })
+  }
+  const drawn = async (...steps: ((tree: unknown) => void)[]) => (await settled(() => Reports(p), steps)).tree
+  const shown = async (view: string, part: string, ...steps: ((tree: unknown) => void)[]) =>
+    named(await drawn(...steps, pressed(view)), part)[0].props.totals as ReturnType<typeof reportTotals>
+  const builder = [pressed('Report builder'), unticked('Personal spending')]
+  assert.ok((await shown('Spending', 'ReportFigures')).spend > 0)
+  for (const [view, part] of [
+    ['Spending', 'ReportFigures'],
+    ['Cash flow', 'CashFlow'],
+  ])
+    assert.deepEqual(await shown(view, part, ...builder), await shown(view, part), view)
+  const narrowed = await shown('Report builder', 'OtherFigures', ...builder)
+  const whole = await shown('Report builder', 'OtherFigures')
+  assert.equal(narrowed.spend, 0)
+  assert.equal(narrowed.cashFlow, whole.cashFlow)
+  assert.ok(whole.cashback > 0)
+  for (const label of ['Income', 'Reimbursements']) {
+    const { spend, refund, cashback } = await shown('Report builder', 'OtherFigures', pressed('Report builder'), unticked(label))
+    assert.deepEqual([spend, refund, cashback], [whole.spend, whole.refund, whole.cashback], label)
+  }
+})
+
 test('dates in the wrong order show no figures and no chart, and cannot be exported', async () => {
   const wrong = [pressed('Report builder'), chosenDates('Through', '2026-01-01')]
   for (const view of ['Report builder', 'Cash flow', 'Spending']) {
@@ -183,7 +233,7 @@ test('dates in the wrong order show no figures and no chart, and cannot be expor
 })
 
 test('the cash chart of a range without an end runs to the last month that has entries', async () => {
-  const opened = { ...p, month: '2026-08' }
+  const opened = { ...p, initialFilters: { from: '2026-08-01' } }
   const chart = async (...steps: ((tree: unknown) => void)[]) =>
     named((await settled(() => Reports(opened), [pressed('Report builder'), ...steps])).tree, 'CashFlow')[0].props.month
   assert.equal(await chart(), '2026-08')

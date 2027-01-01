@@ -38,7 +38,8 @@ export function journalRange(month: string, range: ReportRange) {
 
 export function Reports(p: ScreenProps) {
   const [view, setView] = useScreenState<'spending' | 'cash' | 'report'>('view', 'spending')
-  const [openedMonth] = useScreenState('report-month', p.month)
+  // The month on Today and Activity is not shown here, so only a link that names one brings it along.
+  const openedMonth = (p.initialFilters?.from || p.day).slice(0, 7)
   // Dates chosen in Report builder apply to every view. Until then each view has its own.
   const [chosen, setChosen] = useScreenState<ReportRange | undefined>('report-range', undefined)
   const range = useMemo(
@@ -50,8 +51,15 @@ export function Reports(p: ScreenProps) {
     [measures, setMeasures] = useScreenState<ReportMeasure[]>('report-measures', allMeasures),
     [merchant, setMerchant] = useScreenState('report-merchant', '')
   const filters = useMemo<Filters>(
-    () => ({ ...range, accounts: accountIds, report: true, measures, merchant: merchant || undefined }),
-    [range, accountIds, measures, merchant],
+    () => ({
+      ...range,
+      accounts: accountIds,
+      report: true,
+      // Only Report builder shows what is ticked, so only its own figures follow it.
+      measures: view === 'report' ? measures : allMeasures,
+      merchant: merchant || undefined,
+    }),
+    [range, accountIds, view, measures, merchant],
   )
   const read = useRollupRead(p.ledger, dateProblem ? undefined : JSON.stringify(filters), p.rev, filters)
   const rolls = read.value
