@@ -1,5 +1,6 @@
 import { useId } from 'react'
 import { Delete, Keyboard, Calculator } from 'lucide-react'
+import { typedAmount } from '../../../../../domain/core/math'
 import { Button } from '../../../../shared/components/button'
 
 export function AmountKeypad({
@@ -29,7 +30,7 @@ export function AmountKeypad({
   const amountKey = (key: string) => {
     const target = amountInput.current
     if (!target || target.disabled) return
-    const current = target.value.replaceAll(',', '')
+    const current = typedAmount(target.value).replaceAll(',', '')
     const next =
       key === 'backspace'
         ? current.slice(0, -1)

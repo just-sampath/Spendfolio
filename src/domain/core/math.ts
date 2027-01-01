@@ -20,12 +20,14 @@ export function sum(values: Iterable<number>): Paise {
   for (const v of values) n = integer(n + integer(v))
   return n
 }
-/** Reads a typed amount, or one copied from the app, which shows a true minus sign before the ₹. */
-export function parseMoney(text: string): Paise {
-  const raw = text
+/** An amount as it would be typed, from one copied from the app, which shows a true minus sign before the ₹. */
+export const typedAmount = (text: string) =>
+  text
     .trim()
     .replace('−', '-')
     .replace(/^(-?)₹\s*/, '$1')
+export function parseMoney(text: string): Paise {
+  const raw = typedAmount(text)
   if (raw.includes(','))
     must(
       /^-?\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(raw) || /^-?\d{1,2}(,\d{2})*,\d{3}(\.\d{1,2})?$/.test(raw),

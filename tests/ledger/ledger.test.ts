@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Account, Claim, Command, Kind, Plan, Project, Statement, Subscription } from '../../src/domain/core/model'
-import { addMonths, allocate, estimatedSchedule, fmt, installmentDue, parseMoney, principalLeft, remainingBill, roundingAccepted, statementDifference } from '../../src/domain/core/math'
+import { addMonths, allocate, estimatedSchedule, fmt, installmentDue, parseMoney, principalLeft, remainingBill, roundingAccepted, statementDifference, typedAmount } from '../../src/domain/core/math'
 import { Ledger, MemoryAdapter } from '../../src/data/core/repository'
 import { balances, projectSlice, queryEvents } from '../../src/data/core/queries'
 import { demoBook } from '../../src/data/demo/demo'
@@ -24,6 +24,8 @@ test('paise parsing, stable largest remainder, and anchored month dates',()=>{
   assert.equal(parseMoney('-0.01'),-1)
   // An amount copied from the app reads back as itself, below zero too.
   for(const n of [0,-1,5,-500_00,1_23_456_07,-12_34_567_89])assert.equal(parseMoney(fmt(n)),n)
+  // The app's keypad goes on from a pasted amount, and knows digits, a point and a hyphen.
+  assert.deepEqual([fmt(500_00),fmt(-500_00),fmt(-1_23_456_07),' 500 '].map(typedAmount),['500.00','-500.00','-1,23,456.07','500'])
   for(const [typed,n] of [['−500.00',-500_00],['₹-5',-5_00],[' 500 ',500_00]] as const)assert.equal(parseMoney(typed),n)
   for(const value of ['1e4','3.001','1,,000','67a.89','1,2','−₹−5','--5','5−','.50'])assert.throws(()=>parseMoney(value))
   assert.deepEqual([...allocate(101,[{id:'b',weight:1},{id:'a',weight:1},{id:'c',weight:1}])],[['a',34],['b',34],['c',33]])
