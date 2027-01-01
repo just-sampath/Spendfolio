@@ -204,7 +204,7 @@ h1,h2,h3 {font-family:var(--text);font-weight:600;letter-spacing:-.025em}
   /* The bar stays one line high, so its labels grow only as far as they fit. */
   .mobile-nav button {font:600 min(var(--text-12),max(12px,3.5vw))/1.15 var(--text);color:var(--muted);min-height:48px;gap:3px}
   .mobile-nav button[aria-current=page] {color:var(--ink);background:var(--panel);box-shadow:inset 0 0 0 1px var(--line-2)}
-  .mobile-nav .button.mobile-add {margin:0;display:flex;flex-direction:row;font-size:var(--text-14);color:var(--action-ink)}
+  .mobile-nav .button.mobile-add {margin:0;display:flex;flex-direction:row;font-size:min(var(--text-14),max(14px,6vw));color:var(--action-ink)}
   .mobile-add>svg {background:none;color:inherit;width:19px;height:19px;padding:0;border-radius:0}
 }
 @media(max-width:699px){
@@ -230,12 +230,30 @@ h1,h2,h3 {font-family:var(--text);font-weight:600;letter-spacing:-.025em}
   .section-head .head-action {max-width:47%}
   .card-due-main {grid-template-columns:minmax(0,1fr) auto;gap:7px}
 }
-/* A phone with larger browser text, as rem here follows that setting. What no longer fits beside a title goes under it. */
-@media(max-width:19rem){
+/* A very narrow phone, or one with larger browser text, as rem here follows that setting. What no longer fits beside a title goes under it. */
+@media(max-width:20rem){
+  .section-head>div:first-child {max-width:100%}
+  .section-head h1 {overflow-wrap:break-word}
   .topbar,.top-actions,.section-head,.panel-head,.head-action .toolbar,.cards-view .head-action .toolbar {flex-wrap:wrap}
   .section-head>div:first-child,.panel-head>div:first-child {flex:1 1 7rem}
   .section-head .head-action,.cards-view .section-head .head-action {max-width:100%}
   .simple-list:not(.aligned)>li {flex-wrap:wrap}
+}
+/* Narrower still, a name takes a line of its own, with its date, amount and buttons under it. */
+@media(max-width:16rem){
+  .record-list>li,.statement-list>li,.simple-list.aligned>li {display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 10px}
+  .statement-list>li>:first-child,.simple-list.aligned>li>:first-child {flex:1 1 100%}
+  .record-list>li>:nth-child(2) {flex:1 1 calc(100% - 50px)}
+  .record-list>li>.money {margin-left:auto}
+  .entry-row {grid-template:"icon title title next" auto "icon date amount next" auto/33px minmax(0,1fr) auto 11px}
+  .entry-row .row-date {text-align:left}
+  .entry-row:not(:has(.row-date)) .row-amount {grid-area:amount}
+}
+@media(max-width:12rem){
+  .ledger-sum>div {grid-template-columns:16px minmax(0,1fr)}
+  .ledger-sum dd {grid-column:2}
+  .cycle-movement {grid-template-columns:minmax(0,1fr) auto}
+  .cycle-movement span:first-child {grid-column:1/-1}
 }
 @media(prefers-reduced-motion:reduce) {
   *,*::before,*::after {animation-duration:.001ms!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
