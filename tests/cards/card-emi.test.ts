@@ -187,9 +187,30 @@ test('a fully paid standalone card plan cannot be cancelled and a paid loan plan
   const linked=standalone('loan-linked',i(100))
   await assert.rejects(
     b.run({...linked,plan:{...linked.plan,debt:'loan',purchase:'loan-buy'}}),
-    /already has payments/,
+    /already covers this debt and cannot be cancelled/,
   )
   await b.restorable()
+})
+test('a refused plan asks to cancel only what can be cancelled, and doing so makes room',async()=>{
+  const onLoan=(id:string,amount:number,purchase?:string)=>{const c=standalone(id,amount);return {...c,plan:{...c.plan,name:'Plan '+id,debt:'loan',...(purchase?{purchase}:{})}}}
+  const loanBook=async()=>{
+    const b=await cardBook()
+    await b.run({type:'account',day:'2026-11-01',account:{type:'account',id:'loan',name:'Loan',kind:'loan',balance:0},opening:0})
+    await b.run({...spend(i(1000)),id:'buy',day:'2026-11-05',funding:[{account:'loan',amount:i(1000)}]})
+    return b
+  }
+  // A forecast with a rate cannot be cancelled, even with nothing paid.
+  const rated=await loanBook();await rated.run(onLoan('rated',i(1000)))
+  await rated.run({type:'loan-revise',day:'2026-11-10',plan:'rated',terms:{aprBps:900,emi:i(200),months:6,first:'2026-12-05',mode:'tenure',effective:'2026-11-10'}})
+  await assert.rejects(rated.run({type:'plan-cancel',day:'2026-11-11',plan:'rated'}),/cannot be cancelled/)
+  await assert.rejects(rated.run(onLoan('linked',i(1000),'buy')),/already covers this debt and cannot be cancelled/)
+  // Beside a paid plan, only the unpaid one is named. It makes room for its own amount and no more.
+  const mixed=await loanBook();await mixed.run(onLoan('paid',i(400)));await mixed.run(onLoan('unpaid',i(600)))
+  await mixed.run({type:'emi-payment',day:'2026-12-05',plan:'paid',installment:'paid:0',funding:[{account:'bank',amount:i(200)}]})
+  await assert.rejects(mixed.run(onLoan('linked',i(700),'buy')),/already covers this debt and cannot be cancelled/)
+  await assert.rejects(mixed.run(onLoan('linked',i(600),'buy')),/Cancel “Plan unpaid” first/)
+  await mixed.run({type:'plan-cancel',day:'2026-12-06',plan:'unpaid'})
+  await mixed.run(onLoan('linked',i(600),'buy'));await mixed.restorable()
 })
 test('other debt on the card keeps its own plan before, beside and after a conversion',async()=>{
   const b=await cardBook()

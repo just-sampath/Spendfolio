@@ -18,6 +18,7 @@ import {
   cancelsAfterPayment,
   loanDueDay,
   loanReserveId,
+  offersPlanCancel,
   planPaid,
   reviseLoan,
   remainingMonths,
@@ -95,7 +96,7 @@ export async function planRepaymentPlan(write: Write, command: CommandOf<'plan'>
     }
   }
   const others = await write.related<Plan>('plan', 'debt', debt.id)
-  const fits = sum([principal, plannedFromBalance(others)]) <= Math.max(0, -debt.balance)
+  const fits = (plans: Plan[]) => sum([principal, plannedFromBalance(plans)]) <= Math.max(0, -debt.balance)
   if (p.purchase) {
     const q = await write.requireDoc<Claim>(p.purchase, 'claim')
     must(!q.reversed, 'This purchase was corrected or deleted. Link the plan to the active purchase instead.')
@@ -109,16 +110,18 @@ export async function planRepaymentPlan(write: Write, command: CommandOf<'plan'>
       )
     }
     const standalone = others.filter((plan) => !plan.purchase && !plan.emiAccount && principalLeft(plan) > 0)
+    // Ask to cancel only what its screen offers to cancel, and only when that makes room.
+    const cancellable = standalone.filter((plan) => offersPlanCancel(plan, debt.kind))
     must(
-      fits || !standalone.length,
-      standalone.every((plan) => !planPaid(plan) || cancelsAfterPayment(plan, debt.kind))
-        ? 'A plan that names no purchase already covers this debt. Cancel that plan first, so the same money is not planned twice.'
-        : 'A plan that names no purchase already has payments against this debt, so the same money cannot be put on a second plan.',
+      fits(others) || !standalone.length,
+      cancellable.length === standalone.length || fits(others.filter((plan) => !cancellable.includes(plan)))
+        ? `A plan that names no purchase already covers this debt. Cancel ${cancellable.map((plan) => `“${plan.name}”`).join(' and ')} first, so the same money is not planned twice.`
+        : 'A plan that names no purchase already covers this debt and cannot be cancelled, so the same money cannot be put on a second plan.',
     )
     q.plans.push(p.id)
     write.put(q)
     if (!p.project) p.project = q.project
-  } else must(fits, 'Record the debt draw first, or reduce principal already linked to a plan.')
+  } else must(fits(others), 'Record the debt draw first, or reduce principal already linked to a plan.')
   write.put(p)
 }
 
