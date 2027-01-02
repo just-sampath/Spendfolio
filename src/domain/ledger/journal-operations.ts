@@ -19,7 +19,8 @@ import { assertStatementCheckpoints } from './checkpoints'
 import { planWrite } from './ledger'
 import { isStandalone, undoable } from './kinds'
 import { live, paidCard } from '../statements/statements'
-import { validateStatementPreferences } from '../statements/statement-validation'
+import { defaultStatementPreferences, validateStatementPreferences } from '../statements/statement-validation'
+import type { StatementPreferences } from '../statements/statement-validation'
 import { shareId } from './obligations'
 import { reduceReview, reviewChild } from '../statements/statement-reconciliation'
 import {
@@ -323,8 +324,15 @@ export async function planOperation(r: Reader, cmd: Command, expanded: Command[]
     label(cmd.label)
     validDay(cmd.day)
     must(cmd.day <= today(), 'Invalid preference date.')
-    validateStatementPreferences(cmd.preferences)
-    return { docs: [cmd.preferences], entries: [], rollups: [] }
+    must(cmd.missingTime !== undefined || cmd.tolerance !== undefined, 'Choose a setting to save.')
+    const current = (await r.document<StatementPreferences>('statement-preferences')) ?? defaultStatementPreferences
+    const next: StatementPreferences = {
+      ...defaultStatementPreferences,
+      missingTime: cmd.missingTime ?? current.missingTime,
+      tolerance: cmd.tolerance ?? current.tolerance,
+    }
+    validateStatementPreferences(next)
+    return { docs: [next], entries: [], rollups: [] }
   }
   if (cmd.type === 'statement-review') {
     const { source, previous } = await reviewInputs(r, cmd)

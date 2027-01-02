@@ -2,7 +2,7 @@ import { addDays, integer, key, label, money, principalLeft, sum, validDay, vali
 import { everyKind, holdingKinds, liquidKinds } from '../../domain/core/model'
 import { validateStatementImport } from '../../domain/statements/statement-import'
 import { live } from '../../domain/statements/statements'
-import { loanReserveId, loanForecast } from '../../domain/planning/loans'
+import { cancelsAfterPayment, loanReserveId, loanForecast, planPaid } from '../../domain/planning/loans'
 import { taxOn, validateTerms } from '../../domain/cards/card-emi'
 import { need, sortedDay } from './integrity-book'
 import { rateCheck, rewardValueCheck } from './integrity-rewards'
@@ -375,7 +375,8 @@ function checkPlan(book: Book, d: Plan) {
       sortedDay(d.cancelled) &&
         !d.emiAccount &&
         !d.closed &&
-        d.installments.every((i) => !i.actual && !i.paidPrincipal && !i.paidInterest && !i.paidFee),
+        d.installments.every((i) => !i.actual) &&
+        (!planPaid(d) || cancelsAfterPayment(d, acct(d.debt).kind)),
       'A cancelled plan still has postings.',
     )
   if (d.converted) need(Boolean(d.emiAccount) && sortedDay(d.converted), 'Invalid conversion date.')

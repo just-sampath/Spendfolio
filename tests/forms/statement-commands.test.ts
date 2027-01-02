@@ -202,12 +202,31 @@ test('discarding and the two preferences name what they change', () => {
     label: 'Discard staged credit card PDF',
     importId: 'import',
   })
-  assert.deepEqual(importPreferencesCommand(operation, defaultStatementPreferences), {
+  assert.deepEqual(importPreferencesCommand(operation, { missingTime: '09:15' }), {
     ...operation,
     type: 'statement-preferences',
     label: 'Statement import settings',
-    preferences: defaultStatementPreferences,
+    missingTime: '09:15',
   })
+  assert.deepEqual(importPreferencesCommand(operation, { tolerance: 0 }), {
+    ...operation,
+    type: 'statement-preferences',
+    label: 'Statement import settings',
+    tolerance: 0,
+  })
+  assert.deepEqual(
+    importPreferencesCommand(operation, {
+      missingTime: defaultStatementPreferences.missingTime,
+      tolerance: defaultStatementPreferences.tolerance,
+    }),
+    {
+      ...operation,
+      type: 'statement-preferences',
+      label: 'Statement import settings',
+      missingTime: defaultStatementPreferences.missingTime,
+      tolerance: defaultStatementPreferences.tolerance,
+    },
+  )
   const closing = {
     ...operation,
     type: 'card-closing-preference',

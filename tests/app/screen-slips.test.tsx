@@ -196,11 +196,11 @@ test('Insights follows today, and another month only from the link that shows it
   }
 })
 
+const unticked = (label: string) => (tree: unknown) => {
+  const tick = named(tree, 'Tick').find((element) => element.props.children === label)!
+  ;(tick.props.onChange as (event: unknown) => void)({ target: { checked: false } })
+}
 test('what is left out in Report builder is left out only there', async () => {
-  const unticked = (label: string) => (tree: unknown) => {
-    const tick = named(tree, 'Tick').find((element) => element.props.children === label)!
-    ;(tick.props.onChange as (event: unknown) => void)({ target: { checked: false } })
-  }
   const drawn = async (...steps: ((tree: unknown) => void)[]) => (await settled(() => Reports(p), steps)).tree
   const shown = async (view: string, part: string, ...steps: ((tree: unknown) => void)[]) =>
     named(await drawn(...steps, pressed(view)), part)[0].props.totals as ReturnType<typeof reportTotals>
@@ -219,6 +219,28 @@ test('what is left out in Report builder is left out only there', async () => {
   for (const label of ['Income', 'Reimbursements']) {
     const { spend, refund, cashback } = await shown('Report builder', 'OtherFigures', pressed('Report builder'), unticked(label))
     assert.deepEqual([spend, refund, cashback], [whole.spend, whole.refund, whole.cashback], label)
+  }
+})
+
+test('a figure left out of Report builder is not drawn at all', async () => {
+  const figures = {
+    Income: 'Income',
+    'Personal spending': 'Personal spending',
+    'Income less personal spending': 'Income, Personal spending',
+    Refunds: 'Personal spending',
+    Cashback: 'Personal spending',
+    'Checkout reward savings': 'Personal spending',
+    'Purchase reimbursements': 'Reimbursements',
+    'Loan contributions': '',
+    'Net liquid cash flow': '',
+  }
+  for (const left of [[], ['Income'], ['Personal spending'], ['Reimbursements'], ['Income', 'Personal spending', 'Reimbursements']]) {
+    const { html, tree } = await settled(() => Reports(p), [pressed('Report builder'), ...left.map(unticked)])
+    for (const [figure, needs] of Object.entries(figures))
+      assert.equal(new RegExp('>' + figure + '</(small|span)><[^>]*class="money').test(html), !left.some((label) => needs.includes(label)), left + ': ' + figure)
+    const spending = !left.includes('Personal spending')
+    assert.equal(named(tree, 'CategorySpending').length, Number(spending))
+    assert.equal(named(tree, 'MonthReport')[0].props.spending, spending)
   }
 })
 

@@ -15,45 +15,56 @@ import { closingPreferenceCommand, importPreferencesCommand } from '../commands/
 
 export function StatementImportPreferences({
   ledger,
+  rev,
   saved,
 }: {
   ledger: ScreenProps['ledger']
+  rev: ScreenProps['rev']
   saved: ScreenProps['saved']
 }) {
-  const [stored, setStored] = useState<StatementPreferences>(),
-    [time, setTime] = useState(''),
-    [tolerance, setTolerance] = useState('')
+  const [typedTime, setTypedTime] = useState<string>(),
+    [typedTolerance, setTypedTolerance] = useState<string>(),
+    [savedHere, setSavedHere] = useState<{ replaced: StatementPreferences; value: StatementPreferences }>()
   const { save: submit, busy: pending, problem: error, setProblem: setError, operation } = useSave()
-  const read = useRead(
-    'statement-preferences',
-    ledger,
-    async () => (await ledger.document<StatementPreferences>('statement-preferences')) ?? defaultStatementPreferences,
-  )
-  useEffect(() => {
-    const value = read.value
-    setStored(value)
-    if (value) {
-      setTime(value.missingTime)
-      setTolerance(String(value.tolerance))
-    }
-  }, [read.value])
+  const recorded = async () =>
+    (await ledger.document<StatementPreferences>('statement-preferences')) ?? defaultStatementPreferences
+  const read = useRead('statement-preferences', rev, recorded)
+  // What was saved here stands until the book has been read again.
+  const stored = savedHere && savedHere.replaced === read.value ? savedHere.value : read.value
+  const time = typedTime ?? stored?.missingTime ?? '',
+    tolerance = typedTolerance ?? (stored ? String(stored.tolerance) : '')
+  const timeChanged = typedTime !== undefined && stored !== undefined && typedTime !== stored.missingTime
+  const toleranceChanged =
+    typedTolerance !== undefined && stored !== undefined && typedTolerance !== String(stored.tolerance)
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (!stored || pending) return
+    if (!stored || pending || (!timeChanged && !toleranceChanged)) return
     const minutes = Number(tolerance)
-    if (!isTime(time) || !/^\d+$/.test(tolerance) || !Number.isInteger(minutes) || minutes < 0 || minutes > 60) {
+    if (
+      (timeChanged && !isTime(time)) ||
+      (toleranceChanged && (!/^\d+$/.test(tolerance) || !Number.isInteger(minutes) || minutes < 0 || minutes > 60))
+    ) {
       setError('Choose a time and a whole match window from 0 to 60 minutes.')
       return
     }
-    const preferences: StatementPreferences = {
-      ...defaultStatementPreferences,
-      missingTime: time,
-      tolerance: minutes,
+    const changes = {
+      ...(timeChanged ? { missingTime: time } : {}),
+      ...(toleranceChanged ? { tolerance: minutes } : {}),
     }
+    let updated: StatementPreferences = { ...stored, ...changes }
     await submit(
-      () => ledger.command(importPreferencesCommand(operation(preferences), preferences)),
+      async () => {
+        await ledger.command(importPreferencesCommand(operation(changes), changes))
+        try {
+          updated = await recorded()
+        } catch {
+          /* The save already succeeded; show the merged local change until rev refreshes. */
+        }
+      },
       () => {
-        setStored(preferences)
+        if (read.value) setSavedHere({ replaced: read.value, value: updated })
+        setTypedTime(undefined)
+        setTypedTolerance(undefined)
         saved('Statement import defaults saved to this book.')
       },
     )
@@ -67,7 +78,12 @@ export function StatementImportPreferences({
       <ReadNotice read={read} />
       <form className="form-grid" onSubmit={save}>
         <Field label="Time when the issuer prints none">
-          <TimeInput value={time} disabled={!stored || pending} required onChange={(e) => setTime(e.target.value)} />
+          <TimeInput
+            value={time}
+            disabled={!stored || pending}
+            required
+            onChange={(e) => setTypedTime(e.target.value === stored?.missingTime ? undefined : e.target.value)}
+          />
         </Field>
         <Field label="Matching window (minutes either side)">
           <NumberInput
@@ -78,7 +94,9 @@ export function StatementImportPreferences({
             value={tolerance}
             disabled={!stored || pending}
             required
-            onChange={(e) => setTolerance(e.target.value)}
+            onChange={(e) =>
+              setTypedTolerance(stored && e.target.value === String(stored.tolerance) ? undefined : e.target.value)
+            }
           />
         </Field>
         {error && (
@@ -87,10 +105,7 @@ export function StatementImportPreferences({
           </p>
         )}
         <div className="form-actions wide">
-          <Button
-            type="submit"
-            disabled={!stored || pending || (time === stored.missingTime && Number(tolerance) === stored.tolerance)}
-          >
+          <Button type="submit" disabled={!stored || pending || (!timeChanged && !toleranceChanged)}>
             {pending ? 'Saving…' : 'Save statement settings'}
           </Button>
         </div>

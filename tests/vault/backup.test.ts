@@ -43,6 +43,9 @@ test('a long loan and a book larger than one backup line restore exactly',async(
     assert.ok(longest<=LINE_LIMIT,'longest line '+longest)
     const schedule=await ledger.document<Plan>('home')
     assert.ok(schedule)
+    // An empty file is rejected, while a large backup full of receipts still restores.
+    await assert.rejects(restoreVault(new Blob([]),phrase,true),/not empty/)
+    Object.defineProperty(file,'size',{value:5*1024**3})
     restored=await restoreVault(file,phrase,true)
     const replay=new Ledger(restored)
     assert.equal((await replay.document<Account>('loan'))!.balance,-30_00_000_00)

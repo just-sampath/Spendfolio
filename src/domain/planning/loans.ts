@@ -1,4 +1,4 @@
-import type { Day, Id, Installment, LoanTerms, Plan, Reserve } from '../core/model'
+import type { Account, Day, Id, Installment, LoanTerms, Plan, Reserve } from '../core/model'
 import { addMonths, dayInUse, dueDay, money, must, sum, validDay, installmentDue } from '../core/math'
 
 /** Monthly reducing-balance estimate; actual lender interest/fees remain manually recorded. */
@@ -69,9 +69,14 @@ export const financeLeft = (p: Plan) => sum(p.installments.map((i) => i.interest
 export const installmentPaid = (row: Installment) => sum([row.paidPrincipal, row.paidInterest, row.paidFee])
 export const earmarkedFor = (reserves: readonly Reserve[], plan: Id) =>
   sum(reserves.filter((r) => r.loanPlan === plan).map((r) => r.amount))
+/** A card plan that names no purchase has no schedule to update, so what is left of it can be cancelled after
+ * a payment. The payments stay as they are. */
+export const cancelsAfterPayment = (p: Plan, debt: Account['kind'] | undefined) =>
+  debt === 'card' && !p.purchase && !p.cardTerms && p.installments.some((i) => installmentDue(i) > 0)
+export const planPaid = (p: Plan) => p.installments.some((i) => i.paidPrincipal || i.paidInterest || i.paidFee)
 /** Whether a repayment plan offers Cancel. The ledger checks more before it cancels. */
-export const offersPlanCancel = (p: Plan) =>
-  !p.loanTerms && !p.closed && p.installments.every((i) => !i.paidPrincipal && !i.paidInterest && !i.paidFee)
+export const offersPlanCancel = (p: Plan, debt: Account['kind'] | undefined) =>
+  !p.loanTerms && !p.closed && (!planPaid(p) || cancelsAfterPayment(p, debt))
 export const paidRows = (p: Plan) =>
   p.installments
     .filter((i) => i.paidPrincipal || i.paidInterest || i.paidFee)

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { reportCsv, reportTotals } from '../../src/data/reports/report-scope'
+import { allMeasures, reportCsv, reportTotals } from '../../src/data/reports/report-scope'
 import type { ReportRollup } from '../../src/data/reports/report-scope'
 import { budgetSpent } from '../../src/domain/planning/budgets'
 
@@ -16,13 +16,21 @@ const months:ReportRollup[]=[
 ]
 
 test('the totals export keeps every column and every paisa',()=>{
-  assert.equal(reportCsv(months),[
+  assert.equal(reportCsv(months,allMeasures),[
     'Month,Income INR,Personal spending INR,Reimbursements INR,Earmarked loan contributions (not income) INR,Net income less personal spending INR,Cashback INR,Refunds INR,Cash in INR,Cash out INR,Net liquid cash flow INR,Checkout reward savings INR,Issuer reward credit INR',
     '2026-01,100.05,40.50,5.05,1.50,59.55,0.05,0.50,100.05,40.50,59.55,2.05,1.50',
     '2026-02,0.00,-10.05,0.00,0.00,-20.50,-0.50,-0.05,0.00,1234567.05,-1234567.05,0.00,0.00',
     '2026-03,20.00,70.50,0.00,0.00,-50.50,0.00,0.00,0.00,0.00,0.00,0.00,0.00',
     '2026-04,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00,0.00',
   ].join('\n'))
+})
+test('the export drops what the report leaves out, so nothing left out reads as zero',()=>{
+  const first=(...measures:Parameters<typeof reportCsv>[1])=>reportCsv(months.slice(0,1),measures)
+  const always='1.50',cash='100.05,40.50,59.55'
+  assert.equal(first('income'),'Month,Income INR,Earmarked loan contributions (not income) INR,Cash in INR,Cash out INR,Net liquid cash flow INR\n2026-01,100.05,'+always+','+cash)
+  assert.equal(first('spend').split('\n')[1],'2026-01,40.50,'+always+',0.05,0.50,'+cash+',2.05,1.50')
+  assert.equal(first('reimbursements').split('\n')[1],'2026-01,5.05,'+always+','+cash)
+  assert.equal(first().split('\n')[1],'2026-01,'+always+','+cash)
 })
 test('period totals add each figure across the months',()=>{
   assert.deepEqual(reportTotals([months[0],months[1],months[3]]),{income:100_05,spend:30_45,cashback:-45,refund:45,reimbursements:5_05,net:39_05,loanContributions:1_50,

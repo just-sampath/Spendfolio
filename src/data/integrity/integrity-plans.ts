@@ -271,12 +271,19 @@ function checkPlanPostings(book: Book, p: Plan) {
         sum(p.installments.filter((i) => !i.actual).map((i) => i.principal)) === principalLeft(p),
       'Remaining schedule lost unbilled principal.',
     )
-  } else
+  } else {
+    const repayments = postings.filter((e) => e.kind === 'emi-payment')
     need(
       sum(p.installments.map((i) => i.paidPrincipal + i.paidInterest + i.paidFee)) ===
-        sum(postings.filter((e) => e.kind === 'emi-payment').map((e) => e.amount)),
+        sum(repayments.map((e) => e.amount)),
       'Actual repayments differ from the schedule.',
     )
+    if (p.cancelled)
+      need(
+        repayments.every((e) => e.day <= p.cancelled!),
+        'A cancelled plan has a payment recorded after its cancellation date.',
+      )
+  }
 }
 
 function checkLoanReserves(book: Book) {

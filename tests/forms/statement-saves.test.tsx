@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { useState } from 'react'
 import type { ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import type { Entry, Statement } from '../../src/domain/core/model'
+import { Ledger } from '../../src/data/core/repository'
+import type { Document, Entry, Statement } from '../../src/domain/core/model'
 import type { StatementImport } from '../../src/domain/statements/statement-import'
 import type { ReviewPosting } from '../../src/domain/statements/statement-reconciliation'
 import { statementBillProof } from '../../src/domain/statements/statement-reconciliation-work'
@@ -12,10 +14,11 @@ import { CycleForm } from '../../src/ui/features/statements/review/cycle-form'
 import { OpeningBox } from '../../src/ui/features/statements/review/opening-box'
 import { PostForm } from '../../src/ui/features/statements/posting/post-form'
 import { StatementValidate } from '../../src/ui/features/statements/validate/statement-validate'
+import { StatementImportPreferences } from '../../src/ui/features/statements/import/statement-settings'
 import { UndoImport } from '../../src/ui/features/statements/import/undo-import'
 import { Book, emi, spend } from '../support/book'
 import { atClock } from '../support/clock'
-import { settled } from '../support/open-form'
+import { find, settled, submitForm } from '../support/open-form'
 import type { Step } from '../support/open-form'
 import { renderedForm } from '../support/rendered-form'
 import type { FilledFields } from '../support/rendered-form'
@@ -723,4 +726,80 @@ test('undoing an import takes back what it posted and leaves what was typed by h
   assert.equal((await review.stored()).bill, undefined)
   assert.ok((await book.ledger.document<Statement>(bill))!.withdrawn)
   await book.restorable()
+})
+
+test('a statement default that another tab changed is kept when only the other one is saved here', async () => {
+  const book = new Book(),
+    defaults = 'statement-preferences',
+    id = { type: defaults, id: defaults } as const,
+    form = () => StatementImportPreferences({ ledger: book.ledger, rev: 0, saved: () => {} })
+  const elsewhere = (missingTime: string, tolerance: number) =>
+    book.run({ type: defaults, missingTime, tolerance })
+  const timeLabel = 'Time when the issuer prints none'
+  const windowLabel = 'Matching window (minutes either side)'
+  for (const [step, expected] of [
+    [ui.set(timeLabel, '09:15'), { missingTime: '09:15', tolerance: 20 }],
+    [ui.set(windowLabel, '0'), { missingTime: '18:45', tolerance: 0 }],
+  ] as const) {
+    await elsewhere('00:30', 5)
+    const { tree } = await settled(form, [step])
+    await elsewhere('18:45', 20)
+    await submitForm(tree, { data: new FormData(), drawn: new Map() })
+    assert.deepEqual(await book.ledger.document(defaults), { ...id, ...expected })
+  }
+
+  // Concurrent writes to different fields retry inside Ledger.command and preserve both edits.
+  const raceBook = new Book()
+  const raceWrite = raceBook.adapter.compareAndWrite.bind(raceBook.adapter)
+  let interleaved = false
+  raceBook.adapter.compareAndWrite = async (revision, writes) => {
+    if (!interleaved) {
+      interleaved = true
+      raceBook.adapter.compareAndWrite = raceWrite
+      await raceBook.run({ type: defaults, tolerance: 22 })
+      return false
+    }
+    return raceWrite(revision, writes)
+  }
+  await raceBook.run({ type: defaults, missingTime: '11:20' })
+  assert.equal(interleaved, true)
+  assert.deepEqual(await raceBook.ledger.document(defaults), { ...id, missingTime: '11:20', tolerance: 22 })
+  await raceBook.restorable()
+
+  // A time that was typed and put back is no edit, also after the form has read what another tab saved.
+  await elsewhere('00:30', 5)
+  let refresh = (_: number) => {}
+  const ledger = new Ledger(book.adapter)
+  const read = ledger.document.bind(ledger)
+  let reads = 0
+  ledger.document = async <T extends Document>(id: string) => {
+    const value = await read<T>(id)
+    if (++reads === 1) await elsewhere('18:45', 20)
+    return value
+  }
+  function Followed() {
+    const [rev, setRev] = useState(0)
+    refresh = setRev
+    return StatementImportPreferences({ ledger, rev, saved: () => {} })
+  }
+  const reverted = await settled(Followed, [
+    ui.set(timeLabel, '09:15'),
+    ui.set(timeLabel, '00:30'),
+    () => refresh(1),
+    ui.set(windowLabel, '12'),
+  ])
+  assert.equal(reads, 2)
+  await submitForm(reverted.tree, { data: new FormData(), drawn: new Map() })
+  assert.deepEqual(await book.ledger.document(defaults), { ...id, missingTime: '18:45', tolerance: 12 })
+
+  // An empty window is not the stored zero: Save can be pressed, and the form refuses to record it.
+  await elsewhere('00:30', 0)
+  const saveOff = ({ tree }: Awaited<ReturnType<typeof settled>>) =>
+    find(tree, (props) => props.type === 'submit').props.disabled
+  assert.equal(saveOff(await settled(form)), true)
+  const cleared = await settled(form, [ui.set(windowLabel, '')])
+  assert.equal(saveOff(cleared), false)
+  const recorded = await book.adapter.revision()
+  await submitForm(cleared.tree, { data: new FormData(), drawn: new Map() })
+  assert.equal(await book.adapter.revision(), recorded)
 })

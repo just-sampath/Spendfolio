@@ -80,7 +80,7 @@ dl,dd,dt {margin:0}
 .panel-head {display:flex;align-items:center;justify-content:space-between;gap:10px}
 .panel-head svg.subtle-icon {color:var(--soft-ink)}
 .chart-panel {display:flex;flex-direction:column}
-.flow-totals,.plan-totals {display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:3px}
+.flow-totals,.plan-totals {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,7.5rem),1fr));gap:12px;margin-top:3px}
 .flow-totals small,.plan-totals small {display:block;font-size:var(--text-12);color:var(--muted);line-height:1.15;margin-bottom:2px}
 .flow-totals small svg {color:var(--soft-ink)}
 .flow-totals strong,.plan-totals .money {font-size:var(--text-20);font-weight:700;letter-spacing:-.02em}

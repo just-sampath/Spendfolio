@@ -112,7 +112,7 @@ export function DeviceSettings({
                 tone="bare"
                 key={mode}
                 aria-pressed={appearance.mode === mode}
-                onClick={() => appearance.setMode(mode)}
+                onClick={() => appearance.choose(mode)}
               >
                 <Icon size={16} />
                 {mode.charAt(0).toUpperCase() + mode.slice(1)}

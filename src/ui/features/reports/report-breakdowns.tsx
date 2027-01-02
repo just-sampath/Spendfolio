@@ -6,14 +6,23 @@ import { Button } from '../../shared/components/button'
 import { Money, Panel } from '../../shared/components/panels'
 import type { ScreenProps } from '../../shared/core/types'
 
-export function MonthReport({ rolls, openMonth }: { rolls: ReportRollup[]; openMonth: (month: string) => void }) {
+export function MonthReport({
+  rolls,
+  spending,
+  openMonth,
+}: {
+  rolls: ReportRollup[]
+  /** Whether the report counts personal spending. */
+  spending: boolean
+  openMonth: (month: string) => void
+}) {
   return (
     <Panel className="separate" title="Report by month">
-      <ul className="simple-list aligned">
+      <ul className={spending ? 'simple-list aligned' : 'simple-list'}>
         {rolls.map((r) => (
           <li key={r.month}>
             <strong>{monthName(r.month)}</strong>
-            <Money value={r.spend} />
+            {spending && <Money value={r.spend} />}
             <Button tone="text" onClick={() => openMonth(r.month)}>
               View entries
             </Button>

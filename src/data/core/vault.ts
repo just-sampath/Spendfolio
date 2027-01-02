@@ -1112,7 +1112,8 @@ async function restoreStaged(
   options: RestoreOptions,
   exclusive: boolean,
 ): Promise<VaultAdapter> {
-  must(file.size > 0 && file.size <= 2 * 1024 * 1024 * 1024, 'Choose a Spendfolio backup under 2 GiB.')
+  // No upper limit: a book full of receipts makes a large backup, and the file is read a line at a time.
+  must(file.size > 0, 'Choose a Spendfolio backup that is not empty.')
   const stream = lines(file)
   const g = newId()
   const db = await database()

@@ -1,19 +1,45 @@
-import { useLayoutEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 
 export const appearanceModes = ['system', 'light', 'dark'] as const
 type Appearance = (typeof appearanceModes)[number]
 const preference = 'spendfolio-ui-appearance'
 
+const savedMode = (): Appearance => {
+  try {
+    const saved = localStorage.getItem(preference)
+    return saved === 'light' || saved === 'dark' ? saved : 'system'
+  } catch {
+    return 'system'
+  }
+}
+
+export function saveAppearance(next: Appearance) {
+  try {
+    if (next === 'system') localStorage.removeItem(preference)
+    else localStorage.setItem(preference, next)
+  } catch {
+    /* appearance also works without localStorage */
+  }
+}
+
+export function watchAppearance(onChange: (mode: Appearance) => void) {
+  const changedInAnotherTab = (event: StorageEvent) => {
+    try {
+      if (event.storageArea && event.storageArea !== localStorage) return
+    } catch {
+      return
+    }
+    // There is no key when that tab cleared everything.
+    if (event.key === preference || event.key === null) onChange(savedMode())
+  }
+  window.addEventListener('storage', changedInAnotherTab)
+  return () => window.removeEventListener('storage', changedInAnotherTab)
+}
+
 /** Non-financial preference only. The encrypted vault and backup do not depend on it. */
 export function useAppearance() {
-  const [mode, setMode] = useState<Appearance>(() => {
-    try {
-      const saved = localStorage.getItem(preference)
-      return saved === 'light' || saved === 'dark' ? saved : 'system'
-    } catch {
-      return 'system'
-    }
-  })
+  const [mode, setMode] = useState(savedMode)
+  useEffect(() => watchAppearance(setMode), [])
   useLayoutEffect(() => {
     const media = matchMedia('(prefers-color-scheme: dark)')
     const apply = () => {
@@ -24,15 +50,14 @@ export function useAppearance() {
     }
     apply()
     media.addEventListener('change', apply)
-    try {
-      if (mode === 'system') localStorage.removeItem(preference)
-      else localStorage.setItem(preference, mode)
-    } catch {
-      /* appearance also works without localStorage */
-    }
     return () => media.removeEventListener('change', apply)
   }, [mode])
-  return { mode, setMode }
+  /** Only a choice made here is saved. Saving one that came from another tab could undo a newer one. */
+  const choose = (next: Appearance) => {
+    setMode(next)
+    saveAppearance(next)
+  }
+  return { mode, choose }
 }
 
 /** Constrain a modal to the visible viewport when a software keyboard does not resize the layout viewport. */

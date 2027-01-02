@@ -228,7 +228,8 @@ test('a private current-format archive replays and restores exact dated offsets 
     await ledger.command({
       ...meta('synthetic-statement-preferences', '2026-12-04'),
       type: 'statement-preferences',
-      preferences: defaultStatementPreferences,
+      missingTime: defaultStatementPreferences.missingTime,
+      tolerance: defaultStatementPreferences.tolerance,
     })
     const expected = await state(ledger)
     restored = await restoreVault(await adapter.backup(), passphrase, true)

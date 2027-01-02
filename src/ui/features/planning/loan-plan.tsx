@@ -77,7 +77,7 @@ export function LoanPlan({
           </>
         )}
         <PlanParticipants ledger={ledger} rev={rev} navigate={navigate} accounts={accounts} plan={plan} />
-        {offersPlanCancel(plan) && (
+        {offersPlanCancel(plan, accounts.find((account) => account.id === plan.debt)?.kind) && (
           <div className="inline-actions">
             <CancelPlan key={plan.id} ledger={ledger} todayForAction={todayForAction} saved={saved} plan={plan} />
           </div>

@@ -134,28 +134,44 @@ export function reportTotals(rolls: ReportRollup[]) {
   }
 }
 
+export type ReportTotals = ReturnType<typeof reportTotals>
+const counts: Record<keyof ReportTotals, readonly ReportMeasure[]> = {
+  income: ['income'],
+  spend: ['spend'],
+  cashback: ['spend'],
+  refund: ['spend'],
+  rewardSavings: ['spend'],
+  rewardCredits: ['spend'],
+  reimbursements: ['reimbursements'],
+  net: ['income', 'spend'],
+  loanContributions: [],
+  cashIn: [],
+  cashOut: [],
+  cashFlow: [],
+}
+/** Whether a report has a figure. One that was left out is not zero, so it is not shown or exported. */
+export const reportHas = (figure: keyof ReportTotals, measures: readonly ReportMeasure[]) =>
+  counts[figure].every((measure) => measures.includes(measure))
+
+const columns: [title: string, figure: keyof ReportTotals, value: (roll: ReportRollup) => number][] = [
+  ['Income', 'income', (r) => r.income],
+  ['Personal spending', 'spend', (r) => r.spend],
+  ['Reimbursements', 'reimbursements', (r) => r.reimbursements ?? 0],
+  ['Earmarked loan contributions (not income)', 'loanContributions', (r) => r.loanContributions ?? 0],
+  ['Net income less personal spending', 'net', monthNet],
+  ['Cashback', 'cashback', (r) => r.cashback],
+  ['Refunds', 'refund', (r) => r.refund],
+  ['Cash in', 'cashIn', (r) => r.cashIn],
+  ['Cash out', 'cashOut', (r) => r.cashOut],
+  ['Net liquid cash flow', 'cashFlow', (r) => r.cashIn - r.cashOut],
+  ['Checkout reward savings', 'rewardSavings', (r) => r.rewardSavings ?? 0],
+  ['Issuer reward credit', 'rewardCredits', (r) => r.rewardCredits ?? 0],
+]
 /** The exported file: one row for each month, in rupees. */
-export function reportCsv(rolls: ReportRollup[]) {
+export function reportCsv(rolls: ReportRollup[], measures: readonly ReportMeasure[]) {
+  const kept = columns.filter(([, figure]) => reportHas(figure, measures))
   return [
-    'Month,Income INR,Personal spending INR,Reimbursements INR,Earmarked loan contributions (not income) INR,Net income less personal spending INR,Cashback INR,Refunds INR,Cash in INR,Cash out INR,Net liquid cash flow INR,Checkout reward savings INR,Issuer reward credit INR',
-    ...rolls.map((r) =>
-      [
-        r.month,
-        ...[
-          r.income,
-          r.spend,
-          r.reimbursements ?? 0,
-          r.loanContributions ?? 0,
-          monthNet(r),
-          r.cashback,
-          r.refund,
-          r.cashIn,
-          r.cashOut,
-          r.cashIn - r.cashOut,
-          r.rewardSavings ?? 0,
-          r.rewardCredits ?? 0,
-        ].map((n) => (n / 100).toFixed(2)),
-      ].join(','),
-    ),
+    ['Month', ...kept.map(([title]) => title + ' INR')].join(','),
+    ...rolls.map((r) => [r.month, ...kept.map(([, , value]) => (value(r) / 100).toFixed(2))].join(',')),
   ].join('\n')
 }

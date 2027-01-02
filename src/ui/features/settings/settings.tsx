@@ -17,6 +17,7 @@ import { useVaultOperation } from './use-vault-operation'
 
 export function Settings({
   ledger,
+  rev,
   demo,
   data,
   remindersFailed,
@@ -25,7 +26,7 @@ export function Settings({
   lock,
   activate,
   appearance,
-}: Pick<ScreenProps, 'ledger' | 'demo' | 'remindersFailed' | 'open' | 'saved'> & {
+}: Pick<ScreenProps, 'ledger' | 'rev' | 'demo' | 'remindersFailed' | 'open' | 'saved'> & {
   data: Pick<ScreenProps['data'], 'accounts' | 'catalog' | 'templates'>
   lock: () => void
   activate: (a: VaultAdapter) => void
@@ -126,7 +127,7 @@ export function Settings({
           setError={setError}
         />
       </div>
-      <StatementImportPreferences ledger={ledger} saved={saved} />
+      <StatementImportPreferences ledger={ledger} rev={rev} saved={saved} />
       <BookPreferences
         categories={data.catalog.categories}
         templates={data.templates}

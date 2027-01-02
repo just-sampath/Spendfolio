@@ -29,6 +29,7 @@ The app does not protect the book from a compromised device, a browser extension
 ## Restore
 
 - Restore replaces the book. It does not merge two books.
+- A backup can be of any size. It is read in steps.
 - It checks the encryption, the identity of each record and how the records relate. It rebuilds the balances, monthly totals, debts and indexes on its own and compares them with the backup.
 - The restored book is prepared beside the current one and takes over in a single step at the end. Until then you can cancel, and the current book stays as it was. Keep enough free storage for both.
 - A backup with an invalid journal is refused, never silently repaired.

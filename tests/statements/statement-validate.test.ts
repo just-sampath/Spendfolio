@@ -6,7 +6,7 @@ import {statementImportId} from '../../src/domain/statements/statement-import'
 import {reviewId} from '../../src/domain/statements/statement-reconciliation'
 import type {ReviewAction,ReviewCycle,StatementReconciliation} from '../../src/domain/statements/statement-reconciliation'
 import type {StatementSessionAction,StatementSessionCommand} from '../../src/domain/statements/statement-session'
-import {defaultStatementPreferences,sourceIdentityOverlap} from '../../src/domain/statements/statement-validation'
+import {sourceIdentityOverlap} from '../../src/domain/statements/statement-validation'
 import {conversionFirstOptions,installmentChoices} from '../../src/domain/statements/statement-emi'
 import {readStatementTaxChoices,statementBillProof} from '../../src/domain/statements/statement-reconciliation-work'
 import {Book,cardBook,spend,pay,emi} from '../support/book'
@@ -49,7 +49,7 @@ test('same-day repeated count uses each entry once, holds unclear names, and glo
 })
 test('atomic reviewed batch rejects stale revisions, keeps filled-in source time, and reverses all posted rows on undo',async()=>{
   const b=await cardBook(),s=statement([txn('2026-11-05',130_00,'Pine Cafe'),txn('2026-11-08',145_00,'Rail kiosk',{time:'00:00'})])
-  await stage(b,s);await b.run({type:'statement-preferences',day,preferences:{...defaultStatementPreferences,missingTime:'00:45',tolerance:8}})
+  await stage(b,s);await b.run({type:'statement-preferences',day,missingTime:'00:45',tolerance:8})
   const before=await b.adapter.revision(),op={type:'statement-session',id:'recovered-atomic-once',day,label:'Test add',importId:s.id,expectedRevision:before,action:{type:'add',includeMatches:false,rows:[draft(1,'Store A'),draft(2,'Train kiosk','09:02')]}} satisfies StatementSessionCommand
   await b.ledger.command(op);await b.ledger.command(op)
   assert.equal(await b.balance('card'),-275_00)

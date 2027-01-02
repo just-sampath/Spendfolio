@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { ArrowDownToLine } from 'lucide-react'
 import type { Filters } from '../../../data/core/queries'
-import { allMeasures, reportCsv, reportTotals } from '../../../data/reports/report-scope'
+import { allMeasures, reportCsv, reportHas, reportTotals } from '../../../data/reports/report-scope'
 import type { ReportMeasure } from '../../../data/reports/report-scope'
 import { dateName, dayInRange, monthEnd, trailingSixMonths } from '../../../domain/core/math'
 import { download } from '../../shared/device/download'
@@ -50,27 +50,29 @@ export function Reports(p: ScreenProps) {
   const [accountIds, setAccountIds] = useScreenState<string[]>('report-accounts', []),
     [measures, setMeasures] = useScreenState<ReportMeasure[]>('report-measures', allMeasures),
     [merchant, setMerchant] = useScreenState('report-merchant', '')
+  // Only Report builder shows what is ticked, so only its own figures follow it.
+  const counted = view === 'report' ? measures : allMeasures
   const filters = useMemo<Filters>(
     () => ({
       ...range,
       accounts: accountIds,
       report: true,
-      // Only Report builder shows what is ticked, so only its own figures follow it.
-      measures: view === 'report' ? measures : allMeasures,
+      measures: counted,
       merchant: merchant || undefined,
     }),
-    [range, accountIds, view, measures, merchant],
+    [range, accountIds, counted, merchant],
   )
   const read = useRollupRead(p.ledger, dateProblem ? undefined : JSON.stringify(filters), p.rev, filters)
   const rolls = read.value
   const figures = rolls ? reportTotals(rolls) : undefined
+  const hasSpending = reportHas('spend', counted)
   // With no Through the range runs to the last month that has entries.
   const chartMonth = range.through
     ? range.through.slice(0, 7)
     : [range.from.slice(0, 7), rolls?.at(-1)?.month ?? '', openedMonth].sort()[2]
   const exportTotals = () => {
     if (dateProblem || !rolls?.length || read.updating) return
-    download(new Blob([reportCsv(rolls)], { type: 'text/csv' }), 'spendfolio-report.csv')
+    download(new Blob([reportCsv(rolls, counted)], { type: 'text/csv' }), 'spendfolio-report.csv')
   }
   const dateNotice = (
     <p className="notice error" role="status">
@@ -132,9 +134,9 @@ export function Reports(p: ScreenProps) {
       ) : (
         <ReadNotice read={read} loading="Preparing report on this device…" updating="Updating totals…" />
       )}
-      {view !== 'cash' && figures && <ReportFigures totals={figures} />}
+      {view !== 'cash' && figures && <ReportFigures totals={figures} measures={counted} />}
       <div className="insights-results">
-        {view !== 'cash' && rolls && (
+        {view !== 'cash' && rolls && hasSpending && (
           <CategorySpending
             rolls={rolls}
             categories={p.data.catalog.categories}
@@ -153,8 +155,8 @@ export function Reports(p: ScreenProps) {
               totals={view === 'cash' ? figures : undefined}
             />
           )}
-          {view !== 'cash' && figures && <OtherFigures totals={figures} />}
-          {view !== 'cash' && figures && (
+          {view !== 'cash' && figures && <OtherFigures totals={figures} measures={counted} />}
+          {view !== 'cash' && figures && hasSpending && (
             <RewardBenefits savings={figures.rewardSavings} credits={figures.rewardCredits} />
           )}
         </div>
@@ -164,6 +166,7 @@ export function Reports(p: ScreenProps) {
           {rolls && (
             <MonthReport
               rolls={rolls}
+              spending={hasSpending}
               openMonth={(month) =>
                 p.navigate('activity', {
                   accounts: accountIds,

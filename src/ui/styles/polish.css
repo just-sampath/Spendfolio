@@ -60,6 +60,9 @@
 .budget-record small {display:block;margin-top:2px}
 .budget-list .budget-row .progress {margin:4px 0}
 .budget-actions {display:flex;justify-content:flex-end;gap:14px}
+@media(max-width:16rem){
+  .budget-list .budget-row {display:block}
+}
 .budget-left {justify-self:end;font-variant-numeric:tabular-nums}
 .budget-left.over {color:var(--error);font-weight:600}
 

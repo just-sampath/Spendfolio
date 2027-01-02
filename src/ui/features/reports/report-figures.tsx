@@ -1,4 +1,5 @@
-import type { ReportRollup, reportTotals } from '../../../data/reports/report-scope'
+import { reportHas } from '../../../data/reports/report-scope'
+import type { ReportMeasure, ReportRollup, ReportTotals } from '../../../data/reports/report-scope'
 import { sum } from '../../../domain/core/math'
 import { Button } from '../../shared/components/button'
 import { Bars } from '../../shared/components/cash-chart'
@@ -7,46 +8,48 @@ import { Empty, LedgerSum, Money, Panel } from '../../shared/components/panels'
 import { iconStyle } from '../../shared/components/tint'
 import type { ScreenProps } from '../../shared/core/types'
 
-type ReportTotals = ReturnType<typeof reportTotals>
-
-/** The three figures that answer where the money went. */
-export function ReportFigures({ totals }: { totals: ReportTotals }) {
+/** The three figures that answer where the money went, less any that the report leaves out. */
+export function ReportFigures({ totals, measures }: { totals: ReportTotals; measures: ReportMeasure[] }) {
+  const shown = (
+    [
+      ['Income', 'income'],
+      ['Personal spending', 'spend'],
+      ['Income less personal spending', 'net'],
+    ] as const
+  ).filter(([, figure]) => reportHas(figure, measures))
+  if (!shown.length) return null
   return (
     <div className="number-band">
-      <div>
-        <small>Income</small>
-        <Money value={totals.income} />
-      </div>
-      <div>
-        <small>Personal spending</small>
-        <Money value={totals.spend} />
-      </div>
-      <div>
-        <small>Income less personal spending</small>
-        <Money value={totals.net} />
-      </div>
+      {shown.map(([label, figure]) => (
+        <div key={figure}>
+          <small>{label}</small>
+          <Money value={totals[figure]} />
+        </div>
+      ))}
     </div>
   )
 }
 
-export function OtherFigures({ totals }: { totals: ReportTotals }) {
+export function OtherFigures({ totals, measures }: { totals: ReportTotals; measures: ReportMeasure[] }) {
   return (
     <Panel title="Also in this period">
       <ul className="simple-list">
         {(
           [
-            ['Refunds', totals.refund],
-            ['Cashback', totals.cashback],
-            ['Purchase reimbursements', totals.reimbursements],
-            ['Loan contributions', totals.loanContributions],
-            ['Net liquid cash flow', totals.cashFlow],
+            ['Refunds', 'refund'],
+            ['Cashback', 'cashback'],
+            ['Purchase reimbursements', 'reimbursements'],
+            ['Loan contributions', 'loanContributions'],
+            ['Net liquid cash flow', 'cashFlow'],
           ] as const
-        ).map(([label, value]) => (
-          <li key={label}>
-            <span>{label}</span>
-            <Money value={value} />
-          </li>
-        ))}
+        )
+          .filter(([, figure]) => reportHas(figure, measures))
+          .map(([label, figure]) => (
+            <li key={figure}>
+              <span>{label}</span>
+              <Money value={totals[figure]} />
+            </li>
+          ))}
       </ul>
       <p className="caption">
         Reimbursements and loan contributions are not income, and reimbursements do not lower your spending a second
