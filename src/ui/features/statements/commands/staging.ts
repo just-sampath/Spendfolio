@@ -42,11 +42,13 @@ export const discardImportCommand = (operation: Operation, importId: string): Co
   label: 'Discard staged credit card PDF',
   importId,
 })
-export const importPreferencesCommand = (operation: Operation, preferences: StatementPreferences): Command => ({
+export type StatementPreferenceChanges = Partial<Pick<StatementPreferences, 'missingTime' | 'tolerance'>>
+export const importPreferencesCommand = (operation: Operation, changes: StatementPreferenceChanges): Command => ({
   ...operation,
   type: 'statement-preferences',
   label: 'Statement import settings',
-  preferences,
+  ...(changes.missingTime !== undefined ? { missingTime: changes.missingTime } : {}),
+  ...(changes.tolerance !== undefined ? { tolerance: changes.tolerance } : {}),
 })
 /** The default leaves out the card's own rule, so the issuer's applies. */
 export const closingPreferenceCommand = (

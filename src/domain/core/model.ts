@@ -573,7 +573,7 @@ export interface BillPaymentChoice {
 }
 export type Command =
   | StatementSessionCommand
-  | (Meta & { type: 'statement-preferences'; preferences: StatementPreferences })
+  | (Meta & { type: 'statement-preferences'; missingTime?: string; tolerance?: number })
   | (Meta & StatementReviewCommand)
   | (Meta & { type: 'account'; account: Account; opening: Paise })
   | (Meta & { type: 'catalog'; categories?: Category[]; merchant?: string; tag?: string })

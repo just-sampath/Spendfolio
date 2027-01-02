@@ -280,7 +280,7 @@ test('an already-paid prior manual bill allows a later printed midnight repaymen
   await stage(l,s);await review(l,s,{type:'link',entry:payment,as:'payment',rows:[{row:'row:1'}]})
   assert.equal((await b.bill(original.id)).paid,500_00)
   assert.equal((await l.entry(payment))?.statementAllocations,undefined)
-  await run(l,{type:'statement-preferences',preferences:{...defaultStatementPreferences,tolerance:1}})
+  await run(l,{type:'statement-preferences',tolerance:1})
   await release(l,s,'undo')
   assert.deepEqual(await b.bill(original.id),original);assert.deepEqual(await statementBillProof(l,original),proof);await b.restorable()
 })
@@ -374,7 +374,7 @@ test('current encrypted archive restores a capped repayment pair and can release
 for(const tolerance of [5,8])test('widening tolerance after a distinct late link preserves the original audited policy '+tolerance,async()=>{
   const b=await cardBook(),l=b.ledger
   await run(l,{type:'card-closing-preference',card:'card',nextBill:false})
-  if(tolerance!==5)await run(l,{type:'statement-preferences',preferences:{...defaultStatementPreferences,tolerance}})
+  if(tolerance!==5)await run(l,{type:'statement-preferences',tolerance})
   const at='2026-11-29',name='Fictional same shop separate visits'
   await post(l,250_00,at,name,{time:'10:00'})
   const prior=source([line(250_00,at,name,{time:'10:00'})]);await stage(l,prior);await bulk(l,prior);await review(l,prior,{type:'record-bill'})
@@ -385,7 +385,7 @@ for(const tolerance of [5,8])test('widening tolerance after a distinct late link
   else await bulk(l,later)
   const saved=(await l.document<StatementReconciliation>(reviewId(later.id)))!,d=saved.decisions[0]
   assert.ok(isReviewLink(d));assert.equal(d.matchTolerance??defaultStatementPreferences.tolerance,tolerance)
-  await run(l,{type:'statement-preferences',preferences:{...defaultStatementPreferences,tolerance:15}})
+  await run(l,{type:'statement-preferences',tolerance:15})
   await b.restorable()
   if(tolerance===8){
     const docs=b.adapter.records.get('documents')!

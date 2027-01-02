@@ -732,11 +732,12 @@ test('a statement default that another tab changed is kept when only the other o
     id = { type: defaults, id: defaults } as const,
     form = () => StatementImportPreferences({ ledger: book.ledger, rev: 0, saved: () => {} })
   const elsewhere = (missingTime: string, tolerance: number) =>
-    book.run({ type: defaults, preferences: { ...id, missingTime, tolerance } })
-  const window = 'Matching window (minutes either side)'
+    book.run({ type: defaults, missingTime, tolerance })
+  const timeLabel = 'Time when the issuer prints none'
+  const windowLabel = 'Matching window (minutes either side)'
   for (const [step, expected] of [
-    [ui.set('Time when the issuer prints none', '09:15'), { missingTime: '09:15', tolerance: 20 }],
-    [ui.set(window, '0'), { missingTime: '18:45', tolerance: 0 }],
+    [ui.set(timeLabel, '09:15'), { missingTime: '09:15', tolerance: 20 }],
+    [ui.set(windowLabel, '0'), { missingTime: '18:45', tolerance: 0 }],
   ] as const) {
     await elsewhere('00:30', 5)
     const { tree } = await settled(form, [step])
@@ -744,4 +745,36 @@ test('a statement default that another tab changed is kept when only the other o
     await submitForm(tree, { data: new FormData(), drawn: new Map() })
     assert.deepEqual(await book.ledger.document(defaults), { ...id, ...expected })
   }
+
+  // Concurrent writes to different fields retry inside Ledger.command and preserve both edits.
+  const raceBook = new Book()
+  const raceWrite = raceBook.adapter.compareAndWrite.bind(raceBook.adapter)
+  let interleaved = false
+  raceBook.adapter.compareAndWrite = async (revision, writes) => {
+    if (!interleaved) {
+      interleaved = true
+      raceBook.adapter.compareAndWrite = raceWrite
+      await raceBook.run({ type: defaults, tolerance: 22 })
+      return false
+    }
+    return raceWrite(revision, writes)
+  }
+  await raceBook.run({ type: defaults, missingTime: '11:20' })
+  assert.equal(interleaved, true)
+  assert.deepEqual(await raceBook.ledger.document(defaults), { ...id, missingTime: '11:20', tolerance: 22 })
+  await raceBook.restorable()
+
+  // Editing a field and reverting it back to the stored value does not overwrite another tab's update.
+  await elsewhere('00:30', 5)
+  const reverted = await settled(form, [ui.set(timeLabel, '09:15'), ui.set(timeLabel, '00:30'), ui.set(windowLabel, '12')])
+  await elsewhere('18:45', 20)
+  await submitForm(reverted.tree, { data: new FormData(), drawn: new Map() })
+  assert.deepEqual(await book.ledger.document(defaults), { ...id, missingTime: '18:45', tolerance: 12 })
+
+  // Clearing Matching window when stored tolerance is 0 keeps Submit enabled and rejects validation.
+  await elsewhere('00:30', 0)
+  const cleared = await settled(form, [ui.set(windowLabel, '')])
+  assert.match(cleared.html, /<button[^>]*type="submit"(?![^>]*disabled)/)
+  await submitForm(cleared.tree, { data: new FormData(), drawn: new Map() })
+  assert.deepEqual(await book.ledger.document(defaults), { ...id, missingTime: '00:30', tolerance: 0 })
 })

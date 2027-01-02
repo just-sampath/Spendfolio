@@ -7,6 +7,7 @@ import { arrange } from '../../src/ui/shared/core/arrange'
 import { chartAxis, shortRupees } from '../../src/ui/shared/components/chart'
 import { IDLE_LIMIT, idleGuard } from '../../src/ui/shell/lock/idle'
 import { iconInk } from '../../src/ui/shared/components/tint'
+import { saveAppearance, watchAppearance } from '../../src/ui/shared/device/appearance'
 import { remind, reminderState } from '../../src/ui/shared/device/reminders'
 import type { Workspace } from '../../src/ui/shared/core/types'
 
@@ -75,4 +76,55 @@ test('the two copies of the dark colours are the same',async()=>{
   const chosen=colours(':root[data-theme=dark]')
   assert.ok(chosen.length>20)
   assert.deepEqual(colours(':root:not([data-theme=light])'),chosen)
+})
+
+test('appearance saves local choices and follows other tabs without writing back',()=>{
+  const oldWindow=Object.getOwnPropertyDescriptor(globalThis,'window')
+  const oldStorage=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
+  const values=new Map<string,string>()
+  const writes:string[]=[]
+  const listeners=new Set<(event:StorageEvent)=>void>()
+  const local={
+    getItem:(key:string)=>values.get(key)??null,
+    setItem:(key:string,value:string)=>{writes.push('set:'+key+':'+value);values.set(key,value)},
+    removeItem:(key:string)=>{writes.push('remove:'+key);values.delete(key)},
+  }
+  const otherArea={} as Storage
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:local})
+  Object.defineProperty(globalThis,'window',{
+    configurable:true,
+    value:{
+      addEventListener:(name:string,fn:(event:StorageEvent)=>void)=>{if(name==='storage')listeners.add(fn)},
+      removeEventListener:(name:string,fn:(event:StorageEvent)=>void)=>{if(name==='storage')listeners.delete(fn)},
+    },
+  })
+  const fire=(event:Partial<StorageEvent>)=>{for(const fn of listeners)fn(event as StorageEvent)}
+  try{
+    saveAppearance('dark')
+    assert.equal(values.get('spendfolio-ui-appearance'),'dark')
+    saveAppearance('system')
+    assert.equal(values.has('spendfolio-ui-appearance'),false)
+    writes.length=0
+
+    const seen:string[]=[]
+    const stop=watchAppearance(mode=>seen.push(mode))
+    values.set('spendfolio-ui-appearance','light')
+    fire({key:'spendfolio-ui-appearance',storageArea:local as unknown as Storage})
+    values.delete('spendfolio-ui-appearance')
+    fire({key:null,storageArea:local as unknown as Storage})
+    values.set('spendfolio-ui-appearance','dark')
+    fire({key:'other-key',storageArea:local as unknown as Storage})
+    fire({key:'spendfolio-ui-appearance',storageArea:otherArea})
+    assert.deepEqual(seen,['light','system'])
+    assert.deepEqual(writes,[])
+
+    stop()
+    fire({key:'spendfolio-ui-appearance',storageArea:local as unknown as Storage})
+    assert.deepEqual(seen,['light','system'])
+  }finally{
+    if(oldWindow)Object.defineProperty(globalThis,'window',oldWindow)
+    else Reflect.deleteProperty(globalThis,'window')
+    if(oldStorage)Object.defineProperty(globalThis,'localStorage',oldStorage)
+    else Reflect.deleteProperty(globalThis,'localStorage')
+  }
 })

@@ -33,25 +33,36 @@ export function StatementImportPreferences({
   const stored = savedHere && savedHere.replaced === read.value ? savedHere.value : read.value
   const time = typedTime ?? stored?.missingTime ?? '',
     tolerance = typedTolerance ?? (stored ? String(stored.tolerance) : '')
+  const timeChanged = typedTime !== undefined && stored !== undefined && typedTime !== stored.missingTime
+  const toleranceChanged =
+    typedTolerance !== undefined && stored !== undefined && typedTolerance !== String(stored.tolerance)
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (!stored || pending) return
+    if (!stored || pending || (!timeChanged && !toleranceChanged)) return
     const minutes = Number(tolerance)
-    if (!isTime(time) || !/^\d+$/.test(tolerance) || !Number.isInteger(minutes) || minutes < 0 || minutes > 60) {
+    if (
+      (timeChanged && !isTime(time)) ||
+      (toleranceChanged && (!/^\d+$/.test(tolerance) || !Number.isInteger(minutes) || minutes < 0 || minutes > 60))
+    ) {
       setError('Choose a time and a whole match window from 0 to 60 minutes.')
       return
     }
-    let preferences = stored
+    const changes = {
+      ...(timeChanged ? { missingTime: time } : {}),
+      ...(toleranceChanged ? { tolerance: minutes } : {}),
+    }
+    let updated: StatementPreferences = { ...stored, ...changes }
     await submit(
       async () => {
-        // Another tab may have changed the one that was left alone here.
-        preferences = { ...(await recorded()) }
-        if (typedTime !== undefined) preferences.missingTime = time
-        if (typedTolerance !== undefined) preferences.tolerance = minutes
-        await ledger.command(importPreferencesCommand(operation(preferences), preferences))
+        await ledger.command(importPreferencesCommand(operation(changes), changes))
+        try {
+          updated = await recorded()
+        } catch {
+          /* The save already succeeded; show the merged local change until rev refreshes. */
+        }
       },
       () => {
-        if (read.value) setSavedHere({ replaced: read.value, value: preferences })
+        if (read.value) setSavedHere({ replaced: read.value, value: updated })
         setTypedTime(undefined)
         setTypedTolerance(undefined)
         saved('Statement import defaults saved to this book.')
@@ -71,7 +82,7 @@ export function StatementImportPreferences({
             value={time}
             disabled={!stored || pending}
             required
-            onChange={(e) => setTypedTime(e.target.value)}
+            onChange={(e) => setTypedTime(e.target.value === stored?.missingTime ? undefined : e.target.value)}
           />
         </Field>
         <Field label="Matching window (minutes either side)">
@@ -83,7 +94,9 @@ export function StatementImportPreferences({
             value={tolerance}
             disabled={!stored || pending}
             required
-            onChange={(e) => setTypedTolerance(e.target.value)}
+            onChange={(e) =>
+              setTypedTolerance(stored && e.target.value === String(stored.tolerance) ? undefined : e.target.value)
+            }
           />
         </Field>
         {error && (
@@ -92,10 +105,7 @@ export function StatementImportPreferences({
           </p>
         )}
         <div className="form-actions wide">
-          <Button
-            type="submit"
-            disabled={!stored || pending || (time === stored.missingTime && Number(tolerance) === stored.tolerance)}
-          >
+          <Button type="submit" disabled={!stored || pending || (!timeChanged && !toleranceChanged)}>
             {pending ? 'Saving…' : 'Save statement settings'}
           </Button>
         </div>

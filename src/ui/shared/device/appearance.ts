@@ -13,17 +13,33 @@ const savedMode = (): Appearance => {
   }
 }
 
+export function saveAppearance(next: Appearance) {
+  try {
+    if (next === 'system') localStorage.removeItem(preference)
+    else localStorage.setItem(preference, next)
+  } catch {
+    /* appearance also works without localStorage */
+  }
+}
+
+export function watchAppearance(onChange: (mode: Appearance) => void) {
+  const changedInAnotherTab = (event: StorageEvent) => {
+    try {
+      if (event.storageArea && event.storageArea !== localStorage) return
+    } catch {
+      return
+    }
+    // There is no key when that tab cleared everything.
+    if (event.key === preference || event.key === null) onChange(savedMode())
+  }
+  window.addEventListener('storage', changedInAnotherTab)
+  return () => window.removeEventListener('storage', changedInAnotherTab)
+}
+
 /** Non-financial preference only. The encrypted vault and backup do not depend on it. */
 export function useAppearance() {
   const [mode, setMode] = useState(savedMode)
-  useEffect(() => {
-    const changedInAnotherTab = (event: StorageEvent) => {
-      // There is no key when that tab cleared everything.
-      if (event.key === preference || event.key === null) setMode(savedMode())
-    }
-    window.addEventListener('storage', changedInAnotherTab)
-    return () => window.removeEventListener('storage', changedInAnotherTab)
-  }, [])
+  useEffect(() => watchAppearance(setMode), [])
   useLayoutEffect(() => {
     const media = matchMedia('(prefers-color-scheme: dark)')
     const apply = () => {
@@ -39,12 +55,7 @@ export function useAppearance() {
   /** Only a choice made here is saved. Saving one that came from another tab could undo a newer one. */
   const choose = (next: Appearance) => {
     setMode(next)
-    try {
-      if (next === 'system') localStorage.removeItem(preference)
-      else localStorage.setItem(preference, next)
-    } catch {
-      /* appearance also works without localStorage */
-    }
+    saveAppearance(next)
   }
   return { mode, choose }
 }
