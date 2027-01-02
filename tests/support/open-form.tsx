@@ -17,7 +17,7 @@ type Read = (signal: AbortSignal) => Promise<unknown>
 const noop = () => {}
 const realRead = reading.useRead
 /** Set only while `settled` draws, so every other test keeps the real hook. */
-let answer: ((id: string, read: Read) => { value?: unknown; loading: boolean }) | undefined
+let answer: ((id: string, version: unknown, read: Read) => { value?: unknown; loading: boolean }) | undefined
 const { mock } = (await import('bun:test' as string)) as {
   mock: { module: (path: string, module: () => unknown) => unknown }
 }
@@ -31,7 +31,7 @@ await mock.module(readingPath, () => ({
           loading: false,
           updating: false,
           again: noop,
-          ...(id === undefined ? {} : answer(id, read)),
+          ...(id === undefined ? {} : answer(id, version, read)),
         }
       : realRead(id, version, read),
 }))
@@ -78,7 +78,8 @@ export function find(tree: ReactNode, matches: (props: Props, type: unknown) => 
 export type Step = (tree: ReactNode) => void
 
 /** Runs a component's own state and reads without a browser. Each step acts on what the
- * step before it left. The reads are the component's own, and it is drawn once they all end. */
+ * step before it left. The reads are the component's own, and it is drawn once they all end.
+ * They run one after the other, and a step that changes the version adds one. */
 export async function settled(draw: () => ReactNode, steps: Step[] = []) {
   const values = new Map<string, unknown>()
   let tree: ReactNode
@@ -95,8 +96,8 @@ export async function settled(draw: () => ReactNode, steps: Step[] = []) {
   }
   for (;;) {
     const waiting = new Map<string, Read>()
-    answer = (id, read) => {
-      const key = id + read.toString()
+    answer = (id, version, read) => {
+      const key = JSON.stringify([id, version]) + read.toString()
       if (!values.has(key)) waiting.set(key, read)
       return { value: values.get(key), loading: !values.has(key) }
     }
