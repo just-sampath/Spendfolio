@@ -153,13 +153,42 @@ test('a card debt is on one plan, whether or not the plan names its purchase',as
   await assert.rejects(b.run(small),twice)
   await b.run({type:'emi-payment',day:'2026-12-05',plan:'alone',installment:'alone:0',funding:[{account:'bank',amount:i(50)}],id:'paid'})
   await assert.rejects(b.run(emi('linked','buy',i(100),2)),twice)
+  await assert.rejects(b.run({type:'plan-cancel',day:'2026-12-04',plan:'alone'}),/before its latest recorded payment/)
   // The way out keeps the payment, and nothing is planned for the rest until the purchase has its EMI.
   await b.run({type:'plan-cancel',day:'2026-12-06',plan:'alone'})
+  const docs=b.adapter.records.get('documents')!,cancelled=docs.get('alone') as Plan
+  docs.set('alone',{...cancelled,cancelled:'2026-12-04'})
+  await assert.rejects(b.restorable(),/after its cancellation date/)
+  docs.set('alone',cancelled)
   assert.equal(await b.balance('card'),-i(50));assert.equal(await b.balance('bank'),before-i(50));assert.equal(principalLeft(await b.plan('alone')),0)
   await assert.rejects(b.run({type:'emi-payment',day:'2026-12-06',plan:'alone',installment:'alone:1',funding:[{account:'bank',amount:i(50)}]}),/cancelled/)
   await b.restorable()
   await b.run(emi('linked','buy',i(100),2))
   await assert.rejects(b.run(standalone('again',2)),tooMuch)
+  await b.restorable()
+})
+test('a fully paid standalone card plan cannot be cancelled and a paid loan plan gives an honest refusal',async()=>{
+  const b=await cardBook()
+  await b.run({...spend(i(100)),id:'buy',day:'2026-11-05'})
+  await b.run(standalone('alone',i(100)))
+  for(const n of [0,1])await b.run({type:'emi-payment',day:'2026-12-0'+(5+n),plan:'alone',installment:'alone:'+n,funding:[{account:'bank',amount:i(50)}]})
+  await assert.rejects(b.run({type:'plan-cancel',day:'2026-12-07',plan:'alone'}),/real postings/)
+  const docs=b.adapter.records.get('documents')!,finished=docs.get('alone') as Plan
+  docs.set('alone',{...finished,cancelled:'2026-12-07'})
+  await assert.rejects(b.restorable(),/still has postings/)
+  docs.set('alone',finished)
+  await b.restorable()
+
+  await b.run({type:'account',day:'2026-11-01',account:{type:'account',id:'loan',name:'Loan',kind:'loan',balance:0},opening:0})
+  await b.run({...spend(i(100)),id:'loan-buy',day:'2026-11-05',funding:[{account:'loan',amount:i(100)}]})
+  const base=standalone('loan-alone',i(100))
+  await b.run({...base,plan:{...base.plan,debt:'loan'}})
+  await b.run({type:'emi-payment',day:'2026-12-05',plan:'loan-alone',installment:'loan-alone:0',funding:[{account:'bank',amount:i(50)}]})
+  const linked=standalone('loan-linked',i(100))
+  await assert.rejects(
+    b.run({...linked,plan:{...linked.plan,debt:'loan',purchase:'loan-buy'}}),
+    /already has payments/,
+  )
   await b.restorable()
 })
 test('other debt on the card keeps its own plan before, beside and after a conversion',async()=>{

@@ -72,7 +72,7 @@ export const earmarkedFor = (reserves: readonly Reserve[], plan: Id) =>
 /** A card plan that names no purchase has no schedule to update, so what is left of it can be cancelled after
  * a payment. The payments stay as they are. */
 export const cancelsAfterPayment = (p: Plan, debt: Account['kind'] | undefined) =>
-  debt === 'card' && !p.purchase && !p.cardTerms
+  debt === 'card' && !p.purchase && !p.cardTerms && p.installments.some((i) => installmentDue(i) > 0)
 export const planPaid = (p: Plan) => p.installments.some((i) => i.paidPrincipal || i.paidInterest || i.paidFee)
 /** Whether a repayment plan offers Cancel. The ledger checks more before it cancels. */
 export const offersPlanCancel = (p: Plan, debt: Account['kind'] | undefined) =>

@@ -1,7 +1,19 @@
 import { liquidKinds } from '../core/model'
 import type { Claim, Id, Plan, Reserve } from '../core/model'
 import { validateTerms } from '../cards/card-emi'
-import { installmentDue, key, label, money, must, sum, validDay, principalFree, principalLeft } from '../core/math'
+import {
+  FIRST_DAY,
+  LAST_DAY,
+  installmentDue,
+  key,
+  label,
+  money,
+  must,
+  sum,
+  validDay,
+  principalFree,
+  principalLeft,
+} from '../core/math'
 import {
   cancelsAfterPayment,
   loanDueDay,
@@ -96,9 +108,12 @@ export async function planRepaymentPlan(write: Write, command: CommandOf<'plan'>
         'The linked purchase must record the net checkout price for upfront offers, or the full posted checkout for other offers.',
       )
     }
+    const standalone = others.filter((plan) => !plan.purchase && !plan.emiAccount && principalLeft(plan) > 0)
     must(
-      fits || !plannedFromBalance(others.filter((plan) => !plan.purchase)),
-      'A plan that names no purchase already covers this debt. Cancel that plan first, so the same money is not planned twice.',
+      fits || !standalone.length,
+      standalone.every((plan) => !planPaid(plan) || cancelsAfterPayment(plan, debt.kind))
+        ? 'A plan that names no purchase already covers this debt. Cancel that plan first, so the same money is not planned twice.'
+        : 'A plan that names no purchase already has payments against this debt, so the same money cannot be put on a second plan.',
     )
     q.plans.push(p.id)
     write.put(q)
@@ -110,6 +125,7 @@ export async function planRepaymentPlan(write: Write, command: CommandOf<'plan'>
 export async function planPlanCancel(write: Write, command: CommandOf<'plan-cancel'>): Planned {
   const p = await write.requireDoc<Plan>(command.plan, 'plan')
   must(!p.cancelled, 'This plan was already cancelled.')
+  const paid = planPaid(p)
   must(
     !p.emiAccount &&
       !p.closed &&
@@ -117,9 +133,18 @@ export async function planPlanCancel(write: Write, command: CommandOf<'plan-canc
       !p.offsetPosted &&
       !p.loanTerms &&
       p.installments.every((i) => !i.actual) &&
-      (!planPaid(p) || cancelsAfterPayment(p, (await write.account(p.debt)).kind)),
+      (!paid || cancelsAfterPayment(p, (await write.account(p.debt)).kind)),
     'This plan already has real postings, so it cannot be cancelled. Update its remaining schedule instead.',
   )
+  if (paid) {
+    const payments = (await write.reader.linkedEntries(p.id, FIRST_DAY, LAST_DAY)).filter(
+      (e) => e.kind === 'emi-payment' && !e.voided,
+    )
+    must(
+      payments.every((e) => e.day <= command.day),
+      'A plan cannot be cancelled before its latest recorded payment.',
+    )
+  }
   must(
     !(await write.reader.list<Reserve>('reserve')).some((x) => x.loanPlan === p.id && x.amount > 0),
     'Use the contributions set aside for this plan before cancelling it.',
