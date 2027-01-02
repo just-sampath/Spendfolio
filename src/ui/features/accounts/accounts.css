@@ -22,3 +22,7 @@
   .record-list .account-open~.money {align-self:start;padding-top:4px}
   .record-list .account-open~.account-actions {grid-column:3;justify-content:flex-end;margin-bottom:-4px}
 }
+@media(max-width:16rem) {
+  .record-list .account-open~.money {align-self:center;padding-top:0}
+  .record-list .account-open~.account-actions {margin-bottom:0}
+}

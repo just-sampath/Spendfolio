@@ -18,7 +18,7 @@ export function MonthReport({
 }) {
   return (
     <Panel className="separate" title="Report by month">
-      <ul className="simple-list aligned">
+      <ul className={spending ? 'simple-list aligned' : 'simple-list'}>
         {rolls.map((r) => (
           <li key={r.month}>
             <strong>{monthName(r.month)}</strong>
